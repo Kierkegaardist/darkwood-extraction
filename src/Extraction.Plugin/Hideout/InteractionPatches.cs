@@ -58,8 +58,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             // The marker sits on the character root, the click target may be a child of it.
             // Merchant prefabs differ in where they keep the NPC, so both directions count.
-            bool isNpc = interactable.GetComponentInChildren<NPC>(true) != null
-                || interactable.GetComponentInParent<NPC>() != null;
+            // Fixtures such as the oven speak through an NPC of their own, but are used, not talked to.
+            bool isNpc = !IsHideoutFixture(interactable.Kind)
+                && (interactable.GetComponentInChildren<NPC>(true) != null
+                    || interactable.GetComponentInParent<NPC>() != null);
             string action = isNpc ? "Talk" : "Use";
             string icon = isNpc ? "Talk" : "Hand";
 
@@ -77,6 +79,21 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 player.MouseText.SetActive(false);
 
             PluginServices.Presentation?.SetInteractionPrompt(interactable.PromptText);
+        }
+
+        private static bool IsHideoutFixture(InteractionKind kind)
+        {
+            switch (kind)
+            {
+                case InteractionKind.HideoutGenerator:
+                case InteractionKind.HideoutOven:
+                case InteractionKind.HideoutFieldRadio:
+                case InteractionKind.HideoutMedStation:
+                case InteractionKind.HideoutSecureBox:
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         internal static void Report(string where, Exception ex)
@@ -143,6 +160,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 || item.GetComponent<DreamTransition>() != null
                 || item.GetComponent<TimeSkip>() != null
                 || item.GetComponent<ExperienceMachine>() != null
+                || HideoutMutationGuard.HoldsFuel(item)
                 || item.GetComponent<InteractiveItem>() != null
                 || item.GetComponent<JournalNoteReference>() != null
                 || item.GetComponent<DeathDrop>() != null)
@@ -178,6 +196,27 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (!HideoutRules.Active || __instance.beingDragged || HideoutRules.IsAllowed(__instance))
                 return true;
             __result = false;
+            HideoutRules.Say(HideoutRules.UseStations);
+            return false;
+        }
+    }
+
+    /// <summary>The item menu switches the generator on and off without going through Item.activate.</summary>
+    [HarmonyPatch(typeof(Item), "switchMe", new Type[0])]
+    internal static class ItemSwitchPatch
+    {
+        private static bool Prefix(Item __instance)
+        {
+            if (!HideoutRules.Active)
+                return true;
+            var interactable = InteractionSupport.Find(__instance);
+            if (interactable != null)
+            {
+                InteractionSupport.Dispatch(interactable);
+                return false;
+            }
+            if (!HideoutMutationGuard.HoldsFuel(__instance))
+                return true;
             HideoutRules.Say(HideoutRules.UseStations);
             return false;
         }

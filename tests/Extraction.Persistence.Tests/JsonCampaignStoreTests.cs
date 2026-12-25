@@ -44,7 +44,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             Assert.Equal(24, profile.HomeInventory.Stash.Capacity);
             Assert.Equal(12, profile.HomeInventory.PlayerInventory.Capacity);
             Assert.Equal(3, profile.HomeInventory.Hotbar.Capacity);
-            Assert.Equal(3, profile.SchemaVersion);
+            Assert.Equal(4, profile.SchemaVersion);
             Assert.Equal(1, profile.SecurePouch.Capacity);
             Assert.Empty(profile.SecurePouch.Slots);
             Assert.Equal("wolfman", profile.MerchantState.ActiveMerchantId);
@@ -236,11 +236,8 @@ namespace DarkwoodExtraction.Persistence.Tests
             var runId = StartRaid(store);
             Capture(store, runId, RunOutcomeKind.KilledInAction, null);
             store.CommitSettlement(runId, _catalog, store.Current.CampaignRevision, out _);
-            store.ApplyProfileMutation(p =>
-            {
-                p.ActiveRun = new ActiveRunLedger { RunId = runId, Status = RunLedgerStatus.Committed, CapturedOutcome = RunOutcomeKind.KilledInAction };
-                return p;
-            }, store.Current.CampaignRevision);
+            // Only an older version could leave this behind, so it has to be put into the file directly.
+            ReplaceInMain("ActiveRun", JObject.FromObject(new ActiveRunLedger { RunId = runId, Status = RunLedgerStatus.Committed, CapturedOutcome = RunOutcomeKind.KilledInAction }));
 
             var profile = Open().RecoverInterruptedRun(_catalog, out var report);
             Assert.Null(profile.ActiveRun);
@@ -252,7 +249,6 @@ namespace DarkwoodExtraction.Persistence.Tests
         [InlineData("")]
         [InlineData("not json")]
         [InlineData("{ \"SchemaVersion\": 1, \"CampaignRevision\": 9, \"Credits\": ")]
-        [InlineData("{ \"SchemaVersion\": 99, \"CampaignRevision\": 9 }")]
         [InlineData("{}")]
         public void Boundary6_ADamagedCampaignIsRestoredFromTheBackup(string damaged)
         {
@@ -289,23 +285,30 @@ namespace DarkwoodExtraction.Persistence.Tests
 
         [Theory]
         [InlineData("{ \"SchemaVersion\": 99, \"CampaignRevision\": 9 }")]
+        [InlineData("{ \"SchemaVersion\": 5, \"HomeInventory\": \"changed shape\" }")]
         [InlineData("{ \"SchemaVersion\": 99, \"HomeInventory\": \"changed shape\" }")]
-        public void ANewerCampaignIsKeptWhenTheBackupIsRestored(string newer)
+        public void ANewerCampaignIsNeverReplacedByAnOlderBackup(string newer)
         {
             Open().ApplyProfileMutation(AddCredit, 1);
+            var backup = File.ReadAllBytes(Previous);
             File.WriteAllText(Main, newer);
 
-            var store = Open();
-            Assert.True(store.RecoveredFromBackup);
-            for (var i = 0; i < 3; i++)
-                store.ApplyProfileMutation(AddCredit, store.Current.CampaignRevision);
+            for (var i = 0; i < 2; i++)
+            {
+                var error = Assert.Throws<InvalidDataException>(() => Open());
+                Assert.Contains("newer version of the mod", error.Message);
+                Assert.Equal(error.Message, _open.LastError);
+                Assert.False(_open.RecoveredFromBackup);
+            }
+            Assert.Equal(newer, File.ReadAllText(Main));
+            Assert.Equal(backup, File.ReadAllBytes(Previous));
             Assert.Equal(newer, File.ReadAllText(Assert.Single(Unsupported)));
         }
 
         [Fact]
         public void ANewerCampaignWithoutABackupIsKeptAndLoadingFails()
         {
-            const string newer = "{ \"SchemaVersion\": 4, \"CampaignRevision\": 9 }";
+            const string newer = "{ \"SchemaVersion\": 5, \"CampaignRevision\": 9 }";
             Directory.CreateDirectory(_dir);
             File.WriteAllText(Main, newer);
 
@@ -318,7 +321,7 @@ namespace DarkwoodExtraction.Persistence.Tests
         [Fact]
         public void ANewerBackupIsKeptBeforeItIsRotatedAway()
         {
-            const string newer = "{ \"SchemaVersion\": 4 }";
+            const string newer = "{ \"SchemaVersion\": 5 }";
             Open().ApplyProfileMutation(AddCredit, 1);
             File.WriteAllText(Previous, newer);
             var store = Open();

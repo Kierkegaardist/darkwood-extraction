@@ -11,6 +11,7 @@ namespace DarkwoodExtraction.Domain.Services
     public static class RaidSettlementCalculator
     {
         private const int StandingBonusHvt = 1;
+        private const int MaxRawEssencePerExtraction = 4;
 
         /// <summary>
         /// Settles the active run and returns the updated copy of the profile: inventory, contracts, standing,
@@ -21,6 +22,9 @@ namespace DarkwoodExtraction.Domain.Services
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             if (catalog == null) throw new ArgumentNullException(nameof(catalog));
+
+            if (profile.ActiveSiege != null)
+                throw new InvalidRunTransitionException($"Run '{runId}' cannot be settled while siege '{profile.ActiveSiege.SiegeId}' is {profile.ActiveSiege.Status}.");
 
             var record = FindRecord(profile, runId);
             if (record != null)
@@ -85,6 +89,8 @@ namespace DarkwoodExtraction.Domain.Services
                         + (facts.LastTransmissionIntercepted ? catalog.Trader.StandingBonusLastTransmission : 0)
                         + (facts.NightfallReached ? catalog.Trader.StandingBonusNightExtraction : 0)
                         + (facts.HvtDefeated ? StandingBonusHvt : 0);
+                    report.RawEssenceEarned = RawEssenceFor(facts);
+                    updated.Hideout.RawEssence += report.RawEssenceEarned;
                     break;
 
                 case RunOutcomeKind.KilledInAction:
@@ -117,6 +123,8 @@ namespace DarkwoodExtraction.Domain.Services
                 case RunOutcomeKind.Refunded:
                     BringHome(updated, run.DeployedLoadout, catalog);
                     RestoreDeployedPouch(updated, run.DeployedSecurePouch, catalog);
+                    // Every other outcome uses up the treatment that was deployed.
+                    updated.Hideout.PreparedEmergencyTreatment |= run.EmergencyTreatmentDeployed;
                     break;
 
                 default:
@@ -162,6 +170,7 @@ namespace DarkwoodExtraction.Domain.Services
                 VaultsUnlocked = report.VaultsUnlocked,
                 VaultIdsUnlocked = new List<string>(report.VaultIdsUnlocked),
                 SecuredItemCount = report.SecuredItemCount,
+                RawEssenceEarned = report.RawEssenceEarned,
                 CompletedUtc = DateTime.UtcNow
             });
             // At least the latest run must stay: it is what makes a repeated settlement recognisable.
@@ -199,10 +208,21 @@ namespace DarkwoodExtraction.Domain.Services
                 VaultsUnlocked = record.VaultsUnlocked,
                 VaultIdsUnlocked = new List<string>(record.VaultIdsUnlocked ?? new List<string>()),
                 SecuredItemCount = record.SecuredItemCount,
+                RawEssenceEarned = record.RawEssenceEarned,
                 EstimatedHaulValue = record.EstimatedHaulValue,
                 LostKitValue = record.LostKitValue,
                 StandingDelta = record.StandingDelta
             };
+        }
+
+        /// <summary>One for getting out alive, and one for each notable feat, up to the limit.</summary>
+        private static int RawEssenceFor(CapturedRaidFacts facts)
+        {
+            return Math.Min(MaxRawEssencePerExtraction, 1
+                + (facts.HvtDefeated ? 1 : 0)
+                + (facts.LastTransmissionIntercepted ? 1 : 0)
+                + (facts.VaultsUnlocked > 0 ? 1 : 0)
+                + (facts.NightfallReached ? 1 : 0));
         }
 
         /// <summary>The captured facts, completed from the ledger for runs that were captured without them.</summary>

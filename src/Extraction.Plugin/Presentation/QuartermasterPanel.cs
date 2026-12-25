@@ -15,7 +15,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
     /// <summary>Merchant and hideout dossier: trade, contracts, station upgrades and the call-in radio.</summary>
     internal sealed class QuartermasterPanel
     {
-        private enum Tab
+        internal enum Tab
         {
             Buy = 0,
             Sell = 1,
@@ -29,6 +29,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const int MaxBuyQuantity = 20;
         private const int CallInRadioLevel = 2;
         private const string RadioUpgradeId = "field_radio";
+        private const string MedUpgradeId = "med_station";
 
         private static readonly string[] TabLabels = { "BUY", "SELL", "CONTRACTS", "UPGRADES", "RADIO" };
 
@@ -91,16 +92,23 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal void Show()
         {
-            // Shown again while open is a refresh: the reader keeps their tab, scroll position and status.
+            Show(Tab.Buy);
+        }
+
+        internal void Show(Tab initialTab)
+        {
             if (IsVisible)
             {
-                Refresh();
+                if (_tab != initialTab)
+                    SetTab(initialTab);
+                else
+                    Refresh();
                 return;
             }
             _quantities.Clear();
             _root.SetActive(true);
             SetStatus(string.Empty, true);
-            SetTab(Tab.Buy);
+            SetTab(initialTab);
         }
 
         internal void Hide()
@@ -317,6 +325,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void FillUpgrades(CampaignProfile profile)
         {
+            AddTreatmentRow(profile);
             var service = PluginServices.Upgrades;
             var definitions = service != null ? service.GetDefinitions() : null;
             if (definitions == null || definitions.Count == 0)
@@ -340,7 +349,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var next = level >= definition.MaxLevel ? null : FindLevel(definition, level + 1);
             string name = definition.DisplayName.ToUpperInvariant();
 
-            // Five stations fill the list; the sixth is reached by scrolling.
+            // The treatment card and four stations fill the list; the rest is reached by scrolling.
             var row = SovietUiStyle.CreateRow(_rows, 116f, SovietUiStyle.RowTint);
             AddText(row, name, 20, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 440f, 26f);
             AddText(row, "LV " + level + " / " + definition.MaxLevel, 18, SovietUiStyle.MossBright, FontStyle.Bold, 470f, 9f, 180f, 24f);
@@ -379,6 +388,49 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 AddText(row, reason, 14, SovietUiStyle.BloodBright, FontStyle.Normal, 1020f, 66f, 180f, 46f);
         }
 
+        /// <summary>One treatment can be prepared at a time; it leaves with the next deployment.</summary>
+        private void AddTreatmentRow(CampaignProfile profile)
+        {
+            var service = PluginServices.Upgrades;
+            int level = service != null ? service.GetCurrentLevel(profile, MedUpgradeId) : profile.Upgrades != null ? profile.Upgrades.MedStationLevel : 0;
+            bool prepared = IsTreatmentPrepared(profile);
+            var modifiers = HideoutPower.Modifiers(profile);
+            int cost = HideoutPower.Cost(profile, HideoutPower.TreatmentCost);
+
+            var row = SovietUiStyle.CreateRow(_rows, 116f, prepared ? SovietUiStyle.Alpha(SovietUiStyle.Moss, 0.5f) : SovietUiStyle.RowTint);
+            AddText(row, "MED STATION \u2014 EMERGENCY TREATMENT", 20, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 800f, 26f);
+            AddText(row, "TRIGGERS AT " + Percent(modifiers.EmergencyTriggerHealthFraction) + " HP, HEALS +" + Percent(modifiers.EmergencyHealFraction),
+                17, SovietUiStyle.MossBright, FontStyle.Bold, 14f, 38f, 800f, 24f);
+            AddText(row, "Goes with you when you deploy: returned if the deployment is refunded, consumed once you are in the raid.",
+                15, SovietUiStyle.Ash, FontStyle.Italic, 14f, 66f, 800f, 42f);
+
+            if (level < 1 || prepared)
+            {
+                var status = SovietUiStyle.CreateText("Status", row, prepared ? "PREPARED FOR NEXT RAID" : "LOCKED \u2014 MED STATION LV 1", 18,
+                    prepared ? SovietUiStyle.MossBright : SovietUiStyle.Ember, TextAnchor.MiddleRight, FontStyle.Bold);
+                SovietUiStyle.FitText(status, 12);
+                SovietUiStyle.TopLeft(status.rectTransform, 830f, 14f, 366f, 48f);
+                return;
+            }
+
+            string refusal = HideoutPower.PowerRefusal(profile, cost)
+                ?? HideoutPower.Refusal(PluginServices.HideoutActions?.QuotePrepareEmergencyTreatment(profile));
+            AddButton(row, "[PREPARE (" + cost + " FUEL)]", SovietUiStyle.Moss, SovietUiStyle.Bone, refusal == null, 940f, 14f, 256f, 48f,
+                () => Request(c => c.RequestPrepareEmergencyTreatment(), p => IsTreatmentPrepared(p).ToString(), "EMERGENCY TREATMENT PREPARED (-" + cost + " FUEL)", "TREATMENT REFUSED"));
+            if (refusal != null)
+                AddText(row, refusal, 15, SovietUiStyle.BloodBright, FontStyle.Bold, 940f, 68f, 256f, 40f).alignment = TextAnchor.UpperCenter;
+        }
+
+        private static bool IsTreatmentPrepared(CampaignProfile profile)
+        {
+            return profile != null && profile.Hideout != null && profile.Hideout.PreparedEmergencyTreatment;
+        }
+
+        private static string Percent(float fraction)
+        {
+            return Mathf.RoundToInt(fraction * 100f) + "%";
+        }
+
         private static UpgradeLevelCost FindLevel(HideoutUpgradeDefinition definition, int level)
         {
             return definition.Levels != null ? definition.Levels.Find(l => l != null && l.Level == level) : null;
@@ -410,6 +462,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
 
             int cost = catalog.RadioCallInCost;
+            int fuel = HideoutPower.Cost(profile, HideoutPower.RadioCost);
+            string price = cost + " CR + " + fuel + " FUEL";
+            string unpowered = HideoutPower.PowerRefusal(profile, fuel);
             foreach (var merchant in catalog.Merchants)
             {
                 if (merchant == null)
@@ -422,9 +477,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 AddText(row, name + " — " + merchant.RoleTag, 21, SovietUiStyle.Bone, FontStyle.Bold, 16f, 12f, 880f, 30f);
                 AddText(row, "PAYS " + BonusTag(merchant) + ": " + Specialties(merchant), 17, SovietUiStyle.MossBright, FontStyle.Bold, 16f, 50f, 880f, 26f);
                 AddText(row, "\"" + merchant.Greeting + "\"", 16, SovietUiStyle.Ash, FontStyle.Italic, 16f, 84f, 880f, 44f);
-                AddButton(row, visiting ? "[VISITING NOW]" : "[SUMMON (" + cost + " CR)]", visiting ? SovietUiStyle.SurfaceRow : SovietUiStyle.Moss,
-                    SovietUiStyle.Bone, !visiting && profile.Credits >= cost, 940f, 42f, 250f, 60f,
-                    () => Request(c => c.RequestCallMerchant(merchantId), ActiveMerchantId, name + " IS ON THE WAY (-" + cost + " CR)", "NO ANSWER ON THE RADIO"));
+                string refusal = null;
+                if (!visiting)
+                {
+                    refusal = unpowered ?? (profile.Credits < cost ? "NOT ENOUGH CREDITS" : null)
+                        ?? HideoutPower.Refusal(PluginServices.HideoutActions?.QuoteRadioCallIn(profile, merchantId));
+                }
+                AddButton(row, visiting ? "[VISITING NOW]" : "[SUMMON]\n" + price, visiting ? SovietUiStyle.SurfaceRow : SovietUiStyle.Moss,
+                    SovietUiStyle.Bone, !visiting && refusal == null, 940f, 24f, 250f, 60f,
+                    () => Request(c => c.RequestCallMerchant(merchantId), ActiveMerchantId, name + " IS ON THE WAY (-" + cost + " CR, -" + fuel + " FUEL)", "NO ANSWER ON THE RADIO"));
+                if (!visiting)
+                    AddText(row, refusal ?? "GEN ON", 15, refusal != null ? SovietUiStyle.BloodBright : SovietUiStyle.MossBright, FontStyle.Bold, 940f, 90f, 250f, 40f).alignment = TextAnchor.UpperCenter;
             }
         }
 

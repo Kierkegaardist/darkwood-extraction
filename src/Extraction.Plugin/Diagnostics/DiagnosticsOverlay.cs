@@ -121,6 +121,30 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
                         .Append("   Flags ").AppendLine(profile.UnlockedFlags != null ? profile.UnlockedFlags.Count.ToString() : "0");
                 }
 
+                if (profile != null && profile.Hideout != null)
+                {
+                    var h = profile.Hideout;
+                    var maxCap = PluginServices.GeneratorFuel != null
+                        ? PluginServices.GeneratorFuel.GetMaxFuelCapacity(profile)
+                        : DarkwoodExtraction.Domain.Campaign.HideoutState.BaseGeneratorCapacity;
+                    var genOn = PluginServices.GeneratorFuel != null
+                        ? PluginServices.GeneratorFuel.IsGeneratorOn(profile)
+                        : (h.GeneratorOn && h.GeneratorFuelUnits > 0);
+                    var perks = PluginServices.OvenPerks;
+                    var sRank = perks != null ? perks.GetPerkRank(profile, "survivor") : 0;
+                    var scRank = perks != null ? perks.GetPerkRank(profile, "scavenger") : 0;
+                    var eRank = perks != null ? perks.GetPerkRank(profile, "engineer") : 0;
+                    sb.Append("Generator ").Append(h.GeneratorFuelUnits).Append('/').Append(maxCap)
+                        .Append(genOn ? " [ON]" : " [OFF]")
+                        .Append("   Essence ").Append(h.RawEssence).Append("R/").Append(h.CookedEssence).Append('C')
+                        .Append("   Perks S").Append(sRank).Append("/Sc").Append(scRank).Append("/E").Append(eRank);
+                    if (c.Phase == SessionPhase.InRaid && run != null && run.EmergencyTreatmentDeployed)
+                        sb.Append("   Med: DEPLOYED");
+                    else if (c.Phase == SessionPhase.Hideout && h.PreparedEmergencyTreatment)
+                        sb.Append("   Med: READY");
+                    sb.AppendLine();
+                }
+
                 var pouch = PluginServices.SecurePouch;
                 if (pouch != null)
                 {

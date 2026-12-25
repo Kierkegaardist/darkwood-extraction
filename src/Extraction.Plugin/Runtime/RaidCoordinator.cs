@@ -81,6 +81,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
         private SerializedInventory _frozenPouch;
         private float _nextMirrorRetryAt;
         private bool _activationMirrorPending;
+        private bool _emergencyTreatmentArmed;
+        private bool _emergencyTreatmentTriggered;
 
         public RaidCoordinator(IDiagnosticsService diagnostics)
         {
@@ -424,16 +426,19 @@ namespace DarkwoodExtraction.Plugin.Runtime
             CommitBeforePanel();
             try
             {
-                var result = PluginServices.MerchantRotation.CallMerchant(merchantId);
+                var result = PluginServices.HideoutActions != null
+                    ? PluginServices.HideoutActions.CallMerchant(merchantId)
+                    : null;
                 if (result == null || !result.Success)
                 {
-                    SetError(result != null ? result.Message : "Could not reach merchant.");
+                    SetError(result != null ? result.Feedback : "Could not reach merchant.");
                 }
                 else
                 {
                     LastError = string.Empty;
                     Guarded("merchant.swap", () => PluginServices.Hideout?.RefreshActiveMerchant());
-                    TellPlayer(result.Message);
+                    Guarded("projection.gen", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(CurrentProfile));
+                    TellPlayer(result.Feedback);
                 }
             }
             catch (Exception ex)
@@ -468,6 +473,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     Guarded("pouch.sync", () => PluginServices.SecurePouch?.InitializeForHideout(CurrentProfile));
                     if (ReapplyHomeAfterMutation(true))
                         TellPlayer(result.Message);
+                    Guarded("projection.refresh", () => PluginServices.HideoutProjection?.RefreshAll(CurrentProfile));
                 }
             }
             catch (Exception ex)
@@ -736,6 +742,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         private void CompleteEntryIntoRaidAfterActivation()
         {
+            _emergencyTreatmentArmed = CurrentProfile?.ActiveRun?.EmergencyTreatmentDeployed ?? false;
+            _emergencyTreatmentTriggered = false;
             _previousDaylight = PluginServices.RaidClock.RemainingDaylightSeconds;
             LightPhase = PluginServices.RaidClock.CurrentLightPhase;
             ReleaseInput();
@@ -1089,38 +1097,229 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         public void NotifyPlayerDamaged(long sessionGenerationId)
         {
+            if (!IsSessionCurrent(sessionGenerationId) || Phase != SessionPhase.InRaid
+                || PlayerPhase != PlayerPhase.Alive || _settlement != null)
+                return;
+            TryTriggerEmergencyTreatment();
+        }
+
+        private void TryTriggerEmergencyTreatment()
+        {
+            if (!_emergencyTreatmentArmed || _emergencyTreatmentTriggered
+                || Phase != SessionPhase.InRaid || PlayerPhase != PlayerPhase.Alive || _settlement != null)
+                return;
+            var player = Player.Instance;
+            if (player == null || IsPlayerDyingOrDead() || player.Health <= 0f || player.maxHealth <= 0f)
+                return;
+            var mods = PluginServices.OvenPerks?.ResolveModifiers(CurrentProfile) ?? HideoutPerkModifiers.Default;
+            if (player.Health / player.maxHealth > mods.EmergencyTriggerHealthFraction)
+                return;
+
+            // Latch before applying healing so re-entrant health callbacks cannot fire twice.
+            _emergencyTreatmentTriggered = true;
+            _emergencyTreatmentArmed = false;
+            var restored = Mathf.Min(player.maxHealth, player.Health + player.maxHealth * mods.EmergencyHealFraction);
+            player.setHealth(restored);
+            ShowBanner("EMERGENCY TREATMENT TRIGGERED");
+            _diagnostics.LogInfo("[Coordinator] Emergency treatment triggered: healed to "
+                + restored.ToString("0.#") + "/" + player.maxHealth.ToString("0.#") + ".");
         }
 
         public void RequestOpenGenerator()
         {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            CommitBeforePanel();
+            LastError = string.Empty;
+            Present(p => p.ShowGenerator());
         }
 
         public void RequestOpenOven()
         {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            CommitBeforePanel();
+            LastError = string.Empty;
+            Present(p => p.ShowOven());
         }
 
         public void RequestOpenMedStation()
         {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            CommitBeforePanel();
+            LastError = string.Empty;
+            OpenQuartermasterTab(QuartermasterPanel.Tab.Upgrades);
+        }
+
+        private void OpenQuartermasterTab(QuartermasterPanel.Tab tab)
+        {
+            if (PluginServices.Presentation is RaidPresentationController controller)
+                Guarded("presentation", () => controller.ShowQuartermaster(tab));
+            else
+                Present(p => p.ShowQuartermaster());
         }
 
         public void RequestSetGeneratorPower(bool turnOn)
         {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            try
+            {
+                var result = PluginServices.HideoutActions?.SetGeneratorPower(turnOn);
+                if (result == null || !result.Success)
+                {
+                    SetError(result != null ? result.Feedback : "Generator control unavailable.");
+                }
+                else
+                {
+                    LastError = string.Empty;
+                    Guarded("projection.gen", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(CurrentProfile));
+                    Guarded("bench.refresh", () => PluginServices.InventoryBridge?.RefreshCraftingAndRepairUi());
+                    TellPlayer(result.Feedback);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Generator toggle failed: " + ex.Message);
+            }
+            RefreshOpenPanels();
         }
 
         public void RequestRefuelGenerator(NativeItemReference source)
         {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            if (!SyncHideoutBeforeMutation("refuel generator"))
+            {
+                RefreshOpenPanels();
+                return;
+            }
+            try
+            {
+                var home = PluginServices.InventoryBridge.CaptureHomeInventory();
+                var result = PluginServices.HideoutActions?.RefuelGenerator(home, source);
+                if (result == null || !result.Success)
+                {
+                    SetError(result != null ? result.Feedback : "Refueling refused.");
+                }
+                else
+                {
+                    LastError = string.Empty;
+                    var applied = !result.RequiresInventoryRefresh || ReapplyHomeAfterMutation(false);
+                    Guarded("projection.gen", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(CurrentProfile));
+                    Guarded("bench.refresh", () => PluginServices.InventoryBridge?.RefreshCraftingAndRepairUi());
+                    if (applied)
+                        TellPlayer(result.Feedback);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Refueling failed: " + ex.Message);
+            }
+            RefreshOpenPanels();
         }
 
         public void RequestPrepareEmergencyTreatment()
         {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            try
+            {
+                var result = PluginServices.HideoutActions?.PrepareEmergencyTreatment();
+                if (result == null || !result.Success)
+                {
+                    SetError(result != null ? result.Feedback : "Emergency treatment preparation refused.");
+                }
+                else
+                {
+                    LastError = string.Empty;
+                    Guarded("projection.gen", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(CurrentProfile));
+                    Guarded("bench.refresh", () => PluginServices.InventoryBridge?.RefreshCraftingAndRepairUi());
+                    TellPlayer(result.Feedback);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Emergency treatment failed: " + ex.Message);
+            }
+            RefreshOpenPanels();
         }
 
         public void RequestCookEssenceBatch()
         {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            try
+            {
+                var result = PluginServices.HideoutActions?.CookEssenceBatch();
+                if (result == null || !result.Success)
+                {
+                    SetError(result != null ? result.Feedback : "Essence cooking refused.");
+                }
+                else
+                {
+                    LastError = string.Empty;
+                    Guarded("projection.gen", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(CurrentProfile));
+                    Guarded("bench.refresh", () => PluginServices.InventoryBridge?.RefreshCraftingAndRepairUi());
+                    TellPlayer(result.Feedback);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Essence cooking failed: " + ex.Message);
+            }
+            RefreshOpenPanels();
         }
 
         public void RequestUnlockPerk(string branchId, int rank)
         {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            try
+            {
+                var result = PluginServices.HideoutActions?.UnlockPerk(branchId, rank);
+                if (result == null || !result.Success)
+                {
+                    SetError(result != null ? result.Feedback : "Perk unlock refused.");
+                }
+                else
+                {
+                    LastError = string.Empty;
+                    Guarded("stats.projection", () => PluginServices.Hideout?.ApplyHideoutStatsProjection());
+                    Guarded("projection.gen", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(CurrentProfile));
+                    TellPlayer(result.Feedback);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Perk unlock failed: " + ex.Message);
+            }
+            RefreshOpenPanels();
         }
 
         public void RequestOpenSecurePouch()
@@ -1267,6 +1466,19 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     }
                     else if (kind == InteractionKind.QuartermasterHatch)
                         PluginServices.Presentation.ShowQuartermaster();
+                    else if (kind == InteractionKind.HideoutGenerator)
+                        RequestOpenGenerator();
+                    else if (kind == InteractionKind.HideoutOven)
+                        RequestOpenOven();
+                    else if (kind == InteractionKind.HideoutFieldRadio)
+                    {
+                        CommitBeforePanel();
+                        OpenQuartermasterTab(QuartermasterPanel.Tab.Radio);
+                    }
+                    else if (kind == InteractionKind.HideoutMedStation)
+                        RequestOpenMedStation();
+                    else if (kind == InteractionKind.HideoutSecureBox)
+                        RequestOpenSecurePouch();
                 }
                 else if (Phase == SessionPhase.InRaid && PlayerPhase == PlayerPhase.Alive)
                 {
@@ -1529,6 +1741,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 if (Phase == SessionPhase.InRaid && IsPlayerDyingOrDead())
                     NotifyPlayerDying(gen);
                 if (PlayerPhase == PlayerPhase.Alive)
+                    Guarded("treatment.poll", TryTriggerEmergencyTreatment);
+                if (PlayerPhase == PlayerPhase.Alive)
                 {
                     TickWhileInRaid(gen, "pouch", () => PluginServices.SecurePouch?.Tick(gen, delta));
                     TickWhileInRaid(gen, "vault", () => PluginServices.Vaults?.Tick(gen, delta));
@@ -1619,6 +1833,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 Vault = PluginServices.Vaults?.HudState ?? new VaultHudState(),
                 SecurePouchCapacity = PluginServices.SecurePouch != null ? PluginServices.SecurePouch.Capacity : 0,
                 SecurePouchUsedSlots = InventoryOperations.EnumerateItems(PluginServices.SecurePouch?.CurrentSnapshot).Count(),
+                EmergencyTreatmentReady = _emergencyTreatmentArmed,
+                EmergencyTreatmentTriggered = _emergencyTreatmentTriggered,
                 BoundaryDamageActive = (PluginServices.SectorContainment as DarkwoodExtraction.Plugin.Raid.BiomeRaidSector)?.IsBoundaryDamageActive ?? false,
                 Extracts = points,
                 LastTransmission = transmission
@@ -1972,6 +2188,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
             _frozenPouch = null;
             _nextMirrorRetryAt = 0f;
             _activationMirrorPending = false;
+            _emergencyTreatmentArmed = false;
+            _emergencyTreatmentTriggered = false;
             _previousDaylight = 0f;
             ActiveRaid = null;
             LightPhase = LightPhase.Day;

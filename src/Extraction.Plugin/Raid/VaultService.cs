@@ -580,7 +580,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             // Taken after the lease, which brings the player to a halt.
             _channelStart = player.transform.position;
             _channelStartHealth = player.Health;
-            _channelDuration = _vault.UnlockChannelSeconds > 0f ? _vault.UnlockChannelSeconds : DefaultChannelSeconds;
+            float baseDuration = _vault.UnlockChannelSeconds > 0f ? _vault.UnlockChannelSeconds : DefaultChannelSeconds;
+            float delta = PluginServices.OvenPerks?.ResolveModifiers(PluginServices.Coordinator?.CurrentProfile).VaultUnlockDurationDeltaSeconds ?? 0f;
+            _channelDuration = Mathf.Max(0.5f, baseDuration + delta);
             HudState.UnlockProgress01 = 0f;
             HudState.UnlockRemainingSeconds = _channelDuration;
             HudState.State = VaultLifecycleState.Unlocking;

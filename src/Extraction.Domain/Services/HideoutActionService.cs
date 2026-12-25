@@ -1,0 +1,815 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Contracts;
+using DarkwoodExtraction.Domain.Economy;
+using DarkwoodExtraction.Domain.Inventory;
+using DarkwoodExtraction.Domain.Raids;
+
+namespace DarkwoodExtraction.Domain.Services
+{
+    /// <summary>
+    /// The only committer of generator, oven, med station, radio and powered workbench actions. Every action is
+    /// worked out on copies and saved in one write, so fuel, credits, essence and items change together or not at all.
+    /// </summary>
+    public sealed class HideoutActionService : IHideoutActionService
+    {
+        private const string GasolineTypeId = "gasoline";
+        private const float DurabilityEpsilon = 0.001f;
+        private const double UnitEpsilon = 1e-4;
+
+        private const string NoProfile = "No campaign is loaded.";
+        private const string Busy = "The hideout is closed while a raid or siege is unresolved.";
+        private const string NoInventory = "The hideout inventory could not be read.";
+
+        private readonly ICampaignStore _store;
+        private readonly ContentCatalog _catalog;
+        private readonly IGeneratorFuelService _fuelService;
+        private readonly IOvenPerkService _perkService;
+
+        public HideoutActionService(ICampaignStore store, ContentCatalog catalog, IGeneratorFuelService fuelService, IOvenPerkService perkService)
+        {
+            _store = store ?? throw new ArgumentNullException(nameof(store));
+            _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+            _fuelService = fuelService ?? throw new ArgumentNullException(nameof(fuelService));
+            _perkService = perkService ?? throw new ArgumentNullException(nameof(perkService));
+        }
+
+        // ---- generator -------------------------------------------------------------------------
+
+        public HideoutActionQuote QuoteToggleGenerator(CampaignProfile profile, bool turnOn)
+        {
+            profile = WithHideout(profile);
+            var quote = NewQuote(profile, HideoutActionKind.ToggleGenerator);
+            return Decide(quote, BusyReason(profile)
+                ?? (turnOn && _fuelService.GetCurrentFuelUnits(profile) <= 0 ? "The generator has no fuel." : null));
+        }
+
+        public HideoutActionResult SetGeneratorPower(bool turnOn)
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = QuoteToggleGenerator(profile, turnOn);
+            if (!quote.Allowed)
+                return Fail(quote, profile);
+
+            var message = turnOn ? "Generator running." : "Generator off.";
+            if (profile.Hideout.GeneratorOn == turnOn)
+            {
+                // Already so. Nothing to save.
+                return HideoutActionResult.Ok(quote.Action, profile.CampaignRevision, 0, _fuelService.GetCurrentFuelUnits(profile),
+                    turnOn, message, 0, profile.Credits);
+            }
+            var updated = profile.Clone();
+            updated.Hideout.GeneratorOn = turnOn;
+            return Commit(quote.Action, profile, updated, message);
+        }
+
+        public HideoutActionQuote QuoteRefuelGenerator(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference source)
+        {
+            profile = WithHideout(profile);
+            return QuoteRefuel(profile, CopyHome(profile, currentHome), source, out _);
+        }
+
+        public HideoutActionResult RefuelGenerator(HomeInventorySnapshot currentHome, NativeItemReference source)
+        {
+            var profile = WithHideout(_store.Current);
+            var home = CopyHome(profile, currentHome);
+            var quote = QuoteRefuel(profile, home, source, out var slot);
+            if (!quote.Allowed)
+                return Fail(quote, profile);
+
+            var remaining = FuelDurability(slot.Item) - quote.FuelDelta * GeneratorFuelService.DurabilityPerFuelUnit;
+            if (remaining <= DurabilityEpsilon)
+                slot.Item = null;
+            else
+                slot.Item.Durability = remaining;
+
+            var updated = profile.Clone();
+            updated.Hideout.GeneratorFuelUnits = _fuelService.GetCurrentFuelUnits(profile) + quote.FuelDelta;
+            return Commit(quote.Action, profile, updated, $"Added {quote.FuelDelta} fuel to the generator.", home);
+        }
+
+        private HideoutActionQuote QuoteRefuel(CampaignProfile profile, HomeInventorySnapshot home, NativeItemReference source, out SerializedSlot slot)
+        {
+            slot = null;
+            var refusal = BusyReason(profile) ?? (home == null ? NoInventory : null);
+            if (refusal == null)
+                refusal = LocateGasoline(home, source, out slot);
+            if (refusal != null)
+                return Decide(NewQuote(profile, HideoutActionKind.RefuelGenerator), refusal);
+
+            var durability = FuelDurability(slot.Item);
+            var quote = _fuelService.QuoteRefuel(profile, durability);
+            if (quote.Allowed)
+            {
+                var used = quote.FuelDelta * GeneratorFuelService.DurabilityPerFuelUnit;
+                quote.MaterialDeltas.Add(new HideoutMaterialDelta
+                {
+                    TypeId = slot.Item.TypeId,
+                    Amount = durability - used <= DurabilityEpsilon ? -1 : 0,
+                    DurabilityFraction = used / GeneratorFuelService.GasolineNominalDurability,
+                    NativeDurabilityDelta = -used
+                });
+            }
+            return quote;
+        }
+
+        private static string LocateGasoline(HomeInventorySnapshot home, NativeItemReference source, out SerializedSlot slot)
+        {
+            var refusal = Locate(home, source, out slot, out _);
+            if (refusal != null)
+                return refusal;
+            var item = slot.Item;
+            if (item.IsRecipe || !string.Equals(item.TypeId, GasolineTypeId, StringComparison.Ordinal))
+                return "Only gasoline can fuel the generator.";
+            if (InventoryOperations.IsIssued(item))
+                return "Issued recovery gear cannot be used as fuel.";
+            // Cans do not stack. One durability for several cans would not say how much fuel each holds.
+            return item.Amount == 1 ? null : "Split the stack and pour one can at a time.";
+        }
+
+        private static float FuelDurability(SerializedItem can)
+        {
+            return can.Durability < 0f
+                ? GeneratorFuelService.GasolineNominalDurability
+                : Math.Min(GeneratorFuelService.GasolineNominalDurability, can.Durability);
+        }
+
+        // ---- radio -----------------------------------------------------------------------------
+
+        public HideoutActionQuote QuoteRadioCallIn(CampaignProfile profile, string merchantId)
+        {
+            profile = WithHideout(profile);
+            var quote = NewQuote(profile, HideoutActionKind.RadioCallIn, GeneratorFuelService.BaseRadioFuelCost);
+            quote.CreditsCost = MerchantRotationService.CallInCredits(_catalog);
+            return Decide(quote, MerchantRotationService.CallInRefusal(profile, _catalog, _fuelService, merchantId));
+        }
+
+        public HideoutActionResult CallMerchant(string merchantId)
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = QuoteRadioCallIn(profile, merchantId);
+            return quote.Allowed
+                ? Commit(quote.Action, profile, MerchantRotationService.ApplyCallIn(profile, _catalog, _fuelService, merchantId),
+                    MerchantRotationService.CallInMessage(_catalog, merchantId), merchantChanged: true)
+                : Fail(quote, profile);
+        }
+
+        // ---- powered crafting ------------------------------------------------------------------
+
+        public HideoutActionQuote QuotePoweredCraft(CampaignProfile profile, HomeInventorySnapshot currentHome, PoweredRecipeSpec recipe)
+        {
+            return SimulateCraft(WithHideout(profile), currentHome, recipe, out _);
+        }
+
+        public HideoutActionResult ExecutePoweredCraft(HomeInventorySnapshot currentHome, PoweredRecipeSpec recipe)
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = SimulateCraft(profile, currentHome, recipe, out var home);
+            if (!quote.Allowed)
+                return Fail(quote, profile);
+
+            var updated = profile.Clone();
+            GeneratorFuelService.Spend(updated, quote.ResolvedFuelCost);
+            return Commit(quote.Action, profile, updated, $"Crafted {DisplayName(recipe.OutputTypeId)}.", home);
+        }
+
+        /// <summary>Plays the whole craft through on a copy of the inventory, which is only valid if the quote is allowed.</summary>
+        private HideoutActionQuote SimulateCraft(CampaignProfile profile, HomeInventorySnapshot currentHome, PoweredRecipeSpec recipe, out HomeInventorySnapshot home)
+        {
+            home = CopyHome(profile, currentHome);
+            var level = RequiredWorkbenchLevel(recipe);
+            var quote = NewQuote(profile, HideoutActionKind.PoweredCraft,
+                level >= 3 ? GeneratorFuelService.BaseTier3CraftFuelCost
+                : level == 2 ? GeneratorFuelService.BaseTier2CraftFuelCost
+                : 0);
+
+            var refusal = BusyReason(profile)
+                ?? (home == null ? NoInventory : null)
+                ?? RecipeRefusal(recipe, level)
+                ?? (CapacityPlanResolver.Resolve(profile, _catalog).WorkbenchLevel < level ? $"This recipe needs workbench tier {level}." : null)
+                ?? GeneratorFuelService.PowerRefusal(_fuelService, profile, quote.ResolvedFuelCost);
+            if (refusal != null)
+                return Decide(quote, refusal);
+
+            foreach (var ingredient in recipe.Ingredients)
+            {
+                var partial = ingredient.DurabilityFraction < 1f;
+                quote.MaterialDeltas.Add(new HideoutMaterialDelta
+                {
+                    TypeId = ingredient.TypeId,
+                    Amount = -ingredient.Amount,
+                    DurabilityFraction = ingredient.DurabilityFraction,
+                    NativeDurabilityDelta = partial ? -ingredient.Amount * ingredient.DurabilityFraction * NominalDurability(ingredient.TypeId) : 0f
+                });
+            }
+            quote.Outputs.Add(new RecipeOutputSpec { TypeId = recipe.OutputTypeId, Amount = recipe.OutputAmount, InitialAmmo = recipe.InitialAmmo });
+            quote.Outputs.AddRange(Secondary(recipe).Select(o => new RecipeOutputSpec { TypeId = o.TypeId, Amount = o.Amount, InitialAmmo = o.InitialAmmo }));
+
+            var needs = recipe.Ingredients.Select(i => i.DurabilityFraction < 1f
+                ? new Need(i.TypeId, 0, i.Amount * (double)i.DurabilityFraction, false)
+                : new Need(i.TypeId, i.Amount, 0, false));
+            if (!TryConsume(home, needs, out var missing))
+                return Decide(quote, $"Not enough {DisplayName(missing)} of your own.");
+
+            foreach (var output in quote.Outputs)
+            {
+                var item = new SerializedItem { TypeId = output.TypeId, Amount = output.Amount, Ammo = Math.Max(0, output.InitialAmmo) };
+                if (ProfileTransaction.Place(item, _catalog, home.PlayerInventory, home.Hotbar) > 0)
+                    return Decide(quote, $"There is no room for {DisplayName(output.TypeId)}.");
+            }
+            return Decide(quote, null);
+        }
+
+        private string RecipeRefusal(PoweredRecipeSpec recipe, int level)
+        {
+            if (recipe == null)
+                return "No recipe was selected.";
+            if (level < 2)
+                return "This recipe does not need the generator.";
+            var wellFormed = recipe.OutputAmount > 0
+                && _catalog.FindItem(recipe.OutputTypeId) != null
+                && recipe.Ingredients != null && recipe.Ingredients.Count > 0
+                && recipe.Ingredients.All(i => i != null && i.Amount > 0 && i.DurabilityFraction > 0f)
+                && Secondary(recipe).All(o => o.Amount > 0 && _catalog.FindItem(o.TypeId) != null);
+            var allowed = wellFormed && (WhitelistMatches(recipe).Any()
+                || EconomyCalculator.ValidateNativeRecipeMarket(recipe.OutputTypeId, recipe.OutputAmount, recipe.InitialAmmo,
+                    recipe.Ingredients, recipe.SecondaryOutputs, _catalog));
+            return allowed ? null : "That cannot be crafted here.";
+        }
+
+        /// <summary>
+        /// The tier the recipe names, but never below the whitelist's tier for it or, for a native variant that the
+        /// whitelist does not list, below the lowest tier at which its product may be made at all.
+        /// </summary>
+        private int RequiredWorkbenchLevel(PoweredRecipeSpec recipe)
+        {
+            if (recipe == null)
+                return 0;
+            var listed = WhitelistMatches(recipe).ToList();
+            if (listed.Count == 0)
+                listed = Whitelist().Where(r => string.Equals(r.OutputTypeId, recipe.OutputTypeId, StringComparison.Ordinal)).ToList();
+            return listed.Count == 0 ? recipe.WorkbenchLevel : Math.Max(recipe.WorkbenchLevel, listed.Min(r => r.WorkbenchLevel));
+        }
+
+        private IEnumerable<RecipeWhitelistEntry> WhitelistMatches(PoweredRecipeSpec recipe)
+        {
+            var inputs = Signature(recipe.Ingredients);
+            var extras = Signature(recipe.SecondaryOutputs);
+            return Whitelist().Where(r => string.Equals(r.OutputTypeId, recipe.OutputTypeId, StringComparison.Ordinal)
+                && r.OutputAmount == recipe.OutputAmount
+                && r.InitialAmmo == recipe.InitialAmmo
+                && Signature(r.Ingredients) == inputs
+                && Signature(r.SecondaryOutputs) == extras);
+        }
+
+        private IEnumerable<RecipeWhitelistEntry> Whitelist()
+        {
+            return (_catalog.Recipes?.Recipes ?? new List<RecipeWhitelistEntry>()).Where(r => r != null);
+        }
+
+        private static string Signature(IEnumerable<RecipeIngredientSpec> ingredients)
+        {
+            return Join((ingredients ?? new List<RecipeIngredientSpec>()).Where(i => i != null)
+                .Select(i => FormattableString.Invariant($"{i.Amount * Math.Min(1f, i.DurabilityFraction):0.###} {i.TypeId}")));
+        }
+
+        private static string Signature(IEnumerable<RecipeOutputSpec> outputs)
+        {
+            return Join((outputs ?? new List<RecipeOutputSpec>()).Where(o => o != null)
+                .Select(o => FormattableString.Invariant($"{o.Amount} {o.TypeId} {o.InitialAmmo}")));
+        }
+
+        private static string Join(IEnumerable<string> parts)
+        {
+            return string.Join(" + ", parts.OrderBy(p => p, StringComparer.Ordinal));
+        }
+
+        private static List<RecipeOutputSpec> Secondary(PoweredRecipeSpec recipe)
+        {
+            return (recipe.SecondaryOutputs ?? new List<RecipeOutputSpec>()).Where(o => o != null).ToList();
+        }
+
+        // ---- powered repairs -------------------------------------------------------------------
+
+        /// <summary>
+        /// The price of a repair. Power buys the workbench discount, so it is only used at the hideout and only when
+        /// the discount lowers something. Any other repair is quoted unpowered at the full native price.
+        /// </summary>
+        public RepairQuote QuoteRepair(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference target,
+            IReadOnlyList<RepairRequirementEntry> originalRequirements, float targetMaxDurability, bool inHideout)
+        {
+            profile = WithHideout(profile);
+            var plan = CapacityPlanResolver.Resolve(profile, _catalog);
+            var original = CopyRequirements(originalRequirements);
+            var quote = new RepairQuote
+            {
+                CampaignRevision = profile?.CampaignRevision ?? 0,
+                TargetContainerKind = target?.ContainerKind ?? string.Empty,
+                TargetSlotIndex = target?.SlotIndex ?? -1,
+                TargetInstanceId = target?.InstanceId ?? string.Empty,
+                TargetTypeId = target?.TypeId ?? string.Empty,
+                TargetMaxDurability = targetMaxDurability,
+                InHideout = inHideout,
+                WorkbenchLevel = plan.WorkbenchLevel,
+                OriginalRequirements = original,
+                EffectiveRequirements = CopyRequirements(original)
+            };
+
+            var home = CopyHome(profile, currentHome);
+            SerializedSlot slot = null;
+            SerializedInventory container = null;
+            var refusal = profile == null ? NoProfile
+                : home == null ? NoInventory
+                : Locate(home, target, out slot, out container) ?? RepairTargetRefusal(slot.Item, targetMaxDurability);
+            if (slot != null)
+            {
+                quote.TargetContainerKind = KindOf(home, container);
+                quote.TargetSlotIndex = slot.Index;
+                quote.TargetInstanceId = slot.Item.InstanceId;
+                quote.TargetTypeId = slot.Item.TypeId;
+            }
+
+            if (inHideout)
+            {
+                quote.DiscountFraction = Math.Max(0f, Math.Min(0.9f, plan.RepairDiscountFraction));
+                var discounted = Discount(original, quote.DiscountFraction);
+                quote.DiscountReducesCost = original.Where((o, i) => discounted[i].Amount < o.Amount
+                    || discounted[i].DurabilityFraction < o.DurabilityFraction - 0.0001f).Any();
+                quote.BaseFuelCost = quote.DiscountReducesCost ? GeneratorFuelService.BaseRepairFuelCost : 0;
+                var fuelCost = _fuelService.ResolveFuelCost(profile, quote.BaseFuelCost);
+                quote.UsesGeneratorPower = quote.DiscountReducesCost
+                    && refusal == null
+                    && BusyReason(profile) == null
+                    && !InventoryOperations.IsIssued(slot.Item) // only the player's own gear gets the discount
+                    && _fuelService.IsPowerAvailable(profile, fuelCost);
+                if (quote.UsesGeneratorPower)
+                {
+                    quote.ResolvedFuelCost = fuelCost;
+                    quote.EffectiveRequirements = discounted;
+                }
+            }
+
+            if (refusal == null)
+            {
+                container.Slots.Remove(slot); // the item under repair is not a material
+                if (!TryConsume(home, RepairNeeds(quote.EffectiveRequirements), out var missing))
+                    refusal = $"Not enough {DisplayName(missing)} of your own.";
+            }
+            quote.CanExecute = refusal == null;
+            quote.RefusalReason = refusal ?? string.Empty;
+            return quote;
+        }
+
+        public HideoutActionResult ExecutePoweredRepair(HomeInventorySnapshot currentHome, RepairQuote quote)
+        {
+            const HideoutActionKind kind = HideoutActionKind.PoweredRepair;
+            var profile = WithHideout(_store.Current);
+            var refusal = BusyReason(profile);
+            if (refusal != null)
+                return Fail(kind, profile, refusal);
+            if (quote == null || !quote.InHideout || !quote.UsesGeneratorPower || !quote.CanExecute)
+                return Fail(kind, profile, "This is not a powered repair.");
+            if (quote.CampaignRevision != profile.CampaignRevision)
+                return Fail(kind, profile, "The campaign changed in the meantime. Try again.");
+
+            var fuelCost = _fuelService.ResolveFuelCost(profile, GeneratorFuelService.BaseRepairFuelCost);
+            refusal = GeneratorFuelService.PowerRefusal(_fuelService, profile, fuelCost);
+            if (refusal != null)
+                return Fail(kind, profile, refusal);
+
+            var home = CopyHome(profile, currentHome);
+            if (home == null)
+                return Fail(kind, profile, NoInventory);
+            if (string.IsNullOrEmpty(quote.TargetInstanceId))
+                return Fail(kind, profile, "No item was selected.");
+            refusal = Locate(home, new NativeItemReference
+            {
+                ContainerKind = quote.TargetContainerKind,
+                SlotIndex = quote.TargetSlotIndex,
+                InstanceId = quote.TargetInstanceId,
+                TypeId = quote.TargetTypeId
+            }, out var slot, out var container);
+            refusal = refusal
+                ?? (InventoryOperations.IsIssued(slot.Item) ? "Issued recovery gear cannot be repaired with generator power." : null)
+                ?? RepairTargetRefusal(slot.Item, quote.TargetMaxDurability);
+            if (refusal != null)
+                return Fail(kind, profile, refusal);
+
+            // Out of reach while the materials are taken, then back in the same slot.
+            container.Slots.Remove(slot);
+            if (!TryConsume(home, RepairNeeds(CopyRequirements(quote.EffectiveRequirements)), out var missing))
+                return Fail(kind, profile, $"Not enough {DisplayName(missing)} of your own.");
+            slot.Item.Durability = quote.TargetMaxDurability;
+            InventoryOperations.SetSlot(container, slot.Index, slot.Item);
+
+            var updated = profile.Clone();
+            GeneratorFuelService.Spend(updated, fuelCost);
+            return Commit(kind, profile, updated, $"Repaired {DisplayName(slot.Item.TypeId)}.", home);
+        }
+
+        private static string RepairTargetRefusal(SerializedItem item, float maxDurability)
+        {
+            if (!(maxDurability > 0f) || float.IsInfinity(maxDurability) || item.IsRecipe)
+                return "That cannot be repaired.";
+            return item.Durability < 0f || item.Durability >= maxDurability - DurabilityEpsilon
+                ? "That does not need repairs."
+                : null;
+        }
+
+        /// <summary>
+        /// The workbench discount, as the plugin's RepairCostScope applies it to native repairs. Whole items round
+        /// down but never below one. The smaller discount leaves amounts of one or two alone, unless nothing at all
+        /// would be saved; then one item comes off the first entry that can spare it.
+        /// </summary>
+        private static List<RepairRequirementEntry> Discount(List<RepairRequirementEntry> original, float discount)
+        {
+            var result = CopyRequirements(original);
+            if (discount <= 0f)
+                return result;
+            var keep = 1f - discount;
+            var smallestReduced = discount >= 0.25f ? 1 : 3;
+            var saved = false;
+            foreach (var entry in result)
+            {
+                if (entry.DurabilityFraction > 0f)
+                {
+                    entry.DurabilityFraction *= keep;
+                    saved = true;
+                }
+                else if (entry.Amount >= smallestReduced)
+                {
+                    // The margin absorbs float error.
+                    var lowered = Math.Max(1, (int)Math.Floor(entry.Amount * keep + 0.001f));
+                    saved |= lowered < entry.Amount;
+                    entry.Amount = lowered;
+                }
+            }
+            if (!saved)
+            {
+                var spare = result.FirstOrDefault(e => e.Amount >= 2);
+                if (spare != null)
+                    spare.Amount--;
+            }
+            return result;
+        }
+
+        private static List<RepairRequirementEntry> CopyRequirements(IEnumerable<RepairRequirementEntry> requirements)
+        {
+            return (requirements ?? Enumerable.Empty<RepairRequirementEntry>()).Where(r => r != null).Select(r => r.Clone()).ToList();
+        }
+
+        /// <summary>As in the game, a durability cost replaces the amount and is drained from one single item.</summary>
+        private static IEnumerable<Need> RepairNeeds(IEnumerable<RepairRequirementEntry> requirements)
+        {
+            return requirements.Select(r => r.DurabilityFraction > 0f
+                ? new Need(r.TypeId, 0, r.DurabilityFraction, true)
+                : new Need(r.TypeId, r.Amount, 0, false));
+        }
+
+        // ---- med station and oven --------------------------------------------------------------
+
+        public HideoutActionQuote QuotePrepareEmergencyTreatment(CampaignProfile profile)
+        {
+            profile = WithHideout(profile);
+            var quote = NewQuote(profile, HideoutActionKind.PrepareEmergencyTreatment, GeneratorFuelService.BaseEmergencyTreatmentFuelCost);
+            return Decide(quote, BusyReason(profile)
+                ?? ((profile.Upgrades?.MedStationLevel ?? 0) < 1 ? "Emergency treatment needs a Med Station." : null)
+                ?? (profile.Hideout.PreparedEmergencyTreatment ? "An emergency treatment is already prepared." : null)
+                ?? GeneratorFuelService.PowerRefusal(_fuelService, profile, quote.ResolvedFuelCost));
+        }
+
+        public HideoutActionResult PrepareEmergencyTreatment()
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = QuotePrepareEmergencyTreatment(profile);
+            if (!quote.Allowed)
+                return Fail(quote, profile);
+
+            var updated = profile.Clone();
+            updated.Hideout.PreparedEmergencyTreatment = true;
+            GeneratorFuelService.Spend(updated, quote.ResolvedFuelCost);
+            return Commit(quote.Action, profile, updated, "Emergency treatment prepared for the next raid.");
+        }
+
+        public HideoutActionQuote QuoteCookEssenceBatch(CampaignProfile profile)
+        {
+            profile = WithHideout(profile);
+            var quote = NewQuote(profile, HideoutActionKind.CookEssenceBatch, GeneratorFuelService.BaseOvenCookFuelCost);
+            quote.EssenceCost = quote.EssenceOutput = _perkService.GetCookBatchCount(profile);
+            return Decide(quote, BusyReason(profile)
+                ?? (quote.EssenceOutput < 1 ? "There is no Raw Essence to cook." : null)
+                ?? GeneratorFuelService.PowerRefusal(_fuelService, profile, quote.ResolvedFuelCost));
+        }
+
+        public HideoutActionResult CookEssenceBatch()
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = QuoteCookEssenceBatch(profile);
+            if (!quote.Allowed)
+                return Fail(quote, profile);
+
+            var updated = profile.Clone();
+            updated.Hideout.RawEssence -= quote.EssenceCost;
+            updated.Hideout.CookedEssence += quote.EssenceOutput;
+            GeneratorFuelService.Spend(updated, quote.ResolvedFuelCost);
+            return Commit(quote.Action, profile, updated, $"Cooked {quote.EssenceOutput} essence.");
+        }
+
+        public HideoutActionQuote QuoteUnlockPerk(CampaignProfile profile, string branchId, int rank)
+        {
+            profile = WithHideout(profile);
+            var quote = NewQuote(profile, HideoutActionKind.UnlockPerk);
+            quote.EssenceCost = FindPerk(branchId, rank)?.CookedEssenceCost ?? 0;
+            var allowed = _perkService.CanUnlockPerk(profile, branchId, rank, out var reason);
+            return Decide(quote, BusyReason(profile) ?? (allowed ? null : reason));
+        }
+
+        public HideoutActionResult UnlockPerk(string branchId, int rank)
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = QuoteUnlockPerk(profile, branchId, rank);
+            var perk = FindPerk(branchId, rank);
+            if (!quote.Allowed || perk == null)
+                return Fail(quote, profile);
+
+            var updated = profile.Clone();
+            updated.Hideout.CookedEssence -= quote.EssenceCost;
+            updated.Hideout.PerkRanks[perk.BranchId] = rank;
+            return Commit(quote.Action, profile, updated, $"{perk.Title} unlocked.");
+        }
+
+        private HideoutPerkDefinition FindPerk(string branchId, int rank)
+        {
+            return _perkService.GetAllPerks().FirstOrDefault(p => p.Rank == rank && string.Equals(p.BranchId, branchId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // ---- items -----------------------------------------------------------------------------
+
+        /// <summary>Whole items or, if <see cref="Units"/> is set, item durability counted in full items.</summary>
+        private struct Need
+        {
+            public readonly string TypeId;
+            public readonly int Amount;
+            public readonly double Units;
+            public readonly bool FromOneItem;
+
+            public Need(string typeId, int amount, double units, bool fromOneItem)
+            {
+                TypeId = typeId ?? string.Empty;
+                Amount = amount;
+                Units = units;
+                FromOneItem = fromOneItem;
+            }
+        }
+
+        /// <summary>
+        /// Takes owned materials, carried ones before stored ones and never issued gear. When it fails, the inventory
+        /// is left half used, so it only ever runs on copies.
+        /// </summary>
+        private bool TryConsume(HomeInventorySnapshot home, IEnumerable<Need> needs, out string missingTypeId)
+        {
+            // Whole items first, so that a partly drained item is not then taken for a whole one.
+            foreach (var need in needs.OrderBy(n => n.Units > 0 ? 1 : 0).ToList())
+            {
+                missingTypeId = need.TypeId;
+                if (!(need.Units > 0 ? TryDrain(home, need) : TryTake(home, need)))
+                    return false;
+            }
+            missingTypeId = null;
+            return true;
+        }
+
+        private bool TryTake(HomeInventorySnapshot home, Need need)
+        {
+            var left = need.Amount;
+            foreach (var inventory in Containers(home))
+            {
+                if (left <= 0)
+                    break;
+                var taken = Math.Min(left, ProfileTransaction.CountOwnedIn(inventory, need.TypeId, _catalog));
+                ProfileTransaction.TakeOwnedFrom(inventory, need.TypeId, taken, _catalog);
+                left -= taken;
+            }
+            return left <= 0;
+        }
+
+        private bool TryDrain(HomeInventorySnapshot home, Need need)
+        {
+            var nominal = NominalDurability(need.TypeId);
+            // The most worn item first, which leaves the fewest part-used items behind.
+            var sources = Containers(home).SelectMany(inventory => (inventory.Slots ?? new List<SerializedSlot>())
+                    .Where(s => s != null && IsOwned(s.Item, need.TypeId))
+                    .OrderBy(s => TopFraction(s.Item, nominal))
+                    .Select(s => new { Inventory = inventory, Slot = s }))
+                .ToList();
+            if (need.FromOneItem)
+                sources = sources.Where(s => (s.Slot.Item.Amount > 1 ? 1.0 : TopFraction(s.Slot.Item, nominal)) >= need.Units - UnitEpsilon).Take(1).ToList();
+
+            var left = need.Units;
+            foreach (var source in sources)
+            {
+                if (left <= UnitEpsilon)
+                    break;
+                var item = source.Slot.Item;
+                var held = item.Amount - 1 + TopFraction(item, nominal);
+                var used = Math.Min(left, held);
+                left -= used;
+                var remaining = held - used;
+                if (remaining * nominal <= DurabilityEpsilon)
+                {
+                    source.Inventory.Slots.Remove(source.Slot);
+                    continue;
+                }
+                item.Amount = (int)Math.Ceiling(remaining - UnitEpsilon);
+                var top = remaining - (item.Amount - 1);
+                item.Durability = top >= 1.0 - UnitEpsilon ? -1f : (float)(top * nominal);
+            }
+            return left <= UnitEpsilon;
+        }
+
+        /// <summary>How full the only, or topmost, item of a stack is. A negative durability means full.</summary>
+        private static double TopFraction(SerializedItem item, float nominal)
+        {
+            return item.Durability < 0f ? 1.0 : Math.Min(1.0, item.Durability / (double)nominal);
+        }
+
+        private static bool IsOwned(SerializedItem item, string typeId)
+        {
+            return !InventoryOperations.IsEmpty(item)
+                && !InventoryOperations.IsIssued(item)
+                && !item.IsRecipe
+                && string.Equals(item.TypeId, typeId, StringComparison.Ordinal);
+        }
+
+        private float NominalDurability(string typeId)
+        {
+            var nominal = _catalog.FindItem(typeId)?.NominalDurability ?? 0f;
+            return nominal > 0f ? nominal : 100f;
+        }
+
+        private string DisplayName(string typeId)
+        {
+            return _catalog.FindItem(typeId)?.DisplayName ?? typeId;
+        }
+
+        private static IEnumerable<SerializedInventory> Containers(HomeInventorySnapshot home)
+        {
+            return new[] { home.PlayerInventory, home.Hotbar, home.Stash };
+        }
+
+        /// <summary>
+        /// Finds a referenced item by its instance id, or by its slot if it has none. The container and slot have to
+        /// agree with the reference when it names a container. The secure pouch is not part of the home inventory
+        /// and is never searched.
+        /// </summary>
+        private static string Locate(HomeInventorySnapshot home, NativeItemReference reference, out SerializedSlot slot, out SerializedInventory container)
+        {
+            slot = null;
+            container = null;
+            var kind = reference?.ContainerKind;
+            var hasKind = !string.IsNullOrEmpty(kind);
+            var hasId = !string.IsNullOrEmpty(reference?.InstanceId);
+            if (!hasId && !hasKind)
+                return "No item was selected.";
+
+            var searched = Containers(home);
+            if (hasKind)
+            {
+                var named = ContainerOf(home, kind);
+                if (named == null)
+                    return "Items can only be used from the backpack, hotbar or stash.";
+                searched = new[] { named };
+            }
+
+            foreach (var inventory in searched)
+            {
+                var found = inventory.Slots.FirstOrDefault(s => s != null && !InventoryOperations.IsEmpty(s.Item)
+                    && (!hasId || string.Equals(s.Item.InstanceId, reference.InstanceId, StringComparison.Ordinal))
+                    && (!hasKind || (hasId && reference.SlotIndex < 0) || s.Index == reference.SlotIndex));
+                if (found == null || (!string.IsNullOrEmpty(reference.TypeId) && !string.Equals(found.Item.TypeId, reference.TypeId, StringComparison.Ordinal)))
+                    continue;
+                slot = found;
+                container = inventory;
+                return null;
+            }
+            return "That item is no longer there.";
+        }
+
+        private static SerializedInventory ContainerOf(HomeInventorySnapshot home, string kind)
+        {
+            switch (kind.ToLowerInvariant())
+            {
+                case "backpack":
+                case "playerinventory":
+                case "player_inventory":
+                    return home.PlayerInventory;
+                case "hotbar":
+                    return home.Hotbar;
+                case "stash":
+                    return home.Stash;
+                default:
+                    return null;
+            }
+        }
+
+        private static string KindOf(HomeInventorySnapshot home, SerializedInventory container)
+        {
+            return ReferenceEquals(container, home.Hotbar) ? "hotbar"
+                : ReferenceEquals(container, home.Stash) ? "stash"
+                : "backpack";
+        }
+
+        /// <summary>
+        /// A repaired copy of the live inventory, as the campaign store makes one before saving it: instance ids are
+        /// unique, also against the secure pouch and the overflow. The caller's snapshot is never touched.
+        /// </summary>
+        private static HomeInventorySnapshot CopyHome(CampaignProfile profile, HomeInventorySnapshot currentHome)
+        {
+            if (currentHome == null)
+                return null;
+            var stored = InventoryOperations.EnumerateItems(profile?.SecurePouch)
+                .Concat((profile?.OverflowItems ?? new List<SerializedItem>()).Where(i => !InventoryOperations.IsEmpty(i)))
+                .Select(i => i.InstanceId)
+                .Where(id => !string.IsNullOrEmpty(id));
+            var ids = new HashSet<string>(stored, StringComparer.Ordinal);
+            return new HomeInventorySnapshot
+            {
+                Stash = InventoryOperations.Sanitize(currentHome.Stash, 0, ids),
+                PlayerInventory = InventoryOperations.Sanitize(currentHome.PlayerInventory, 0, ids),
+                Hotbar = InventoryOperations.Sanitize(currentHome.Hotbar, 0, ids),
+                SelectedHotbarIndex = currentHome.SelectedHotbarIndex
+            };
+        }
+
+        // ---- transactions ----------------------------------------------------------------------
+
+        /// <summary>The profile, or a copy with the default hideout if it has none.</summary>
+        private static CampaignProfile WithHideout(CampaignProfile profile)
+        {
+            return profile == null || profile.Hideout != null ? profile : profile.Clone();
+        }
+
+        private static string BusyReason(CampaignProfile profile)
+        {
+            return profile == null ? NoProfile
+                : profile.ActiveRun != null || profile.ActiveSiege != null ? Busy
+                : null;
+        }
+
+        private HideoutActionQuote NewQuote(CampaignProfile profile, HideoutActionKind kind, int baseFuelCost = 0)
+        {
+            var cost = _fuelService.ResolveFuelCost(profile, baseFuelCost);
+            return new HideoutActionQuote
+            {
+                CampaignRevision = profile?.CampaignRevision ?? 0,
+                Action = kind,
+                BaseFuelCost = baseFuelCost,
+                ResolvedFuelCost = cost,
+                FuelDelta = -cost
+            };
+        }
+
+        private static HideoutActionQuote Decide(HideoutActionQuote quote, string refusal)
+        {
+            quote.Allowed = refusal == null;
+            quote.RefusalReason = refusal ?? string.Empty;
+            return quote;
+        }
+
+        private HideoutActionResult Fail(HideoutActionQuote quote, CampaignProfile profile)
+        {
+            return Fail(quote.Action, profile, quote.RefusalReason);
+        }
+
+        private HideoutActionResult Fail(HideoutActionKind kind, CampaignProfile profile, string reason)
+        {
+            return HideoutActionResult.Fail(kind, reason, profile?.CampaignRevision ?? 0, _fuelService.GetCurrentFuelUnits(profile),
+                _fuelService.IsGeneratorOn(profile), profile?.Credits ?? 0);
+        }
+
+        /// <summary>Saves everything the action changed in one write, unless the campaign changed meanwhile.</summary>
+        private HideoutActionResult Commit(HideoutActionKind kind, CampaignProfile before, CampaignProfile updated, string message,
+            HomeInventorySnapshot home = null, bool merchantChanged = false)
+        {
+            if (home != null)
+            {
+                updated.HomeInventory = home;
+                RecoveryKitPolicy.ClearConsumedKit(updated);
+            }
+            var fuel = _fuelService.GetCurrentFuelUnits(updated);
+            if (fuel <= 0)
+            {
+                updated.Hideout.GeneratorFuelUnits = 0;
+                updated.Hideout.GeneratorOn = false;
+            }
+
+            var saved = ProfileTransaction.Commit(_store, before, updated, message);
+            return saved.Success
+                ? HideoutActionResult.Ok(kind, saved.NewCampaignRevision, fuel - _fuelService.GetCurrentFuelUnits(before), fuel,
+                    updated.Hideout.GeneratorOn, message, saved.CreditsDelta, saved.NewCredits, home != null, merchantChanged)
+                : Fail(kind, _store.Current, saved.Message);
+        }
+    }
+}

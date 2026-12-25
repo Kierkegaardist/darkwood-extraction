@@ -36,6 +36,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private SessionPhase _pouchPhase;
         private int _pouchClosedFrame = -1;
         private bool _dpadUpWasHeld;
+        private GeneratorPanel _generator;
+        private OvenPerkPanel _oven;
         private RaidDebriefPanel _debrief;
         private EmergencyDebrief _emergencyDebrief;
         private IDisposable _lease;
@@ -68,7 +70,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private bool AnyModalVisible
         {
-            get { return _deploy.IsVisible || _quartermaster.IsVisible || _pouch.IsVisible || _debrief.IsVisible; }
+            get
+            {
+                return _deploy.IsVisible || _quartermaster.IsVisible || _pouch.IsVisible
+                    || _generator.IsVisible || _oven.IsVisible || _debrief.IsVisible;
+            }
         }
 
         /// <summary>The only surface that leaves the raid running around the player.</summary>
@@ -95,6 +101,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             _quartermaster.Hide();
             _pouch.Hide();
+            _generator.Hide();
+            _oven.Hide();
             ShowModal("DeployBriefing", () =>
             {
                 _deploy.Show(profile, raid, recovery);
@@ -112,13 +120,20 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         public void ShowQuartermaster()
         {
+            ShowQuartermaster(QuartermasterPanel.Tab.Buy);
+        }
+
+        internal void ShowQuartermaster(QuartermasterPanel.Tab initialTab)
+        {
             if (!Build())
                 return;
             _deploy.Hide();
             _pouch.Hide();
+            _generator.Hide();
+            _oven.Hide();
             ShowModal("Quartermaster", () =>
             {
-                _quartermaster.Show();
+                _quartermaster.Show(initialTab);
                 SelectForPad(_quartermaster.FirstSelected);
             }, _quartermaster.Hide);
         }
@@ -143,6 +158,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             _deploy.Hide();
             _quartermaster.Hide();
+            _generator.Hide();
+            _oven.Hide();
             _pouchPhase = phase;
             bool inRaid = phase == SessionPhase.InRaid;
             ShowModal("SecurePouch", () =>
@@ -164,18 +181,48 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         public void ShowGenerator()
         {
+            if (_coordinator.Phase != SessionPhase.Hideout || !Build() || _debrief.IsVisible)
+                return;
+            _deploy.Hide();
+            _quartermaster.Hide();
+            _pouch.Hide();
+            _oven.Hide();
+            ShowModal("Generator", () =>
+            {
+                _generator.Show();
+                SelectForPad(_generator.FirstSelected);
+            }, _generator.Hide);
         }
 
         public void HideGenerator()
         {
+            if (_root == null)
+                return;
+            _generator.Hide();
+            SyncModal();
         }
 
         public void ShowOven()
         {
+            if (_coordinator.Phase != SessionPhase.Hideout || !Build() || _debrief.IsVisible)
+                return;
+            _deploy.Hide();
+            _quartermaster.Hide();
+            _pouch.Hide();
+            _generator.Hide();
+            ShowModal("Oven", () =>
+            {
+                _oven.Show();
+                SelectForPad(_oven.FirstSelected);
+            }, _oven.Hide);
         }
 
         public void HideOven()
         {
+            if (_root == null)
+                return;
+            _oven.Hide();
+            SyncModal();
         }
 
         /// <summary>
@@ -191,6 +238,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _quartermaster.RefreshIfOpen();
                 _deploy.RefreshIfOpen();
                 _pouch.RefreshIfOpen();
+                _generator.RefreshIfOpen();
+                _oven.RefreshIfOpen();
             }
             catch (Exception ex)
             {
@@ -221,6 +270,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     _deploy.Hide();
                     _quartermaster.Hide();
                     _pouch.Hide();
+                    _generator.Hide();
+                    _oven.Hide();
                     _hud.Hide();
                     shown = ShowModal("Debrief", () =>
                     {
@@ -266,6 +317,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _deploy.Hide();
             _quartermaster.Hide();
             _pouch.Hide();
+            _generator.Hide();
+            _oven.Hide();
             _debrief.Hide();
             _hud.Hide();
             _hud.SetPrompt(null);
@@ -300,6 +353,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _deploy = new DeployBriefingPanel(_modalCanvas, HideDeployBriefing);
                 _quartermaster = new QuartermasterPanel(_modalCanvas, HideQuartermaster);
                 _pouch = new SecurePouchPanel(_modalCanvas, HideSecurePouch);
+                _generator = new GeneratorPanel(_modalCanvas, HideGenerator);
+                _oven = new OvenPerkPanel(_modalCanvas, HideOven);
                 _debrief = new RaidDebriefPanel(_modalCanvas);
 
                 root.AddComponent<PresentationDriver>().Owner = this;
@@ -412,10 +467,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
                         HideQuartermaster();
                     else if (_deploy.IsVisible)
                         HideDeployBriefing();
+                    else if (_generator.IsVisible)
+                        HideGenerator();
+                    else if (_oven.IsVisible)
+                        HideOven();
                 }
             }
 
             _pouch.Tick();
+            _generator.Tick();
+            _oven.Tick();
             _debrief.Tick();
             _mainMenu.Tick(AnyModalVisible);
             // The clock and warnings keep counting while the case is open in a raid.
@@ -457,6 +518,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 _deploy.Hide();
                 _quartermaster.Hide();
+                _generator.Hide();
+                _oven.Hide();
             }
             if (phase == SessionPhase.LoadingHideout || phase == SessionPhase.GeneratingRaid || phase == SessionPhase.MainMenu)
                 _debrief.Hide();

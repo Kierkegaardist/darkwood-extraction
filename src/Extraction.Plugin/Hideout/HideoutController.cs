@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Raids;
@@ -72,6 +73,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private Player _statsPlayer;
         private float _baseMaxHealth;
         private float _baseMaxStamina;
+        private float _baseStaminaRegenValue;
 
         private bool _wasInventoryOpen;
         private bool _commitPending;
@@ -150,6 +152,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Guard("merchant", () => SetupMerchant(player));
             Guard("deploy map", () => SetupDeployMap(player));
 
+            // After the stations, whose spots the projection keeps clear.
+            Guard("projection", ProjectHideout);
+
             // Diagnostics only: the yard perimeter always offers a way to deploy.
             PhysicalStationsReady = _marked.Count;
             bool deployMapWired = _marked.Exists(marker => marker != null && marker.Kind == InteractionKind.DeployMap);
@@ -164,9 +169,21 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 + ", perimeter at " + Mathf.RoundToInt(_hubRadius) + " units");
         }
 
+        private void ProjectHideout()
+        {
+            var projection = PluginServices.HideoutProjection;
+            if (projection == null)
+                return;
+            var anchor = _workbench != null ? _workbench.transform.position : _hubCenter;
+            projection.InitializeForHideout(_sessionId, _isStandaloneHideout, anchor.x, anchor.y, anchor.z);
+            projection.RefreshAll(_coordinator.CurrentProfile);
+            projection.RefreshMerchantCamp(_activeMerchantId);
+        }
+
         public void Cleanup()
         {
             IsHideoutReady = false;
+            Guard("projection cleanup", () => PluginServices.HideoutProjection?.Cleanup());
             PhysicalStationsReady = 0;
             InputGate.PointerOverChrome = false;
             _wasModalActive = false;
@@ -525,7 +542,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         }
 
         /// <summary>
-        /// Shows the purchased health and stamina bonuses on the live player. Always computed from the values the
+        /// Shows the health and stamina bonuses of upgrades and oven perks on the live player. Always computed from the values the
         /// player started with, so it can be called as often as needed.
         /// </summary>
         public void ApplyHideoutStatsProjection()
@@ -539,12 +556,15 @@ namespace DarkwoodExtraction.Plugin.Hideout
             {
                 _baseMaxHealth = player.maxHealth;
                 _baseMaxStamina = player.maxStamina;
+                _baseStaminaRegenValue = player.staminaRegenValue;
                 _statsPlayer = player;
             }
 
             var plan = CapacityPlanResolver.Resolve(profile, PluginServices.Catalog);
+            var perks = PluginServices.OvenPerks?.ResolveModifiers(profile) ?? HideoutPerkModifiers.Default;
             player.maxHealth = _baseMaxHealth + plan.BonusMaxHealth;
-            player.maxStamina = _baseMaxStamina + plan.BonusMaxStamina;
+            player.maxStamina = _baseMaxStamina + plan.BonusMaxStamina + perks.BonusMaxStamina;
+            player.staminaRegenValue = _baseStaminaRegenValue * perks.StaminaRegenMultiplier;
             if (plan.AutoHealInHideout)
             {
                 // Clamped to maxHealth by the game, which is why the maximum is raised first.
@@ -811,6 +831,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     SetupMerchantRadio(MerchantAnchor(player), player);
                 }
             });
+            Guard("merchant camp", () => PluginServices.HideoutProjection?.RefreshMerchantCamp(_activeMerchantId));
         }
 
         private Vector3 MerchantAnchor(Player player)

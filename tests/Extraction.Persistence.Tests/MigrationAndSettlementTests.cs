@@ -246,6 +246,13 @@ namespace DarkwoodExtraction.Persistence.Tests
             Assert.Equal(before, Json(v2)); // the argument is not modified
             Assert.Throws<ArgumentException>(() => JsonCampaignStore.MigrateV1ToV2(v2, _catalog));
             Assert.Throws<ArgumentException>(() => JsonCampaignStore.MigrateV2ToV3(FullV1(), _catalog));
+
+            var v3 = JsonCampaignStore.MigrateV2ToV3(v2, _catalog);
+            before = Json(v3);
+            Assert.Equal(4, JsonCampaignStore.MigrateV3ToV4(v3).SchemaVersion);
+            Assert.Equal(before, Json(v3));
+            Assert.Throws<ArgumentException>(() => JsonCampaignStore.MigrateV2ToV3(v3, _catalog));
+            Assert.Throws<ArgumentException>(() => JsonCampaignStore.MigrateV3ToV4(v2));
         }
 
         // ---- migration of a run ----
@@ -662,6 +669,7 @@ namespace DarkwoodExtraction.Persistence.Tests
         {
             var json = JObject.FromObject(profile);
             json["SchemaVersion"] = 1;
+            RemoveVersion4(json);
             RemoveVersion3(json);
             foreach (var added in new[] { "MerchantState", "Upgrades", "Contracts", "LegacyEntitlements", "OverflowItems" })
                 json.Remove(added);
@@ -680,10 +688,20 @@ namespace DarkwoodExtraction.Persistence.Tests
         {
             var json = JObject.FromObject(profile);
             json["SchemaVersion"] = 2;
+            RemoveVersion4(json);
             RemoveVersion3(json);
             Directory.CreateDirectory(_dir);
             File.WriteAllText(Main, json.ToString());
             return File.ReadAllBytes(Main);
+        }
+
+        private static void RemoveVersion4(JObject json)
+        {
+            foreach (var added in new[] { "MinimumReaderMilestone", "Hideout", "ActiveSiege", "CompletedSieges" })
+                json.Remove(added);
+            (json["ActiveRun"] as JObject)?.Remove("EmergencyTreatmentDeployed");
+            foreach (var record in json["CompletedRuns"].Cast<JObject>())
+                record.Remove("RawEssenceEarned");
         }
 
         private static void RemoveVersion3(JObject json)
@@ -724,7 +742,7 @@ namespace DarkwoodExtraction.Persistence.Tests
 
         private static void AssertMigrated(CampaignProfile profile)
         {
-            Assert.Equal((3, 1, 0), (profile.SchemaVersion, profile.SecurePouch.Capacity, profile.Upgrades.SecureCaseLevel));
+            Assert.Equal((4, 1, 0), (profile.SchemaVersion, profile.SecurePouch.Capacity, profile.Upgrades.SecureCaseLevel));
             Assert.Empty(profile.SecurePouch.Slots);
             Assert.Empty(profile.UnlockedFlags);
         }

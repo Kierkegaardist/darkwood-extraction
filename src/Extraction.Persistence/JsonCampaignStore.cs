@@ -56,6 +56,13 @@ namespace DarkwoodExtraction.Persistence
     {
         private const int LegacyStashSlots = 54;
         private const int MaxStashUpgradeLevel = 3;
+        private const int MaxPerkRank = 3;
+        private const int MaxHeat = 100;
+        private const int EngineerCapacityBonus = 30;
+        private const string EngineerPerk = "engineer";
+
+        private static readonly HashSet<string> PerkBranches =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "survivor", "scavenger", EngineerPerk };
 
         private static readonly JsonSerializerSettings Json = new JsonSerializerSettings
         {
@@ -127,8 +134,13 @@ namespace DarkwoodExtraction.Persistence
                     // A leftover temp file belongs to a write that was never acknowledged.
                     foreach (var leftover in Directory.GetFiles(CampaignDirectory, "campaign.*.tmp"))
                         File.Delete(leftover);
-                    PreserveNewerSchema(_main);
-                    PreserveNewerSchema(_previous);
+                    var mainIsNewer = PreserveNewerSchema(_main, out var newerDetail);
+                    PreserveNewerSchema(_previous, out _);
+                    // Restoring an older backup over it would silently throw away what the newer version saved.
+                    if (mainIsNewer)
+                        throw new InvalidDataException(
+                            $"The campaign in '{CampaignDirectory}' was saved by a newer version of the mod ({newerDetail}). " +
+                            "It has been left untouched. Update the mod to continue it.");
 
                     var mainExists = File.Exists(_main);
                     if (!mainExists && !File.Exists(_previous))
@@ -167,7 +179,7 @@ namespace DarkwoodExtraction.Persistence
             if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
             return Mutate(expectedRevision, profile =>
             {
-                RequireNoRun(profile);
+                RequireNoLedger(profile);
                 profile.HomeInventory = InventoryOperations.Sanitize(snapshot, null, StoredIds(profile));
                 RecoveryKitPolicy.ClearConsumedKit(profile);
                 return profile;
@@ -180,7 +192,7 @@ namespace DarkwoodExtraction.Persistence
             if (string.IsNullOrEmpty(sectorId)) throw new ArgumentException("Sector must be specified.", nameof(sectorId));
             return Mutate(expectedRevision, profile =>
             {
-                RequireNoRun(profile);
+                RequireNoLedger(profile);
                 var home = InventoryOperations.Sanitize(currentHome, null, StoredIds(profile));
                 var pouchSlots = CapacityPlanResolver.Resolve(profile, _catalog).SecurePouchSlots;
                 var pouch = profile.SecurePouch;
@@ -195,10 +207,12 @@ namespace DarkwoodExtraction.Persistence
                     DeployedLoadout = home.ToLoadout(),
                     DeployedSecurePouch = pouch,
                     SecurePouchFloor = pouch.Clone(),
+                    EmergencyTreatmentDeployed = profile.Hideout.PreparedEmergencyTreatment,
                     StartedUtc = now,
                     UpdatedUtc = now
                 };
-                // The loadout moves into the ledger, so the gear is only ever recorded in one place.
+                // The loadout and the treatment move into the ledger, so each is only ever recorded in one place.
+                profile.Hideout.PreparedEmergencyTreatment = false;
                 home.PlayerInventory = SerializedInventory.Empty(home.PlayerInventory.Capacity);
                 home.Hotbar = SerializedInventory.Empty(home.Hotbar.Capacity);
                 profile.HomeInventory = home;
@@ -364,10 +378,21 @@ namespace DarkwoodExtraction.Persistence
             }
         }
 
+        /// <summary>
+        /// For changes at home only. While a run or a siege is in progress its ledger holds part of the campaign, so
+        /// this is refused, and the mutator may not start one either: the dedicated steps are the only way to do that.
+        /// </summary>
         public CampaignProfile ApplyProfileMutation(Func<CampaignProfile, CampaignProfile> mutator, long expectedRevision)
         {
             if (mutator == null) throw new ArgumentNullException(nameof(mutator));
-            return Mutate(expectedRevision, mutator);
+            return Mutate(expectedRevision, profile =>
+            {
+                RequireNoLedger(profile);
+                var updated = mutator(profile);
+                if (updated != null)
+                    RequireNoLedger(updated);
+                return updated;
+            });
         }
 
         /// <summary>
@@ -470,7 +495,7 @@ namespace DarkwoodExtraction.Persistence
             lock (_gate)
             {
                 RequireLoaded();
-                RequireNoRun(_current);
+                RequireNoLedger(_current);
                 if (expectedRevision != _current.CampaignRevision)
                     throw new RevisionConflictException(expectedRevision, _current.CampaignRevision);
 
@@ -503,12 +528,17 @@ namespace DarkwoodExtraction.Persistence
             }
         }
 
+        /// <summary>
+        /// Ends a run that the game did not finish. An interrupted siege cannot be recovered by this version, so with
+        /// one in progress this throws and leaves the campaign as it is.
+        /// </summary>
         public CampaignProfile RecoverInterruptedRun(ContentCatalog catalog, out RaidSummaryReport recoveryReport)
         {
             lock (_gate)
             {
                 RequireLoaded();
                 recoveryReport = null;
+                RequireNoSiege(_current);
                 var run = _current.ActiveRun;
                 if (run == null)
                     return _published;
@@ -559,15 +589,31 @@ namespace DarkwoodExtraction.Persistence
         }
 
         /// <summary>
-        /// Copies a file written by a newer version of the mod aside before anything here can move or replace it.
-        /// Only the version number is read, because the rest may have changed shape.
+        /// Copies a file written by a newer version of the mod aside before anything here can move or replace it, and
+        /// returns whether it is one. Only the version numbers are read, because the rest may have changed shape.
         /// </summary>
-        private void PreserveNewerSchema(string path)
+        private bool PreserveNewerSchema(string path, out string detail)
         {
-            var version = (ParseLoosely(path)?["SchemaVersion"] as JValue)?.Value as long?;
-            if (version == null || version <= CampaignProfile.CurrentSchemaVersion)
-                return;
+            if (!NeedsNewerReader(ParseLoosely(path), out detail))
+                return false;
             KeepCopy(path, "campaign.unsupported");
+            return true;
+        }
+
+        /// <summary>
+        /// Whether the file belongs to a newer version of the mod: by its schema, or because it asks for a later
+        /// milestone, which marks saves whose schema is the same but whose content this version does not understand.
+        /// </summary>
+        private static bool NeedsNewerReader(JObject raw, out string detail)
+        {
+            var schema = (raw?["SchemaVersion"] as JValue)?.Value as long?;
+            var milestone = (raw?["MinimumReaderMilestone"] as JValue)?.Value as long?;
+            detail = schema > CampaignProfile.CurrentSchemaVersion
+                ? $"unsupported schema version {schema}; this version reads up to {CampaignProfile.CurrentSchemaVersion}"
+                : milestone > CampaignProfile.CurrentReaderMilestone
+                    ? $"it needs reader milestone {milestone}; this version is {CampaignProfile.CurrentReaderMilestone}"
+                    : string.Empty;
+            return detail.Length > 0;
         }
 
         /// <summary>
@@ -602,11 +648,51 @@ namespace DarkwoodExtraction.Persistence
         private CampaignProfile UpgradeFile(string path, CampaignProfile original, ContentCatalog catalog)
         {
             KeepCopy(path, $"campaign.v{original.SchemaVersion}.migrated");
-            var upgraded = original.SchemaVersion == 1 ? MigrateV1ToV2(original, catalog) : original;
-            upgraded = MigrateV2ToV3(upgraded, catalog);
+            var upgraded = original;
+            if (upgraded.SchemaVersion == 1)
+                upgraded = MigrateV1ToV2(upgraded, catalog);
+            if (upgraded.SchemaVersion == 2)
+                upgraded = MigrateV2ToV3(upgraded, catalog);
+            if (upgraded.SchemaVersion == 3)
+                upgraded = MigrateV3ToV4(upgraded);
             upgraded.CampaignRevision = original.CampaignRevision + 1;
             Trace.TraceInformation($"[Campaign] Migrated revision {original.CampaignRevision} from schema {original.SchemaVersion} to {upgraded.SchemaVersion}; {upgraded.OverflowItems.Count} stacks are waiting in the overflow.");
             return upgraded;
+        }
+
+        /// <summary>
+        /// Adds the hideout and the siege history to a version 3 campaign. No item moves or changes; in particular,
+        /// the durability of gasoline is already stored in the game's own units and must not be converted. The
+        /// argument is not modified and the revision stays the same.
+        /// </summary>
+        public static CampaignProfile MigrateV3ToV4(CampaignProfile v3)
+        {
+            if (v3 == null) throw new ArgumentNullException(nameof(v3));
+            if (v3.SchemaVersion != 3)
+                throw new ArgumentException($"Expected schema version 3, not {v3.SchemaVersion}.", nameof(v3));
+
+            var v4 = v3.Clone();
+            v4.MinimumReaderMilestone = CampaignProfile.CurrentReaderMilestone;
+            v4.Hideout = new HideoutState();
+            v4.ActiveSiege = null;
+            v4.CompletedSieges = new List<CompletedSiegeRecord>();
+            var before = v3.ActiveRun;
+            var run = v4.ActiveRun;
+            if (run != null)
+                run.EmergencyTreatmentDeployed = false;
+
+            RequireIdenticalItems("home", InventoryOperations.EnumerateItems(v3.HomeInventory), InventoryOperations.EnumerateItems(v4.HomeInventory));
+            RequireIdenticalItems("overflow", v3.OverflowItems ?? new List<SerializedItem>(), v4.OverflowItems);
+            RequireIdenticalItems("secure pouch", InventoryOperations.EnumerateItems(v3.SecurePouch), InventoryOperations.EnumerateItems(v4.SecurePouch));
+            RequireIdenticalItems("deployed loadout", InventoryOperations.EnumerateItems(before?.DeployedLoadout), InventoryOperations.EnumerateItems(run?.DeployedLoadout));
+            RequireIdenticalItems("captured loadout", InventoryOperations.EnumerateItems(before?.CapturedInventory), InventoryOperations.EnumerateItems(run?.CapturedInventory));
+            RequireIdenticalItems("deployed secure pouch", InventoryOperations.EnumerateItems(before?.DeployedSecurePouch), InventoryOperations.EnumerateItems(run?.DeployedSecurePouch));
+            RequireIdenticalItems("secure pouch floor", InventoryOperations.EnumerateItems(before?.SecurePouchFloor), InventoryOperations.EnumerateItems(run?.SecurePouchFloor));
+            RequireIdenticalItems("captured secure pouch", InventoryOperations.EnumerateItems(before?.CapturedSecurePouch), InventoryOperations.EnumerateItems(run?.CapturedSecurePouch));
+
+            v4.SchemaVersion = 4;
+            v4.UpdatedUtc = DateTime.UtcNow;
+            return v4;
         }
 
         /// <summary>
@@ -851,7 +937,12 @@ namespace DarkwoodExtraction.Persistence
                 var updated = change(_current.Clone())?.Clone();
                 if (updated == null)
                     throw new InvalidOperationException("A profile mutation returned no profile.");
+                // The next load would reject such a file, and with it everything saved since the backup.
+                var hideoutError = FindHideoutStateError(updated.Hideout);
+                if (hideoutError.Length > 0)
+                    throw new InvalidOperationException($"The change would make the campaign invalid: {hideoutError}.");
                 updated.SchemaVersion = CampaignProfile.CurrentSchemaVersion;
+                updated.MinimumReaderMilestone = CampaignProfile.CurrentReaderMilestone;
                 updated.CampaignRevision = _current.CampaignRevision + 1;
                 updated.UpdatedUtc = DateTime.UtcNow;
                 // Describes the backup of one particular revision, so it is never part of the next one.
@@ -1145,12 +1236,88 @@ namespace DarkwoodExtraction.Persistence
 
             error = profile == null ? "file is empty"
                 : raw["SchemaVersion"]?.Type != JTokenType.Integer ? "schema version is missing"
-                : profile.SchemaVersion < 1 || profile.SchemaVersion > CampaignProfile.CurrentSchemaVersion ? $"unsupported schema version {profile.SchemaVersion}"
+                : NeedsNewerReader(raw, out var newerDetail) ? newerDetail
+                : profile.SchemaVersion < 1 ? $"unsupported schema version {profile.SchemaVersion}"
                 : profile.CampaignRevision < 1 ? $"invalid revision {profile.CampaignRevision}"
                 : profile.HomeInventory?.Stash == null || profile.HomeInventory.PlayerInventory == null || profile.HomeInventory.Hotbar == null ? "home inventory is missing"
                 : profile.SchemaVersion >= 3 ? FindPouchError(raw, profile.ActiveRun?.Status)
                 : string.Empty;
+            if (error.Length == 0 && profile.SchemaVersion >= 4)
+                error = FindVersion4Error(raw, profile);
             return error.Length == 0;
+        }
+
+        /// <summary>
+        /// Like <see cref="FindPouchError"/>, looks for what must be written in the file itself, then at the values.
+        /// Returns an empty string if there is nothing wrong.
+        /// </summary>
+        private static string FindVersion4Error(JObject raw, CampaignProfile profile)
+        {
+            if (raw["MinimumReaderMilestone"]?.Type != JTokenType.Integer)
+                return "minimum reader milestone is missing";
+            if (!(raw["Hideout"] is JObject hideout))
+                return "hideout is missing";
+            if (!(raw["CompletedSieges"] is JArray))
+                return "completed sieges are missing";
+            if (!(hideout["PerkRanks"] is JObject ranks))
+                return "hideout perk ranks are missing";
+            if (!(hideout["Fortifications"] is JArray))
+                return "hideout fortifications are missing";
+            if (!(hideout["PlacedTraps"] is JArray))
+                return "hideout traps are missing";
+            if (hideout["GeneratorFuelUnits"]?.Type != JTokenType.Integer)
+                return "hideout generator fuel is missing";
+            if (hideout["GeneratorOn"]?.Type != JTokenType.Boolean)
+                return "hideout generator state is missing";
+            if (hideout["PreparedEmergencyTreatment"]?.Type != JTokenType.Boolean)
+                return "hideout emergency treatment state is missing";
+            if (hideout["RawEssence"]?.Type != JTokenType.Integer)
+                return "hideout raw essence is missing";
+            if (hideout["CookedEssence"]?.Type != JTokenType.Integer)
+                return "hideout cooked essence is missing";
+            if (hideout["Heat"]?.Type != JTokenType.Integer)
+                return "hideout heat is missing";
+            // The same branch in two spellings would leave it to chance which rank counts.
+            var branches = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var rank in ranks.Properties())
+            {
+                if (rank.Value.Type != JTokenType.Integer)
+                    return $"hideout perk '{rank.Name}' has no valid rank";
+                if (!branches.Add(rank.Name))
+                    return $"hideout perk '{rank.Name}' is listed twice";
+            }
+            if (raw["ActiveRun"] is JObject run && run["EmergencyTreatmentDeployed"]?.Type != JTokenType.Boolean)
+                return "the active run does not say whether an emergency treatment was deployed";
+            if (profile.ActiveRun != null && profile.ActiveSiege != null)
+                return "a run and a siege are active at the same time";
+            return FindHideoutStateError(profile.Hideout);
+        }
+
+        private static string FindHideoutStateError(HideoutState hideout)
+        {
+            var engineerRank = 0;
+            foreach (var perk in hideout.PerkRanks)
+            {
+                if (!PerkBranches.Contains(perk.Key))
+                    return $"unknown hideout perk '{perk.Key}'";
+                if (perk.Value < 0 || perk.Value > MaxPerkRank)
+                    return $"hideout perk '{perk.Key}' has invalid rank {perk.Value}";
+                if (string.Equals(perk.Key, EngineerPerk, StringComparison.OrdinalIgnoreCase))
+                    engineerRank = perk.Value;
+            }
+
+            var capacity = HideoutState.BaseGeneratorCapacity
+                + (engineerRank >= 2 ? EngineerCapacityBonus : 0)
+                + (engineerRank >= 3 ? EngineerCapacityBonus : 0);
+            if (hideout.GeneratorFuelUnits < 0 || hideout.GeneratorFuelUnits > capacity)
+                return $"generator fuel {hideout.GeneratorFuelUnits} is outside 0 to {capacity}";
+            if (hideout.GeneratorOn && hideout.GeneratorFuelUnits == 0)
+                return "the generator is on without fuel";
+            if (hideout.RawEssence < 0 || hideout.CookedEssence < 0)
+                return "essence is negative";
+            if (hideout.Heat < 0 || hideout.Heat > MaxHeat)
+                return $"heat {hideout.Heat} is outside 0 to {MaxHeat}";
+            return hideout.Heat >= MaxHeat && hideout.PendingSiege == null ? "heat is at its limit but no siege is pending" : string.Empty;
         }
 
         /// <summary>
@@ -1349,10 +1516,17 @@ namespace DarkwoodExtraction.Persistence
                 throw new InvalidOperationException("LoadOrCreate must be called before using the campaign store.");
         }
 
-        private static void RequireNoRun(CampaignProfile profile)
+        private static void RequireNoLedger(CampaignProfile profile)
         {
             if (profile.ActiveRun != null)
                 throw new InvalidRunTransitionException($"Run '{profile.ActiveRun.RunId}' is still {profile.ActiveRun.Status}.");
+            RequireNoSiege(profile);
+        }
+
+        private static void RequireNoSiege(CampaignProfile profile)
+        {
+            if (profile.ActiveSiege != null)
+                throw new InvalidRunTransitionException($"Siege '{profile.ActiveSiege.SiegeId}' is still {profile.ActiveSiege.Status}. The campaign has been left untouched.");
         }
 
         private static ActiveRunLedger RequireRun(CampaignProfile profile, string runId)

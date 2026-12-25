@@ -109,7 +109,11 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 IRaidCoordinator coordinator = PluginServices.Coordinator;
                 if (coordinator != null && coordinator.CurrentProfile != null)
+                {
                     lead = Mathf.Max(0f, CapacityPlanResolver.Resolve(coordinator.CurrentProfile, PluginServices.Catalog).LastTransmissionLeadSeconds);
+                    float perkLead = PluginServices.OvenPerks?.ResolveModifiers(coordinator.CurrentProfile).LastTransmissionLeadBonusSeconds ?? 0f;
+                    lead += Mathf.Max(0f, perkLead);
+                }
             }
             catch (Exception ex)
             {

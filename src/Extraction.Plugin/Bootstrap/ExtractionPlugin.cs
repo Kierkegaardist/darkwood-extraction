@@ -26,7 +26,7 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
     {
         public const string PluginGuid = "com.darkwood.extraction";
         public const string PluginName = "Darkwood Extraction";
-        public const string PluginVersion = "0.3.0";
+        public const string PluginVersion = "0.4.0";
 
         private DiagnosticsService _diagnostics;
         private bool _databaseChecked;
@@ -107,7 +107,14 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
 
             PluginServices.Catalog = catalog;
             PluginServices.CampaignStore = new JsonCampaignStore(SaveIsolationState.CampaignRoot);
-            PluginServices.MerchantRotation = new MerchantRotationService(PluginServices.CampaignStore, catalog);
+            var generatorFuel = new GeneratorFuelService();
+            var ovenPerks = new OvenPerkService();
+            PluginServices.GeneratorFuel = generatorFuel;
+            PluginServices.OvenPerks = ovenPerks;
+            PluginServices.HideoutActions = new HideoutActionService(
+                PluginServices.CampaignStore, catalog, generatorFuel, ovenPerks);
+            PluginServices.MerchantRotation = new MerchantRotationService(
+                PluginServices.CampaignStore, catalog, generatorFuel);
             PluginServices.Upgrades = new HideoutUpgradeService(PluginServices.CampaignStore, catalog);
             PluginServices.Contracts = new ContractService(PluginServices.CampaignStore, catalog);
             PluginServices.InventoryBridge = new DarkwoodInventoryBridge(_diagnostics, catalog);
@@ -131,6 +138,7 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
 
             var coordinator = new RaidCoordinator(_diagnostics);
             PluginServices.Coordinator = coordinator;
+            PluginServices.HideoutProjection = new HideoutProjectionService(_diagnostics);
             PluginServices.Hideout = new HideoutController(
                 coordinator, PluginServices.InventoryBridge, PluginServices.InputGate, _diagnostics);
             PluginServices.Presentation = new RaidPresentationController(

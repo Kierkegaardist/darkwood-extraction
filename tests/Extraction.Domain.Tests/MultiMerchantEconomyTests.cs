@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
@@ -231,6 +232,52 @@ namespace DarkwoodExtraction.Domain.Tests
             var most = new RecipeIngredientSpec { TypeId = "gasoline", DurabilityFraction = 0.9f };
             Assert.True(Native("nail", 5, most));   // 20
             Assert.False(Native("nail", 6, most));  // 24
+        }
+
+        [Theory]
+        [InlineData(0, 50, 42, true)]
+        [InlineData(1, 50, 44, true)]
+        [InlineData(0, 8, 0, false)] // the last fuel, so the generator stops
+        [InlineData(1, 6, 0, false)]
+        public void ARadioCallInBurnsFuelTogetherWithTheCredits(int engineerRank, int fuel, int left, bool stillOn)
+        {
+            var store = Radio(true, fuel, engineerRank);
+            var result = new MerchantRotationService(store, _catalog, new GeneratorFuelService()).CallMerchant("piotrek");
+            Assert.True(result.Success, result.Message);
+            Assert.Equal((25, 2L), (store.Current.Credits, store.Current.CampaignRevision));
+            Assert.Equal((left, stillOn), (store.Current.Hideout.GeneratorFuelUnits, store.Current.Hideout.GeneratorOn));
+        }
+
+        [Theory]
+        [InlineData(false, 50, 0)]
+        [InlineData(true, 7, 0)]
+        [InlineData(true, 5, 1)]
+        [InlineData(true, 0, 0)]
+        public void AnUnpoweredRadioIsSilentAndFree(bool on, int fuel, int engineerRank)
+        {
+            var store = Radio(on, fuel, engineerRank);
+            Assert.False(new MerchantRotationService(store, _catalog).CallMerchant("piotrek").Success);
+            Assert.Equal((100, 1L, fuel), (store.Current.Credits, store.Current.CampaignRevision, store.Current.Hideout.GeneratorFuelUnits));
+            Assert.Equal("wolfman", store.Current.MerchantState.ActiveMerchantId);
+        }
+
+        [Fact]
+        public void TheRadioIsSilentDuringASiege()
+        {
+            var store = Radio(true, 50, 0);
+            store.Current.ActiveSiege = new ActiveSiegeLedger();
+            Assert.False(new MerchantRotationService(store, _catalog).CallMerchant("piotrek").Success);
+            Assert.Equal(1, store.Current.CampaignRevision);
+        }
+
+        private static MemoryStore Radio(bool on, int fuel, int engineerRank)
+        {
+            var profile = Make.Profile(100);
+            profile.Upgrades.FieldRadioLevel = 2;
+            profile.Hideout.GeneratorOn = on;
+            profile.Hideout.GeneratorFuelUnits = fuel;
+            profile.Hideout.PerkRanks["engineer"] = engineerRank;
+            return new MemoryStore(profile);
         }
 
         private static RecipeIngredientSpec In(string typeId) => new RecipeIngredientSpec { TypeId = typeId };

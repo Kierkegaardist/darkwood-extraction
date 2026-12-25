@@ -64,6 +64,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.True(result.Success, result.Message);
             Assert.Equal(-75, result.CreditsDelta);
             Assert.Equal(0, store.Current.Credits);
+            Assert.Equal(HideoutState.StarterGeneratorFuelUnits - 8, store.Current.Hideout.GeneratorFuelUnits);
             var state = store.Current.MerchantState;
             Assert.Equal(("piotrek", "piotrek", 4, 2L), (state.CalledMerchantId, state.ActiveMerchantId, state.RotationIndex, state.VisitSequence));
             Assert.Equal("trader", service.GetNextMerchant(store.Current).MerchantId);
@@ -87,6 +88,7 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var profile = Make.Profile(credits);
             profile.Upgrades.FieldRadioLevel = level;
+            profile.Hideout.GeneratorOn = true;
             return new MemoryStore(profile);
         }
 
@@ -233,9 +235,9 @@ namespace DarkwoodExtraction.Domain.Tests
             _catalog.FindUpgrade("pack_rig").Levels.Single(l => l.Level == 1).Materials =
                 new List<RecipeIngredientSpec> { new RecipeIngredientSpec { TypeId = "gasoline", Amount = 2 } };
             var profile = Make.NewCampaign(220);
-            var empty = Make.Item("gasoline", durability: 49f);
+            var empty = Make.Item("gasoline", durability: 99f);
             InventoryOperations.SetSlot(profile.HomeInventory.Stash, 0, empty);
-            InventoryOperations.SetSlot(profile.HomeInventory.PlayerInventory, 0, Make.Item("gasoline", durability: 50f));
+            InventoryOperations.SetSlot(profile.HomeInventory.PlayerInventory, 0, Make.Item("gasoline", durability: 100f));
             var service = Service(profile, out var store);
             Assert.False(service.CanUpgrade(profile, "pack_rig", out var reason));
             Assert.Contains("1/2", reason);
@@ -418,15 +420,15 @@ namespace DarkwoodExtraction.Domain.Tests
 
         [Theory]
         [InlineData(0f, false)]
-        [InlineData(10f, false)]
-        [InlineData(49.9f, false)]
-        [InlineData(50f, true)]
+        [InlineData(20f, false)]
+        [InlineData(99.9f, false)]
         [InlineData(100f, true)]
+        [InlineData(200f, true)]
         [InlineData(-1f, true)] // full
         public void NearlyEmptyGasolineIsNotADelivery(float durability, bool accepted)
         {
             var profile = With("deliver_gas_2", "kill_any_3", "kill_hvt_1");
-            var empty = Make.Item("gasoline", durability: 10f);
+            var empty = Make.Item("gasoline", durability: 20f);
             InventoryOperations.SetSlot(profile.HomeInventory.Stash, 0, empty);
             InventoryOperations.SetSlot(profile.HomeInventory.Stash, 1, Make.Item("gasoline"));
             InventoryOperations.SetSlot(profile.HomeInventory.Stash, 2, Make.Item("gasoline", durability: durability));

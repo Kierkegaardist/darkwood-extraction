@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Plugin.Darkwood.Inventory;
@@ -301,7 +302,8 @@ namespace DarkwoodExtraction.Plugin.Extraction
             _active = site;
             _active.Info.IsActiveSignal = true;
             ActivePointKind = site.Info.Kind;
-            _activeDuration = isShortcut ? _raid.ShortcutExtract.DurationSeconds : _raid.ExtractionDurationSeconds;
+            float baseDuration = isShortcut ? _raid.ShortcutExtract.DurationSeconds : _raid.ExtractionDurationSeconds;
+            _activeDuration = ResolveHoldDuration(baseDuration, PluginServices.Coordinator?.CurrentProfile);
             RemainingSeconds = _activeDuration;
             _alertTimer = 0f;
             Phase = ExtractionPhase.Signalling;
@@ -674,12 +676,19 @@ namespace DarkwoodExtraction.Plugin.Extraction
             _points.Add(site.Info);
         }
 
+        internal static float ResolveHoldDuration(float baseSeconds, CampaignProfile profile)
+        {
+            float delta = PluginServices.OvenPerks?.ResolveModifiers(profile).ExtractionDurationDeltaSeconds ?? 0f;
+            return Mathf.Max(1.5f, baseSeconds + delta);
+        }
+
         private void MakeSelectable(ExtractSite site, string id, string displayName)
         {
             if (site.Info.Kind == ExtractionPointKind.ConditionalShortcut)
             {
+                float hold = ResolveHoldDuration(_raid.ShortcutExtract.DurationSeconds, PluginServices.Coordinator?.CurrentProfile);
                 string prompt = "SIGNAL SHORTCUT (" + JoinConsumables(_raid.ShortcutExtract, "/") + " \u2014 "
-                    + _raid.ShortcutExtract.DurationSeconds.ToString("0.#", CultureInfo.InvariantCulture) + "s)";
+                    + hold.ToString("0.#", CultureInfo.InvariantCulture) + "s)";
                 RaidWorldUtil.MakeInteractable(site.Radio, displayName, InteractionKind.ShortcutExtract, id, _sessionId, prompt);
                 return;
             }

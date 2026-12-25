@@ -29,6 +29,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Text _next;
         private readonly Text _listHeading;
         private readonly Text _totals;
+        private readonly GameObject _essenceBadge;
+        private readonly Text _essenceText;
         private readonly Text _error;
         private readonly GameObject _errorBanner;
         private readonly RectTransform _items;
@@ -70,6 +72,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _totals = SovietUiStyle.CreateText("Totals", card, string.Empty, 21, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
             SovietUiStyle.FitText(_totals, 13);
             SovietUiStyle.TopLeft(_totals.rectTransform, 40f, 646f, 1020f, 100f);
+            var essence = SovietUiStyle.CreatePanel("EssenceBadge", card, SovietUiStyle.EmberDeep, false);
+            SovietUiStyle.TopLeft(essence.rectTransform, 760f, 648f, 300f, 46f);
+            _essenceBadge = essence.gameObject;
+            SovietUiStyle.CreateFrame("Rule", essence.transform, SovietUiStyle.Alpha(SovietUiStyle.Ember, 0.8f));
+            _essenceText = SovietUiStyle.CreateHeading("Text", essence.transform, string.Empty, 23, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
+            SovietUiStyle.FitText(_essenceText, 13);
+            SovietUiStyle.Stretch(_essenceText.rectTransform, 8f, 2f, 8f, 2f);
             _next = SovietUiStyle.CreateText("NextVisitor", card, string.Empty, 18, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
             SovietUiStyle.FitText(_next, 12);
             SovietUiStyle.TopLeft(_next.rectTransform, 40f, 750f, 1020f, 26f);
@@ -157,6 +166,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!string.IsNullOrEmpty(summary.Notes))
                 totals += "\n" + summary.Notes;
             _totals.text = totals;
+            bool harvested = summary.RawEssenceEarned > 0;
+            _essenceBadge.SetActive(harvested);
+            _essenceText.text = "+" + summary.RawEssenceEarned + " RAW ESSENCE";
+            // The badge takes the right end of the totals block.
+            SovietUiStyle.TopLeft(_totals.rectTransform, 40f, 646f, harvested ? 700f : 1020f, 100f);
 
             bool hasError = retryRequired || !string.IsNullOrEmpty(errorMessage);
             _errorBanner.SetActive(hasError);

@@ -150,6 +150,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var generation = coordinator.SessionGenerationId;
             Notify(() => PluginServices.SecurePouch?.OnPlayerDamaged(generation));
             Notify(() => PluginServices.Vaults?.OnPlayerDamaged(generation));
+            Notify(() => coordinator.NotifyPlayerDamaged(generation));
         }
 
         /// <summary>Runs inside the native hit, which a failure here must not cut short.</summary>

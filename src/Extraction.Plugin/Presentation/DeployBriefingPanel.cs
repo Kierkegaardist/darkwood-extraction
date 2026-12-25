@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
@@ -181,7 +182,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 + "LOOT: " + raid.LootTierLabel + "\n"
                 + "DAYLIGHT: " + SovietUiStyle.Clock(raid.DaylightDurationSeconds) + "\n"
                 + "AREA: " + raid.ExpectedChunkCount + " BLOCKS";
-            _exits.text = ExitText(raid);
+            _exits.text = ExitText(raid, profile);
             _description.text = raid.Description;
             _vault.text = VaultText(raid);
             _case.text = "SECURE CASE: " + SecurePouchPanel.UsedSlots(profile?.SecurePouch) + "/" + SecurePouchPanel.PlannedCapacity(profile) + " SLOTS";
@@ -221,12 +222,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _deploy.interactable = profile != null && SectorUnlockPolicy.IsUnlocked(profile, raid);
         }
 
-        private static string ExitText(RaidDefinition raid)
+        private static string ExitText(RaidDefinition raid, CampaignProfile profile)
         {
-            string text = "EXITS\n" + raid.RequiredExtractionCount + "x FIELD RADIO [" + Mathf.RoundToInt(raid.ExtractionDurationSeconds) + "s]";
+            float radioHold = DarkwoodExtraction.Plugin.Extraction.ExtractionService.ResolveHoldDuration(raid.ExtractionDurationSeconds, profile);
+            string text = "EXITS\n" + raid.RequiredExtractionCount + "x FIELD RADIO [" + radioHold.ToString("0.#", CultureInfo.InvariantCulture) + "s]";
             var shortcut = raid.ShortcutExtract;
             if (shortcut != null && shortcut.Enabled)
-                text += "\n1x FLARE/GAS SHORTCUT [" + Mathf.RoundToInt(shortcut.DurationSeconds) + "s, LOUDER!]";
+            {
+                float shortcutHold = DarkwoodExtraction.Plugin.Extraction.ExtractionService.ResolveHoldDuration(shortcut.DurationSeconds, profile);
+                text += "\n1x FLARE/GAS SHORTCUT [" + shortcutHold.ToString("0.#", CultureInfo.InvariantCulture) + "s, LOUDER!]";
+            }
             return text;
         }
 

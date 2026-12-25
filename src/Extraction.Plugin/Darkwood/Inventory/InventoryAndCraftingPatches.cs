@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Economy;
+using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
@@ -131,6 +132,32 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             };
         }
 
+        /// <summary>
+        /// The recipe as the game would craft it, with its exact workbench tier. A native variant that the whitelist
+        /// does not list counts as the lowest tier at which its product may be made.
+        /// </summary>
+        public static PoweredRecipeSpec BuildSpec(CraftingRecipes recipes, CraftingRecipes.Recipe recipe)
+        {
+            var output = recipes.GetComponent<InvItem>();
+            var native = Describe(output.type, recipe);
+            var signature = Signature(native);
+            var listed = PluginServices.Catalog.Recipes.Recipes.Where(r => r.OutputTypeId == output.type).ToList();
+            var exact = listed.Where(r => Signature(r) == signature).ToList();
+            var candidates = exact.Count > 0 ? exact : listed;
+            return new PoweredRecipeSpec
+            {
+                OutputTypeId = native.OutputTypeId,
+                OutputAmount = native.OutputAmount,
+                // As in CraftingRecipes.doCraft, crafted firearms come loaded.
+                InitialAmmo = exact.Count > 0 ? exact[0].InitialAmmo : output.hasAmmo ? output.clipSize : 0,
+                RecipeIndex = recipes.recipes.IndexOf(recipe),
+                WorkbenchLevel = candidates.Count > 0 ? candidates.Min(r => r.WorkbenchLevel) : 0,
+                RequiresWorkbench = candidates.Count == 0 || candidates.Any(r => r.RequiresWorkbench),
+                Ingredients = native.Ingredients,
+                SecondaryOutputs = native.SecondaryOutputs
+            };
+        }
+
         private static string Signature(RecipeWhitelistEntry recipe)
         {
             var inputs = recipe.Ingredients.Select(i => $"{i.Amount * i.DurabilityFraction:0.###} {i.TypeId}").OrderBy(s => s, StringComparer.Ordinal);
@@ -213,6 +240,181 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                 kept.Add(new KeyValuePair<CraftingRecipes, int>(recipes, index));
                 return true;
             }
+        }
+    }
+
+    // ---- generator power -------------------------------------------------------------------
+
+    /// <summary>
+    /// Crafts and repairs that burn generator fuel. The campaign commits items and fuel in one write and the live
+    /// inventory is then redrawn from it, so the native code must not run for them as well.
+    /// </summary>
+    internal static class PoweredWorkbench
+    {
+        private const int FirstPoweredLevel = 2;
+        private const string NeedsHideout = "Tier 2/3 crafting requires the powered hideout workbench.";
+        private const string Unavailable = "The powered workbench is unavailable right now.";
+
+        /// <summary>False in raids, and until the hideout action service is running.</summary>
+        public static bool Available
+        {
+            get
+            {
+                return PluginServices.IsInExtractionHideout && PluginServices.HideoutActions != null
+                    && PluginServices.CampaignStore != null && PluginServices.InventoryBridge != null;
+            }
+        }
+
+        public static bool IsPowered(PoweredRecipeSpec spec)
+        {
+            return spec.WorkbenchLevel >= FirstPoweredLevel;
+        }
+
+        /// <summary>Checked before the progress bar starts, so that nobody waits for a craft that must fail.</summary>
+        public static bool CanStartCraft(PoweredRecipeSpec spec)
+        {
+            if (!PluginServices.IsInExtractionHideout)
+                return Refuse(NeedsHideout);
+            if (!Available)
+                return Refuse(Unavailable);
+            try
+            {
+                if (!TryCaptureHome(out var home, out var reason))
+                    return Refuse(reason);
+                var quote = PluginServices.HideoutActions.QuotePoweredCraft(PluginServices.CampaignStore.Current, home, spec);
+                return quote.Allowed || Refuse(quote.RefusalReason);
+            }
+            catch (Exception ex)
+            {
+                return RefuseAfter("quoting a craft", ex);
+            }
+        }
+
+        public static void Craft(CraftingRecipes recipes, PoweredRecipeSpec spec)
+        {
+            if (!PluginServices.IsInExtractionHideout)
+            {
+                Refuse(NeedsHideout);
+                return;
+            }
+            if (!Available)
+            {
+                Refuse(Unavailable);
+                return;
+            }
+            var done = Complete(InventoryCompletionKind.Crafting, home => PluginServices.HideoutActions.ExecutePoweredCraft(home, spec));
+            if (!done)
+                return;
+            Try("finishing a craft", () =>
+            {
+                AudioController.Play("UI_craftItem");
+                if (recipes.timesCraftedLimit > 0)
+                    Player.Instance.addToCraftedItems(recipes);
+            });
+        }
+
+        public static void Repair(InvItemClass item, RepairRequirements repair)
+        {
+            var done = Complete(InventoryCompletionKind.Repairing, home =>
+            {
+                // Quoted again, now against everything the player holds at this moment.
+                var target = (PluginServices.InventoryBridge as DarkwoodInventoryBridge)?.FindReference(item);
+                var quote = RepairQuotes.Build(home, target, repair, item.baseClass.maxDurability);
+                if (quote == null || !quote.CanExecute || !quote.UsesGeneratorPower)
+                {
+                    var reason = quote != null && !string.IsNullOrEmpty(quote.RefusalReason) ? quote.RefusalReason : "The generator cannot power this repair.";
+                    return HideoutActionResult.Fail(HideoutActionKind.PoweredRepair, reason);
+                }
+                return PluginServices.HideoutActions.ExecutePoweredRepair(home, quote);
+            });
+            if (done)
+                Try("finishing a repair", () => AudioController.Play("UI_placeItem"));
+        }
+
+        /// <summary>Runs one action on the live inventory. When it returns false, nothing has been used up.</summary>
+        private static bool Complete(InventoryCompletionKind kind, Func<HomeInventorySnapshot, HideoutActionResult> action)
+        {
+            try
+            {
+                HideoutActionResult result;
+                bool shown;
+                using (PluginServices.InventoryBridge.BeginCompletionScope(kind))
+                {
+                    if (!TryCaptureHome(out var home, out var reason))
+                        return Refuse(reason);
+                    result = action(home);
+                    if (!result.Success)
+                        return Refuse(result.Feedback);
+                    shown = TryShowCommitted("first attempt") || TryShowCommitted("retry");
+                }
+
+                // The save stands from here on, whatever happens on screen.
+                Try("refreshing the workbench", PluginServices.InventoryBridge.RefreshCraftingAndRepairUi);
+                Try("refreshing the generator", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(PluginServices.CampaignStore.Current));
+                Say(shown ? result.Feedback : result.Feedback + " Saved, but the inventory could not refresh. Reopen the stash to sync.");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                return RefuseAfter("a powered workbench action", ex);
+            }
+        }
+
+        private static bool TryCaptureHome(out HomeInventorySnapshot home, out string reason)
+        {
+            home = null;
+            var bridge = PluginServices.InventoryBridge;
+            if (!bridge.ResolveCursorHeldItem())
+            {
+                reason = "Put down the item you are holding first.";
+                return false;
+            }
+            if (!bridge.IsInventoryStateStable(out reason))
+            {
+                reason = "Inventory is busy: " + reason;
+                return false;
+            }
+            home = bridge.CaptureHomeInventory();
+            return true;
+        }
+
+        /// <summary>After a failure the bridge refuses captures, so the old live items can never overwrite the save.</summary>
+        private static bool TryShowCommitted(string attempt)
+        {
+            return Try("showing the saved inventory (" + attempt + ")",
+                () => PluginServices.InventoryBridge.ApplyHomeInventory(PluginServices.CampaignStore.Current.HomeInventory));
+        }
+
+        private static bool Try(string what, Action action)
+        {
+            try
+            {
+                action();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                PluginServices.Diagnostics?.LogError("[Crafting] Problem while " + what + ": " + ex);
+                return false;
+            }
+        }
+
+        private static bool RefuseAfter(string what, Exception ex)
+        {
+            PluginServices.Diagnostics?.LogError("[Crafting] Problem while " + what + ": " + ex);
+            return Refuse("The workbench action failed.");
+        }
+
+        private static bool Refuse(string reason)
+        {
+            Say(reason);
+            return false;
+        }
+
+        private static void Say(string message)
+        {
+            if (!string.IsNullOrEmpty(message))
+                Try("showing a message", () => Player.Instance.displayMessage(message));
         }
     }
 
@@ -427,9 +629,71 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
 
     // ---- repairs ---------------------------------------------------------------------------
 
+    /// <summary>The one place that asks what a repair costs, for the price shown as well as for the repair itself.</summary>
+    internal static class RepairQuotes
+    {
+        private const string StashKind = "stash";
+        private static bool _quoting;
+
+        /// <summary>
+        /// The item the running native call is about. Costs live on the item type, so without this a worn item of
+        /// the same type stands in.
+        /// </summary>
+        public static InvItemClass Subject;
+
+        public static RepairQuote Build(HomeInventorySnapshot home, NativeItemReference target, RepairRequirements repair, float maxDurability)
+        {
+            if (_quoting || PluginServices.HideoutActions == null || repair == null || repair.requirements == null)
+                return null;
+            _quoting = true;
+            try
+            {
+                var costs = repair.requirements.Where(r => r != null).Select(r => new RepairRequirementEntry
+                {
+                    TypeId = r.item != null ? r.item.type : string.Empty,
+                    Amount = r.amount,
+                    DurabilityFraction = r.durabilityAmount
+                }).ToList();
+                return PluginServices.HideoutActions.QuoteRepair(PluginServices.CampaignStore?.Current, home, target, costs,
+                    maxDurability, PluginServices.IsInExtractionHideout);
+            }
+            finally
+            {
+                _quoting = false;
+            }
+        }
+
+        /// <summary>
+        /// The discounted quote for a repair, or null if it costs the full price: in raids, without power or fuel,
+        /// for issued gear, and when the discount saves nothing.
+        /// </summary>
+        public static RepairQuote FindPowered(RepairRequirements repair)
+        {
+            if (_quoting || !CraftingPolicy.Enforced || !PoweredWorkbench.Available || repair == null)
+                return null;
+            var bridge = PluginServices.InventoryBridge as DarkwoodInventoryBridge;
+            var type = repair.GetComponent<InvItem>();
+            if (bridge == null || type == null)
+                return null;
+
+            var item = !InvItemClass.isNull(Subject) && Subject.type == type.type ? Subject : bridge.FindOwnedDamagedItem(type.type);
+            if (InvItemClass.isNull(item) || bridge.FindReference(item) == null)
+                return null;
+
+            // Power and price do not depend on the materials at hand, which the native code counts itself. The item
+            // alone is enough, and much cheaper than a full capture for every tooltip.
+            var saved = DarkwoodInventoryBridge.SerializeLiveItem(item);
+            var home = new HomeInventorySnapshot { Stash = SerializedInventory.Empty(1) };
+            home.Stash.Slots.Add(new SerializedSlot { Index = 0, Item = saved });
+            var target = new NativeItemReference { ContainerKind = StashKind, SlotIndex = 0, TypeId = saved.TypeId, Amount = saved.Amount };
+            var quote = Build(home, target, repair, item.baseClass.maxDurability);
+            return quote != null && quote.UsesGeneratorPower ? quote : null;
+        }
+    }
+
     /// <summary>
-    /// Lowers the repair costs for the duration of one native call. The costs live on the shared item prefab, so
-    /// they have to be put back every time.
+    /// Shows the powered repair costs for the duration of one native call. The costs live on the shared item prefab,
+    /// so they have to be put back every time.
     /// </summary>
     internal sealed class RepairCostScope
     {
@@ -439,9 +703,6 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             public int Amount;
             public float DurabilityAmount;
         }
-
-        /// <summary>From this discount on (workbench tier 3), every whole-item cost is lowered.</summary>
-        private const float FullDiscountFraction = 0.25f;
 
         private static readonly HashSet<RepairRequirements> Discounted = new HashSet<RepairRequirements>();
 
@@ -453,58 +714,39 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             _repair = repair;
         }
 
-        /// <summary>Null if there is nothing to discount, or if an outer call has already done it.</summary>
+        /// <summary>Null if the full price applies, or if an outer call has already lowered it.</summary>
         public static RepairCostScope Enter(RepairRequirements repair)
         {
-            if (!CraftingPolicy.Enforced || repair == null || repair.requirements == null || Discounted.Contains(repair))
+            if (repair == null || repair.requirements == null || Discounted.Contains(repair))
                 return null;
-            var discount = Mathf.Clamp(CraftingPolicy.CurrentPlan.RepairDiscountFraction, 0f, 0.9f);
-            if (discount <= 0f)
+            RepairQuote quote;
+            try
+            {
+                quote = RepairQuotes.FindPowered(repair);
+            }
+            catch (Exception ex)
+            {
+                PluginServices.Diagnostics?.LogError("[Crafting] Problem while quoting a repair: " + ex);
                 return null;
-            var keep = 1f - discount;
+            }
+            var requirements = repair.requirements.Where(r => r != null).ToList();
+            if (quote == null || quote.EffectiveRequirements.Count != requirements.Count)
+                return null;
 
             var scope = new RepairCostScope(repair);
             Discounted.Add(repair);
-            foreach (var requirement in repair.requirements)
+            for (var i = 0; i < requirements.Count; i++)
             {
-                if (requirement == null)
-                    continue;
                 scope._originals.Add(new Original
                 {
-                    Requirement = requirement,
-                    Amount = requirement.amount,
-                    DurabilityAmount = requirement.durabilityAmount
+                    Requirement = requirements[i],
+                    Amount = requirements[i].amount,
+                    DurabilityAmount = requirements[i].durabilityAmount
                 });
-                if (requirement.durabilityAmount > 0f)
-                    requirement.durabilityAmount *= keep;
+                requirements[i].amount = quote.EffectiveRequirements[i].Amount;
+                requirements[i].durabilityAmount = quote.EffectiveRequirements[i].DurabilityFraction;
             }
-            DiscountWholeItems(repair.requirements, discount, keep);
             return scope;
-        }
-
-        /// <summary>
-        /// Native costs are so small that rounding up would cancel the discount, so whole items round down, but
-        /// never below one. The smaller discount leaves amounts of one or two alone, unless that would save
-        /// nothing at all; then one item comes off the first requirement that can spare it.
-        /// </summary>
-        private static void DiscountWholeItems(IEnumerable<CraftingRequirement> requirements, float discount, float keep)
-        {
-            var smallestReduced = discount >= FullDiscountFraction ? 1 : 3;
-            var saved = false;
-            foreach (var requirement in requirements)
-            {
-                if (requirement == null || requirement.amount < smallestReduced)
-                    continue;
-                // The margin absorbs float error.
-                var lowered = Math.Max(1, Mathf.FloorToInt(requirement.amount * keep + 0.001f));
-                saved |= lowered < requirement.amount;
-                requirement.amount = lowered;
-            }
-            if (saved)
-                return;
-            var spare = requirements.FirstOrDefault(r => r != null && r.amount >= 2);
-            if (spare != null)
-                spare.amount--;
         }
 
         public static void Exit(RepairCostScope scope)
@@ -521,16 +763,29 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         }
     }
 
+    /// <summary>Asks for the price of this very item, not of another one of its type.</summary>
+    [HarmonyPatch(typeof(InvItemClass), "canRepair", new[] { typeof(bool) })]
+    internal static class CanRepairPatch
+    {
+        private static void Prefix(InvItemClass __instance, bool displayMsg, out InvItemClass __state)
+        {
+            __state = RepairQuotes.Subject;
+            RepairQuotes.Subject = __instance;
+            // The player clicked: the generator may have been switched since the costs were last compared.
+            if (displayMsg && PluginServices.IsInExtractionMode && __instance.baseClass != null)
+            {
+                var repair = __instance.baseClass.GetComponent<RepairRequirements>();
+                if (repair != null)
+                    repair.refresh();
+            }
+        }
+
+        private static void Finalizer(InvItemClass __state) { RepairQuotes.Subject = __state; }
+    }
+
     /// <summary>Decides which materials count as available, so it has to see the lowered costs.</summary>
     [HarmonyPatch(typeof(RepairRequirements), "refresh", new Type[0])]
     internal static class RepairRefreshCostPatch
-    {
-        private static void Prefix(RepairRequirements __instance, out RepairCostScope __state) { __state = RepairCostScope.Enter(__instance); }
-        private static void Finalizer(RepairCostScope __state) { RepairCostScope.Exit(__state); }
-    }
-
-    [HarmonyPatch(typeof(RepairRequirements), "removeIngredients", new Type[0])]
-    internal static class RepairRemoveCostPatch
     {
         private static void Prefix(RepairRequirements __instance, out RepairCostScope __state) { __state = RepairCostScope.Enter(__instance); }
         private static void Finalizer(RepairCostScope __state) { RepairCostScope.Exit(__state); }
@@ -542,10 +797,20 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
     {
         private static void Prefix(InvSlot slot, out RepairCostScope __state)
         {
+            __state = null;
             var item = slot != null ? slot.invItem : null;
-            __state = !InvItemClass.isNull(item) && item.baseClass != null
-                ? RepairCostScope.Enter(item.baseClass.GetComponent<RepairRequirements>())
-                : null;
+            if (InvItemClass.isNull(item) || item.baseClass == null)
+                return;
+            var outer = RepairQuotes.Subject;
+            RepairQuotes.Subject = item;
+            try
+            {
+                __state = RepairCostScope.Enter(item.baseClass.GetComponent<RepairRequirements>());
+            }
+            finally
+            {
+                RepairQuotes.Subject = outer;
+            }
         }
 
         private static void Finalizer(RepairCostScope __state) { RepairCostScope.Exit(__state); }
@@ -553,7 +818,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
 
     internal static class RepairPolicy
     {
-        /// <summary>True when owned items alone cover the repair, counted the way the native code counts them.</summary>
+        /// <summary>True when owned items alone cover the price that applies right now, powered or not.</summary>
         public static bool HasOwnedMaterials(RepairRequirements repair)
         {
             var cost = RepairCostScope.Enter(repair);
@@ -567,7 +832,8 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             }
         }
 
-        private static bool CoversCosts(RepairRequirements repair)
+        /// <summary>Compares owned items with the costs as they stand, counted the way the native code counts them.</summary>
+        public static bool CoversCosts(RepairRequirements repair)
         {
             foreach (var requirement in repair.requirements)
             {
@@ -623,20 +889,40 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         private static void Finalizer(StackScope __state) { StackScope.Current = __state; }
     }
 
-    /// <summary>The repair runs after a progress bar. If the materials are gone by then, it must not be free.</summary>
+    /// <summary>
+    /// The repair runs after a progress bar, so power and materials are checked again. The native method restores
+    /// the durability even if nothing was taken, and therefore must not run for a powered or refused repair.
+    /// </summary>
     [HarmonyPatch(typeof(InvItemClass), "repair", new Type[0])]
     internal static class RepairPatch
     {
-        private static bool Prefix(InvItemClass __instance)
+        private static bool Prefix(InvItemClass __instance, out InvItemClass __state)
         {
+            __state = RepairQuotes.Subject;
             if (!PluginServices.IsInExtractionMode)
                 return true;
-            var repair = __instance.baseClass != null ? __instance.baseClass.GetComponent<RepairRequirements>() : null;
-            if (repair != null && RepairPolicy.HasOwnedMaterials(repair))
-                return true;
-            Player.Instance.displayMessage("You have no materials of your own for this repair.");
+            RepairQuotes.Subject = __instance;
+            try
+            {
+                var repair = __instance.baseClass != null ? __instance.baseClass.GetComponent<RepairRequirements>() : null;
+                if (RepairQuotes.FindPowered(repair) != null)
+                {
+                    PoweredWorkbench.Repair(__instance, repair);
+                    return false;
+                }
+                // Without power the native method takes the full price, whatever was shown when the repair began.
+                if (repair != null && RepairPolicy.CoversCosts(repair))
+                    return true;
+                Player.Instance.displayMessage("You have no materials of your own for this repair.");
+            }
+            catch (Exception ex)
+            {
+                PluginServices.Diagnostics?.LogError("[Crafting] Problem while repairing: " + ex);
+            }
             return false;
         }
+
+        private static void Finalizer(InvItemClass __state) { RepairQuotes.Subject = __state; }
     }
 
     // ---- crafting whitelist ----------------------------------------------------------------
@@ -696,6 +982,12 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                 return true;
             if (!CraftingPolicy.CheckCraft(__instance, recipe))
                 return false;
+            var spec = CraftingPolicy.BuildSpec(__instance, recipe);
+            if (PoweredWorkbench.IsPowered(spec))
+            {
+                PoweredWorkbench.Craft(__instance, spec);
+                return false;
+            }
             StackScope.Current = new StackScope { Active = true, Crafting = true };
             return true;
         }
@@ -713,7 +1005,10 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             var recipes = __instance.baseClass != null ? __instance.baseClass.GetComponent<CraftingRecipes>() : null;
             var index = __instance.usedRecipe;
             var recipe = recipes != null && index >= 0 && index < recipes.recipes.Count ? recipes.recipes[index] : null;
-            return CraftingPolicy.CheckCraft(recipes, recipe);
+            if (!CraftingPolicy.CheckCraft(recipes, recipe))
+                return false;
+            var spec = CraftingPolicy.BuildSpec(recipes, recipe);
+            return !PoweredWorkbench.IsPowered(spec) || PoweredWorkbench.CanStartCraft(spec);
         }
     }
 

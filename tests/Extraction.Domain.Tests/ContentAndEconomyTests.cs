@@ -112,9 +112,9 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Theory]
-        [InlineData(10f, 2)]
-        [InlineData(50f, 12)]
-        [InlineData(100f, 24)]
+        [InlineData(20f, 2)]
+        [InlineData(100f, 12)]
+        [InlineData(200f, 24)]
         [InlineData(-1f, 24)] // full
         public void GasolineSellsForTheFuelThatIsLeft(float durability, int value)
         {

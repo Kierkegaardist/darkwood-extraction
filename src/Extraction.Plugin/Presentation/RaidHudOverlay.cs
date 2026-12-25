@@ -57,6 +57,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Image _vaultRule;
         private readonly Text _vaultText;
         private readonly RectTransform _vaultBar;
+        private readonly GameObject _treatment;
+        private readonly Image _treatmentRule;
+        private readonly Text _treatmentText;
         private readonly GameObject _toast;
         private readonly CanvasGroup _toastFade;
         private readonly Text _toastText;
@@ -175,6 +178,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.Stretch(_toastText.rectTransform, 12f, 3f, 12f, 3f);
             SovietUiStyle.FitText(_toastText, 11);
 
+            // Bottom left, raised to leave the corner itself to the game.
+            var treatment = CreateCard("EmergencyTreatment", root, SovietUiStyle.SurfaceCard, 0.84f);
+            SovietUiStyle.Anchor(treatment.rectTransform, Vector2.zero, new Vector2(24f, 170f), new Vector2(150f, 34f));
+            _treatment = treatment.gameObject;
+            _treatmentRule = SovietUiStyle.CreateFrame("Rule", treatment.transform, SovietUiStyle.MossBright);
+            _treatmentText = CreateLabel("Text", treatment.transform, string.Empty, 16, SovietUiStyle.MossBright, TextAnchor.MiddleCenter);
+            SovietUiStyle.Stretch(_treatmentText.rectTransform, 8f, 2f, 8f, 2f);
+            SovietUiStyle.FitText(_treatmentText, 11);
+            _treatment.SetActive(false);
+
             // The hideout uses the same prompt, so the pill sits outside the raid root.
             var prompt = CreateCard("Prompt", parent, SovietUiStyle.SurfaceInset, 0.94f);
             SovietUiStyle.Anchor(prompt.rectTransform, bottom, new Vector2(0f, 128f), new Vector2(460f, 42f));
@@ -218,6 +231,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             UpdateCase(snapshot);
             UpdateVault(snapshot.Vault);
             UpdateToast(snapshot);
+            UpdateTreatment(snapshot);
             UpdateCompass(snapshot);
             UpdateSignal(snapshot);
             UpdateBanner(snapshot);
@@ -365,6 +379,20 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (_toastText.text != snapshot.ContractToastText)
                 _toastText.text = snapshot.ContractToastText;
             _toastFade.alpha = Mathf.Clamp01(snapshot.ContractToastRemainingSeconds * 2f);
+        }
+
+        private void UpdateTreatment(RaidHudSnapshot snapshot)
+        {
+            bool used = snapshot.EmergencyTreatmentTriggered;
+            bool visible = used || snapshot.EmergencyTreatmentReady;
+            SetActive(_treatment, visible);
+            if (!visible)
+                return;
+            string text = used ? "MED USED" : "MED READY";
+            if (_treatmentText.text != text)
+                _treatmentText.text = text;
+            _treatmentText.color = used ? SovietUiStyle.Ash : SovietUiStyle.MossBright;
+            _treatmentRule.color = SovietUiStyle.Alpha(used ? SovietUiStyle.Ember : SovietUiStyle.MossBright, used ? 0.4f : 0.7f);
         }
 
         private void AddCardinal(string label, float bearing)

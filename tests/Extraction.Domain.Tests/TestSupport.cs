@@ -90,6 +90,17 @@ namespace DarkwoodExtraction.Domain.Tests
 
         public CampaignProfile ApplyProfileMutation(Func<CampaignProfile, CampaignProfile> mutator, long expectedRevision)
         {
+            return Mutate(p =>
+            {
+                RequireNoLedger(p);
+                var updated = mutator(p);
+                RequireNoLedger(updated);
+                return updated;
+            }, expectedRevision);
+        }
+
+        private CampaignProfile Mutate(Func<CampaignProfile, CampaignProfile> mutator, long expectedRevision)
+        {
             if (expectedRevision != Current.CampaignRevision)
                 throw new RevisionConflictException(expectedRevision, Current.CampaignRevision);
             var updated = mutator(Current.Clone()).Clone();
@@ -99,7 +110,31 @@ namespace DarkwoodExtraction.Domain.Tests
 
         public CampaignProfile LoadOrCreate(ContentCatalog catalog) => throw new NotSupportedException();
         public CampaignProfile SaveHomeInventory(HomeInventorySnapshot snapshot, long expectedRevision) => throw new NotSupportedException();
-        public CampaignProfile PrepareDeployment(HomeInventorySnapshot currentHome, string sectorId, int worldSeed, long expectedRevision) => throw new NotSupportedException();
+        public CampaignProfile PrepareDeployment(HomeInventorySnapshot currentHome, string sectorId, int worldSeed, long expectedRevision)
+        {
+            return Mutate(p =>
+            {
+                RequireNoLedger(p);
+                var home = currentHome.Clone();
+                p.ActiveRun = new ActiveRunLedger
+                {
+                    RunId = Guid.NewGuid().ToString("N"),
+                    SectorId = sectorId,
+                    WorldSeed = worldSeed,
+                    DeployedLoadout = home.ToLoadout(),
+                    DeployedSecurePouch = p.SecurePouch.Clone(),
+                    SecurePouchFloor = p.SecurePouch.Clone(),
+                    EmergencyTreatmentDeployed = p.Hideout.PreparedEmergencyTreatment
+                };
+                p.Hideout.PreparedEmergencyTreatment = false;
+                home.PlayerInventory = SerializedInventory.Empty(home.PlayerInventory.Capacity);
+                home.Hotbar = SerializedInventory.Empty(home.Hotbar.Capacity);
+                p.HomeInventory = home;
+                p.SecurePouch = SerializedInventory.Empty(p.SecurePouch.Capacity);
+                return p;
+            }, expectedRevision);
+        }
+
         public CampaignProfile CommitRaidActive(string runId, long expectedRevision) => throw new NotSupportedException();
         public CampaignProfile CaptureOutcome(string runId, RunOutcomeKind outcome, LoadoutSnapshot survivingInventory, float survivalSeconds, bool reachedNightfall, bool lootedLastTransmission, string extractionPointName, string failureReason, long expectedRevision) => throw new NotSupportedException();
         public CampaignProfile CommitSettlement(string runId, ContentCatalog catalog, long expectedRevision, out RaidSummaryReport report) => throw new NotSupportedException();
@@ -109,7 +144,7 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             if (Current.ActiveRun?.RunId == capture.RunId && Current.ActiveRun.Status == RunLedgerStatus.OutcomeCaptured && Current.ActiveRun.CapturedOutcome == capture.Outcome)
                 return Current;
-            return ApplyProfileMutation(p =>
+            return Mutate(p =>
             {
                 var run = Run(p, capture.RunId);
                 if (!RaidStateMachine.CanCaptureOutcome(run.Status, capture.Outcome))
@@ -136,7 +171,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var inFloor = run.SecurePouchFloor.Slots.Any(s => s.Item?.InstanceId == instanceId);
             if (inFloor)
             {
-                ApplyProfileMutation(p =>
+                Mutate(p =>
                 {
                     p.ActiveRun.SecurePouchFloor.Slots.RemoveAll(s => s.Item?.InstanceId == instanceId);
                     return p;
@@ -149,8 +184,7 @@ namespace DarkwoodExtraction.Domain.Tests
 
         public CampaignProfile TransferHomeAndSecurePouch(HomeInventorySnapshot currentHome, Func<HomeInventorySnapshot, SerializedInventory, bool> transferMutator, long expectedRevision)
         {
-            if (Current.ActiveRun != null)
-                throw new InvalidRunTransitionException("A run is in progress.");
+            RequireNoLedger(Current);
             var home = currentHome.Clone();
             var pouch = Current.SecurePouch.Clone();
             if (!transferMutator(home, pouch))
@@ -165,6 +199,12 @@ namespace DarkwoodExtraction.Domain.Tests
                 p.SecurePouch = pouch;
                 return p;
             }, expectedRevision);
+        }
+
+        private static void RequireNoLedger(CampaignProfile profile)
+        {
+            if (profile.ActiveRun != null || profile.ActiveSiege != null)
+                throw new InvalidRunTransitionException("A run or a siege is in progress.");
         }
 
         private static ActiveRunLedger Run(CampaignProfile profile, string runId)

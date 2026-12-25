@@ -36,6 +36,8 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         private Player _failedHomePlayer; // set while the campaign could not be shown to this player
         private ItemsDatabase _syncedDatabase;
         private HashSet<string> _livePouchIds = new HashSet<string>(StringComparer.Ordinal);
+        private int _craftingScopes;
+        private int _repairingScopes;
 
         public DarkwoodInventoryBridge(IDiagnosticsService diagnostics, ContentCatalog catalog)
         {
@@ -58,7 +60,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                 reason = "player is not loaded";
             else if (!InvItemClass.isNull(controller.pickedUpItem))
                 reason = "an item is held on the cursor";
-            else if (player.crafting || player.repairingItem || player.upgradingItem)
+            else if (HasUnrelatedWork(player))
                 reason = "crafting, repair or upgrade in progress";
             else if (PluginServices.IsInExtractionHideout && !IsHomeLive)
                 reason = "the campaign inventory has not been applied yet";
@@ -67,19 +69,79 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             return reason.Length == 0;
         }
 
+        /// <summary>
+        /// The game clears its crafting and repair flags only after the finished action has run. An action that
+        /// opened a completion scope may therefore see its own flag, but never another one next to it.
+        /// </summary>
+        private bool HasUnrelatedWork(Player player)
+        {
+            return player.upgradingItem
+                || (player.crafting && player.repairingItem)
+                || (player.crafting && _craftingScopes == 0)
+                || (player.repairingItem && _repairingScopes == 0);
+        }
+
+        /// <summary>Marks the running code as the completion of a craft or repair, until the scope is disposed.</summary>
         public IDisposable BeginCompletionScope(InventoryCompletionKind kind)
         {
-            return NoopDisposable.Instance;
+            return new CompletionScope(this, kind);
         }
 
+        private void CountScope(InventoryCompletionKind kind, int change)
+        {
+            if (kind == InventoryCompletionKind.Crafting)
+                _craftingScopes += change;
+            else if (kind == InventoryCompletionKind.Repairing)
+                _repairingScopes += change;
+        }
+
+        private sealed class CompletionScope : IDisposable
+        {
+            private readonly InventoryCompletionKind _kind;
+            private DarkwoodInventoryBridge _owner;
+
+            public CompletionScope(DarkwoodInventoryBridge owner, InventoryCompletionKind kind)
+            {
+                _owner = owner;
+                _kind = kind;
+                owner.CountScope(kind, 1);
+            }
+
+            public void Dispose()
+            {
+                _owner?.CountScope(_kind, -1);
+                _owner = null;
+            }
+        }
+
+        /// <summary>Redraws every open inventory, recipe list and item popup after items or prices changed.</summary>
         public void RefreshCraftingAndRepairUi()
         {
-        }
+            var player = Player.Instance;
+            if (player == null || player.Inventory == null || player.Hotbar == null)
+                return;
 
-        private sealed class NoopDisposable : IDisposable
-        {
-            public static readonly NoopDisposable Instance = new NoopDisposable();
-            public void Dispose() { }
+            foreach (var inventory in new[] { player.Inventory, player.Hotbar, _stash })
+            {
+                if (inventory == null || !inventory.open)
+                    continue;
+                Guard("refreshing an inventory window", inventory.refresh);
+                Guard("refreshing repair costs", inventory.refreshRequirements);
+            }
+            Guard("refreshing recipes", player.refreshRecipes); // also covers an open workbench
+            Guard("refreshing the item popup", () =>
+            {
+                var controller = InventoryController.Instance;
+                if (controller == null || controller.itemPopup == null || !controller.itemPopup.gameObject.activeInHierarchy)
+                    return;
+                // It may still describe an item that is gone, so it is only reopened for the slot in focus.
+                controller.itemPopup.hide();
+                var focused = Globals.Instance != null && Globals.Instance.controllerMode
+                    ? player.currentlySelectedInvSlot
+                    : controller.UIslot != null ? controller.UIslot.slot : null;
+                if (focused != null && focused.inventory != null && focused.inventory.open && !InvItemClass.isNull(focused.invItem))
+                    controller.itemPopup.show(focused, focused.inventory.invType);
+            });
         }
 
         public bool ResolveCursorHeldItem()
@@ -666,23 +728,62 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                     var item = inventory.slots[i].invItem;
                     if (InvItemClass.isNull(item))
                         continue;
-                    result.Add(new NativeItemReference
-                    {
-                        ContainerKind = kind,
-                        SlotIndex = i,
-                        InstanceId = ProvenanceTracker.GetOrCreate(item).InstanceId,
-                        TypeId = item.type,
-                        Amount = Math.Max(1, item.amount), // as Serialize reports it
-                        // Player.heldItem is the scene object of a readied throwable, whose item is currentItem.
-                        IsActiveOrEquipped = item.activated || player.currentItem == item,
-                        NativeIsFirearm = item.baseClass.isFirearm,
-                        NativeIsMelee = item.baseClass.isMelee,
-                        NativeIsRecipe = item.isRecipe,
-                        NativeIsWorkbenchUpgrade = item.baseClass.isWorkbenchUpgrade
-                    });
+                    result.Add(Describe(player, kind, i, item));
                 }
             }
             return result;
+        }
+
+        private static NativeItemReference Describe(Player player, string kind, int index, InvItemClass item)
+        {
+            return new NativeItemReference
+            {
+                ContainerKind = kind,
+                SlotIndex = index,
+                InstanceId = ProvenanceTracker.GetOrCreate(item).InstanceId,
+                TypeId = item.type,
+                Amount = Math.Max(1, item.amount), // as Serialize reports it
+                // Player.heldItem is the scene object of a readied throwable, whose item is currentItem.
+                IsActiveOrEquipped = item.activated || player.currentItem == item,
+                NativeIsFirearm = item.baseClass.isFirearm,
+                NativeIsMelee = item.baseClass.isMelee,
+                NativeIsRecipe = item.isRecipe,
+                NativeIsWorkbenchUpgrade = item.baseClass.isWorkbenchUpgrade
+            };
+        }
+
+        /// <summary>
+        /// Where a live item is right now, or null if it is not in the backpack, hotbar or stash. Ask after
+        /// capturing the inventory, which may give duplicate stacks new ids.
+        /// </summary>
+        internal NativeItemReference FindReference(InvItemClass item)
+        {
+            var player = Player.Instance;
+            if (player == null || InvItemClass.isNull(item))
+                return null;
+            foreach (var kind in CarryKinds(true))
+            {
+                var inventory = FindContainer(kind);
+                var index = inventory != null ? inventory.slots.FindIndex(s => ReferenceEquals(s.invItem, item)) : -1;
+                if (index >= 0)
+                    return Describe(player, kind, index, item);
+            }
+            return null;
+        }
+
+        /// <summary>A worn item of this type that the player owns, or null.</summary>
+        internal InvItemClass FindOwnedDamagedItem(string typeId)
+        {
+            return CarryKinds(true).Select(FindContainer).Where(i => i != null)
+                .SelectMany(i => i.slots)
+                .Select(s => s.invItem)
+                .FirstOrDefault(i => !InvItemClass.isNull(i) && i.type == typeId && !i.isRecipe
+                    && i.durability < i.baseClass.maxDurability && !ProvenanceTracker.IsIssued(i));
+        }
+
+        internal static SerializedItem SerializeLiveItem(InvItemClass item)
+        {
+            return Serialize(item, ProvenanceTracker.GetOrCreate(item));
         }
 
         public bool TryFindEmptyCarrySlot(bool includeStash, out string containerKind, out int slotIndex)
