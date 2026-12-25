@@ -29,6 +29,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly GameObject _root;
         private readonly Text _clock;
         private readonly Text _clockCaption;
+        private readonly Text _kills;
         private readonly Image _clockRule;
         private readonly RectTransform _compass;
         private readonly List<Marker> _markers = new List<Marker>();
@@ -42,12 +43,21 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Image _bannerPaper;
         private readonly GameObject _warning;
         private readonly Text _warningText;
+        private readonly GameObject _intel;
+        private readonly Image _intelPaper;
+        private readonly Image _intelRule;
+        private readonly Text _intelText;
+        private readonly GameObject _intelStamp;
+        private readonly GameObject _toast;
+        private readonly CanvasGroup _toastFade;
+        private readonly Text _toastText;
         private readonly GameObject _prompt;
         private readonly Text _promptText;
 
         private bool _requested;
         private string _promptValue = string.Empty;
         private int _lastClockSecond = int.MinValue;
+        private int _lastKills = -1;
         private LightPhase _lastPhase;
 
         internal RaidHudOverlay(Transform parent)
@@ -59,15 +69,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var bottom = new Vector2(0.5f, 0f);
 
             var watch = SovietUiStyle.CreatePanel("Watch", root, SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.78f), false);
-            SovietUiStyle.Anchor(watch.rectTransform, top, new Vector2(0f, -14f), new Vector2(270f, 66f));
+            SovietUiStyle.Anchor(watch.rectTransform, top, new Vector2(0f, -14f), new Vector2(270f, 88f));
             _clockRule = SovietUiStyle.CreateFrame("Rule", watch.transform, SovietUiStyle.Manila);
             _clock = SovietUiStyle.CreateText("Clock", watch.transform, "--:--", 34, SovietUiStyle.Manila, TextAnchor.UpperCenter, FontStyle.Bold);
-            SovietUiStyle.Stretch(_clock.rectTransform, 4f, 4f, 4f, 20f);
+            SovietUiStyle.Stretch(_clock.rectTransform, 4f, 4f, 4f, 42f);
             _clockCaption = SovietUiStyle.CreateText("Caption", watch.transform, "DAYLIGHT", 13, SovietUiStyle.Newsprint, TextAnchor.LowerCenter, FontStyle.Normal);
-            SovietUiStyle.Stretch(_clockCaption.rectTransform, 4f, 40f, 4f, 5f);
+            SovietUiStyle.Stretch(_clockCaption.rectTransform, 4f, 40f, 4f, 27f);
+            _kills = SovietUiStyle.CreateText("Kills", watch.transform, "KILLS: 0", 15, SovietUiStyle.Manila, TextAnchor.LowerCenter, FontStyle.Bold);
+            SovietUiStyle.Stretch(_kills.rectTransform, 4f, 62f, 4f, 6f);
 
             var compass = SovietUiStyle.CreatePanel("Compass", root, SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.6f), false);
-            _compass = SovietUiStyle.Anchor(compass.rectTransform, top, new Vector2(0f, -86f), new Vector2(CompassWidth, 48f));
+            _compass = SovietUiStyle.Anchor(compass.rectTransform, top, new Vector2(0f, -108f), new Vector2(CompassWidth, 48f));
             AddCardinal("W", -90f);
             AddCardinal("N", 0f);
             AddCardinal("E", 90f);
@@ -99,6 +111,29 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _warningText = SovietUiStyle.CreateText("Text", warning.transform, string.Empty, 21, SovietUiStyle.Manila, TextAnchor.MiddleCenter, FontStyle.Bold);
             SovietUiStyle.Stretch(_warningText.rectTransform, 8f, 0f, 8f, 0f);
 
+            var corner = new Vector2(1f, 1f);
+            _intelPaper = SovietUiStyle.CreatePanel("HvtIntel", root, SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.72f), false);
+            SovietUiStyle.Anchor(_intelPaper.rectTransform, corner, new Vector2(-26f, -26f), new Vector2(520f, 56f));
+            _intel = _intelPaper.gameObject;
+            _intelRule = SovietUiStyle.CreateFrame("Rule", _intelPaper.transform, SovietUiStyle.Alpha(SovietUiStyle.Amber, 0.6f));
+            _intelText = SovietUiStyle.CreateText("Text", _intelPaper.transform, string.Empty, 16, SovietUiStyle.Amber, TextAnchor.MiddleLeft, FontStyle.Bold);
+            _intelText.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.Stretch(_intelText.rectTransform, 12f, 4f, 12f, 4f);
+            var defeated = SovietUiStyle.CreateStamp("Defeated", _intelPaper.transform, "DEFEATED", 19, SovietUiStyle.Manila, new Vector2(140f, 38f), -3f);
+            _intelStamp = defeated.transform.parent.gameObject;
+            SovietUiStyle.Anchor((RectTransform)_intelStamp.transform, new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(140f, 38f));
+
+            var toast = SovietUiStyle.CreatePanel("ContractToast", root, SovietUiStyle.Alpha(SovietUiStyle.Olive, 0.92f), false);
+            SovietUiStyle.Anchor(toast.rectTransform, corner, new Vector2(-26f, -92f), new Vector2(520f, 56f));
+            _toast = toast.gameObject;
+            _toastFade = _toast.AddComponent<CanvasGroup>();
+            _toastFade.interactable = false;
+            _toastFade.blocksRaycasts = false;
+            SovietUiStyle.CreateFrame("Rule", toast.transform, SovietUiStyle.Manila);
+            _toastText = SovietUiStyle.CreateText("Text", toast.transform, string.Empty, 17, SovietUiStyle.Manila, TextAnchor.MiddleLeft, FontStyle.Bold);
+            _toastText.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.Stretch(_toastText.rectTransform, 12f, 4f, 12f, 4f);
+
             // The hideout uses the same prompt, so the pill sits outside the raid root.
             var prompt = SovietUiStyle.CreatePanel("Prompt", parent, SovietUiStyle.Alpha(SovietUiStyle.Newsprint, 0.92f), false);
             prompt.sprite = SovietUiStyle.PaperSprite;
@@ -120,6 +155,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             _requested = true;
             UpdateClock(snapshot);
+            UpdateKills(snapshot);
+            UpdateIntel(snapshot.HvtIntel);
+            UpdateToast(snapshot);
             UpdateCompass(snapshot);
             UpdateSignal(snapshot);
             UpdateBanner(snapshot);
@@ -169,6 +207,50 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _clockCaption.text = night ? "GET OUT" : "DAYLIGHT REMAINING";
         }
 
+        private void UpdateKills(RaidHudSnapshot snapshot)
+        {
+            if (snapshot.SessionKills == _lastKills)
+                return;
+            _lastKills = snapshot.SessionKills;
+            _kills.text = "KILLS: " + _lastKills;
+        }
+
+        private void UpdateIntel(HvtIntelState intel)
+        {
+            bool visible = intel != null && (intel.Active || intel.Defeated) && !string.IsNullOrEmpty(intel.BossName);
+            SetActive(_intel, visible);
+            if (!visible)
+                return;
+            bool defeated = intel.Defeated;
+            string text = "HVT: " + intel.BossName;
+            if (!defeated)
+            {
+                if (!string.IsNullOrEmpty(intel.CardinalHint))
+                    text += " — ~" + intel.CardinalHint;
+                if (!string.IsNullOrEmpty(intel.ApproximateArea))
+                    text += " (" + intel.ApproximateArea + ")";
+            }
+            if (_intelText.text != text)
+                _intelText.text = text;
+            SetActive(_intelStamp, defeated);
+            // Olive ink is unreadable on charcoal, so the whole card turns olive instead.
+            _intelText.color = defeated ? SovietUiStyle.Manila : SovietUiStyle.Amber;
+            _intelText.rectTransform.offsetMax = new Vector2(defeated ? -164f : -12f, -4f);
+            _intelPaper.color = defeated ? SovietUiStyle.Alpha(SovietUiStyle.Olive, 0.88f) : SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.72f);
+            _intelRule.color = SovietUiStyle.Alpha(defeated ? SovietUiStyle.Manila : SovietUiStyle.Amber, 0.6f);
+        }
+
+        private void UpdateToast(RaidHudSnapshot snapshot)
+        {
+            bool visible = snapshot.ContractToastRemainingSeconds > 0f && !string.IsNullOrEmpty(snapshot.ContractToastText);
+            SetActive(_toast, visible);
+            if (!visible)
+                return;
+            if (_toastText.text != snapshot.ContractToastText)
+                _toastText.text = snapshot.ContractToastText;
+            _toastFade.alpha = Mathf.Clamp01(snapshot.ContractToastRemainingSeconds * 2f);
+        }
+
         private void AddCardinal(string label, float bearing)
         {
             var text = SovietUiStyle.CreateText("Cardinal" + label, _compass, label, 15, SovietUiStyle.Alpha(SovietUiStyle.Newsprint, 0.75f), TextAnchor.UpperCenter, FontStyle.Bold);
@@ -184,6 +266,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void UpdateCompass(RaidHudSnapshot snapshot)
         {
             int used = 0;
+            int radios = 0;
             if (snapshot.Extracts != null)
             {
                 for (int i = 0; i < snapshot.Extracts.Count; i++)
@@ -192,12 +275,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     if (point == null)
                         continue;
                     var color = point.IsActiveSignal || point.PlayerInsideZone ? SovietUiStyle.Amber : SovietUiStyle.Manila;
-                    SetMarker(used++, "R" + (i + 1), point.BearingDegrees, point.DistanceFromPlayer, color);
+                    string name = point.Kind == ExtractionPointKind.ConditionalShortcut ? "[SC]" : "[R" + ++radios + "]";
+                    SetMarker(used++, name, point.BearingDegrees, point.DistanceFromPlayer, color);
                 }
             }
             var transmission = snapshot.LastTransmission;
             if (transmission != null && transmission.Triggered && !transmission.Looted)
-                SetMarker(used++, "TX", transmission.BearingDegrees, transmission.DistanceFromPlayer, SovietUiStyle.CrimsonBright);
+                SetMarker(used++, "[TX]", transmission.BearingDegrees, transmission.DistanceFromPlayer, SovietUiStyle.CrimsonBright);
             for (int i = used; i < _markers.Count; i++)
                 SetActive(_markers[i].Root, false);
         }
@@ -236,9 +320,24 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!active)
                 return;
             SovietUiStyle.SetProgress(_signalBar, snapshot.ExtractionProgress01);
-            _signalText.text = "TRANSMITTING — HOLD ZONE  " + snapshot.ExtractionRemainingSeconds.ToString("0.0") + "s";
+            _signalText.text = IsShortcutSignal(snapshot)
+                ? "SHORTCUT BEACON — " + Mathf.CeilToInt(Mathf.Max(0f, snapshot.ExtractionRemainingSeconds)) + "s — LOUD"
+                : "TRANSMITTING — HOLD ZONE  " + snapshot.ExtractionRemainingSeconds.ToString("0.0") + "s";
             float pulse = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 7f);
             _signalRule.color = SovietUiStyle.Alpha(SovietUiStyle.CrimsonBright, pulse);
+        }
+
+        private static bool IsShortcutSignal(RaidHudSnapshot snapshot)
+        {
+            if (snapshot.Extracts != null)
+            {
+                foreach (var point in snapshot.Extracts)
+                {
+                    if (point != null && point.IsActiveSignal)
+                        return point.Kind == ExtractionPointKind.ConditionalShortcut;
+                }
+            }
+            return PluginServices.Extracts != null && PluginServices.Extracts.ActivePointKind == ExtractionPointKind.ConditionalShortcut;
         }
 
         private void UpdateBanner(RaidHudSnapshot snapshot)

@@ -1,0 +1,719 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Contracts;
+using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Plugin.Runtime;
+using UnityEngine;
+
+namespace DarkwoodExtraction.Plugin.Raid
+{
+    using Character = global::Character;
+    using CharacterSpawner = global::CharacterSpawner;
+    using Core = global::Core;
+    using CullableObject = global::CullableObject;
+    using Player = global::Player;
+    using Waypoint = global::Waypoint;
+    using WorldGrid = global::WorldGrid;
+
+    /// <summary>
+    /// Fills the sector with patrols at the start of a raid and puts one named boss at a landmark. Nothing respawns,
+    /// so every kill and every drop of the day is finite.
+    /// </summary>
+    public sealed class EncounterDirector : IEncounterDirector
+    {
+        private const int SeedSalt = 0x454E4354;
+        private const string HvtOwner = "hvt";
+        private const float SectorInset = -150f;
+        private const float MinPatrolDistanceFromSpawn = 1300f;
+        private const float MinGroupSeparation = 1300f;
+        private const float RelaxedGroupSeparation = 600f;
+        private const float MinHvtDistanceFromSpawn = 1300f;
+        private const float MinHvtDistanceRelaxed = 800f;
+
+        /// <summary>Beyond sight range (450-600), but well inside the 1000 a patrol wanders from its post.</summary>
+        private const float ClashMinDistance = 650f;
+        private const float ClashMaxDistance = 850f;
+
+        /// <summary>The boss never camps on an exit.</summary>
+        private const float MinHvtDistanceFromExtracts = 500f;
+        private const int HvtPostsPerLandmark = 3;
+        private const int DeepSectorTriesPerRing = 6;
+        private const string DeepSectorName = "DEEP SECTOR";
+
+        /// <summary>Outer radii for the last-resort search, near to far, so small sectors do not waste their attempts.</summary>
+        private static readonly float[] DeepSectorRings = { 3000f, 6000f, 14000f };
+
+        /// <summary>Keeps group members from standing inside each other.</summary>
+        private const float MinMemberSpacing = 60f;
+
+        /// <summary>Character.init runs a frame after spawning and has to finish before the world grid may hide it.</summary>
+        private const float CullingDelaySeconds = 1f;
+
+        private static readonly string[] CompassNames =
+        {
+            "NORTH", "NORTH-EAST", "EAST", "SOUTH-EAST", "SOUTH", "SOUTH-WEST", "WEST", "NORTH-WEST"
+        };
+
+        private sealed class GroupSite
+        {
+            public Vector3 Center;
+            public bool IsHuman;
+        }
+
+        private readonly IRaidDropService _drops;
+        private readonly IDiagnosticsService _diagnostics;
+        private readonly List<Character> _owned = new List<Character>();
+        private readonly List<Character> _awaitingCulling = new List<Character>();
+        private readonly HashSet<string> _countedSpawns = new HashSet<string>(StringComparer.Ordinal);
+
+        private RaidDefinition _raid;
+        private ISectorContainment _sector;
+        private System.Random _rng;
+        private long _sessionId;
+        private int _nextSpawnNumber;
+        private float _cullingTimer;
+
+        public EncounterDirector(IRaidDropService dropService, IDiagnosticsService diagnostics)
+        {
+            _drops = dropService;
+            _diagnostics = diagnostics;
+            HvtIntel = new HvtIntelState();
+            CapturedFacts = new CapturedRaidFacts();
+        }
+
+        public HvtIntelState HvtIntel { get; private set; }
+        public CapturedRaidFacts CapturedFacts { get; private set; }
+
+        /// <summary>True when the raid's boss stands at a reachable post, or when the raid has no boss.</summary>
+        public bool HvtPlaced { get; private set; }
+
+        /// <summary>
+        /// The landmark the boss lives at, even when another owner holds its reservation. Empty without one.
+        /// </summary>
+        internal string HvtLandmarkId { get; private set; } = string.Empty;
+
+        public int ActiveDaytimeCount
+        {
+            get
+            {
+                int alive = 0;
+                foreach (Character character in _owned)
+                {
+                    if (character != null && character.alive)
+                        alive++;
+                }
+
+                return alive;
+            }
+        }
+
+        public void InitializeForSession(
+            long sessionGenerationId, RaidDefinition raid, int worldSeed, ISectorContainment sector, ILandmarkReservationRegistry reservations)
+        {
+            Cleanup();
+            if (raid == null || sector == null)
+                return;
+
+            _sessionId = sessionGenerationId;
+            _raid = raid;
+            _sector = sector;
+            _rng = new System.Random(worldSeed ^ SeedSalt);
+            CapturedFacts.SectorId = raid.SectorId ?? string.Empty;
+            HvtPlaced = raid.HvtBoss == null || !raid.HvtBoss.Enabled;
+
+            Vector3 spawn;
+            if (!RaidWorldUtil.TryGetPlayerPosition(out spawn) || AstarPath.active == null || Singleton<CharacterSpawner>.Instance == null)
+            {
+                _diagnostics?.RecordCheck("encounters", "initialized", false, "player, pathfinding or character spawner missing");
+                return;
+            }
+
+            // Nothing here throws. A missing patrol only makes the raid easier; for a missing boss the coordinator
+            // decides, by HvtPlaced.
+            using (new UnityRandomScope(worldSeed ^ SeedSalt))
+            {
+                List<GroupSite> sites = new List<GroupSite>();
+                try
+                {
+                    SpawnHvt(spawn, reservations, sites);
+                }
+                catch (Exception ex)
+                {
+                    _diagnostics?.LogError("Encounters: placing the boss failed: " + ex);
+                }
+
+                try
+                {
+                    SpawnPatrols(spawn, sites);
+                }
+                catch (Exception ex)
+                {
+                    _diagnostics?.LogError("Encounters: placing patrols failed: " + ex);
+                }
+            }
+        }
+
+        public void Tick(long sessionGenerationId, LightPhase lightPhase, float deltaTime)
+        {
+            if (_raid == null || sessionGenerationId != _sessionId || deltaTime <= 0f || _awaitingCulling.Count == 0)
+                return;
+
+            _cullingTimer += deltaTime;
+            if (_cullingTimer < CullingDelaySeconds)
+                return;
+
+            foreach (Character character in _awaitingCulling)
+                RegisterForCulling(character);
+            _awaitingCulling.Clear();
+        }
+
+        public void Cleanup()
+        {
+            CharacterSpawner spawner = Singleton<CharacterSpawner>.Instance;
+            foreach (Character character in _owned)
+            {
+                if (character == null)
+                    continue;
+                if (spawner != null)
+                    spawner.spawnedCharacters.Remove(character.gameObject);
+                UnityEngine.Object.Destroy(character.gameObject);
+            }
+
+            _owned.Clear();
+            _awaitingCulling.Clear();
+            _countedSpawns.Clear();
+            _drops?.Cleanup();
+            ArmedScavConfigurator.Cleanup();
+            _raid = null;
+            _sector = null;
+            _rng = null;
+            _sessionId = 0;
+            _nextSpawnNumber = 0;
+            _cullingTimer = 0f;
+            HvtPlaced = false;
+            HvtLandmarkId = string.Empty;
+            // New objects, so a caller still holding the old facts keeps the finished raid's numbers.
+            HvtIntel = new HvtIntelState();
+            CapturedFacts = new CapturedRaidFacts();
+        }
+
+        /// <summary>Called once per death by the die2 patch. Also covers transmission guards and night pursuers.</summary>
+        internal void OnTerminalDeath(RaidEncounterIdentity identity, bool creditedToPlayer)
+        {
+            if (identity == null || _raid == null || identity.SessionGenerationId != _sessionId || !_countedSpawns.Add(identity.SpawnId))
+                return;
+
+            if (identity.IsHvt)
+            {
+                HvtIntel.Defeated = true;
+                HvtIntel.Active = false;
+                _diagnostics?.LogInfo("Encounters: " + identity.HvtName + " is dead" + (creditedToPlayer ? "." : ", but not by the player."));
+            }
+
+            if (!creditedToPlayer)
+                return;
+
+            CountPlayerKill(identity.CategoryTag);
+            if (identity.IsHvt)
+            {
+                CapturedFacts.HvtDefeated = true;
+                CapturedFacts.HvtName = identity.HvtName;
+            }
+        }
+
+        /// <summary>Credits a native enemy, one without an identity, that the player killed. Counts each only once.</summary>
+        internal void OnAmbientPlayerKill(long sessionGenerationId, int instanceId, string categoryTag)
+        {
+            if (_raid == null || sessionGenerationId != _sessionId || !_countedSpawns.Add("ambient:" + instanceId))
+                return;
+            CountPlayerKill(categoryTag);
+        }
+
+        private void CountPlayerKill(string categoryTag)
+        {
+            CapturedRaidFacts facts = CapturedFacts;
+            facts.PlayerAttributedKills++;
+            if (categoryTag == RaidEncounterIdentity.ScavCategory)
+                facts.ScavKills++;
+            else
+                facts.MutantKills++;
+
+            int previous;
+            facts.KillsByCategory.TryGetValue(categoryTag, out previous);
+            facts.KillsByCategory[categoryTag] = previous + 1;
+        }
+
+        // ---- Boss ----
+
+        private void SpawnHvt(Vector3 spawn, ILandmarkReservationRegistry reservations, List<GroupSite> sites)
+        {
+            HvtBossConfig config = _raid.HvtBoss;
+            if (config == null || !config.Enabled || string.IsNullOrEmpty(config.BossPrefab))
+                return;
+
+            List<string> landmarks = OrderHvtLandmarks(config, spawn);
+            // A landmark of his own first. In a small sector he may share one, since the post keeps clear of every exit.
+            foreach (bool shared in new[] { false, true })
+            {
+                foreach (string landmark in landmarks)
+                {
+                    float x, y, z;
+                    bool reserved = reservations != null && reservations.IsReserved(landmark);
+                    if (reserved != shared || !_sector.TryGetLandmarkPosition(landmark, out x, out y, out z))
+                        continue;
+
+                    Vector3 landmarkPosition = new Vector3(x, 0f, z);
+                    Vector3 post;
+                    Character boss;
+                    if (!TryFindHvtPost(landmarkPosition, 200f, 900f, spawn, HvtPostsPerLandmark, out post)
+                        || !TrySpawnBoss(config, post, out boss))
+                        continue;
+
+                    HvtLandmarkId = landmark;
+                    if (!shared && reservations != null && !reservations.TryReserve(landmark, HvtOwner))
+                        _diagnostics?.LogWarning("Encounters: landmark " + landmark + " could not be reserved for the boss.");
+                    FinishHvt(config, boss, post, DescribeLandmark(landmark, landmarkPosition), landmarkPosition, spawn, sites,
+                        landmark + (shared ? " (shared)" : string.Empty));
+                    return;
+                }
+            }
+
+            foreach (float ring in DeepSectorRings)
+            {
+                Vector3 post;
+                Character boss;
+                if (!TryFindHvtPost(spawn, MinHvtDistanceRelaxed, ring, spawn, DeepSectorTriesPerRing, out post)
+                    || !TrySpawnBoss(config, post, out boss))
+                    continue;
+
+                FinishHvt(config, boss, post, DeepSectorName, post, spawn, sites, "open ground");
+                return;
+            }
+
+            _diagnostics?.RecordCheck("encounters", "hvt_placed", false, "no reachable post at a landmark or in the open");
+        }
+
+        /// <summary>A post away from the player and every exit, with a route from the spawn that stays in the sector.</summary>
+        private bool TryFindHvtPost(Vector3 around, float minRadius, float maxRadius, Vector3 spawn, int tries, out Vector3 post)
+        {
+            for (int i = 0; i < tries; i++)
+            {
+                // Without a single usable spot in 60 attempts, more tries here are a waste of time.
+                if (!TryFindSpot(around, minRadius, maxRadius, spawn, MinHvtDistanceRelaxed, null, 0f, 60, out post, MinHvtDistanceFromExtracts))
+                    return false;
+                float pathLength;
+                if (_sector.ValidatePathStaysInSector(spawn.x, spawn.z, post.x, post.z, out pathLength))
+                    return true;
+            }
+
+            post = Vector3.zero;
+            return false;
+        }
+
+        private bool TrySpawnBoss(HvtBossConfig config, Vector3 post, out Character boss)
+        {
+            boss = Spawn(post, config.BossPrefab, "hvt", EncounterOrigin.HvtBoss, config.DropTierId,
+                RaidEncounterIdentity.IsHumanPrefab(config.BossPrefab), config.RangedArmed);
+            return boss != null;
+        }
+
+        private void FinishHvt(
+            HvtBossConfig config, Character boss, Vector3 post, string area, Vector3 areaPosition, Vector3 spawn, List<GroupSite> sites, string placement)
+        {
+            ArmedScavConfigurator.ApplyStatMultipliers(boss, config.HealthMultiplier, config.DamageMultiplier);
+            RaidEncounterIdentity identity = boss.GetComponent<RaidEncounterIdentity>();
+            identity.IsHvt = true;
+            identity.HvtName = config.BossName ?? string.Empty;
+
+            bool isHuman = RaidEncounterIdentity.IsHumanPrefab(config.BossPrefab);
+            sites.Add(new GroupSite { Center = post, IsHuman = isHuman });
+            PublishIntel(config, area, areaPosition, spawn);
+            HvtPlaced = true;
+
+            int guards = SpawnHvtGuards(config, post, isHuman);
+            _diagnostics?.RecordCheck("encounters", "hvt_placed", true,
+                config.BossName + " at " + placement + ", guards " + guards + "/" + config.GuardCount);
+        }
+
+        private int SpawnHvtGuards(HvtBossConfig config, Vector3 post, bool bossIsHuman)
+        {
+            if (config.GuardPrefabs == null || config.GuardPrefabs.Count == 0)
+                return 0;
+
+            int spawned = 0;
+            for (int i = 0; i < config.GuardCount; i++)
+            {
+                string prefab = config.GuardPrefabs[i % config.GuardPrefabs.Count];
+                string dropTier = RaidEncounterIdentity.IsHumanPrefab(prefab) ? "scav_drop" : "mutant_drop";
+                Vector3 position;
+                if (TryFindMemberSpot(post, out position)
+                    && Spawn(position, prefab, "hvt", EncounterOrigin.HvtGuard, dropTier, bossIsHuman, false) != null)
+                    spawned++;
+            }
+
+            return spawned;
+        }
+
+        /// <summary>Preferred landmarks first, then the others. Within each, those far enough from the player come first.</summary>
+        private List<string> OrderHvtLandmarks(HvtBossConfig config, Vector3 spawn)
+        {
+            List<string> preferred = new List<string>();
+            if (config.PreferredLandmarks != null)
+                preferred.AddRange(config.PreferredLandmarks);
+            RaidWorldUtil.Shuffle(preferred, _rng);
+
+            List<string> others = new List<string>(_sector.GetAllLandmarkNames());
+            others.Sort(StringComparer.Ordinal);
+            RaidWorldUtil.Shuffle(others, _rng);
+
+            List<string> near = new List<string>();
+            List<string> ordered = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            preferred.AddRange(others);
+            foreach (string landmark in preferred)
+            {
+                float x, y, z;
+                if (string.IsNullOrEmpty(landmark) || !seen.Add(landmark) || !_sector.TryGetLandmarkPosition(landmark, out x, out y, out z))
+                    continue;
+                if (RaidWorldUtil.FlatDistance(spawn, new Vector3(x, 0f, z)) >= MinHvtDistanceFromSpawn)
+                    ordered.Add(landmark);
+                else
+                    near.Add(landmark);
+            }
+
+            ordered.AddRange(near);
+            return ordered;
+        }
+
+        /// <summary>Deliberately vague: an area name and one of eight directions, never a position or a pin.</summary>
+        private void PublishIntel(HvtBossConfig config, string area, Vector3 areaPosition, Vector3 spawn)
+        {
+            int octant = Mathf.RoundToInt(RaidWorldUtil.Bearing(spawn, areaPosition) / 45f) % 8;
+            HvtIntel.Active = true;
+            HvtIntel.Defeated = false;
+            HvtIntel.BossName = config.BossName ?? string.Empty;
+            HvtIntel.ApproximateArea = area;
+            HvtIntel.ApproximateBearingDegrees = octant * 45f;
+            HvtIntel.CardinalHint = CompassNames[octant];
+        }
+
+        private string DescribeLandmark(string landmark, Vector3 landmarkPosition)
+        {
+            // The sector lists landmarks under their localised names, so match by position to translate the id.
+            List<(string Name, float X, float Y, float Z)> named;
+            if (_sector.TryGetDistantLandmarkPositions(landmarkPosition.x, landmarkPosition.z, 0f, out named))
+            {
+                foreach ((string Name, float X, float Y, float Z) entry in named)
+                {
+                    if (!string.IsNullOrEmpty(entry.Name) && RaidWorldUtil.FlatDistance(landmarkPosition, new Vector3(entry.X, 0f, entry.Z)) < 1f)
+                        return Humanize(entry.Name);
+                }
+            }
+
+            return Humanize(landmark);
+        }
+
+        /// <summary>"med_musicianHideout_01" becomes "MUSICIAN HIDEOUT". Names that are already readable only change case.</summary>
+        private static string Humanize(string name)
+        {
+            StringBuilder text = new StringBuilder();
+            foreach (string part in name.Split(new[] { '_', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int number;
+                if (part == "big" || part == "med" || part == "small" || int.TryParse(part, out number))
+                    continue;
+                if (text.Length > 0)
+                    text.Append(' ');
+                for (int i = 0; i < part.Length; i++)
+                {
+                    if (i > 0 && char.IsUpper(part[i]) && char.IsLower(part[i - 1]))
+                        text.Append(' ');
+                    text.Append(char.ToUpperInvariant(part[i]));
+                }
+            }
+
+            return text.Length > 0 ? text.ToString() : "UNKNOWN AREA";
+        }
+
+        // ---- Patrols ----
+
+        private void SpawnPatrols(Vector3 spawn, List<GroupSite> sites)
+        {
+            List<DaytimePatrolGroupConfig> configs = new List<DaytimePatrolGroupConfig>();
+            if (_raid.DaytimePatrols != null)
+            {
+                foreach (DaytimePatrolGroupConfig config in _raid.DaytimePatrols)
+                {
+                    if (config != null && config.MaxCount > 0 && config.Prefabs != null && config.Prefabs.Count > 0)
+                        configs.Add(config);
+                }
+            }
+
+            if (configs.Count == 0 || _raid.MaxDaytimePatrolGroups <= 0)
+                return;
+
+            // The boss's surroundings are kept free, but it never serves as the rival of a clash.
+            List<GroupSite> patrolSites = new List<GroupSite>();
+            bool clashPlanned = false;
+            int groups = 0;
+            for (int i = 0; i < _raid.MaxDaytimePatrolGroups; i++)
+            {
+                DaytimePatrolGroupConfig config = configs[i % configs.Count];
+                bool isHuman = IsScavGroup(config);
+                Vector3 center;
+                bool found = false;
+                if (!clashPlanned && TryFindRivalSpot(isHuman, patrolSites, spawn, out center))
+                {
+                    clashPlanned = true;
+                    found = true;
+                }
+                else
+                {
+                    found = TryFindPatrolSpot(spawn, sites, out center);
+                }
+
+                if (!found)
+                {
+                    _diagnostics?.LogWarning("Encounters: no room for patrol '" + config.GroupId + "'.");
+                    continue;
+                }
+
+                if (SpawnPatrolGroup(config, i, center, isHuman) == 0)
+                    continue;
+                GroupSite site = new GroupSite { Center = center, IsHuman = isHuman };
+                sites.Add(site);
+                patrolSites.Add(site);
+                groups++;
+            }
+
+            _diagnostics?.RecordCheck("encounters", "patrols_placed", groups > 0,
+                groups + "/" + _raid.MaxDaytimePatrolGroups + " groups, " + ActiveDaytimeCount + " enemies in total" + (clashPlanned ? ", one clash" : string.Empty));
+        }
+
+        private int SpawnPatrolGroup(DaytimePatrolGroupConfig config, int groupIndex, Vector3 center, bool isHuman)
+        {
+            int min = Math.Max(1, config.MinCount);
+            int count = _rng.Next(min, Math.Max(min, config.MaxCount) + 1);
+            string encounterId = config.GroupId + "#" + groupIndex;
+            int spawned = 0;
+            for (int i = 0; i < count; i++)
+            {
+                // Armed groups go through the list in order: its first entry is the prefab that can shoot.
+                int pick = config.RangedArmed ? i % config.Prefabs.Count : _rng.Next(config.Prefabs.Count);
+                Vector3 position = center;
+                if (i > 0 && !TryFindMemberSpot(center, out position))
+                    continue;
+                if (Spawn(position, config.Prefabs[pick], encounterId, EncounterOrigin.DaytimePatrol, config.DropTierId, isHuman, config.RangedArmed) != null)
+                    spawned++;
+            }
+
+            return spawned;
+        }
+
+        private static bool IsScavGroup(DaytimePatrolGroupConfig config)
+        {
+            return string.Equals(config.Role, RaidEncounterIdentity.ScavCategory, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>One scav and one mutant group start as neighbours, so their patrols run into each other.</summary>
+        private bool TryFindRivalSpot(bool isHuman, List<GroupSite> patrolSites, Vector3 spawn, out Vector3 position)
+        {
+            foreach (GroupSite rival in patrolSites)
+            {
+                if (rival.IsHuman != isHuman
+                    && TryFindSpot(rival.Center, ClashMinDistance, ClashMaxDistance, spawn, MinPatrolDistanceFromSpawn, null, 0f, 40, out position))
+                    return true;
+            }
+
+            position = Vector3.zero;
+            return false;
+        }
+
+        private bool TryFindPatrolSpot(Vector3 spawn, List<GroupSite> sites, out Vector3 position)
+        {
+            List<string> landmarks = new List<string>(_sector.GetAllLandmarkNames());
+            landmarks.Sort(StringComparer.Ordinal);
+            RaidWorldUtil.Shuffle(landmarks, _rng);
+
+            foreach (float separation in new[] { MinGroupSeparation, RelaxedGroupSeparation })
+            {
+                foreach (string landmark in landmarks)
+                {
+                    float x, y, z;
+                    if (_sector.TryGetLandmarkPosition(landmark, out x, out y, out z)
+                        && TryFindSpot(new Vector3(x, 0f, z), 500f, 1600f, spawn, MinPatrolDistanceFromSpawn, sites, separation, 12, out position))
+                        return true;
+                }
+
+                // A sector with few landmarks still has open ground around the player.
+                if (TryFindSpot(spawn, MinPatrolDistanceFromSpawn, 5000f, spawn, MinPatrolDistanceFromSpawn, sites, separation, 60, out position))
+                    return true;
+            }
+
+            position = Vector3.zero;
+            return false;
+        }
+
+        // ---- Placement ----
+
+        private bool TryFindSpot(
+            Vector3 around, float minRadius, float maxRadius, Vector3 spawn, float minSpawnDistance,
+            List<GroupSite> avoid, float separation, int attempts, out Vector3 position, float minExtractDistance = 0f)
+        {
+            for (int attempt = 0; attempt < attempts; attempt++)
+            {
+                float angle = RaidWorldUtil.Range(_rng, 0f, Mathf.PI * 2f);
+                float radius = RaidWorldUtil.Range(_rng, minRadius, maxRadius);
+                position = new Vector3(
+                    around.x + Mathf.Cos(angle) * radius,
+                    Core.getYpos(PosType.character, false),
+                    around.z + Mathf.Sin(angle) * radius);
+
+                if (RaidWorldUtil.FlatDistance(position, spawn) >= minSpawnDistance
+                    && IsClearOf(position, avoid, separation)
+                    && IsClearOfExtracts(position, minExtractDistance)
+                    && IsUsable(position, spawn))
+                    return true;
+            }
+
+            position = Vector3.zero;
+            return false;
+        }
+
+        private static bool IsClearOf(Vector3 position, List<GroupSite> sites, float separation)
+        {
+            if (sites == null)
+                return true;
+            foreach (GroupSite site in sites)
+            {
+                if (RaidWorldUtil.FlatDistance(position, site.Center) < separation)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private static bool IsClearOfExtracts(Vector3 position, float minDistance)
+        {
+            if (minDistance <= 0f || PluginServices.Extracts == null || PluginServices.Extracts.Points == null)
+                return true;
+            foreach (ExtractionPointInfo point in PluginServices.Extracts.Points)
+            {
+                if (RaidWorldUtil.FlatDistance(position, new Vector3(point.WorldX, 0f, point.WorldZ)) < minDistance)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private bool IsUsable(Vector3 position, Vector3 reachableFrom)
+        {
+            return RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z, SectorInset)
+                && Core.isPointWalkable(position)
+                && Core.canSpawnHere(position)
+                && Core.canWalkFromTo(position, reachableFrom);
+        }
+
+        /// <summary>A free spot 80 to 200 from the group's centre. False when there is none; the member is then left out.</summary>
+        private bool TryFindMemberSpot(Vector3 center, out Vector3 spot)
+        {
+            for (int attempt = 0; attempt < 24; attempt++)
+            {
+                float angle = RaidWorldUtil.Range(_rng, 0f, Mathf.PI * 2f);
+                float radius = RaidWorldUtil.Range(_rng, 80f, 200f);
+                spot = center + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                if (IsUsable(spot, center) && IsClearOfMembers(spot))
+                    return true;
+            }
+
+            spot = Vector3.zero;
+            return false;
+        }
+
+        /// <summary>Characters spawned this frame are not in the physics scene yet, so canSpawnHere cannot see them.</summary>
+        private bool IsClearOfMembers(Vector3 spot)
+        {
+            foreach (Character character in _owned)
+            {
+                if (character != null && RaidWorldUtil.FlatDistance(spot, character.transform.position) < MinMemberSpacing)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private Character Spawn(
+            Vector3 position, string prefabName, string encounterId, EncounterOrigin origin, string dropTierId, bool groupIsHuman, bool rangedArmed)
+        {
+            Character character = SpawnStationed(Player.Instance.gameObject, position, prefabName, _diagnostics);
+            if (character == null)
+                return null;
+
+            _owned.Add(character);
+            _awaitingCulling.Add(character);
+            FactionCombatAdapter.ConfigureGroupMember(character, RaidEncounterIdentity.IsHumanPrefab(prefabName), groupIsHuman);
+            if (rangedArmed)
+                ArmedScavConfigurator.TryArm(character, _diagnostics);
+
+            string spawnId = "day/" + encounterId + "/" + _nextSpawnNumber++;
+            RaidEncounterIdentity.Attach(
+                character, _sessionId, encounterId, spawnId, origin, EncounterLootPolicy.AllowSalvageAndCorpse,
+                RaidEncounterIdentity.CategoryForPrefab(prefabName), dropTierId);
+            return character;
+        }
+
+        /// <summary>
+        /// Spawns a character that holds its ground around a position until the player comes. Null when it fails.
+        /// </summary>
+        internal static Character SpawnStationed(GameObject reference, Vector3 position, string prefabName, IDiagnosticsService diagnostics)
+        {
+            try
+            {
+                float distance = Mathf.Max(1f, RaidWorldUtil.FlatDistance(reference.transform.position, position));
+                // With a non-zero offset Darkwood spawns at offset * distance in world space, not relative to the target.
+                Character character = Singleton<CharacterSpawner>.Instance.spawnCharacterAround(
+                    reference, position / distance, distance, prefabName, false, false, false, false);
+                if (character == null)
+                    return null;
+
+                // Character.checkStuff removes "temporary" characters more than 3500 from the player,
+                // which is most of the sector.
+                character.temporarySpawned = false;
+                // The spawner copies the waypoints of the player's location; without any, a character roams its own post.
+                character.setWaypoints(new List<Waypoint>());
+                character.noWaypoints = true;
+                character.noWaypointsCanBeInLocation = true;
+                return character;
+            }
+            catch (Exception ex)
+            {
+                diagnostics?.LogWarning("Encounters: spawning '" + prefabName + "' failed: " + ex.Message);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Hands the character to the world grid like Darkwood's own roaming characters. It sleeps until the player is
+        /// near, so clashes are not over before anyone can see them.
+        /// </summary>
+        private void RegisterForCulling(Character character)
+        {
+            WorldGrid grid = Singleton<WorldGrid>.Instance;
+            if (character == null || !character.alive || grid == null)
+                return;
+            try
+            {
+                grid.registerToNode(character.gameObject, WorldGrid.Cullable.Type.moveable);
+                CullableObject cullable = character.GetComponent<CullableObject>();
+                if (cullable != null && cullable.node != null && !cullable.node.entered)
+                    character.gameObject.SetActive(false);
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogWarning("Encounters: culling setup for " + character.name + " failed: " + ex.Message);
+            }
+        }
+    }
+}

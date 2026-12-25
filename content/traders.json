@@ -19,6 +19,7 @@
     { "typeId": "wire", "minStanding": 0, "bundleAmount": 1, "note": "Rigging material" },
     { "typeId": "alcohol", "minStanding": 0, "bundleAmount": 1, "note": "Antiseptic" },
     { "typeId": "gasoline", "minStanding": 0, "bundleAmount": 1, "note": "Fuel & incendiary" },
+    { "typeId": "matchstick", "minStanding": 0, "bundleAmount": 3, "buyPriceOverride": 15, "note": "Fire starter x3" },
     { "typeId": "bottle", "minStanding": 0, "bundleAmount": 1, "note": "Glass vessel" },
     { "typeId": "lockpick", "minStanding": 0, "bundleAmount": 1, "note": "Bypass locks" },
     { "typeId": "flare", "minStanding": 0, "bundleAmount": 1, "note": "Night illumination" },

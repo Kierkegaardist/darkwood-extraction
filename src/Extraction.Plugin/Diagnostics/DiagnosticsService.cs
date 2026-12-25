@@ -98,6 +98,20 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
 
             CheckItems(database, "items.json", (catalog.Items?.Items).OrEmpty().Select(i => i.TypeId));
             CheckItems(database, "traders.json", (catalog.Trader?.Offers).OrEmpty().Select(o => o.TypeId));
+            CheckItems(database, "merchants.json offers", (catalog.Merchants?.Merchants).OrEmpty()
+                .SelectMany(m => m.Offers.OrEmpty()).Select(o => o.TypeId));
+            Report("merchants.json prefabs", (catalog.Merchants?.Merchants).OrEmpty()
+                .Select(m => m.PrefabPath), PrefabPathExists);
+            CheckItems(database, "upgrades.json materials", (catalog.Upgrades?.Upgrades).OrEmpty()
+                .SelectMany(u => u.Levels.OrEmpty())
+                .SelectMany(l => l.Materials.OrEmpty())
+                .Select(m => m.TypeId));
+            CheckItems(database, "contracts.json items", (catalog.Contracts?.Contracts).OrEmpty()
+                .SelectMany(c => new[] { c.TargetItemTypeId, c.BonusItemTypeId })
+                .Where(id => !string.IsNullOrEmpty(id)));
+            CheckItems(database, "raids.json shortcut consumables", (catalog.Raids?.Raids).OrEmpty()
+                .Where(r => r.ShortcutExtract != null)
+                .SelectMany(r => r.ShortcutExtract.AcceptedConsumables.OrEmpty()));
             CheckItems(database, "loot.json", (catalog.Loot?.Tiers).OrEmpty()
                 .SelectMany(t => t.Entries.OrEmpty()).Select(e => e.TypeId));
             CheckItems(database, "recipes_whitelist.json", (catalog.Recipes?.Recipes).OrEmpty().SelectMany(RecipeIds));
@@ -105,9 +119,23 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
 
             var enemies = (catalog.Raids?.Raids).OrEmpty().SelectMany(r =>
                 r.LastTransmissionGuards.OrEmpty()
-                    .Concat(r.NightfallWaves.OrEmpty().SelectMany(w => w.EnemyPrefabs.OrEmpty())));
+                    .Concat(r.NightfallWaves.OrEmpty().SelectMany(w => w.EnemyPrefabs.OrEmpty()))
+                    .Concat(r.DaytimePatrols.OrEmpty().SelectMany(p => p.Prefabs.OrEmpty()))
+                    .Concat(r.HvtBoss != null && !string.IsNullOrEmpty(r.HvtBoss.BossPrefab) ? new[] { r.HvtBoss.BossPrefab } : Enumerable.Empty<string>())
+                    .Concat(r.HvtBoss != null ? r.HvtBoss.GuardPrefabs.OrEmpty() : Enumerable.Empty<string>()));
             Report("raids.json enemies", enemies, EnemyPrefabExists);
+
+            Report("runtime prefabs", new[]
+            {
+                "Prefabs/FX/BulletPistol",
+                "Prefabs/Additional_Items/Cottage/backpack_01"
+            }, PrefabPathExists);
             return true;
+        }
+
+        private static bool PrefabPathExists(string path)
+        {
+            return !string.IsNullOrEmpty(path) && Resources.Load(path) != null;
         }
 
         private static bool EnemyPrefabExists(string enemyName)

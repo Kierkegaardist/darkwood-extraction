@@ -110,6 +110,25 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SyncModal();
         }
 
+        /// <summary>
+        /// Redraws whichever hideout panel is open after the campaign changed (upgrade, call-in, contract,
+        /// overflow). Does nothing when none is open, never touches the modal lease and never throws.
+        /// </summary>
+        public void RefreshOpenPanels()
+        {
+            if (_root == null)
+                return;
+            try
+            {
+                _quartermaster.RefreshIfOpen();
+                _deploy.RefreshIfOpen();
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogError("[Presentation] Refreshing the open panel failed: " + ex);
+            }
+        }
+
         public void UpdateRaidHud(RaidHudSnapshot snapshot)
         {
             if (Build())

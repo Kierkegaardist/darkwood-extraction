@@ -18,6 +18,8 @@ namespace DarkwoodExtraction.Plugin.Nightfall
         private const float SpawnSpacingSeconds = 0.5f;
         private const float RetryDelaySeconds = 3f;
         private const int PositionAttempts = 24;
+        private const float SpawnInset = -120f;
+        private const float OffspringSweepSeconds = 0.25f;
 
         /// <summary>Half-angle of the cone in front of the player where nothing may appear.</summary>
         private const float SightHalfAngle = 75f;
@@ -32,6 +34,8 @@ namespace DarkwoodExtraction.Plugin.Nightfall
         private System.Random _rng;
         private long _sessionId;
         private int _nextWave;
+        private int _nextSpawnNumber;
+        private float _offspringTimer;
         private float _nextRecurringAt;
         private float _spawnCooldown;
         private Player _wardedPlayer;
@@ -90,6 +94,13 @@ namespace DarkwoodExtraction.Plugin.Nightfall
             if (lightPhase != LightPhase.Night || !RaidWorldUtil.IsPlayerAlive())
                 return;
 
+            _offspringTimer += deltaTime;
+            if (_offspringTimer >= OffspringSweepSeconds)
+            {
+                _offspringTimer = 0f;
+                DenyOffspringLoot();
+            }
+
             while (_nextWave < _waves.Count && elapsedNightSeconds >= _waves[_nextWave].TriggerSecondsAfterNight)
             {
                 _diagnostics?.LogInfo("Nightfall: wave " + (_nextWave + 1) + " at +" + (int)elapsedNightSeconds + "s.");
@@ -132,6 +143,8 @@ namespace DarkwoodExtraction.Plugin.Nightfall
             _rng = null;
             _sessionId = 0;
             _nextWave = 0;
+            _nextSpawnNumber = 0;
+            _offspringTimer = 0f;
             _nextRecurringAt = float.PositiveInfinity;
             _spawnCooldown = 0f;
         }
@@ -148,6 +161,32 @@ namespace DarkwoodExtraction.Plugin.Nightfall
             _previousIgnoreNightSickness = player.ignoreNightSickness;
             player.ignoreNightSickness = true;
             _wardedPlayer = player;
+        }
+
+        /// <summary>
+        /// Banshees release broods that Darkwood spawns itself. They get no loot and no kill credit, or one
+        /// banshee per wave would be a farm. The Character.Awake patch already tags them on creation; this sweep
+        /// catches whatever slips past it.
+        /// </summary>
+        private void DenyOffspringLoot()
+        {
+            CharacterSpawner spawner = CharacterSpawner.Instance;
+            if (spawner == null)
+                return;
+            foreach (GameObject candidate in spawner.nocturnalCharacters)
+            {
+                Character character = candidate != null ? candidate.GetComponent<Character>() : null;
+                if (character != null && character.GetComponent<RaidEncounterIdentity>() == null)
+                    MarkPursuer(character, "night/offspring").KillCreditEligible = false;
+            }
+        }
+
+        private RaidEncounterIdentity MarkPursuer(Character character, string encounterId)
+        {
+            // Attach strips all native loot for DenyAll: waves are endless, so any drop could be farmed.
+            return RaidEncounterIdentity.Attach(
+                character, _sessionId, encounterId, encounterId + "/" + _nextSpawnNumber++, EncounterOrigin.NightPursuit,
+                EncounterLootPolicy.DenyAll, RaidEncounterIdentity.CategoryForPrefab(character.name), string.Empty);
         }
 
         private void Enqueue(NightfallWaveConfig wave)
@@ -180,6 +219,7 @@ namespace DarkwoodExtraction.Plugin.Nightfall
                 if (pursuer == null)
                     return false;
                 _pursuers.Add(pursuer);
+                MarkPursuer(pursuer, "night/pursuit");
                 return true;
             }
             catch (Exception ex)
@@ -208,7 +248,7 @@ namespace DarkwoodExtraction.Plugin.Nightfall
                     Core.getYpos(PosType.character, false),
                     origin.z + Mathf.Cos(radians) * distance);
 
-                if ((_sector == null || _sector.IsPointInSector(position.x, position.z))
+                if (RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z, SpawnInset)
                     && Core.isPointWalkable(position)
                     && Core.canSpawnHere(position)
                     && Core.canWalkFromTo(position, origin))

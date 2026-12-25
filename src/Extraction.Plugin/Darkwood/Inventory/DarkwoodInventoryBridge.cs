@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 using UObject = UnityEngine.Object;
@@ -178,7 +180,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             _stash.removeWhenEmpty = false;
             foreach (var saveable in _stash.GetComponents<SaveableObject>().Concat(workbench.GetComponents<SaveableObject>()))
                 saveable.dontSave = true;
-            GrowTo(_stash, _catalog.Balance.StashCapacity);
+            ResizeInventoryToCapacity(_stash, ResolvePlan().StashSlots, true);
             return true;
         }
 
@@ -251,12 +253,14 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             if (!BindHideoutStashInventory())
                 throw new InvalidOperationException("The hideout stash is not available.");
 
+            // While the stash still counts as live, so a preview of a stash item is recognised as one.
+            ReleaseCursor();
             // Cleared first: if anything below throws, a half-applied inventory must never be captured.
             _appliedStash = null;
             _appliedHomePlayer = null;
             _failedHomePlayer = player;
             SyncCatalogWithNativeItems();
-            ApplyInventory(_stash, snapshot.Stash);
+            ApplyInventory(_stash, snapshot.Stash, ResolvePlan().StashSlots, true);
             ApplyCarried(player, snapshot.PlayerInventory, snapshot.Hotbar, snapshot.SelectedHotbarIndex);
             _appliedStash = _stash;
             _appliedHomePlayer = player;
@@ -323,15 +327,20 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             }
         }
 
-        private void ApplyCarried(Player player, SerializedInventory backpack, SerializedInventory hotbar, int selectedIndex)
+        private void ReleaseCursor()
         {
-            // The snapshot replaces everything the player holds. An item left on the cursor (it can outlive the
-            // scene) is either already in the snapshot or gone, and placing it later would duplicate it.
             Guard("clearing the cursor", () =>
             {
                 var held = Controller.Instance != null ? Controller.Instance.pickedUpItem : null;
                 ClearCursor(held != null ? FindPreviewOriginal(held) : null);
             });
+        }
+
+        private void ApplyCarried(Player player, SerializedInventory backpack, SerializedInventory hotbar, int selectedIndex)
+        {
+            // The snapshot replaces everything the player holds. An item left on the cursor (it can outlive the
+            // scene) is either already in the snapshot or gone, and placing it later would duplicate it.
+            ReleaseCursor();
             Guard("switching off carried items", () =>
             {
                 if (!InvItemClass.isNull(player.currentItem) && player.currentItem.activated)
@@ -346,8 +355,9 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             foreach (var slot in player.Hotbar.slots)
                 slot.selected = false;
 
-            ApplyInventory(player.Inventory, backpack);
-            ApplyInventory(player.Hotbar, hotbar);
+            var plan = ResolvePlan();
+            ApplyInventory(player.Inventory, backpack, plan.BackpackSlots, false);
+            ApplyInventory(player.Hotbar, hotbar, plan.HotbarSlots, false);
 
             if (player.Hotbar.slots.Count == 0)
                 return;
@@ -416,7 +426,13 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             };
         }
 
+        /// <summary>Restores a snapshot into the slots the inventory has, adding some only if an item needs them.</summary>
         public void ApplyInventory(Inventory inventory, SerializedInventory snapshot)
+        {
+            ApplyInventory(inventory, snapshot, null, false);
+        }
+
+        private void ApplyInventory(Inventory inventory, SerializedInventory snapshot, int? capacity, bool isStash)
         {
             if (inventory == null)
                 throw new ArgumentNullException(nameof(inventory));
@@ -432,8 +448,8 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             var slots = (snapshot?.Slots ?? new List<SerializedSlot>())
                 .Where(s => s?.Item != null && s.Index >= 0 && !string.IsNullOrEmpty(s.Item.TypeId) && s.Item.Amount > 0)
                 .ToList();
-            if (slots.Count > 0)
-                GrowTo(inventory, slots.Max(s => s.Index) + 1);
+            var occupied = slots.Count > 0 ? slots.Max(s => s.Index) + 1 : 0;
+            ResizeInventoryToCapacity(inventory, Math.Max(occupied, capacity ?? inventory.slots.Count), isStash);
 
             foreach (var slot in slots)
                 CreateItem(inventory.slots[slot.Index], slot.Item);
@@ -483,10 +499,52 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             ProvenanceTracker.Copy(item, created);
         }
 
-        private static void GrowTo(Inventory inventory, int count)
+        private CapacityPlan ResolvePlan()
         {
-            while (inventory.slots.Count < count)
-                inventory.addSlot();
+            return CapacityPlanResolver.Resolve(PluginServices.CampaignStore?.Current, _catalog);
+        }
+
+        /// <summary>
+        /// Gives the inventory exactly the target number of slots, except that slots holding an item always stay.
+        /// Call it before restoring items and after emptying the cursor.
+        /// </summary>
+        private static void ResizeInventoryToCapacity(Inventory inventory, int targetCapacity, bool isStash)
+        {
+            // The hotbar counts as open all the time, and the game adds and removes its slot icons itself. Any
+            // other open window can only be extended: a new column count would not move the icons on screen.
+            if (inventory.open && !inventory.isHotbar())
+            {
+                Grow();
+                return;
+            }
+
+            var held = Controller.Instance != null ? Controller.Instance.pickedUpItem : null;
+            var heldOrigin = InvItemClass.isNull(held) ? null : held.slot;
+            var player = Player.Instance;
+            while (inventory.slots.Count > targetCapacity)
+            {
+                var last = inventory.slots[inventory.slots.Count - 1];
+                if (!InvItemClass.isNull(last.invItem) || last == heldOrigin)
+                    break;
+                if (player != null && player.currentlySelectedInvSlot == last)
+                    player.currentlySelectedInvSlot = null;
+                // Not removeSlot(slot), which leaves the layout position where it was.
+                inventory.removeSlot();
+            }
+
+            if (isStash)
+                inventory.maxColumns = Math.Max(targetCapacity, inventory.slots.Count) >= 30 ? 6 : 4; // as Inventory.init does
+            // Where the next slot goes, counted the way Inventory.initSlots does.
+            var columns = Math.Max(1, inventory.maxColumns);
+            inventory.currentColumn = inventory.slots.Count % columns;
+            inventory.currentRow = inventory.slots.Count / columns;
+            Grow();
+
+            void Grow()
+            {
+                while (inventory.slots.Count < targetCapacity)
+                    inventory.addSlot();
+            }
         }
 
         /// <summary>

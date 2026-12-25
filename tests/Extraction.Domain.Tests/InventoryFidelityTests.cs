@@ -88,9 +88,9 @@ namespace DarkwoodExtraction.Domain.Tests
         public void StacksMergeOnlyWithinTheSameOriginAndKit()
         {
             var inventory = SerializedInventory.Empty(6);
-            InventoryOperations.AddItem(inventory, Make.Item("bandages", 2), _catalog);
-            InventoryOperations.AddItem(inventory, Make.Item("bandages", 2, ItemOrigin.IssuedRecovery), _catalog);
-            InventoryOperations.AddItem(inventory, Make.Item("bandages", 2), _catalog);
+            InventoryOperations.AddItem(inventory, Make.Item("rag", 2), _catalog);
+            InventoryOperations.AddItem(inventory, Make.Item("rag", 2, ItemOrigin.IssuedRecovery), _catalog);
+            InventoryOperations.AddItem(inventory, Make.Item("rag", 2), _catalog);
             Assert.Equal(new[] { 4, 2 }, inventory.Slots.Select(s => s.Item.Amount));
         }
 
@@ -98,7 +98,7 @@ namespace DarkwoodExtraction.Domain.Tests
         public void AddItemSplitsAtTheStackLimitAndReportsWhatDidNotFit()
         {
             var inventory = SerializedInventory.Empty(2);
-            Assert.Equal(3, InventoryOperations.AddItem(inventory, Make.Item("bandages", 13), _catalog));
+            Assert.Equal(3, InventoryOperations.AddItem(inventory, Make.Item("rag", 13), _catalog));
             Assert.Equal(new[] { 5, 5 }, inventory.Slots.Select(s => s.Item.Amount));
             Assert.NotEqual(inventory.Slots[0].Item.InstanceId, inventory.Slots[1].Item.InstanceId);
         }

@@ -15,10 +15,14 @@ namespace DarkwoodExtraction.Domain.Services
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             if (catalog == null) throw new ArgumentNullException(nameof(catalog));
 
+            var overflowValue = (profile.OverflowItems ?? new List<SerializedItem>())
+                .Sum(i => (long)EconomyCalculator.GetStackSellValue(i, catalog));
+            var totalLiquidatable = (long)EconomyCalculator.ComputeLiquidatableValue(profile.HomeInventory, catalog) + overflowValue;
+
             var result = new RecoveryEligibilityResult
             {
                 AvailableCredits = profile.Credits,
-                LiquidatableValue = EconomyCalculator.ComputeLiquidatableValue(profile.HomeInventory, catalog),
+                LiquidatableValue = (int)Math.Min(int.MaxValue, totalLiquidatable),
                 Threshold = catalog.Balance.MinimumViableKitCost,
                 HasActiveRecoveryKit = HasIssuedItems(profile)
             };
@@ -46,8 +50,10 @@ namespace DarkwoodExtraction.Domain.Services
             var kitId = profile.ActiveRecoveryKitId;
             if (profile.ActiveRun != null && !string.IsNullOrEmpty(kitId))
                 return true;
-            return InventoryOperations.EnumerateItems(profile.HomeInventory).Any(i => InventoryOperations.IsIssued(i)
-                || (!string.IsNullOrEmpty(kitId) && string.Equals(i.IssuedKitId, kitId, StringComparison.Ordinal)));
+            var allItems = InventoryOperations.EnumerateItems(profile.HomeInventory)
+                .Concat(profile.OverflowItems ?? Enumerable.Empty<SerializedItem>());
+            return allItems.Any(i => i != null && (InventoryOperations.IsIssued(i)
+                || (!string.IsNullOrEmpty(kitId) && string.Equals(i.IssuedKitId, kitId, StringComparison.Ordinal))));
         }
 
         /// <summary>Forgets a kit that has no items left. Changes the given profile.</summary>

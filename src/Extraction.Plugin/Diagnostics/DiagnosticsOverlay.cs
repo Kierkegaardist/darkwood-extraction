@@ -95,6 +95,39 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
                     .AppendLine(run != null ? run.Status.ToString() : "-");
                 sb.Append("Light ").Append(c.LightPhase).Append("   Extraction ").Append(c.ExtractionPhase)
                     .Append("   Player ").Append(c.PlayerPhase).AppendLine();
+
+                var merchantName = profile != null
+                    ? PluginServices.MerchantRotation?.GetActiveMerchant(profile)?.DisplayName
+                    : null;
+                var sectorId = c.ActiveRaid != null ? c.ActiveRaid.SectorId : c.SelectedSectorId;
+                sb.Append("Merchant ").Append(string.IsNullOrEmpty(merchantName) ? "-" : merchantName)
+                    .Append("   Sector ").AppendLine(string.IsNullOrEmpty(sectorId) ? "-" : sectorId);
+
+                if (profile != null && profile.Upgrades != null)
+                {
+                    var u = profile.Upgrades;
+                    sb.Append("Upgrades P").Append(u.PackRigLevel)
+                        .Append("/R").Append(u.FieldRadioLevel)
+                        .Append("/M").Append(u.MedStationLevel)
+                        .Append("/W").Append(u.WorkbenchLevel)
+                        .Append("/S").Append(u.SmugglerStashLevel)
+                        .Append("   Overflow ").AppendLine(profile.OverflowItems != null ? profile.OverflowItems.Count.ToString() : "0");
+                }
+
+                if (c.Phase == DarkwoodExtraction.Domain.Raids.SessionPhase.InRaid)
+                {
+                    var encounters = PluginServices.Encounters;
+                    var hvt = encounters?.HvtIntel;
+                    sb.Append("Encounters ").Append(encounters != null ? encounters.ActiveDaytimeCount.ToString() : "-")
+                        .Append("   Kills ").Append(encounters?.CapturedFacts != null ? encounters.CapturedFacts.PlayerAttributedKills.ToString() : "-")
+                        .Append("   HVT ");
+                    if (hvt != null && !string.IsNullOrEmpty(hvt.BossName))
+                        sb.Append(hvt.BossName).Append(hvt.Defeated ? " [DOWN]" : " [" + hvt.CardinalHint + "]");
+                    else
+                        sb.Append("-");
+                    sb.AppendLine();
+                }
+
                 if (c.SettlementRetryPending)
                     sb.AppendLine("SETTLEMENT RETRY PENDING");
                 if (!string.IsNullOrEmpty(c.LastError))

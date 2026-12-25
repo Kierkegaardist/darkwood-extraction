@@ -32,8 +32,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Also covers containers a player can reach during the boundary grace period.</summary>
         private const float SweepMargin = 1500f;
 
-        private const string StandardTierId = "forest_standard";
-        private const string HighValueTierId = "forest_high_value";
+        private const string DefaultStandardTierId = "forest_standard";
+        private const string DefaultHighValueTierId = "forest_high_value";
 
         private readonly ContentCatalog _catalog;
         private readonly IDiagnosticsService _diagnostics;
@@ -43,6 +43,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private long _sessionId;
         private int _worldSeed;
         private int _populatedCount;
+        private string _standardTierId = DefaultStandardTierId;
+        private string _highValueTierId = DefaultHighValueTierId;
 
         public LootService(ContentCatalog catalog, IDiagnosticsService diagnostics)
         {
@@ -57,7 +59,29 @@ namespace DarkwoodExtraction.Plugin.Raid
             _rng = new System.Random(worldSeed ^ SeedSalt);
             _populatedCount = 0;
             _reportedUnknownItems.Clear();
+
+            // The sweep below fills containers for good, so the sector's tiers have to be known by now.
+            ISectorContainment sector = PluginServices.SectorContainment;
+            if (sector != null && sector.IsInitialized && sector.ActiveRaid != null)
+                ConfigureForSector(sector.ActiveRaid);
             PopulateAlreadyRolledContainers();
+        }
+
+        /// <summary>Selects the sector's container tiers. A tier missing from the loot table falls back to the forest one.</summary>
+        public void ConfigureForSector(RaidDefinition raid)
+        {
+            _standardTierId = ResolveTierId(raid != null ? raid.StandardLootTierId : null, DefaultStandardTierId);
+            _highValueTierId = ResolveTierId(raid != null ? raid.HighValueLootTierId : null, DefaultHighValueTierId);
+        }
+
+        private string ResolveTierId(string wanted, string fallback)
+        {
+            if (string.IsNullOrEmpty(wanted))
+                return fallback;
+            if (FindTier(wanted) != null)
+                return wanted;
+            _diagnostics?.LogWarning("Loot: unknown container tier '" + wanted + "', using '" + fallback + "'.");
+            return fallback;
         }
 
         public void PopulateContainer(object inventoryRandomComponent)
@@ -68,6 +92,13 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             try
             {
+                RaidEncounterIdentity identity = source.GetComponentInParent<RaidEncounterIdentity>();
+                if (identity != null && identity.LootPolicy == EncounterLootPolicy.DenyAll)
+                {
+                    identity.RemoveNativeLoot();
+                    return;
+                }
+
                 if (IsPopulated(source.gameObject))
                     return;
 
@@ -152,6 +183,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             _sessionId = 0;
             _worldSeed = 0;
             _populatedCount = 0;
+            _standardTierId = DefaultStandardTierId;
+            _highValueTierId = DefaultHighValueTierId;
         }
 
         /// <summary>
@@ -226,7 +259,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             int standard = Math.Max(0, table.StandardContainerWeight);
             int high = Math.Max(0, table.HighValueContainerWeight);
             bool pickHigh = standard + high > 0 && _rng.Next(standard + high) >= standard;
-            return FindTier(pickHigh ? HighValueTierId : StandardTierId) ?? FindTier(StandardTierId);
+            return FindTier(pickHigh ? _highValueTierId : _standardTierId) ?? FindTier(_standardTierId);
         }
 
         private LootTierConfig FindTier(string tierId)

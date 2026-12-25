@@ -56,7 +56,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return;
 
             // The marker sits on the character root, the click target may be a child of it.
-            bool isNpc = interactable.GetComponentInChildren<NPC>() != null;
+            // Merchant prefabs differ in where they keep the NPC, so both directions count.
+            bool isNpc = interactable.GetComponentInChildren<NPC>(true) != null
+                || interactable.GetComponentInParent<NPC>() != null;
             string action = isNpc ? "Talk" : "Use";
             string icon = isNpc ? "Talk" : "Hand";
 

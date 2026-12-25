@@ -36,9 +36,19 @@ namespace DarkwoodExtraction.Domain.Tests
             return new SerializedItem { TypeId = typeId, Amount = amount, Origin = origin, Durability = durability, Ammo = ammo };
         }
 
-        public static CampaignProfile Profile(int credits)
+        public static CampaignProfile Profile(int credits, string merchantId = "wolfman")
         {
-            return new CampaignProfile { CampaignRevision = 1, Credits = credits };
+            return new CampaignProfile { CampaignRevision = 1, Credits = credits, MerchantState = { ActiveMerchantId = merchantId } };
+        }
+
+        /// <summary>A profile with the capacities of a new campaign: 24 stash, 12 backpack and 3 hotbar slots.</summary>
+        public static CampaignProfile NewCampaign(int credits)
+        {
+            var profile = Profile(credits);
+            profile.HomeInventory.Stash = SerializedInventory.Empty(24);
+            profile.HomeInventory.PlayerInventory = SerializedInventory.Empty(12);
+            profile.HomeInventory.Hotbar = SerializedInventory.Empty(3);
+            return profile;
         }
 
         public static CampaignProfile WithRun(CampaignProfile profile, RunOutcomeKind outcome, LoadoutSnapshot survivors = null)

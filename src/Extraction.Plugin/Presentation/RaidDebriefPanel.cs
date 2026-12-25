@@ -12,10 +12,20 @@ namespace DarkwoodExtraction.Plugin.Presentation
     /// <summary>Stamped field report shown after every run.</summary>
     internal sealed class RaidDebriefPanel
     {
+        private const int MaxContractLines = 4;
+        private const float ContractLineHeight = 21f;
+        private const float ListTop = 286f;
+        private const float ListBottom = 636f;
+
         private readonly GameObject _root;
         private readonly Text _stamp;
         private readonly Text _facts;
+        private readonly Text _combat;
+        private readonly GameObject _hvtBadge;
+        private readonly Text _hvtText;
         private readonly Text _badges;
+        private readonly Text _contracts;
+        private readonly Text _next;
         private readonly Text _listHeading;
         private readonly Text _totals;
         private readonly Text _error;
@@ -27,7 +37,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal RaidDebriefPanel(Transform parent)
         {
-            var card = SovietUiStyle.CreateDocumentCard("Debrief", parent, new Vector2(1100f, 900f), "FIELD REPORT", "FORM 19\nFOR THE FILE");
+            var card = SovietUiStyle.CreateDocumentCard("Debrief", parent, new Vector2(1100f, 940f), "FIELD REPORT", "FORM 19\nFOR THE FILE");
             _root = card.gameObject;
 
             _stamp = SovietUiStyle.CreateStamp("Outcome", card, "EXTRACTED", 36, SovietUiStyle.Olive, new Vector2(430f, 82f), -5f);
@@ -36,18 +46,29 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _facts = SovietUiStyle.CreateText("Facts", card, string.Empty, 20, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Normal);
             SovietUiStyle.TopLeft(_facts.rectTransform, 40f, 104f, 550f, 110f);
             _badges = SovietUiStyle.CreateText("Badges", card, string.Empty, 18, SovietUiStyle.Crimson, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.TopLeft(_badges.rectTransform, 40f, 218f, 1020f, 26f);
+            SovietUiStyle.TopLeft(_badges.rectTransform, 40f, 254f, 1020f, 26f);
+            _combat = SovietUiStyle.CreateText("Combat", card, string.Empty, 19, SovietUiStyle.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.TopLeft(_combat.rectTransform, 40f, 220f, 520f, 28f);
+            var hvt = SovietUiStyle.CreatePanel("HvtBadge", card, SovietUiStyle.Olive, false);
+            SovietUiStyle.TopLeft(hvt.rectTransform, 580f, 219f, 480f, 30f);
+            _hvtBadge = hvt.gameObject;
+            _hvtText = SovietUiStyle.CreateText("Text", hvt.transform, string.Empty, 16, SovietUiStyle.Manila, TextAnchor.MiddleCenter, FontStyle.Bold);
+            _hvtText.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.Stretch(_hvtText.rectTransform, 8f, 2f, 8f, 2f);
+            _contracts = SovietUiStyle.CreateText("Contracts", card, string.Empty, 17, SovietUiStyle.Olive, TextAnchor.UpperLeft, FontStyle.Bold);
+            _contracts.verticalOverflow = VerticalWrapMode.Truncate;
 
             _listHeading = SovietUiStyle.CreateText("ListHeading", card, string.Empty, 20, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.TopLeft(_listHeading.rectTransform, 40f, 256f, 1020f, 26f);
-            _items = SovietUiStyle.CreateScrollArea("Items", card, 40f, 288f, 1020f, 340f, 2f);
+            _items = SovietUiStyle.CreateScrollArea("Items", card, 40f, ListTop + 32f, 1020f, ListBottom - ListTop - 32f, 2f);
 
             _totals = SovietUiStyle.CreateText("Totals", card, string.Empty, 21, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
             _totals.verticalOverflow = VerticalWrapMode.Truncate;
-            SovietUiStyle.TopLeft(_totals.rectTransform, 40f, 642f, 1020f, 104f);
+            SovietUiStyle.TopLeft(_totals.rectTransform, 40f, 646f, 1020f, 100f);
+            _next = SovietUiStyle.CreateText("NextVisitor", card, string.Empty, 18, SovietUiStyle.InkFaded, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.TopLeft(_next.rectTransform, 40f, 750f, 1020f, 26f);
 
             var banner = SovietUiStyle.CreatePanel("ErrorBanner", card, SovietUiStyle.Crimson, false);
-            SovietUiStyle.TopLeft(banner.rectTransform, 40f, 750f, 1020f, 46f);
+            SovietUiStyle.TopLeft(banner.rectTransform, 40f, 784f, 1020f, 46f);
             _errorBanner = banner.gameObject;
             _error = SovietUiStyle.CreateText("Error", banner.transform, string.Empty, 17, SovietUiStyle.Manila, TextAnchor.MiddleLeft, FontStyle.Bold);
             _error.verticalOverflow = VerticalWrapMode.Truncate;
@@ -83,7 +104,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
             string facts = "SECTOR:    " + summary.SectorDisplayName + "\nSURVIVED:  " + SovietUiStyle.Clock(summary.SurvivalSeconds);
             if (extracted && !string.IsNullOrEmpty(summary.ExtractionPointName))
                 facts += "\nEXIT:      " + summary.ExtractionPointName;
+            if (extracted)
+                facts += "\nMETHOD:    " + MethodText(summary);
             _facts.text = facts;
+
+            _combat.text = "KILLS: " + summary.PlayerKills + "  (SCAVS: " + summary.ScavKills + " / MUTANTS: " + summary.MutantKills + ")";
+            _hvtBadge.SetActive(summary.HvtDefeated);
+            _hvtText.text = "HVT DEFEATED: " + (string.IsNullOrEmpty(summary.HvtName) ? "UNIDENTIFIED" : summary.HvtName.ToUpperInvariant());
+            FillContracts(summary.ContractUpdates);
+            _next.text = string.IsNullOrEmpty(summary.NextMerchantName) ? string.Empty : "NEXT VISITOR: " + summary.NextMerchantName.ToUpperInvariant();
 
             var badges = new List<string>();
             if (summary.ReachedNightfall)
@@ -126,6 +155,43 @@ namespace DarkwoodExtraction.Plugin.Presentation
             // Double clicks are ignored, but a request that silently went nowhere stays repeatable.
             if (IsVisible)
                 _action.interactable = Time.unscaledTime - _clickedAt > 2f;
+        }
+
+        private static string MethodText(RaidSummaryReport summary)
+        {
+            // The kind is free text in the save; anything that is not the shortcut is a field radio.
+            string kind = string.IsNullOrEmpty(summary.ExtractionKind) ? summary.ExtractionPointName : summary.ExtractionKind;
+            bool shortcut = kind != null
+                && (kind.IndexOf("shortcut", StringComparison.OrdinalIgnoreCase) >= 0 || kind.IndexOf("flare", StringComparison.OrdinalIgnoreCase) >= 0);
+            return shortcut ? "VIA FLARE SHORTCUT" : "VIA RADIO";
+        }
+
+        /// <summary>Writes the contract lines and gives the item list whatever height they leave.</summary>
+        private void FillContracts(List<string> updates)
+        {
+            var lines = new List<string>();
+            if (updates != null)
+            {
+                foreach (var update in updates)
+                {
+                    if (!string.IsNullOrEmpty(update))
+                        lines.Add("CONTRACT — " + update);
+                }
+            }
+            if (lines.Count > MaxContractLines)
+            {
+                int hidden = lines.Count - (MaxContractLines - 1);
+                lines.RemoveRange(MaxContractLines - 1, hidden);
+                lines.Add("+" + hidden + " MORE CONTRACT UPDATES");
+            }
+            _contracts.text = string.Join("\n", lines.ToArray());
+
+            float height = lines.Count * ContractLineHeight;
+            float top = ListTop + (lines.Count > 0 ? height + 8f : 0f);
+            SovietUiStyle.TopLeft(_contracts.rectTransform, 40f, ListTop, 1020f, height + 4f);
+            SovietUiStyle.TopLeft(_listHeading.rectTransform, 40f, top, 1020f, 26f);
+            // The list root is the content's grandparent (root / viewport / content).
+            SovietUiStyle.TopLeft((RectTransform)_items.parent.parent, 40f, top + 32f, 1020f, ListBottom - top - 32f);
         }
 
         private void FillItems(List<SummaryItemLine> lines)

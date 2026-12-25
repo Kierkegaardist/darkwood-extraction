@@ -1,0 +1,163 @@
+using System;
+using System.Collections.Generic;
+using DarkwoodExtraction.Domain.Contracts;
+using UnityEngine;
+
+namespace DarkwoodExtraction.Plugin.Raid
+{
+    using Core = global::Core;
+    using Inventory = global::Inventory;
+    using InventoryRandom = global::InventoryRandom;
+    using SaveableObject = global::SaveableObject;
+    using WorldGrid = global::WorldGrid;
+
+    /// <summary>
+    /// Drops native backpacks filled from the loot tables. They open through Darkwood's own Item.activate,
+    /// which raids do not block.
+    /// </summary>
+    public sealed class EncounterDropService : IRaidDropService
+    {
+        private const string PouchPrefabPath = "Prefabs/Additional_Items/Cottage/backpack_01";
+
+        /// <summary>Default plus wall layers, so a pouch never lands on the far side of a wall.</summary>
+        private const int WallMask = (1 << 0) | (1 << 15);
+
+        private static readonly float[] DropRadii = { 45f, 70f, 100f };
+
+        private readonly ILootService _lootService;
+        private readonly IDiagnosticsService _diagnostics;
+        private readonly List<GameObject> _spawnedPouches = new List<GameObject>();
+        private readonly HashSet<string> _handledSpawns = new HashSet<string>(StringComparer.Ordinal);
+        private GameObject _nursery;
+
+        public EncounterDropService(ILootService lootService, IDiagnosticsService diagnostics)
+        {
+            _lootService = lootService;
+            _diagnostics = diagnostics;
+        }
+
+        public bool SpawnSalvagePouch(long sessionGenerationId, string spawnId, string tierId, float worldX, float worldY, float worldZ)
+        {
+            if (_lootService == null || string.IsNullOrEmpty(spawnId) || string.IsNullOrEmpty(tierId)
+                || !_handledSpawns.Add(sessionGenerationId + "/" + spawnId))
+                return false;
+
+            GameObject pouch = null;
+            try
+            {
+                GameObject prefab = Resources.Load<GameObject>(PouchPrefabPath);
+                if (prefab == null)
+                {
+                    _diagnostics?.LogError("Drops: " + PouchPrefabPath + " is missing.");
+                    return false;
+                }
+
+                // Under an inactive parent nothing wakes up, so the native loot roll can be stopped before it is queued.
+                if (_nursery == null)
+                {
+                    _nursery = new GameObject("ExtractionDropNursery");
+                    _nursery.SetActive(false);
+                }
+
+                pouch = UnityEngine.Object.Instantiate(prefab, _nursery.transform);
+                pouch.name = "ExtractionSalvagePouch";
+                foreach (InventoryRandom roll in pouch.GetComponentsInChildren<InventoryRandom>(true))
+                {
+                    roll.disabled = true;
+                    roll.spawnedItems = true;
+                    roll.enabled = false;
+                }
+
+                foreach (SaveableObject saveable in pouch.GetComponentsInChildren<SaveableObject>(true))
+                    saveable.dontSave = true;
+
+                Inventory inventory = pouch.GetComponent<Inventory>();
+                if (inventory == null)
+                    throw new InvalidOperationException("the backpack prefab has no Inventory");
+                inventory.init();
+                inventory.clear();
+                _lootService.PopulateCacheInventory(inventory, tierId, StableHash(spawnId));
+                if (inventory.getAllItems().Count == 0)
+                {
+                    UnityEngine.Object.Destroy(pouch);
+                    _diagnostics?.LogWarning("Drops: tier '" + tierId + "' produced nothing for " + spawnId + ".");
+                    return false;
+                }
+
+                Vector3 death = new Vector3(worldX, worldY, worldZ);
+                pouch.transform.position = Core.getYPos(FindDropSpot(death, spawnId), PosType.objects, false);
+                pouch.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                _spawnedPouches.Add(pouch);
+                pouch.transform.SetParent(null, true);
+
+                // Lets the world grid hide the pouch with the rest of its surroundings.
+                if (Singleton<WorldGrid>.Instance != null)
+                    Singleton<WorldGrid>.Instance.registerToNode(pouch, WorldGrid.Cullable.Type.normal);
+                _diagnostics?.LogInfo("Drops: salvage pouch (" + tierId + ") for " + spawnId + ".");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogError("Drops: salvage pouch for " + spawnId + " failed: " + ex.Message);
+                if (pouch != null)
+                {
+                    _spawnedPouches.Remove(pouch);
+                    UnityEngine.Object.Destroy(pouch);
+                }
+
+                return false;
+            }
+        }
+
+        public void Cleanup()
+        {
+            foreach (GameObject pouch in _spawnedPouches)
+            {
+                if (pouch != null)
+                    UnityEngine.Object.Destroy(pouch);
+            }
+
+            _spawnedPouches.Clear();
+            _handledSpawns.Clear();
+            if (_nursery != null)
+                UnityEngine.Object.Destroy(_nursery);
+            _nursery = null;
+        }
+
+        /// <summary>Beside the corpse, so both stay clickable. Falls back to the corpse, which was reachable by definition.</summary>
+        private static Vector3 FindDropSpot(Vector3 death, string spawnId)
+        {
+            if (AstarPath.active == null)
+                return death;
+
+            float start = (StableHash(spawnId) & 0xFF) / 255f * Mathf.PI * 2f;
+            foreach (float radius in DropRadii)
+            {
+                for (int i = 0; i < 8; i++)
+                {
+                    float angle = start + i * Mathf.PI / 4f;
+                    Vector3 spot = death + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                    if (Core.isPointWalkable(spot)
+                        && Core.canSpawnHere(spot, 15f)
+                        && Core.canWalkFromTo(death, spot)
+                        && !Physics.Linecast(death, spot, WallMask, QueryTriggerInteraction.Ignore))
+                        return spot;
+                }
+            }
+
+            return death;
+        }
+
+        /// <summary>string.GetHashCode differs between runtimes; loot has to follow from the seed alone.</summary>
+        internal static int StableHash(string text)
+        {
+            unchecked
+            {
+                int hash = (int)2166136261;
+                foreach (char c in text)
+                    hash = (hash ^ c) * 16777619;
+                return hash;
+            }
+        }
+    }
+}

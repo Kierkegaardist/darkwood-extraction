@@ -17,7 +17,7 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var catalog = Content.Load();
             Assert.NotNull(catalog.FindItem("plank_nails"));
-            Assert.Equal(54, catalog.Balance.StashCapacity);
+            Assert.Equal(24, catalog.Balance.StashCapacity);
             Assert.NotEmpty(catalog.Loot.Tiers);
         }
 
@@ -70,6 +70,45 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void WhitelistedRecipesMatchTheNativeOnes()
+        {
+            Assert.DoesNotContain(_catalog.Recipes.Recipes, r => r.OutputTypeId == "fabric"); // not craftable in the game
+            Assert.Equal("wood 2, nail 10", Describe("plank_nails"));
+            Assert.Equal("wood 1, rag 1, matchstick 1", Describe("torch"));
+            Assert.Equal("bottle 1, gasoline 1, rag 1, matchstick 1", Describe("molotov"));
+            var bottle = Assert.Single(Recipe("bandages_alcohol").SecondaryOutputs);
+            Assert.Equal(("bottle", 1), (bottle.TypeId, bottle.Amount));
+
+            string Describe(string typeId) => string.Join(", ", Recipe(typeId).Ingredients.Select(i => $"{i.TypeId} {i.Amount}"));
+        }
+
+        [Fact]
+        public void MatchsticksAreSoldAndFound()
+        {
+            Assert.Equal(50, _catalog.FindItem("matchstick").MaxStack);
+            foreach (var offers in new[] { _catalog.Trader.Offers, _catalog.FindMerchant("trader").Offers, _catalog.FindMerchant("piotrek").Offers })
+            {
+                var offer = Assert.Single(offers, o => o.TypeId == "matchstick");
+                Assert.Equal((0, 3, 15), (offer.MinStanding, offer.BundleAmount, EconomyCalculator.GetBuyPrice(offer, _catalog)));
+            }
+            foreach (var tier in new[] { "meadow_standard", "forest_standard", "woods_standard", "scav_drop" })
+            {
+                var entry = Assert.Single(_catalog.Loot.Tiers.Single(t => t.TierId == tier).Entries, e => e.TypeId == "matchstick");
+                Assert.Equal((11, 1, 3), (entry.Weight, entry.MinAmount, entry.MaxAmount));
+            }
+        }
+
+        [Theory]
+        [InlineData(10f, 2)]
+        [InlineData(50f, 12)]
+        [InlineData(100f, 24)]
+        [InlineData(-1f, 24)] // full
+        public void GasolineSellsForTheFuelThatIsLeft(float durability, int value)
+        {
+            Assert.Equal(value, Sell(Make.Item("gasoline", durability: durability)));
+        }
+
+        [Fact]
         public void EveryRealRecipeLosesMoneyWhenItsIngredientsAreBought()
         {
             foreach (var recipe in _catalog.Recipes.Recipes)
@@ -89,20 +128,20 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void SellValueScalesWithDurabilityAndAddsLoadedAmmo()
         {
-            Assert.Equal(75, Sell(Make.Item("shovel")));
-            Assert.Equal(75, Sell(Make.Item("shovel", durability: 100f)));
-            Assert.Equal(75, Sell(Make.Item("shovel", durability: 500f)));
-            Assert.Equal(24, Sell(Make.Item("shovel", durability: 33f))); // 24.75 rounds down
+            Assert.Equal(70, Sell(Make.Item("shovel")));
+            Assert.Equal(70, Sell(Make.Item("shovel", durability: 100f)));
+            Assert.Equal(70, Sell(Make.Item("shovel", durability: 500f)));
+            Assert.Equal(23, Sell(Make.Item("shovel", durability: 34f))); // 23.8 rounds down
             Assert.Equal(0, Sell(Make.Item("shovel", durability: 0f)));
-            Assert.Equal(255 + 56, Sell(Make.Item("weapon_shotgun_01_breakAction_Double", ammo: 2)));
-            Assert.Equal(127 + 28, Sell(Make.Item("weapon_shotgun_01_breakAction_Double", durability: 50f, ammo: 1))); // 127.5 + 28
+            Assert.Equal(240 + 56, Sell(Make.Item("weapon_shotgun_01_breakAction_Double", ammo: 2)));
+            Assert.Equal(120 + 28, Sell(Make.Item("weapon_shotgun_01_breakAction_Double", durability: 50f, ammo: 1)));
             Assert.Equal(16, Sell(Make.Item("bandages", durability: 1f))); // ignores durability
         }
 
         [Fact]
         public void AmmoBeyondTheMagazineOrOnUnloadableItemsIsWorthNothing()
         {
-            Assert.Equal(155 + 28, Sell(Make.Item("weapon_shotgun_03_singleShot", ammo: 999)));
+            Assert.Equal(145 + 28, Sell(Make.Item("weapon_shotgun_03_singleShot", ammo: 999)));
             Assert.Equal(9, Sell(Make.Item("rag", ammo: 999)));
         }
 
@@ -120,7 +159,7 @@ namespace DarkwoodExtraction.Domain.Tests
         public void SellMultiplierApplies()
         {
             _catalog.Trader.DefaultSellMultiplier = 0.5f;
-            Assert.Equal(37, Sell(Make.Item("shovel"))); // 37.5
+            Assert.Equal(35, Sell(Make.Item("shovel")));
         }
 
         [Fact]
@@ -138,7 +177,7 @@ namespace DarkwoodExtraction.Domain.Tests
             InventoryOperations.AddItem(home.PlayerInventory, Make.Item("wood"), _catalog);
             InventoryOperations.AddItem(home.Hotbar, Make.Item("knife"), _catalog);
             InventoryOperations.AddItem(home.Hotbar, Make.Item("torch", origin: ItemOrigin.IssuedRecovery), _catalog);
-            Assert.Equal(18 + 6 + 45, EconomyCalculator.ComputeLiquidatableValue(home, _catalog));
+            Assert.Equal(18 + 6 + 42, EconomyCalculator.ComputeLiquidatableValue(home, _catalog));
         }
 
         // The validator has to catch exploits, not merely stay quiet on good content.
@@ -146,8 +185,8 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void DetectsDirectResale()
         {
-            Offer("knife").BuyPriceOverride = 44;
-            AssertIssue("DirectResale", 1);
+            Offer("knife").BuyPriceOverride = 44; // the Wolfman pays 48
+            AssertIssue("DirectResale", 4);
         }
 
         [Fact]
@@ -156,16 +195,16 @@ namespace DarkwoodExtraction.Domain.Tests
             var offer = Offer("weapon_shotgun_01_breakAction_Double");
             offer.BuyPriceOverride = 300;
             offer.InitialAmmo = 2;
-            AssertIssue("DirectResale", 11);
+            AssertIssue("DirectResale", 40); // 340 loaded, with the specialty bonus
         }
 
         [Fact]
         public void DetectsRepairResale()
         {
             var offer = Offer("shovel");
-            offer.BuyPriceOverride = 40;
-            offer.InitialDurability = 50f;
-            AssertIssue("RepairResale", 35);
+            offer.BuyPriceOverride = 60;
+            offer.InitialDurability = 50f; // sells for 40 as bought and 80 repaired
+            AssertIssue("RepairResale", 20);
         }
 
         [Fact]
@@ -217,13 +256,13 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void DetectsCraftedFirearmsArrivingLoaded()
         {
-            // 260 of ingredients; the pistol sells for 200 empty and 344 with the magazine native crafting puts in.
+            // 260 of ingredients; the pistol sells for 218 empty and 384 with the magazine native crafting puts in.
             _catalog.Recipes.Recipes.Add(new RecipeWhitelistEntry
             {
                 OutputTypeId = "weapon_pistol_02_semi",
                 Ingredients = { new RecipeIngredientSpec { TypeId = "axe" } }
             });
-            AssertIssue("RecipeResale", 84);
+            AssertIssue("RecipeResale", 124);
         }
 
         [Fact]
@@ -234,7 +273,7 @@ namespace DarkwoodExtraction.Domain.Tests
                 OutputTypeId = "knife",
                 Ingredients = { new RecipeIngredientSpec { TypeId = "shovel", DurabilityFraction = 0.2f } } // 30 credits
             });
-            AssertIssue("RecipeResale", 15);
+            AssertIssue("RecipeResale", 18);
         }
 
         [Fact]
@@ -246,7 +285,11 @@ namespace DarkwoodExtraction.Domain.Tests
                 OutputAmount = 3,
                 Ingredients = { new RecipeIngredientSpec { TypeId = "fabric" } }
             });
-            Recipe("fabric").Ingredients[0].Amount = 1;
+            _catalog.Recipes.Recipes.Add(new RecipeWhitelistEntry
+            {
+                OutputTypeId = "fabric",
+                Ingredients = { new RecipeIngredientSpec { TypeId = "rag" } }
+            });
             Assert.Contains(Rules(), r => r == "RecipeCycle");
         }
 

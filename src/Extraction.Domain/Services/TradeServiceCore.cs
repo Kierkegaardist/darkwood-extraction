@@ -5,6 +5,7 @@ using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
+using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
 
 namespace DarkwoodExtraction.Domain.Services
@@ -23,10 +24,22 @@ namespace DarkwoodExtraction.Domain.Services
             _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         }
 
+        /// <summary>Whoever is at the hideout now. Never null: without merchants it is the trader of traders.json.</summary>
+        public MerchantProfileConfig GetActiveMerchant()
+        {
+            return MerchantRotationService.ResolveActive(_store.Current, _catalog);
+        }
+
+        /// <summary>What the present merchant pays for one unit, which is what <see cref="SellItemInstance"/> credits.</summary>
+        public int GetSellPrice(SerializedItem item)
+        {
+            return EconomyCalculator.GetSellPriceForMerchant(item, GetActiveMerchant(), _catalog);
+        }
+
         public IReadOnlyList<TraderOfferEntry> GetVisibleOffers()
         {
             var standing = _store.Current?.Standing ?? 0;
-            return _catalog.Trader.Offers
+            return (GetActiveMerchant().Offers ?? new List<TraderOfferEntry>())
                 .Where(o => o != null && o.MinStanding <= standing && _catalog.FindItem(o.TypeId) != null)
                 .ToList();
         }
@@ -41,7 +54,7 @@ namespace DarkwoodExtraction.Domain.Services
 
             var offer = GetVisibleOffers().FirstOrDefault(o => string.Equals(o.TypeId, typeId, StringComparison.Ordinal));
             if (offer == null)
-                return Fail(profile, "The quartermaster does not offer that at your standing.");
+                return Fail(profile, $"{GetActiveMerchant().DisplayName} does not offer that at your standing.");
 
             var cost = (long)EconomyCalculator.GetBuyPrice(offer, _catalog) * quantity;
             if (cost > profile.Credits)
@@ -49,9 +62,7 @@ namespace DarkwoodExtraction.Domain.Services
 
             var updated = profile.Clone();
             var item = EconomyCalculator.CreateOfferedItem(offer, quantity);
-            item.Amount = InventoryOperations.AddItem(updated.HomeInventory.Stash, item, _catalog);
-            item.Amount = InventoryOperations.AddItem(updated.HomeInventory.PlayerInventory, item, _catalog);
-            if (item.Amount > 0)
+            if (ProfileTransaction.Place(item, _catalog, updated.HomeInventory.Stash, updated.HomeInventory.PlayerInventory) > 0)
                 return Fail(profile, "There is no room in the stash or backpack.");
 
             updated.Credits -= (int)cost;
@@ -72,9 +83,9 @@ namespace DarkwoodExtraction.Domain.Services
             if (InventoryOperations.IsIssued(item))
                 return Fail(profile, "Issued recovery gear cannot be sold.");
 
-            var unit = EconomyCalculator.GetUnitSellValue(item, _catalog);
+            var unit = GetSellPrice(item);
             if (unit <= 0)
-                return Fail(profile, "The quartermaster has no use for that.");
+                return Fail(profile, $"{GetActiveMerchant().DisplayName} has no use for that.");
             var income = (long)unit * quantity;
             if (income > int.MaxValue - (long)profile.Credits)
                 return Fail(profile, "You cannot carry any more credits.");
@@ -111,37 +122,148 @@ namespace DarkwoodExtraction.Domain.Services
 
         private static bool CanTrade(CampaignProfile profile, out TradeResult blocked)
         {
-            blocked = profile == null ? TradeResult.Fail("No campaign is loaded.")
-                : profile.ActiveRun != null ? Fail(profile, "Trading is closed while a raid is unresolved.")
-                : null;
-            return blocked == null;
+            return ProfileTransaction.CanBegin(profile, "Trading is closed while a raid is unresolved.", out blocked);
         }
 
         private TradeResult Commit(CampaignProfile before, CampaignProfile updated, string message)
         {
-            try
-            {
-                var saved = _store.ApplyProfileMutation(_ => updated, before.CampaignRevision);
-                return TradeResult.Ok(saved.Credits - before.Credits, saved.Credits, saved.CampaignRevision, message);
-            }
-            catch (RevisionConflictException)
-            {
-                return Fail(_store.Current, "The campaign changed during the trade. Try again.");
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                return Fail(before, "The trade could not be saved: " + ex.Message);
-            }
+            return ProfileTransaction.Commit(_store, before, updated, message);
         }
 
         private static TradeResult Fail(CampaignProfile profile, string message)
         {
-            return TradeResult.Fail(message, profile.Credits, profile.CampaignRevision);
+            return ProfileTransaction.Fail(profile, message);
         }
 
         private string DisplayName(string typeId)
         {
             return _catalog.FindItem(typeId)?.DisplayName ?? typeId;
+        }
+    }
+
+    /// <summary>What the hideout services share: one atomic write per action, and moving items in and out of a profile copy.</summary>
+    internal static class ProfileTransaction
+    {
+        public static bool CanBegin(CampaignProfile profile, string raidMessage, out TradeResult blocked)
+        {
+            blocked = profile == null ? TradeResult.Fail("No campaign is loaded.")
+                : profile.ActiveRun != null ? Fail(profile, raidMessage)
+                : null;
+            return blocked == null;
+        }
+
+        /// <summary>Replaces <paramref name="before"/> with <paramref name="updated"/>, unless the campaign changed meanwhile.</summary>
+        public static TradeResult Commit(ICampaignStore store, CampaignProfile before, CampaignProfile updated, string message)
+        {
+            try
+            {
+                var saved = store.ApplyProfileMutation(_ => updated, before.CampaignRevision);
+                return TradeResult.Ok(saved.Credits - before.Credits, saved.Credits, saved.CampaignRevision, message);
+            }
+            catch (RevisionConflictException)
+            {
+                return Fail(store.Current, "The campaign changed in the meantime. Try again.");
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return Fail(before, "The change could not be saved: " + ex.Message);
+            }
+        }
+
+        public static TradeResult Fail(CampaignProfile profile, string message)
+        {
+            return TradeResult.Fail(message, profile?.Credits ?? 0, profile?.CampaignRevision ?? 0);
+        }
+
+        /// <summary>
+        /// Units of an item that may be handed over: everything at home except issued gear and recipes, and, when a
+        /// catalog is given, except nearly empty gasoline cans.
+        /// </summary>
+        public static int CountOwned(HomeInventorySnapshot home, string typeId, ContentCatalog catalog = null)
+        {
+            return Inventories(home).Sum(i => CountOwnedIn(i, typeId, catalog));
+        }
+
+        /// <summary>The same as <see cref="CountOwned"/> for a single inventory.</summary>
+        public static int CountOwnedIn(SerializedInventory inventory, string typeId, ContentCatalog catalog)
+        {
+            return InventoryOperations.EnumerateItems(inventory).Where(i => IsOwned(i, typeId, catalog)).Sum(i => i.Amount);
+        }
+
+        /// <summary>Takes units from the stash, then the backpack, then the hotbar. False, changing nothing, when there are too few.</summary>
+        public static bool TakeOwned(HomeInventorySnapshot home, string typeId, int amount, ContentCatalog catalog = null)
+        {
+            if (CountOwned(home, typeId, catalog) < amount)
+                return false;
+            foreach (var inventory in Inventories(home))
+            {
+                var taken = Math.Min(amount, CountOwnedIn(inventory, typeId, catalog));
+                TakeOwnedFrom(inventory, typeId, taken, catalog);
+                amount -= taken;
+            }
+            return true;
+        }
+
+        /// <summary>Takes units from a single inventory. False, changing nothing, when there are too few.</summary>
+        public static bool TakeOwnedFrom(SerializedInventory inventory, string typeId, int amount, ContentCatalog catalog)
+        {
+            if (CountOwnedIn(inventory, typeId, catalog) < amount)
+                return false;
+            if (amount <= 0)
+                return true;
+            foreach (var slot in inventory.Slots.Where(s => IsOwned(s?.Item, typeId, catalog)).ToList())
+            {
+                var taken = Math.Min(amount, slot.Item.Amount);
+                slot.Item.Amount -= taken;
+                amount -= taken;
+                if (slot.Item.Amount == 0)
+                    inventory.Slots.Remove(slot);
+                if (amount == 0)
+                    break;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Puts the item into the first inventories with room, and leaves in <paramref name="item"/> what did not
+        /// fit anywhere. Returns that amount.
+        /// </summary>
+        public static int Place(SerializedItem item, ContentCatalog catalog, params SerializedInventory[] inventories)
+        {
+            foreach (var inventory in inventories)
+            {
+                var left = InventoryOperations.AddItem(inventory, item, catalog);
+                if (left == item.Amount)
+                    continue;
+                item.Amount = left;
+                item.InstanceId = Guid.NewGuid().ToString("N"); // the part already placed keeps the old id
+            }
+            return item.Amount;
+        }
+
+        private static SerializedInventory[] Inventories(HomeInventorySnapshot home)
+        {
+            return new[] { home?.Stash, home?.PlayerInventory, home?.Hotbar };
+        }
+
+        private static bool IsOwned(SerializedItem item, string typeId, ContentCatalog catalog)
+        {
+            return !InventoryOperations.IsEmpty(item)
+                && !InventoryOperations.IsIssued(item)
+                && !item.IsRecipe
+                && string.Equals(item.TypeId, typeId, StringComparison.Ordinal)
+                && !IsNearlyEmpty(item, catalog?.FindItem(item.TypeId));
+        }
+
+        /// <summary>A gasoline can below half. A negative durability means full.</summary>
+        private static bool IsNearlyEmpty(SerializedItem item, ItemCatalogEntry entry)
+        {
+            return entry != null
+                && !entry.IgnoreDurabilityInValue
+                && entry.NominalDurability > 0f
+                && string.Equals(entry.TypeId, "gasoline", StringComparison.OrdinalIgnoreCase)
+                && item.Durability >= 0f
+                && item.Durability < entry.NominalDurability * 0.5f;
         }
     }
 }

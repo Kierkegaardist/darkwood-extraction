@@ -1,0 +1,357 @@
+using System;
+using System.Collections.Generic;
+using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Plugin.Runtime;
+using HarmonyLib;
+using UnityEngine;
+
+namespace DarkwoodExtraction.Plugin.Raid
+{
+    using Character = global::Character;
+    using NPC = global::NPC;
+    using Player = global::Player;
+
+    /// <summary>
+    /// Kill attribution, drops and loot denial. Characters without a <see cref="RaidEncounterIdentity"/> keep their
+    /// vanilla behaviour; for daytime enemies among them, player kills are counted.
+    /// </summary>
+    internal static class EncounterPatches
+    {
+        private const float PlayerCreditWindowSeconds = 10f;
+        private const string BansheeBabyName = "BansheeBaby";
+
+        /// <summary>One running getHit call.</summary>
+        internal sealed class PendingHit
+        {
+            public Character Victim;
+            public bool ByPlayer;
+            public bool HasAttacker;
+            public float HealthBefore;
+            public bool Committed;
+        }
+
+        internal sealed class DeathState
+        {
+            /// <summary>Null for an ambient enemy.</summary>
+            public RaidEncounterIdentity Identity;
+            public int AmbientId;
+        }
+
+        /// <summary>
+        /// A killing blow runs die2 inside getHit, before getHit's postfix, so die2 has to find the hit here.
+        /// Hits nest when a death sets off an explosion.
+        /// </summary>
+        private static readonly List<PendingHit> HitsInProgress = new List<PendingHit>();
+
+        // Untagged characters, by instance id. Valid for one session.
+        private static readonly Dictionary<int, float> AmbientPlayerHits = new Dictionary<int, float>();
+        private static readonly HashSet<int> AmbientNoCredit = new HashSet<int>();
+        private static long _ambientSession;
+
+        private static RaidEncounterIdentity Find(Character character)
+        {
+            if (character == null || !PluginServices.IsInExtractionRun)
+                return null;
+            RaidEncounterIdentity identity = character.GetComponent<RaidEncounterIdentity>();
+            return identity != null ? identity : null;
+        }
+
+        private static bool IsBansheeBaby(Character character)
+        {
+            return character.name.IndexOf(BansheeBabyName, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>A native enemy worth a kill: no NPC, merchant, neutral villager, harmless animal or banshee brood.</summary>
+        private static bool IsAmbientEnemy(Character character)
+        {
+            return character.npc == null
+                && character.GetComponent<NPC>() == null
+                && !character.isNightTrader
+                && character.faction != Faction.player
+                && character.faction != Faction.villagerNeutral
+                && character.faction != Faction.animalPassive
+                && !IsBansheeBaby(character);
+        }
+
+        private static void SyncAmbientSession()
+        {
+            var coordinator = PluginServices.Coordinator;
+            long session = coordinator != null ? coordinator.SessionGenerationId : 0;
+            if (session == _ambientSession)
+                return;
+            _ambientSession = session;
+            AmbientPlayerHits.Clear();
+            AmbientNoCredit.Clear();
+        }
+
+        /// <summary>For untagged characters that blow themselves up or despawn: their death is no kill.</summary>
+        private static void DenyAmbientCredit(Character character)
+        {
+            SyncAmbientSession();
+            AmbientNoCredit.Add(character.GetInstanceID());
+        }
+
+        /// <summary>Records who hit the character, but only once the hit has done damage.</summary>
+        private static void CommitIfDamaged(PendingHit hit)
+        {
+            Character victim = hit.Victim;
+            if (hit.Committed || victim == null
+                || (victim.alive && !victim.dying && victim.health >= hit.HealthBefore - 0.001f))
+                return;
+
+            hit.Committed = true;
+            // Bleeding, poison and fire have no attacker; they keep the credit of whoever caused them.
+            if (!hit.ByPlayer && !hit.HasAttacker)
+                return;
+
+            RaidEncounterIdentity identity = Find(victim);
+            if (identity != null)
+            {
+                identity.LastAttackerIsPlayer = hit.ByPlayer;
+                if (hit.ByPlayer)
+                    identity.LastPlayerHitTime = Time.time;
+                return;
+            }
+
+            SyncAmbientSession();
+            if (!hit.ByPlayer)
+                AmbientPlayerHits.Remove(victim.GetInstanceID());
+            else if (PluginServices.Coordinator != null && PluginServices.Coordinator.LightPhase != LightPhase.Night && IsAmbientEnemy(victim))
+                AmbientPlayerHits[victim.GetInstanceID()] = Time.time;
+        }
+
+        /// <summary>
+        /// Banshees release their brood with a plain AddPrefab, day or night. Tagging each one as it wakes up leaves
+        /// no moment in which it can drop loot or count as a kill.
+        /// </summary>
+        [HarmonyPatch(typeof(Character), "Awake", new Type[0])]
+        internal static class AwakePatch
+        {
+            private static void Postfix(Character __instance)
+            {
+                if (!PluginServices.IsInExtractionRun || __instance == null || !IsBansheeBaby(__instance))
+                    return;
+                try
+                {
+                    var coordinator = PluginServices.Coordinator;
+                    // Attach also removes the native loot, because of DenyAll.
+                    RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
+                        __instance, coordinator != null ? coordinator.SessionGenerationId : 0, "banshee_brood",
+                        "baby_" + __instance.GetInstanceID(), EncounterOrigin.NightPursuit, EncounterLootPolicy.DenyAll,
+                        RaidEncounterIdentity.MutantCategory, string.Empty);
+                    identity.KillCreditEligible = false;
+                }
+                catch (Exception ex)
+                {
+                    PluginServices.Diagnostics?.LogError("Encounters: tagging a banshee baby failed: " + ex.Message);
+                }
+            }
+        }
+
+        /// <summary>A banshee attacks by dying. That is not a kill, even if the player wounded it just before.</summary>
+        [HarmonyPatch(typeof(Character), "initiateBansheeAttack", new Type[0])]
+        internal static class BansheeAttackPatch
+        {
+            private static void Prefix(Character __instance)
+            {
+                if (!PluginServices.IsInExtractionRun || __instance == null || !__instance.alive)
+                    return;
+                RaidEncounterIdentity identity = Find(__instance);
+                if (identity != null)
+                    identity.SelfDestructed = true;
+                else
+                    DenyAmbientCredit(__instance);
+            }
+        }
+
+        /// <summary>The single-argument overload forwards here, so this sees every hit.</summary>
+        [HarmonyPatch(typeof(Character), "getHit", new[]
+        {
+            typeof(float), typeof(Transform), typeof(bool), typeof(bool), typeof(bool),
+            typeof(bool), typeof(bool), typeof(bool), typeof(bool)
+        })]
+        internal static class GetHitPatch
+        {
+            private static void Prefix(Character __instance, Transform attackerTransform, bool byPlayer, out PendingHit __state)
+            {
+                __state = null;
+                if (!PluginServices.IsInExtractionRun || __instance == null || !__instance.alive || __instance.invulnerable)
+                    return;
+
+                // Thrown items and explosions pass the player's transform with byPlayer false.
+                bool player = byPlayer || (attackerTransform != null && attackerTransform.GetComponent<Player>() != null);
+                __state = new PendingHit
+                {
+                    Victim = __instance,
+                    ByPlayer = player,
+                    HasAttacker = attackerTransform != null,
+                    HealthBefore = __instance.health
+                };
+                HitsInProgress.Add(__state);
+            }
+
+            private static void Postfix(PendingHit __state)
+            {
+                if (__state != null)
+                    CommitIfDamaged(__state);
+            }
+
+            /// <summary>Also runs when getHit throws, so a failed hit never lingers in the list.</summary>
+            private static void Finalizer(PendingHit __state)
+            {
+                if (__state != null)
+                    HitsInProgress.Remove(__state);
+            }
+        }
+
+        /// <summary>removeMe() calls die() on characters that only despawn. That is not a kill.</summary>
+        [HarmonyPatch(typeof(Character), "removeMe", new Type[0])]
+        internal static class RemoveMePatch
+        {
+            private static void Prefix(Character __instance)
+            {
+                if (!PluginServices.IsInExtractionRun || __instance == null)
+                    return;
+                RaidEncounterIdentity identity = Find(__instance);
+                if (identity != null)
+                    identity.Despawning = true;
+                else if (__instance.alive)
+                    DenyAmbientCredit(__instance);
+            }
+        }
+
+        [HarmonyPatch(typeof(Character), "die2", new[] { typeof(bool) })]
+        internal static class Die2Patch
+        {
+            private static void Prefix(Character __instance, bool soundless, out DeathState __state)
+            {
+                __state = null;
+                if (!PluginServices.IsInExtractionRun || __instance == null || soundless)
+                    return;
+
+                // The killing blow is still inside getHit at this point.
+                for (int i = HitsInProgress.Count - 1; i >= 0; i--)
+                {
+                    if (ReferenceEquals(HitsInProgress[i].Victim, __instance))
+                    {
+                        CommitIfDamaged(HitsInProgress[i]);
+                        break;
+                    }
+                }
+
+                RaidEncounterIdentity identity = Find(__instance);
+                if (identity == null)
+                {
+                    if (TakeAmbientCredit(__instance))
+                        __state = new DeathState { AmbientId = __instance.GetInstanceID() };
+                    return;
+                }
+
+                if (identity.TerminalProcessed)
+                    return;
+
+                identity.TerminalProcessed = true;
+                // getHit pays saturation and raises native difficulty for kills that are not "temporary spawned".
+                __instance.temporarySpawned = true;
+                try
+                {
+                    if (identity.LootPolicy == EncounterLootPolicy.DenyAll)
+                        identity.RemoveNativeLoot();
+                }
+                catch (Exception ex)
+                {
+                    PluginServices.Diagnostics?.LogError("Encounters: clearing loot failed: " + ex.Message);
+                }
+
+                if (!identity.Despawning)
+                    __state = new DeathState { Identity = identity };
+            }
+
+            private static void Postfix(Character __instance, DeathState __state)
+            {
+                if (__state == null)
+                    return;
+                try
+                {
+                    if (__state.Identity != null)
+                        Settle(__instance, __state.Identity);
+                    else
+                        SettleAmbient(__instance, __state.AmbientId);
+                }
+                catch (Exception ex)
+                {
+                    PluginServices.Diagnostics?.LogError("Encounters: settling a death failed: " + ex);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The native split kills the original without die2, moves its inventory to a new ChomperHalf without an
+        /// identity, and leaves that half alive. That would lose the kill and give night waves lootable corpses,
+        /// so characters of ours die whole.
+        /// </summary>
+        [HarmonyPatch(typeof(Character), "cutMeInHalf", new Type[0])]
+        internal static class CutMeInHalfPatch
+        {
+            private static bool Prefix(Character __instance)
+            {
+                if (Find(__instance) == null)
+                    return true;
+                __instance.die();
+                return false;
+            }
+        }
+
+        /// <summary>True, once, when the player damaged this native enemy shortly before its death.</summary>
+        private static bool TakeAmbientCredit(Character character)
+        {
+            SyncAmbientSession();
+            int id = character.GetInstanceID();
+            float hitTime;
+            if (!AmbientPlayerHits.TryGetValue(id, out hitTime))
+                return false;
+            AmbientPlayerHits.Remove(id);
+            return !AmbientNoCredit.Contains(id) && Time.time - hitTime <= PlayerCreditWindowSeconds;
+        }
+
+        /// <summary>Counts the kill only. Ambient enemies keep their native corpse, so they get no salvage pouch.</summary>
+        private static void SettleAmbient(Character character, int instanceId)
+        {
+            var coordinator = PluginServices.Coordinator;
+            EncounterDirector director = PluginServices.Encounters as EncounterDirector;
+            if (coordinator == null || director == null)
+                return;
+
+            string category = RaidEncounterIdentity.CategoryForPrefab(character.name);
+            director.OnAmbientPlayerKill(coordinator.SessionGenerationId, instanceId, category);
+            coordinator.NotifyEnemyKilled(coordinator.SessionGenerationId, category, false, string.Empty);
+        }
+
+        private static void Settle(Character character, RaidEncounterIdentity identity)
+        {
+            var coordinator = PluginServices.Coordinator;
+            if (coordinator == null || !coordinator.IsSessionCurrent(identity.SessionGenerationId))
+                return;
+
+            bool credited = identity.KillCreditEligible
+                && !identity.SelfDestructed
+                && identity.LastAttackerIsPlayer
+                && Time.time - identity.LastPlayerHitTime <= PlayerCreditWindowSeconds;
+
+            // Facts first, so they are complete if the coordinator saves them on the notification.
+            EncounterDirector director = PluginServices.Encounters as EncounterDirector;
+            if (director != null)
+                director.OnTerminalDeath(identity, credited);
+
+            if (identity.LootPolicy == EncounterLootPolicy.AllowSalvageAndCorpse)
+            {
+                Vector3 position = character.transform.position;
+                PluginServices.Drops?.SpawnSalvagePouch(
+                    identity.SessionGenerationId, identity.SpawnId, identity.DropTierId, position.x, position.y, position.z);
+            }
+
+            if (credited)
+                coordinator.NotifyEnemyKilled(identity.SessionGenerationId, identity.CategoryTag, identity.IsHvt, identity.HvtName);
+        }
+    }
+}

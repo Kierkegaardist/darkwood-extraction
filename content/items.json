@@ -49,10 +49,11 @@
     { "typeId": "battery9v", "displayName": "9V Battery", "category": "light", "baseBuyPrice": 55, "baseSellPrice": 25, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
     { "typeId": "flare", "displayName": "Flare", "category": "light", "baseBuyPrice": 40, "baseSellPrice": 18, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
 
-    { "typeId": "gasoline", "displayName": "Gasoline", "category": "utility", "baseBuyPrice": 50, "baseSellPrice": 24, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "gasoline", "displayName": "Gasoline", "category": "utility", "baseBuyPrice": 50, "baseSellPrice": 24, "ignoreDurabilityInValue": false, "nominalDurability": 100, "maxStack": 1, "sellable": true },
     { "typeId": "lockpick", "displayName": "Lockpick", "category": "utility", "baseBuyPrice": 45, "baseSellPrice": 20, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
     { "typeId": "molotov", "displayName": "Molotov Cocktail", "category": "utility", "baseBuyPrice": 85, "baseSellPrice": 38, "ignoreDurabilityInValue": true, "maxStack": 3, "sellable": true },
     { "typeId": "bottle", "displayName": "Empty Bottle", "category": "utility", "baseBuyPrice": 12, "baseSellPrice": 5, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+    { "typeId": "matchstick", "displayName": "Matchstick", "category": "utility", "baseBuyPrice": 6, "baseSellPrice": 2, "ignoreDurabilityInValue": true, "maxStack": 50, "sellable": true },
     { "typeId": "stone", "displayName": "Stone", "category": "utility", "baseBuyPrice": 6, "baseSellPrice": 2, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true }
   ]
 }

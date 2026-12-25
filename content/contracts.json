@@ -34,7 +34,7 @@
       "kind": "ExtractSector",
       "sectorId": "old_woods",
       "targetCount": 1,
-      "minStanding": 2,
+      "minStanding": 3,
       "rewardCredits": 320,
       "rewardStanding": 2,
       "bonusItemTypeId": "ammo_single_shotgun",

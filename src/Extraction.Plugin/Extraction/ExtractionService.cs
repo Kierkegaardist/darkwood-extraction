@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Plugin.Darkwood.Inventory;
 using DarkwoodExtraction.Plugin.Raid;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
@@ -11,13 +13,17 @@ namespace DarkwoodExtraction.Plugin.Extraction
 {
     using Character = global::Character;
     using Core = global::Core;
+    using Inventory = global::Inventory;
     using MapElement = global::MapElement;
+    using Player = global::Player;
     using WorldGrid = global::WorldGrid;
 
     /// <summary>
     /// Places the raid's two field radios and runs the transmit countdown. Setup only succeeds when both radios
-    /// stand in different forest chunks and each one, once placed, has a standing spot that is walkable, reachable from the
-    /// spawn without leaving the sector, and in clear view of the radio.
+    /// stand in different sector chunks and each one, once placed, has a standing spot that is walkable, reachable from the
+    /// spawn without leaving the sector, and in clear view of the radio. A third exit, the shortcut, passes the same
+    /// checks and costs a consumable to use. Setup still succeeds without it, but <see cref="MandatoryShortcutPlaced"/>
+    /// then tells the coordinator to call off a raid that promised one.
     /// </summary>
     public sealed class ExtractionService : IExtractionService
     {
@@ -26,9 +32,33 @@ namespace DarkwoodExtraction.Plugin.Extraction
         private const int CandidatesPerChunk = 16;
         private const int AttemptsPerChunk = 60;
 
-        // Hard limits for one setup, shared by both radios, so world generation never stalls on them.
+        /// <summary>Id of the shortcut exit, also its owner name in the landmark registry.</summary>
+        private const string ShortcutId = "shortcut_extract";
+        private const int ShortcutSeedSalt = 0x51F0A3C7;
+        private const int ShortcutAttemptsPerLandmark = 40;
+        private const int ShortcutCandidatesPerLandmark = 8;
+        private const int ShortcutSpotsPerRound = 2;
+        private const float ShortcutZoneGap = 60f;
+
+        // Fallback for sectors where no landmark has room: open ground anywhere in the sector.
+        private const int ShortcutFallbackSeedSalt = 0x3D19B64F;
+        private const int FallbackAttemptsPerChunk = 80;
+        private const int FallbackCandidatesPerChunk = 12;
+        private const float FallbackMinRadioDistance = 600f;
+        private const float FallbackMinSpawnDistance = 500f;
+        private const int MaxFallbackPathChecks = 40;
+        private const int MaxFallbackPlacements = 40;
+        private const float SpawnInset = -120f;
+
+        private const string GasolineType = "gasoline";
+        private const float MinGasolineFraction = 0.5f;
+
+        // Hard limits for one setup, so world generation never stalls. The shortcut has its own budget and can
+        // never use up the checks of the two guaranteed radios.
         private const int MaxPathChecks = 24;
         private const int MaxPlacements = 24;
+        private const int MaxShortcutPathChecks = 16;
+        private const int MaxShortcutPlacements = 16;
         private const int MaxPathChecksPerRadio = 2;
 
         private const int StandAngles = 8;
@@ -56,6 +86,11 @@ namespace DarkwoodExtraction.Plugin.Extraction
             public bool Checked;
             public float PathLength;
 
+            /// <summary>Shortcut only: the landmark it stands near, and how well the spot suits.</summary>
+            public string LandmarkId;
+            public float Score;
+            public int Round;
+
             /// <summary>The placed radio; only set once it passed every check.</summary>
             public ExtractSite Site;
         }
@@ -69,12 +104,22 @@ namespace DarkwoodExtraction.Plugin.Extraction
 
         private sealed class PlacementStats
         {
+            private readonly int _maxPathChecks;
+            private readonly int _maxPlacements;
+
+            public PlacementStats(int maxPathChecks, int maxPlacements)
+            {
+                _maxPathChecks = maxPathChecks;
+                _maxPlacements = maxPlacements;
+            }
+
             public int PathChecks;
             public int Placements;
             public int Accepted;
             public int Rejected;
 
-            public bool Exhausted { get { return PathChecks >= MaxPathChecks || Placements >= MaxPlacements; } }
+            public bool PathsExhausted { get { return PathChecks >= _maxPathChecks; } }
+            public bool Exhausted { get { return PathsExhausted || Placements >= _maxPlacements; } }
         }
 
         private sealed class ExtractSite
@@ -90,11 +135,14 @@ namespace DarkwoodExtraction.Plugin.Extraction
         private readonly List<ExtractSite> _sites = new List<ExtractSite>();
         private readonly List<ExtractionPointInfo> _points = new List<ExtractionPointInfo>();
 
+        private ISectorContainment _sector;
+        private SectorLayout _layout;
         private RaidDefinition _raid;
         private ExtractSite _active;
         private AudioObject _signalAudio;
         private long _sessionId;
         private float _alertTimer;
+        private float _activeDuration;
 
         public ExtractionService(IDiagnosticsService diagnostics)
         {
@@ -103,6 +151,15 @@ namespace DarkwoodExtraction.Plugin.Extraction
 
         public ExtractionPhase Phase { get; private set; }
         public string ActivePointName { get { return _active != null ? _active.Info.DisplayName : string.Empty; } }
+
+        /// <summary>Kind of the running signal. Survives completion, until the next signal or Cleanup.</summary>
+        public ExtractionPointKind ActivePointKind { get; private set; }
+
+        /// <summary>
+        /// True when the raid's shortcut exit is placed and verified, or when the raid does not have one.
+        /// </summary>
+        public bool MandatoryShortcutPlaced { get; private set; }
+
         public float RemainingSeconds { get; private set; }
         public IReadOnlyList<ExtractionPointInfo> Points { get { return _points; } }
 
@@ -112,9 +169,9 @@ namespace DarkwoodExtraction.Plugin.Extraction
             {
                 if (Phase == ExtractionPhase.Completed)
                     return 1f;
-                if (Phase != ExtractionPhase.Signalling || _raid == null || _raid.ExtractionDurationSeconds <= 0f)
+                if (Phase != ExtractionPhase.Signalling || _activeDuration <= 0f)
                     return 0f;
-                return Mathf.Clamp01(1f - RemainingSeconds / _raid.ExtractionDurationSeconds);
+                return Mathf.Clamp01(1f - RemainingSeconds / _activeDuration);
             }
         }
 
@@ -123,22 +180,25 @@ namespace DarkwoodExtraction.Plugin.Extraction
             Cleanup();
             error = null;
 
-            SilentForestSector forest = sector as SilentForestSector;
-            if (raid == null || forest == null || !forest.IsInitialized)
+            if (raid == null || sector == null || !sector.IsInitialized)
             {
-                error = "Extraction setup needs a raid definition and an initialised Silent Forest sector.";
+                error = "Extraction setup needs a raid definition and an initialised sector.";
                 return false;
             }
 
+            // The coordinator has already moved the player to the raid spawn.
             Vector3 spawn;
-            if (forest.HasSpawnPoint)
-                spawn = forest.SpawnPoint;
-            else if (!RaidWorldUtil.TryGetPlayerPosition(out spawn))
+            if (!RaidWorldUtil.TryGetPlayerPosition(out spawn) || !sector.IsPointInSector(spawn.x, spawn.z))
             {
-                error = "Extraction setup has no spawn point to measure from.";
+                error = "Extraction setup needs the player at a spawn point inside the sector.";
                 return false;
             }
 
+            _layout = SectorLayout.Capture(raid, out error);
+            if (_layout == null)
+                return false;
+
+            _sector = sector;
             _raid = raid;
             _sessionId = sessionGenerationId;
 
@@ -152,7 +212,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
 
             int seed = worldSeed ^ SeedSalt;
             Stopwatch stopwatch = Stopwatch.StartNew();
-            PlacementStats stats = new PlacementStats();
+            PlacementStats stats = new PlacementStats(MaxPathChecks, MaxPlacements);
             int candidateCount = 0;
             Candidate first = null;
             Candidate second = null;
@@ -161,9 +221,9 @@ namespace DarkwoodExtraction.Plugin.Extraction
                 bool placed;
                 using (new UnityRandomScope(seed))
                 {
-                    List<Candidate> candidates = GatherCandidates(forest, spawn, new System.Random(seed));
+                    List<Candidate> candidates = GatherCandidates(spawn, new System.Random(seed));
                     candidateCount = candidates.Count;
-                    placed = TryPlacePair(forest, raid, spawn, candidates, stats, out first, out second);
+                    placed = TryPlacePair(raid, spawn, candidates, stats, out first, out second);
                 }
 
                 if (placed)
@@ -180,7 +240,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
                 }
                 else
                 {
-                    error = "Could not place two reachable extraction radios inside the Silent Forest (" + candidateCount + " candidate positions).";
+                    error = "Could not place two reachable extraction radios inside " + raid.DisplayName + " (" + candidateCount + " candidate positions).";
                 }
             }
             catch (Exception ex)
@@ -202,11 +262,13 @@ namespace DarkwoodExtraction.Plugin.Extraction
                 return false;
             }
 
-            UpdateNavigation();
             _diagnostics?.RecordCheck("extracts", "two_reachable_exits", true, string.Format(
                 "{0} path {1:0}, {2} path {3:0}, separation {4:0}",
                 _points[0].DisplayName, first.PathLength, _points[1].DisplayName, second.PathLength,
                 RaidWorldUtil.FlatDistance(first.Position, second.Position)));
+
+            SetupShortcut(raid, spawn, worldSeed ^ ShortcutSeedSalt, first.Site, second.Site);
+            UpdateNavigation();
             return true;
         }
 
@@ -232,13 +294,21 @@ namespace DarkwoodExtraction.Plugin.Extraction
             if (!site.Info.PlayerInsideZone)
                 return;
 
+            bool isShortcut = site.Info.Kind == ExtractionPointKind.ConditionalShortcut;
+            if (isShortcut && !TryConsumeShortcutItem())
+                return;
+
             _active = site;
             _active.Info.IsActiveSignal = true;
-            RemainingSeconds = _raid.ExtractionDurationSeconds;
+            ActivePointKind = site.Info.Kind;
+            _activeDuration = isShortcut ? _raid.ShortcutExtract.DurationSeconds : _raid.ExtractionDurationSeconds;
+            RemainingSeconds = _activeDuration;
             _alertTimer = 0f;
             Phase = ExtractionPhase.Signalling;
 
-            RaidWorldUtil.Say("*click* ...transmitting. They will hear this.");
+            RaidWorldUtil.Say(isShortcut
+                ? "SIGNAL FIRED \u2014 CONSUMABLE SPENT (FORFEITED IF CANCELLED)"
+                : "*click* ...transmitting. They will hear this.");
             _signalAudio = RaidWorldUtil.PlayFirstValid(site.Position, 0.6f, "radio_revers", "radio_message_01", "radio_01");
             PulseAlert();
             _diagnostics?.LogInfo("Extraction: signalling from " + site.Info.DisplayName + ".");
@@ -250,10 +320,12 @@ namespace DarkwoodExtraction.Plugin.Extraction
                 return;
 
             _diagnostics?.LogInfo("Extraction: cancelled (" + reason + ").");
+            bool wasShortcut = ActivePointKind == ExtractionPointKind.ConditionalShortcut;
             StopSignal();
             Phase = ExtractionPhase.Idle;
             RemainingSeconds = 0f;
-            RaidWorldUtil.Say("Signal lost.");
+            ActivePointKind = ExtractionPointKind.StandardRadio;
+            RaidWorldUtil.Say(wasShortcut ? "SIGNAL LOST \u2014 CONSUMABLE FORFEITED" : "Signal lost.");
         }
 
         public void Tick(long sessionGenerationId, float deltaTime)
@@ -304,18 +376,23 @@ namespace DarkwoodExtraction.Plugin.Extraction
             DiscardSitesExcept(null, null);
             _points.Clear();
             _raid = null;
+            _sector = null;
+            _layout = null;
             _sessionId = 0;
             _alertTimer = 0f;
+            _activeDuration = 0f;
+            ActivePointKind = ExtractionPointKind.StandardRadio;
+            MandatoryShortcutPlaced = false;
             RemainingSeconds = 0f;
             Phase = ExtractionPhase.Idle;
         }
 
         // ---- Placement ----
 
-        private static List<Candidate> GatherCandidates(SilentForestSector forest, Vector3 spawn, System.Random rng)
+        private List<Candidate> GatherCandidates(Vector3 spawn, System.Random rng)
         {
             List<Candidate> candidates = new List<Candidate>();
-            for (int chunk = 0; chunk < forest.Chunks.Count; chunk++)
+            for (int chunk = 0; chunk < _layout.Chunks.Count; chunk++)
             {
                 int accepted = 0;
                 for (int attempt = 0; attempt < AttemptsPerChunk && accepted < CandidatesPerChunk; attempt++)
@@ -323,14 +400,14 @@ namespace DarkwoodExtraction.Plugin.Extraction
                     // Two thirds near chunk edges, away from the big location in the middle of each chunk.
                     bool nearEdge = attempt % 3 != 2;
                     Vector3 probe = nearEdge
-                        ? forest.RandomEdgePoint(rng, forest.Chunks[chunk], rng.Next(4))
-                        : forest.RandomInteriorPoint(rng, forest.Chunks[chunk]);
+                        ? _layout.RandomEdgePoint(rng, _layout.Chunks[chunk], rng.Next(4))
+                        : _layout.RandomInteriorPoint(rng, _layout.Chunks[chunk]);
 
                     Vector3 position;
-                    if (!forest.TrySnapToWalkable(probe, true, out position))
+                    if (!_layout.TrySnapToWalkable(probe, true, out position))
                         continue;
                     // Snapping can wander into a neighbour; the chunk index has to stay truthful.
-                    if (!forest.Chunks[chunk].Contains(position.x, position.z, 0f) || !Core.canWalkFromTo(spawn, position))
+                    if (!_layout.Chunks[chunk].Contains(position.x, position.z, 0f) || !Core.canWalkFromTo(spawn, position))
                         continue;
 
                     candidates.Add(new Candidate
@@ -348,7 +425,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
         }
 
         /// <summary>Works down the best-scoring pairs, placing and checking real radios until two of them hold up.</summary>
-        private bool TryPlacePair(SilentForestSector forest, RaidDefinition raid, Vector3 spawn, List<Candidate> candidates, PlacementStats stats, out Candidate first, out Candidate second)
+        private bool TryPlacePair(RaidDefinition raid, Vector3 spawn, List<Candidate> candidates, PlacementStats stats, out Candidate first, out Candidate second)
         {
             first = null;
             second = null;
@@ -379,7 +456,8 @@ namespace DarkwoodExtraction.Plugin.Extraction
                 {
                     if (stats.Exhausted && (!pair.A.Checked || !pair.B.Checked))
                         continue;
-                    if (!IsPlaced(forest, raid, spawn, pair.A, stats) || !IsPlaced(forest, raid, spawn, pair.B, stats))
+                    if (!IsPlaced(raid, spawn, pair.A, stats, ExtractionPointKind.StandardRadio)
+                        || !IsPlaced(raid, spawn, pair.B, stats, ExtractionPointKind.StandardRadio))
                         continue;
 
                     first = pair.A;
@@ -405,7 +483,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
         }
 
         /// <summary>Places a radio at the candidate and verifies it, once. A radio that fails is removed again at once.</summary>
-        private bool IsPlaced(SilentForestSector forest, RaidDefinition raid, Vector3 spawn, Candidate candidate, PlacementStats stats)
+        private bool IsPlaced(RaidDefinition raid, Vector3 spawn, Candidate candidate, PlacementStats stats, ExtractionPointKind kind)
         {
             if (candidate.Checked)
                 return candidate.Site != null;
@@ -425,9 +503,9 @@ namespace DarkwoodExtraction.Plugin.Extraction
                 // The first check ran while this area was culled, so trees and rocks were invisible to it.
                 if (Core.canSpawnHere(candidate.Position))
                 {
-                    site = PlaceRadio(candidate.Position);
+                    site = PlaceRadio(candidate.Position, kind);
                     Physics.SyncTransforms();
-                    valid = TryFindStandingSpot(forest, raid, spawn, site, stats, out candidate.PathLength);
+                    valid = TryFindStandingSpot(raid, spawn, site, stats, out candidate.PathLength);
                 }
             }
             catch (Exception ex)
@@ -497,13 +575,13 @@ namespace DarkwoodExtraction.Plugin.Extraction
         }
 
         /// <summary>Finds a spot inside the signal zone where the player can stand, get to, and select the radio from.</summary>
-        private static bool TryFindStandingSpot(
-            SilentForestSector forest, RaidDefinition raid, Vector3 spawn, ExtractSite site, PlacementStats stats, out float pathLength)
+        private bool TryFindStandingSpot(
+            RaidDefinition raid, Vector3 spawn, ExtractSite site, PlacementStats stats, out float pathLength)
         {
             pathLength = 0f;
             // Close enough that even a path ending a full tolerance short of the spot still ends inside the zone.
             float radius = raid.ExtractionZoneRadius;
-            float maxDistance = Mathf.Min(radius * StandZoneFraction, Mathf.Max(radius - SilentForestSector.PathEndTolerance, radius * 0.5f));
+            float maxDistance = Mathf.Min(radius * StandZoneFraction, Mathf.Max(radius - SectorLayout.PathEndTolerance, radius * 0.5f));
             float towardsSpawn = Mathf.Atan2(spawn.z - site.Position.z, spawn.x - site.Position.x);
             int pathChecks = 0;
 
@@ -517,16 +595,16 @@ namespace DarkwoodExtraction.Plugin.Extraction
                         Core.getYpos(PosType.player, false),
                         site.Position.z + Mathf.Sin(angle) * maxDistance * ring);
 
-                    if (!forest.IsPointInSector(spot.x, spot.z) || forest.IsInForbiddenLocation(spot.x, spot.z)
+                    if (!_sector.IsPointInSector(spot.x, spot.z) || _layout.IsInForbiddenLocation(spot.x, spot.z)
                         || !Core.isPointWalkable(spot) || !Core.canSpawnHere(spot, StandCheckRadius, false)
                         || !HasClearSight(spot, site.Radio))
                         continue;
 
-                    if (pathChecks >= MaxPathChecksPerRadio || stats.PathChecks >= MaxPathChecks)
+                    if (pathChecks >= MaxPathChecksPerRadio || stats.PathsExhausted)
                         return false;
                     pathChecks++;
                     stats.PathChecks++;
-                    if (forest.ValidatePathStaysInSector(spawn.x, spawn.z, spot.x, spot.z, out pathLength))
+                    if (_sector.ValidatePathStaysInSector(spawn.x, spawn.z, spot.x, spot.z, out pathLength))
                     {
                         site.Verified = true;
                         return true;
@@ -553,7 +631,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
         }
 
         /// <summary>Creates a selectable radio without its final name; <see cref="FinishSite"/> adds that, the light and the map pin.</summary>
-        private ExtractSite PlaceRadio(Vector3 position)
+        private ExtractSite PlaceRadio(Vector3 position, ExtractionPointKind kind)
         {
             Vector3 radioPosition = Core.getYPos(position, PosType.objects, false);
             bool usedFallback;
@@ -567,6 +645,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
                 Radio = radio,
                 Info = new ExtractionPointInfo
                 {
+                    Kind = kind,
                     WorldX = radioPosition.x,
                     WorldY = radioPosition.y,
                     WorldZ = radioPosition.z
@@ -583,15 +662,28 @@ namespace DarkwoodExtraction.Plugin.Extraction
         {
             site.Info.Id = id;
             site.Info.DisplayName = displayName;
-            _points.Add(site.Info);
 
             MakeSelectable(site, id, displayName);
-            SignalBeacon.Attach(site.Radio, new Color(0.72f, 0.85f, 0.38f, 1f), 420f, 1.1f, 1.6f, 0.25f);
+            if (site.Info.Kind == ExtractionPointKind.ConditionalShortcut)
+                SignalBeacon.Attach(site.Radio, new Color(0.95f, 0.3f, 0.12f, 1f), 480f, 1.4f, 3.4f, 0.7f);
+            else
+                SignalBeacon.Attach(site.Radio, new Color(0.72f, 0.85f, 0.38f, 1f), 420f, 1.1f, 1.6f, 0.25f);
             site.Pin = RaidWorldUtil.AddMapPin(site.Radio, displayName);
+
+            // Last, so the HUD only ever lists exits that work.
+            _points.Add(site.Info);
         }
 
         private void MakeSelectable(ExtractSite site, string id, string displayName)
         {
+            if (site.Info.Kind == ExtractionPointKind.ConditionalShortcut)
+            {
+                string prompt = "SIGNAL SHORTCUT (" + JoinConsumables(_raid.ShortcutExtract, "/") + " \u2014 "
+                    + _raid.ShortcutExtract.DurationSeconds.ToString("0.#", CultureInfo.InvariantCulture) + "s)";
+                RaidWorldUtil.MakeInteractable(site.Radio, displayName, InteractionKind.ShortcutExtract, id, _sessionId, prompt);
+                return;
+            }
+
             RaidWorldUtil.MakeInteractable(site.Radio, displayName, InteractionKind.ExtractionRadio, id, _sessionId, "TRANSMIT EXTRACT SIGNAL");
         }
 
@@ -649,6 +741,356 @@ namespace DarkwoodExtraction.Plugin.Extraction
             }
         }
 
+        // ---- Shortcut placement ----
+
+        /// <summary>
+        /// Adds the paid third exit: near a landmark if possible, otherwise on open ground. Failure is logged and
+        /// leaves <see cref="MandatoryShortcutPlaced"/> false, on which the coordinator refunds the deployment.
+        /// </summary>
+        private void SetupShortcut(RaidDefinition raid, Vector3 spawn, int seed, ExtractSite radioA, ExtractSite radioB)
+        {
+            ShortcutExtractConfig config = raid.ShortcutExtract;
+            if (config == null || !config.Enabled)
+            {
+                MandatoryShortcutPlaced = true;
+                return;
+            }
+
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            PlacementStats stats = new PlacementStats(MaxShortcutPathChecks, MaxShortcutPlacements);
+            Candidate chosen = null;
+            string failure = null;
+            try
+            {
+                if (JoinConsumables(config, "/").Length == 0 || config.DurationSeconds <= 0f)
+                {
+                    failure = "raids.json gives it no accepted consumables or no duration";
+                }
+                else
+                {
+                    List<Candidate> candidates;
+                    using (new UnityRandomScope(seed))
+                    {
+                        candidates = GatherShortcutCandidates(raid, spawn, radioA, radioB, new System.Random(seed));
+                        chosen = PlaceFirstShortcut(raid, spawn, candidates, stats);
+                    }
+
+                    if (chosen == null)
+                    {
+                        string landmarkFailure = string.Format("none of {0} spots near landmarks passed ({1} placed, {2} path checks)",
+                            candidates.Count, stats.Placements, stats.PathChecks);
+                        _diagnostics?.LogWarning("Extraction: shortcut: " + landmarkFailure + "; trying open ground.");
+
+                        // Its own budget: the landmarks may have used up theirs.
+                        stats = new PlacementStats(MaxFallbackPathChecks, MaxFallbackPlacements);
+                        int fallbackSeed = seed ^ ShortcutFallbackSeedSalt;
+                        using (new UnityRandomScope(fallbackSeed))
+                        {
+                            candidates = GatherFallbackCandidates(raid, spawn, radioA, radioB, new System.Random(fallbackSeed));
+                            chosen = PlaceFirstShortcut(raid, spawn, candidates, stats);
+                        }
+
+                        if (chosen == null)
+                            failure = landmarkFailure + string.Format(", and none of {0} on open ground ({1} placed, {2} path checks)",
+                                candidates.Count, stats.Placements, stats.PathChecks);
+                    }
+
+                    if (chosen != null)
+                    {
+                        chosen.Site.Info.RequiresConsumable = true;
+                        chosen.Site.Info.RequirementSummary = JoinConsumables(config, " OR ");
+                        FinishSite(chosen.Site, ShortcutId, config.DisplayName);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                failure = ex.Message;
+            }
+
+            stopwatch.Stop();
+            _diagnostics?.RecordTiming("shortcut_placement", (float)stopwatch.Elapsed.TotalSeconds);
+            if (failure != null)
+            {
+                DiscardSitesExcept(radioA, radioB);
+                _diagnostics?.LogError("Extraction: the shortcut exit could not be placed: " + failure + ".");
+                _diagnostics?.RecordCheck("extracts", "shortcut_exit", false, failure);
+                return;
+            }
+
+            MandatoryShortcutPlaced = true;
+            ILandmarkReservationRegistry reservations = PluginServices.Reservations;
+            if (reservations != null && chosen.LandmarkId != null && !reservations.TryReserve(chosen.LandmarkId, ShortcutId))
+                _diagnostics?.LogWarning("Extraction: landmark " + chosen.LandmarkId + " could not be reserved for the shortcut.");
+
+            _diagnostics?.RecordCheck("extracts", "shortcut_exit", true, string.Format(
+                "{0}, path {1:0}, {2} path checks, {3} ms",
+                chosen.LandmarkId != null ? "near " + chosen.LandmarkId : "on open ground", chosen.PathLength, stats.PathChecks, stopwatch.ElapsedMilliseconds));
+        }
+
+        private Candidate PlaceFirstShortcut(RaidDefinition raid, Vector3 spawn, List<Candidate> candidates, PlacementStats stats)
+        {
+            foreach (Candidate candidate in candidates)
+            {
+                if (stats.Exhausted)
+                    break;
+                if (IsPlaced(raid, spawn, candidate, stats, ExtractionPointKind.ConditionalShortcut))
+                    return candidate;
+            }
+
+            return null;
+        }
+
+        /// <summary>Spots anywhere in the sector, away from the spawn and both radios. The chunks take turns.</summary>
+        private List<Candidate> GatherFallbackCandidates(RaidDefinition raid, Vector3 spawn, ExtractSite radioA, ExtractSite radioB, System.Random rng)
+        {
+            float minSeparation = Mathf.Max(FallbackMinRadioDistance, raid.ExtractionZoneRadius * 2f + ShortcutZoneGap);
+            List<Candidate> candidates = new List<Candidate>();
+            for (int chunk = 0; chunk < _layout.Chunks.Count; chunk++)
+            {
+                List<Candidate> found = new List<Candidate>();
+                for (int attempt = 0; attempt < FallbackAttemptsPerChunk && found.Count < FallbackCandidatesPerChunk; attempt++)
+                {
+                    Vector3 probe = attempt % 2 == 0
+                        ? _layout.RandomInteriorPoint(rng, _layout.Chunks[chunk])
+                        : _layout.RandomEdgePoint(rng, _layout.Chunks[chunk], rng.Next(4));
+
+                    // Unsealed locations are allowed in the second half, for chunks that are mostly built up.
+                    Vector3 position;
+                    if (!_layout.TrySnapToWalkable(probe, attempt < FallbackAttemptsPerChunk / 2, out position)
+                        || !RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z, SpawnInset))
+                        continue;
+
+                    float spawnDistance = RaidWorldUtil.FlatDistance(spawn, position);
+                    float separation = Mathf.Min(
+                        RaidWorldUtil.FlatDistance(position, radioA.Position), RaidWorldUtil.FlatDistance(position, radioB.Position));
+                    if (spawnDistance < FallbackMinSpawnDistance || separation < minSeparation || !Core.canWalkFromTo(spawn, position))
+                        continue;
+
+                    found.Add(new Candidate
+                    {
+                        Position = position,
+                        Chunk = chunk,
+                        SpawnDistance = spawnDistance,
+                        Score = Mathf.Min(separation, 3000f) + Mathf.Min(spawnDistance, 3000f) * 0.5f
+                    });
+                }
+
+                found.Sort((x, y) => y.Score.CompareTo(x.Score));
+                for (int i = 0; i < found.Count; i++)
+                    found[i].Round = i;
+                candidates.AddRange(found);
+            }
+
+            candidates.Sort((x, y) => x.Round != y.Round ? x.Round.CompareTo(y.Round) : y.Score.CompareTo(x.Score));
+            return candidates;
+        }
+
+        /// <summary>
+        /// Spots on the outskirts of landmarks, best first. They may share a chunk with a radio, because Dry Meadow
+        /// only has three chunks, but the signal zones never overlap.
+        /// </summary>
+        private List<Candidate> GatherShortcutCandidates(RaidDefinition raid, Vector3 spawn, ExtractSite radioA, ExtractSite radioB, System.Random rng)
+        {
+            ILandmarkReservationRegistry reservations = PluginServices.Reservations;
+            float reach = Mathf.Max(150f, raid.ShortcutExtract.MaxDistanceFromLandmark);
+            float minSeparation = raid.ExtractionZoneRadius * 2f + ShortcutZoneGap;
+            float wantedSeparation = Mathf.Max(minSeparation, raid.MinExtractSeparation * 0.5f);
+            float minSpawnDistance = raid.MinExtractDistanceFromSpawn * 0.4f;
+
+            List<Candidate> candidates = new List<Candidate>();
+            foreach (SectorLocation landmark in _layout.Locations)
+            {
+                if (!landmark.IsLandmark || (reservations != null && reservations.IsReserved(landmark.Id)))
+                    continue;
+
+                float landmarkScore = LandmarkScore(raid, landmark);
+                SectorRect bounds = landmark.Bounds;
+                if (!landmark.HasBounds)
+                    bounds = new SectorRect { MinX = landmark.Position.x, MaxX = landmark.Position.x, MinZ = landmark.Position.z, MaxZ = landmark.Position.z };
+
+                int accepted = 0;
+                for (int attempt = 0; attempt < ShortcutAttemptsPerLandmark && accepted < ShortcutCandidatesPerLandmark; attempt++)
+                {
+                    Vector3 position;
+                    if (!_layout.TrySnapToWalkable(RandomPointAround(rng, bounds, reach), true, out position)
+                        || !RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z, SpawnInset))
+                        continue;
+
+                    float spawnDistance = RaidWorldUtil.FlatDistance(spawn, position);
+                    float separation = Mathf.Min(
+                        RaidWorldUtil.FlatDistance(position, radioA.Position), RaidWorldUtil.FlatDistance(position, radioB.Position));
+                    float landmarkDistance = bounds.DistanceTo(position.x, position.z);
+                    if (landmarkDistance > reach || spawnDistance < minSpawnDistance || separation < minSeparation
+                        || !Core.canWalkFromTo(spawn, position))
+                        continue;
+
+                    candidates.Add(new Candidate
+                    {
+                        Position = position,
+                        SpawnDistance = spawnDistance,
+                        LandmarkId = landmark.Id,
+                        Score = landmarkScore
+                            + Mathf.Min(separation, wantedSeparation) / wantedSeparation * 1500f
+                            + Mathf.Min(spawnDistance, raid.MinExtractDistanceFromSpawn) * 0.3f
+                            - landmarkDistance * 0.5f
+                    });
+                    accepted++;
+                }
+            }
+
+            // Take turns between landmarks, so one cramped place cannot use up the whole check budget.
+            candidates.Sort((x, y) => y.Score.CompareTo(x.Score));
+            Dictionary<string, int> taken = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (Candidate candidate in candidates)
+            {
+                int count;
+                taken.TryGetValue(candidate.LandmarkId, out count);
+                candidate.Round = count / ShortcutSpotsPerRound;
+                taken[candidate.LandmarkId] = count + 1;
+            }
+
+            candidates.Sort((x, y) => x.Round != y.Round ? x.Round.CompareTo(y.Round) : y.Score.CompareTo(x.Score));
+            return candidates;
+        }
+
+        /// <summary>Big sites hold the best loot. The boss's own haunts come last, so he keeps one to live in.</summary>
+        private static float LandmarkScore(RaidDefinition raid, SectorLocation landmark)
+        {
+            float score = landmark.Id.StartsWith("big_", StringComparison.OrdinalIgnoreCase) ? 800f : 0f;
+            HvtBossConfig boss = raid.HvtBoss;
+            if (boss != null && boss.Enabled && boss.PreferredLandmarks != null
+                && boss.PreferredLandmarks.Exists(name => string.Equals(name, landmark.Id, StringComparison.OrdinalIgnoreCase)))
+                score -= 1000f;
+            return score;
+        }
+
+        private static Vector3 RandomPointAround(System.Random rng, SectorRect bounds, float reach)
+        {
+            float gap = RaidWorldUtil.Range(rng, 80f, reach * 0.9f);
+            float x = RaidWorldUtil.Range(rng, bounds.MinX, bounds.MaxX);
+            float z = RaidWorldUtil.Range(rng, bounds.MinZ, bounds.MaxZ);
+            switch (rng.Next(4))
+            {
+                case 0: return new Vector3(bounds.MinX - gap, 0f, z);
+                case 1: return new Vector3(bounds.MaxX + gap, 0f, z);
+                case 2: return new Vector3(x, 0f, bounds.MinZ - gap);
+                default: return new Vector3(x, 0f, bounds.MaxZ + gap);
+            }
+        }
+
+        private static string JoinConsumables(ShortcutExtractConfig config, string separator)
+        {
+            List<string> names = new List<string>();
+            if (config.AcceptedConsumables != null)
+            {
+                foreach (string type in config.AcceptedConsumables)
+                {
+                    if (!string.IsNullOrEmpty(type))
+                        names.Add(type.ToUpperInvariant());
+                }
+            }
+
+            return string.Join(separator, names.ToArray());
+        }
+
+        // ---- Shortcut cost ----
+
+        /// <summary>Takes one owned consumable from the player. Issued recovery gear never counts.</summary>
+        private bool TryConsumeShortcutItem()
+        {
+            // A gamepad pick-up is a copy of an item still in its slot; put it back so spending cannot duplicate it.
+            if (PluginServices.InventoryBridge != null)
+                PluginServices.InventoryBridge.ResolveCursorHeldItem();
+
+            bool onlyLowGasoline;
+            InvItemClass item = FindShortcutItem(out onlyLowGasoline);
+            if (item == null)
+            {
+                RaidWorldUtil.Say(onlyLowGasoline
+                    ? "GASOLINE CAN TOO EMPTY (<50%) \u2014 NEED FLARE OR HALF-FULL GAS CAN"
+                    : "REQUIRES " + JoinConsumables(_raid.ShortcutExtract, " OR ") + " (NON-ISSUED)");
+                return false;
+            }
+
+            string type = item.type;
+            int before = item.amount;
+            try
+            {
+                // The native call also empties the slot, its icon and the player's hands when the stack runs out.
+                item.removeAmount(1);
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogError("Extraction: updating the inventory after spending " + type + " failed: " + ex.Message);
+                if (item.amount >= before)
+                    return false;
+                // The unit is already gone; do not leave an empty stack behind.
+                if (item.amount <= 0)
+                    item.clear();
+            }
+
+            _diagnostics?.LogInfo("Extraction: spent 1 " + type + " on the shortcut signal.");
+            return true;
+        }
+
+        /// <summary>In the configured order of types; within a type, items that are switched on or in hand go last.</summary>
+        private InvItemClass FindShortcutItem(out bool onlyLowGasoline)
+        {
+            onlyLowGasoline = false;
+            Player player = Player.Instance;
+            List<string> accepted = _raid.ShortcutExtract.AcceptedConsumables;
+            if (player == null || accepted == null)
+                return null;
+
+            foreach (string type in accepted)
+            {
+                InvItemClass inUse = null;
+                foreach (Inventory inventory in new[] { player.Inventory, player.Hotbar })
+                {
+                    if (inventory == null || string.IsNullOrEmpty(type))
+                        continue;
+                    foreach (InvItemClass item in inventory.getAllItems(type))
+                    {
+                        if (item.isRecipe || item.amount < 1 || ProvenanceTracker.IsIssued(item))
+                            continue;
+                        if (IsLowGasoline(item))
+                        {
+                            onlyLowGasoline = true;
+                            continue;
+                        }
+
+                        if (!item.activated && !ReferenceEquals(item, player.currentItem))
+                            return item;
+                        inUse = inUse ?? item;
+                    }
+                }
+
+                if (inUse != null)
+                    return inUse;
+            }
+
+            return null;
+        }
+
+        /// <summary>Under half full. A negative durability means "not tracked" and counts as full.</summary>
+        private static bool IsLowGasoline(InvItemClass item)
+        {
+            if (!string.Equals(item.type, GasolineType, StringComparison.OrdinalIgnoreCase) || item.durability < 0f)
+                return false;
+            // Durability runs from 0 to the item's own maximum, not necessarily to 100.
+            float full = 100f;
+            if (item.baseClass != null)
+            {
+                if (!item.baseClass.hasDurability)
+                    return false;
+                if (item.baseClass.maxDurability > 0f)
+                    full = item.baseClass.maxDurability;
+            }
+
+            return item.durability < full * MinGasolineFraction;
+        }
+
         // ---- Runtime ----
 
         private void UpdateNavigation()
@@ -668,8 +1110,13 @@ namespace DarkwoodExtraction.Plugin.Extraction
 
         private void PulseAlert()
         {
-            if (_active != null && _raid != null)
-                Character.alertInArea(_active.Position, _raid.ExtractionAlertRadius, true, 1f, false);
+            if (_active == null || _raid == null)
+                return;
+
+            float radius = _raid.ExtractionAlertRadius;
+            if (_active.Info.Kind == ExtractionPointKind.ConditionalShortcut)
+                radius *= _raid.ShortcutExtract.AlertRadiusMultiplier;
+            Character.alertInArea(_active.Position, radius, true, 1f, false);
         }
 
         private void StopSignal()

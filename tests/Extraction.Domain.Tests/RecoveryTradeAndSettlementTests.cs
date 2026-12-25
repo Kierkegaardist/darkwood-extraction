@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
@@ -103,6 +104,31 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void IssuedGearInOverflowStillBlocksASecondKit()
+        {
+            var issued = RecoveryKitPolicy.IssueKit(Make.Profile(0), _catalog);
+            var piece = issued.HomeInventory.Hotbar.Slots[0].Item;
+            issued.HomeInventory = new HomeInventorySnapshot();
+            issued.OverflowItems.Add(piece);
+
+            var result = RecoveryKitPolicy.Evaluate(issued, _catalog);
+            Assert.True(result.HasActiveRecoveryKit);
+            Assert.False(result.Eligible);
+            Assert.Throws<InvalidOperationException>(() => RecoveryKitPolicy.IssueKit(issued, _catalog));
+        }
+
+        [Fact]
+        public void SellableItemsInOverflowCountTowardLiquidatableValue()
+        {
+            var profile = Make.Profile(50);
+            profile.OverflowItems.Add(Make.Item("rag", 6)); // 6 * 9 = 54
+            var result = RecoveryKitPolicy.Evaluate(profile, _catalog);
+            Assert.Equal(54, result.LiquidatableValue);
+            Assert.Equal(104, result.CombinedLiquidity);
+            Assert.False(result.Eligible);
+        }
+
+        [Fact]
         public void KitFallsBackToTheStashAndNeverMergesWithOwnItems()
         {
             var profile = Make.Profile(0);
@@ -162,7 +188,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var after = Settle(Make.WithRun(broke.Current, RunOutcomeKind.Extracted, survivors), out var report);
 
             Assert.Equal(3, report.ReclaimedIssuedCount);
-            Assert.Equal(115, report.EstimatedHaulValue);
+            Assert.Equal(108, report.EstimatedHaulValue);
             Assert.Equal("toolbox", Assert.Single(InventoryOperations.EnumerateItems(after.HomeInventory)).TypeId);
             Assert.Equal(string.Empty, after.ActiveRecoveryKitId);
             Assert.Equal(1, after.Standing);
@@ -196,7 +222,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var stashItem = InventoryOperations.EnumerateItems(profile.HomeInventory.Stash).Single();
             var after = Settle(Make.WithRun(profile, outcome), out var report);
             Assert.Equal(stashItem.InstanceId, Assert.Single(InventoryOperations.EnumerateItems(after.HomeInventory)).InstanceId);
-            Assert.Equal(45, report.LostKitValue);
+            Assert.Equal(42, report.LostKitValue);
             Assert.Equal(0, report.StandingDelta);
             Assert.Equal(outcome == RunOutcomeKind.KilledInAction ? 1 : 0, after.TotalDeaths);
             Assert.Equal(outcome == RunOutcomeKind.Abandoned ? 1 : 0, after.TotalAbandons);
@@ -255,7 +281,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var twice = RaidSettlementCalculator.Settle(once, runId, _catalog, out var report);
             Assert.Equal(1, twice.TotalDeaths);
             Assert.Single(twice.CompletedRuns);
-            Assert.Equal(45, report.LostKitValue);
+            Assert.Equal(42, report.LostKitValue);
         }
 
         [Fact]
@@ -318,7 +344,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void BuyingChargesPerBundleAndStacksInTheStash()
         {
-            var store = new MemoryStore(Make.Profile(100));
+            var store = new MemoryStore(Make.Profile(100, "piotrek"));
             var core = new TradeServiceCore(store, _catalog);
             var result = core.BuyOffer("nail", 3);
             Assert.True(result.Success);
@@ -382,6 +408,46 @@ namespace DarkwoodExtraction.Domain.Tests
             var raiding = Core(Make.WithRun(Make.Profile(500), RunOutcomeKind.None));
             Assert.False(raiding.BuyOffer("knife", 1).Success);
             Assert.False(raiding.ClaimRecoveryKit().Success);
+        }
+
+        [Fact]
+        public void EachMerchantSellsTheirOwnGoodsAndPaysMoreForTheirSpecialty()
+        {
+            var profile = Make.Profile(1000);
+            var knife = Make.Item("knife");
+            InventoryOperations.SetSlot(profile.HomeInventory.Stash, 0, knife);
+            Assert.Equal("wolfman", Core(profile).GetActiveMerchant().MerchantId);
+            Assert.False(Core(profile).BuyOffer("wire", 1).Success);
+            Assert.Equal(48, Core(profile).GetSellPrice(knife));
+            Assert.Equal(48, Core(profile).SellItemInstance(knife.InstanceId, 1).CreditsDelta);
+
+            profile.MerchantState.ActiveMerchantId = "piotrek";
+            Assert.True(Core(profile).BuyOffer("wire", 1).Success);
+            Assert.Equal(42, Core(profile).SellItemInstance(knife.InstanceId, 1).CreditsDelta);
+        }
+
+        [Fact]
+        public void WithoutMerchantsTheLegacyTraderKeepsTrading()
+        {
+            _catalog.Merchants = new MerchantsCatalogConfig();
+            _catalog.RebuildIndexes();
+            var core = Core(Make.Profile(100));
+            Assert.Equal("THE WOLFMAN", core.GetActiveMerchant().DisplayName);
+            Assert.Contains(core.GetVisibleOffers(), o => o.TypeId == "wire");
+            Assert.True(core.BuyOffer("knife", 1).Success);
+            Assert.Equal(42, core.GetSellPrice(Make.Item("knife")));
+        }
+
+        [Fact]
+        public void APurchaseSplitOverTwoInventoriesGetsDistinctIds()
+        {
+            var profile = Make.Profile(1000);
+            profile.HomeInventory.Stash = SerializedInventory.Empty(1);
+            var store = new MemoryStore(profile);
+            Assert.True(new TradeServiceCore(store, _catalog).BuyOffer("bandages", 5).Success); // stacks of 3
+            var items = InventoryOperations.EnumerateItems(store.Current.HomeInventory).ToList();
+            Assert.Equal(new[] { 3, 2 }, items.Select(i => i.Amount));
+            Assert.NotEqual(items[0].InstanceId, items[1].InstanceId);
         }
 
         private TradeServiceCore Core(CampaignProfile profile) => new TradeServiceCore(new MemoryStore(profile), _catalog);

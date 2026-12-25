@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 
@@ -13,7 +14,6 @@ namespace DarkwoodExtraction.Plugin.Raid
     using Inventory = global::Inventory;
     using MapElement = global::MapElement;
     using Player = global::Player;
-    using Waypoint = global::Waypoint;
 
     /// <summary>Mid-raid temptation: a guarded high-value crate, placed far from the exits on purpose.</summary>
     public sealed class LastTransmissionDirector : ILastTransmissionService
@@ -22,6 +22,25 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const string CacheTargetId = "last_transmission_cache";
         private const float BannerSeconds = 10f;
         private const float MinGuardDistanceFromPlayer = 900f;
+        private const string ReservationOwner = "last_transmission";
+        private const string HvtOwner = "hvt";
+
+        /// <summary>However good the radio is, the player has to spend some time in the sector first.</summary>
+        private const float EarliestTriggerSeconds = 60f;
+
+        private const float RetryDelaySeconds = 5f;
+        private const int RetriesBeforeClearings = 3;
+        private const int MaxCacheFailures = 5;
+
+        // Last resort when no landmark works: open ground, still well away from the player and the exits.
+        private const string ClearingName = "UNMARKED CLEARING";
+        private const float SpawnInset = -120f;
+        private const float MinClearingDistanceFromPlayer = 900f;
+        private const float MaxClearingDistanceFromPlayer = 5000f;
+        private const float MinClearingDistanceFromExtracts = 450f;
+        private const int ClearingAttempts = 200;
+        private const int ClearingCandidates = 8;
+        private const float MinGuardSpacing = 60f;
 
         // Preferred distance from the player first; closer landmarks only when nothing further works.
         private static readonly float[] MinLandmarkDistances = { 2200f, 1500f, 900f };
@@ -29,12 +48,17 @@ namespace DarkwoodExtraction.Plugin.Raid
         private sealed class Landmark
         {
             public string Name;
+            public string Id;
             public Vector3 Position;
             public float Score;
+
+            /// <summary>Open ground rather than a landmark; it has no id to reserve.</summary>
+            public bool IsClearing;
         }
 
         private readonly IDiagnosticsService _diagnostics;
         private readonly Queue<Landmark> _candidates = new Queue<Landmark>();
+        private readonly List<Character> _guards = new List<Character>();
 
         private RaidDefinition _raid;
         private ISectorContainment _sector;
@@ -43,7 +67,11 @@ namespace DarkwoodExtraction.Plugin.Raid
         private System.Random _rng;
         private long _sessionId;
         private int _worldSeed;
+        private float _triggerAtSeconds;
         private bool _candidatesBuilt;
+        private int _retryCount;
+        private float _nextRetryAt;
+        private int _cacheFailures;
         private bool _finished;
         private GameObject _cache;
         private Vector3 _cachePosition;
@@ -68,6 +96,25 @@ namespace DarkwoodExtraction.Plugin.Raid
             _extracts = extracts;
             _loot = loot;
             _rng = new System.Random(worldSeed ^ 0x6C617374);
+            _triggerAtSeconds = raid != null ? ResolveTriggerSeconds(raid) : float.PositiveInfinity;
+        }
+
+        /// <summary>The Field Radio upgrade picks up the signal earlier.</summary>
+        private float ResolveTriggerSeconds(RaidDefinition raid)
+        {
+            float lead = 0f;
+            try
+            {
+                IRaidCoordinator coordinator = PluginServices.Coordinator;
+                if (coordinator != null && coordinator.CurrentProfile != null)
+                    lead = Mathf.Max(0f, CapacityPlanResolver.Resolve(coordinator.CurrentProfile, PluginServices.Catalog).LastTransmissionLeadSeconds);
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogWarning("Last Transmission: reading the radio upgrade failed: " + ex.Message);
+            }
+
+            return Mathf.Max(EarliestTriggerSeconds, raid.LastTransmissionTriggerElapsedSeconds - lead);
         }
 
         public void Tick(long sessionGenerationId, float elapsedRaidSeconds, float deltaTime)
@@ -82,10 +129,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             }
 
-            if (_finished || elapsedRaidSeconds < _raid.LastTransmissionTriggerElapsedSeconds || !RaidWorldUtil.IsPlayerAlive())
+            if (_finished || elapsedRaidSeconds < _triggerAtSeconds || elapsedRaidSeconds < _nextRetryAt || !RaidWorldUtil.IsPlayerAlive())
                 return;
 
-            // Paths are measured from the player, so from outside the sector every landmark would be rejected for good.
+            // Paths are measured from the player, so from outside the sector every landmark would be rejected.
             Vector3 position;
             if (_sector != null && RaidWorldUtil.TryGetPlayerPosition(out position) && !_sector.IsPointInSector(position.x, position.z))
                 return;
@@ -98,8 +145,13 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             if (_candidates.Count == 0)
             {
-                _finished = true;
-                _diagnostics?.RecordCheck("last_transmission", "cache_placed", false, "no reachable landmark");
+                // The player may be next to the only free landmark. Try again from wherever they are then.
+                _retryCount++;
+                _nextRetryAt = elapsedRaidSeconds + RetryDelaySeconds;
+                _candidatesBuilt = false;
+                if (_retryCount == 1 || _retryCount == RetriesBeforeClearings + 1)
+                    _diagnostics?.RecordCheck("last_transmission", "cache_placed", false,
+                        "no reachable spot yet, attempt " + _retryCount + "; retrying every " + (int)RetryDelaySeconds + "s");
                 return;
             }
 
@@ -161,13 +213,23 @@ namespace DarkwoodExtraction.Plugin.Raid
             RaidWorldUtil.RemoveMapPin(_pin);
             if (_cache != null)
                 UnityEngine.Object.Destroy(_cache);
+            foreach (Character guard in _guards)
+            {
+                if (guard != null)
+                    UnityEngine.Object.Destroy(guard.gameObject);
+            }
 
+            _guards.Clear();
             _pin = null;
             _cache = null;
             _cacheInventory = null;
             _cachePosition = Vector3.zero;
+            _triggerAtSeconds = 0f;
             _candidates.Clear();
             _candidatesBuilt = false;
+            _retryCount = 0;
+            _nextRetryAt = 0f;
+            _cacheFailures = 0;
             _finished = false;
             _raid = null;
             _sector = null;
@@ -184,6 +246,11 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (_sector == null || !RaidWorldUtil.TryGetPlayerPosition(out player))
                 return;
 
+            Dictionary<Vector3, string> ids = MapLandmarkIds();
+            ILandmarkReservationRegistry reservations = PluginServices.Reservations;
+            EncounterDirector encounters = PluginServices.Encounters as EncounterDirector;
+            string bossLandmark = encounters != null ? encounters.HvtLandmarkId : string.Empty;
+            List<Landmark> shared = new List<Landmark>();
             HashSet<Vector3> seen = new HashSet<Vector3>();
             foreach (float minDistance in MinLandmarkDistances)
             {
@@ -195,29 +262,93 @@ namespace DarkwoodExtraction.Plugin.Raid
                 foreach ((string Name, float X, float Y, float Z) entry in found)
                 {
                     Vector3 position = new Vector3(entry.X, entry.Y, entry.Z);
-                    if (seen.Add(position))
-                        tier.Add(new Landmark { Name = entry.Name, Position = position, Score = Inconvenience(position, player) });
+                    if (!seen.Add(position))
+                        continue;
+
+                    string id;
+                    if (!ids.TryGetValue(position, out id))
+                        id = entry.Name;
+                    Landmark landmark = new Landmark { Name = entry.Name, Id = id, Position = position, Score = Inconvenience(position, player) };
+                    // The boss can live at a landmark that is reserved for the shortcut exit.
+                    if (bossLandmark.Length > 0 && string.Equals(id, bossLandmark, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (reservations == null || !reservations.IsReserved(id))
+                        tier.Add(landmark);
+                    // Reserving again only succeeds for the current owner, so this asks whether the boss holds it.
+                    else if (!reservations.TryReserve(id, HvtOwner))
+                        shared.Add(landmark);
                 }
 
                 tier.Sort((a, b) => b.Score.CompareTo(a.Score));
                 foreach (Landmark landmark in tier)
                     _candidates.Enqueue(landmark);
             }
+
+            // In a small sector, sharing with the shortcut exit beats having no cache. The boss's landmark stays off limits.
+            foreach (Landmark landmark in shared)
+                _candidates.Enqueue(landmark);
+
+            if (_retryCount >= RetriesBeforeClearings)
+                AddClearings(player);
+        }
+
+        private void AddClearings(Vector3 player)
+        {
+            int added = 0;
+            for (int attempt = 0; attempt < ClearingAttempts && added < ClearingCandidates; attempt++)
+            {
+                float angle = RaidWorldUtil.Range(_rng, 0f, Mathf.PI * 2f);
+                float radius = RaidWorldUtil.Range(_rng, MinClearingDistanceFromPlayer, MaxClearingDistanceFromPlayer);
+                Vector3 position = new Vector3(player.x + Mathf.Cos(angle) * radius, 0f, player.z + Mathf.Sin(angle) * radius);
+                if (!IsClearingAllowed(position, player) || !Core.isPointWalkable(position) || !Core.canSpawnHere(position))
+                    continue;
+
+                _candidates.Enqueue(new Landmark { Name = ClearingName, Id = string.Empty, Position = position, IsClearing = true });
+                added++;
+            }
+        }
+
+        private bool IsClearingAllowed(Vector3 position, Vector3 player)
+        {
+            return RaidWorldUtil.FlatDistance(position, player) >= MinClearingDistanceFromPlayer
+                && RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z, SpawnInset)
+                && NearestExtractDistance(position) >= MinClearingDistanceFromExtracts;
+        }
+
+        /// <summary>The sector lists landmarks by localised name, but reservations use their ids. Positions link the two.</summary>
+        private Dictionary<Vector3, string> MapLandmarkIds()
+        {
+            Dictionary<Vector3, string> ids = new Dictionary<Vector3, string>();
+            foreach (string id in _sector.GetAllLandmarkNames())
+            {
+                float x, y, z;
+                if (_sector.TryGetLandmarkPosition(id, out x, out y, out z))
+                    ids[new Vector3(x, y, z)] = id;
+            }
+
+            return ids;
         }
 
         /// <summary>Higher when the nearest exit is far from the cache; distance from the player counts less.</summary>
         private float Inconvenience(Vector3 position, Vector3 player)
         {
-            float nearestExtract = float.PositiveInfinity;
-            if (_extracts != null)
-            {
-                foreach (ExtractionPointInfo point in _extracts.Points)
-                    nearestExtract = Mathf.Min(nearestExtract, RaidWorldUtil.FlatDistance(position, new Vector3(point.WorldX, 0f, point.WorldZ)));
-            }
-
+            float nearestExtract = NearestExtractDistance(position);
             if (float.IsInfinity(nearestExtract))
                 nearestExtract = 0f;
             return nearestExtract + Mathf.Min(RaidWorldUtil.FlatDistance(position, player), 5000f) * 0.4f;
+        }
+
+        /// <summary>Infinite when the raid has no exits.</summary>
+        private float NearestExtractDistance(Vector3 position)
+        {
+            float nearest = float.PositiveInfinity;
+            if (_extracts != null)
+            {
+                foreach (ExtractionPointInfo point in _extracts.Points)
+                    nearest = Mathf.Min(nearest, RaidWorldUtil.FlatDistance(position, new Vector3(point.WorldX, 0f, point.WorldZ)));
+            }
+
+            return nearest;
         }
 
         private void TryPlaceAt(Landmark landmark)
@@ -227,12 +358,14 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
 
             Vector3 position;
-            using (new UnityRandomScope(_worldSeed ^ _candidates.Count))
+            using (new UnityRandomScope(_worldSeed ^ _candidates.Count ^ (_retryCount << 8)))
                 position = Core.getWalkablePointAround(new Vector3(landmark.Position.x, 0f, landmark.Position.z));
 
             float pathLength;
             if (position == Vector3.zero
-                || !_sector.IsPointInSector(position.x, position.z)
+                || !RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z)
+                // Snapping to walkable ground can move the spot.
+                || (landmark.IsClearing && !IsClearingAllowed(position, player))
                 || !_sector.ValidatePathStaysInSector(player.x, player.z, position.x, position.z, out pathLength))
                 return;
 
@@ -249,9 +382,18 @@ namespace DarkwoodExtraction.Plugin.Raid
                     UnityEngine.Object.Destroy(_cache);
                 _cache = null;
                 _cacheInventory = null;
+                // A broken prefab or loot table fails everywhere; do not log that error for the rest of the raid.
+                if (++_cacheFailures >= MaxCacheFailures)
+                {
+                    _finished = true;
+                    _diagnostics?.RecordCheck("last_transmission", "cache_placed", false, "creating the cache keeps failing");
+                }
+
                 return;
             }
 
+            if (!landmark.IsClearing)
+                PluginServices.Reservations?.TryReserve(landmark.Id, ReservationOwner);
             State.Triggered = true;
             State.LandmarkName = landmark.Name;
             State.WorldX = _cachePosition.x;
@@ -300,6 +442,11 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return 0;
 
             int wanted = Math.Min(types.Count, 1 + _rng.Next(2));
+            // Mixed guards (a dog and a villager) would attack each other, so they all join one side.
+            bool groupIsHuman = false;
+            for (int i = 0; i < wanted; i++)
+                groupIsHuman |= RaidEncounterIdentity.IsHumanPrefab(types[i]);
+
             int spawned = 0;
             for (int i = 0; i < wanted; i++)
             {
@@ -307,28 +454,36 @@ namespace DarkwoodExtraction.Plugin.Raid
                 if (!TryFindGuardPosition(player, out position))
                     continue;
 
-                try
-                {
-                    float distance = Mathf.Max(1f, RaidWorldUtil.FlatDistance(_cachePosition, position));
-                    // With a non-zero offset Darkwood spawns at offset * distance in world space, not relative to the target.
-                    Character guard = spawner.spawnCharacterAround(_cache, position / distance, distance, types[i], false, false, false, false);
-                    if (guard == null)
-                        continue;
+                Character guard = EncounterDirector.SpawnStationed(_cache, position, types[i], _diagnostics);
+                if (guard == null)
+                    continue;
 
-                    // The spawner copies the waypoints of the player's location, which would walk the guard off its post.
-                    guard.setWaypoints(new List<Waypoint>());
-                    guard.noWaypoints = true;
-                    spawned++;
-                }
-                catch (Exception ex)
-                {
-                    _diagnostics?.LogWarning("Last Transmission: guard '" + types[i] + "' failed to spawn: " + ex.Message);
-                }
+                _guards.Add(guard);
+                bool isHuman = RaidEncounterIdentity.IsHumanPrefab(types[i]);
+                FactionCombatAdapter.ConfigureGroupMember(guard, isHuman, groupIsHuman);
+                RaidEncounterIdentity.Attach(
+                    guard, _sessionId, CacheTargetId, "transmission/" + i, EncounterOrigin.TransmissionGuard,
+                    EncounterLootPolicy.AllowSalvageAndCorpse, RaidEncounterIdentity.CategoryForPrefab(types[i]),
+                    isHuman ? "scav_drop" : "mutant_drop");
+                spawned++;
             }
 
             return spawned;
         }
 
+        /// <summary>Guards spawned this frame are not in the physics scene yet, so canSpawnHere cannot see them.</summary>
+        private bool IsClearOfGuards(Vector3 position)
+        {
+            foreach (Character guard in _guards)
+            {
+                if (guard != null && RaidWorldUtil.FlatDistance(position, guard.transform.position) < MinGuardSpacing)
+                    return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>At least 180 from the crate. False when there is no such spot; the guard is then left out.</summary>
         private bool TryFindGuardPosition(Vector3 player, out Vector3 position)
         {
             for (int attempt = 0; attempt < 24; attempt++)
@@ -341,7 +496,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                     _cachePosition.z + Mathf.Sin(angle) * radius);
 
                 if (RaidWorldUtil.FlatDistance(position, player) >= MinGuardDistanceFromPlayer
-                    && _sector.IsPointInSector(position.x, position.z)
+                    && RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z)
+                    && IsClearOfGuards(position)
                     && Core.isPointWalkable(position)
                     && Core.canSpawnHere(position)
                     && Core.canWalkFromTo(position, _cachePosition))

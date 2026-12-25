@@ -19,7 +19,8 @@
         { "typeId": "flare", "weight": 7, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "gasoline", "weight": 5, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "alcohol", "weight": 6, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "ammo_single_pellet", "weight": 4, "minAmount": 1, "maxAmount": 2 }
+        { "typeId": "ammo_single_pellet", "weight": 4, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "matchstick", "weight": 11, "minAmount": 1, "maxAmount": 3 }
       ]
     },
     {
@@ -61,7 +62,8 @@
         { "typeId": "flare", "weight": 7, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "battery9v", "weight": 5, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "ammo_single_pellet", "weight": 4, "minAmount": 1, "maxAmount": 2 },
-        { "typeId": "ammo_single_shotgun", "weight": 3, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "ammo_single_shotgun", "weight": 3, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "matchstick", "weight": 11, "minAmount": 1, "maxAmount": 3 }
       ]
     },
     {
@@ -100,7 +102,8 @@
         { "typeId": "battery9v", "weight": 9, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "flare", "weight": 10, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "ammo_single_shotgun", "weight": 9, "minAmount": 1, "maxAmount": 2 },
-        { "typeId": "ammo_single_mediumCal", "weight": 6, "minAmount": 1, "maxAmount": 2 }
+        { "typeId": "ammo_single_mediumCal", "weight": 6, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "matchstick", "weight": 11, "minAmount": 1, "maxAmount": 3 }
       ]
     },
     {
@@ -152,7 +155,8 @@
         { "typeId": "flare", "weight": 9, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "alcohol", "weight": 9, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "lockpick", "weight": 8, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "knife", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.75 }
+        { "typeId": "knife", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.75 },
+        { "typeId": "matchstick", "weight": 11, "minAmount": 1, "maxAmount": 3 }
       ]
     },
     {

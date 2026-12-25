@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
@@ -47,15 +48,22 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
     {
         private static readonly Dictionary<CraftingRecipes.Recipe, bool> Verdicts = new Dictionary<CraftingRecipes.Recipe, bool>();
         private static ContentCatalog _judgedCatalog;
+        private static int _judgedLevel;
 
         public static bool Enforced
         {
             get { return PluginServices.IsInExtractionMode && PluginServices.Catalog != null; }
         }
 
-        public static int PinnedLevel(Workbench workbench)
+        public static CapacityPlan CurrentPlan
         {
-            return Mathf.Clamp(PluginServices.Catalog.Recipes.PinnedWorkbenchLevel, 1, Math.Max(1, workbench.levels.Count));
+            get { return CapacityPlanResolver.Resolve(PluginServices.Coordinator?.CurrentProfile, PluginServices.Catalog); }
+        }
+
+        /// <summary>The purchased workbench tier, as far as this bench has levels for it.</summary>
+        public static int PlannedLevel(Workbench workbench)
+        {
+            return Mathf.Clamp(CurrentPlan.WorkbenchLevel, 1, Math.Max(1, workbench.levels.Count));
         }
 
         public static bool IsAllowed(CraftingRecipes recipes, CraftingRecipes.Recipe recipe, bool atWorkbench)
@@ -64,23 +72,24 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             if (output == null || recipe == null || output.isWorkbenchUpgrade)
                 return false;
 
-            var config = PluginServices.Catalog.Recipes;
-            var entries = config.Recipes.Where(r => r.OutputTypeId == output.type
+            var level = CurrentPlan.WorkbenchLevel;
+            var entries = PluginServices.Catalog.Recipes.Recipes.Where(r => r.OutputTypeId == output.type
                 && (atWorkbench || !r.RequiresWorkbench)
-                && r.WorkbenchLevel <= config.PinnedWorkbenchLevel).ToList();
-            return entries.Count > 0 && IsEconomicallySafe(output.type, recipe, entries);
+                && r.WorkbenchLevel <= level).ToList();
+            return entries.Count > 0 && IsEconomicallySafe(output.type, recipe, entries, level);
         }
 
         /// <summary>
         /// The economy was validated against the whitelist's ingredients, but the game crafts with its own. A
-        /// native recipe that differs is only accepted if it cannot be crafted at a profit either.
+        /// native recipe that differs is only accepted if it loses money even when every merchant is trading at once.
         /// </summary>
-        private static bool IsEconomicallySafe(string type, CraftingRecipes.Recipe recipe, List<RecipeWhitelistEntry> entries)
+        private static bool IsEconomicallySafe(string type, CraftingRecipes.Recipe recipe, List<RecipeWhitelistEntry> entries, int level)
         {
-            if (!ReferenceEquals(_judgedCatalog, PluginServices.Catalog))
+            if (!ReferenceEquals(_judgedCatalog, PluginServices.Catalog) || _judgedLevel != level)
             {
                 Verdicts.Clear();
                 _judgedCatalog = PluginServices.Catalog;
+                _judgedLevel = level;
             }
             if (Verdicts.TryGetValue(recipe, out var safe))
                 return safe;
@@ -92,7 +101,8 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             }
             else
             {
-                safe = EconomyCalculator.GetRecipeProfit(native, PluginServices.Catalog) <= 0;
+                safe = EconomyCalculator.ValidateNativeRecipeMarket(native.OutputTypeId, native.OutputAmount, native.InitialAmmo,
+                    native.Ingredients, native.SecondaryOutputs, PluginServices.Catalog);
                 PluginServices.Diagnostics?.LogWarning(
                     $"[Crafting] Native recipe differs from recipes_whitelist.json and is {(safe ? "allowed" : "blocked as profitable")}: {Signature(native)}");
             }
@@ -381,10 +391,147 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
 
     // ---- repairs ---------------------------------------------------------------------------
 
+    /// <summary>
+    /// Lowers the repair costs for the duration of one native call. The costs live on the shared item prefab, so
+    /// they have to be put back every time.
+    /// </summary>
+    internal sealed class RepairCostScope
+    {
+        private struct Original
+        {
+            public CraftingRequirement Requirement;
+            public int Amount;
+            public float DurabilityAmount;
+        }
+
+        /// <summary>From this discount on (workbench tier 3), every whole-item cost is lowered.</summary>
+        private const float FullDiscountFraction = 0.25f;
+
+        private static readonly HashSet<RepairRequirements> Discounted = new HashSet<RepairRequirements>();
+
+        private readonly RepairRequirements _repair;
+        private readonly List<Original> _originals = new List<Original>();
+
+        private RepairCostScope(RepairRequirements repair)
+        {
+            _repair = repair;
+        }
+
+        /// <summary>Null if there is nothing to discount, or if an outer call has already done it.</summary>
+        public static RepairCostScope Enter(RepairRequirements repair)
+        {
+            if (!CraftingPolicy.Enforced || repair == null || repair.requirements == null || Discounted.Contains(repair))
+                return null;
+            var discount = Mathf.Clamp(CraftingPolicy.CurrentPlan.RepairDiscountFraction, 0f, 0.9f);
+            if (discount <= 0f)
+                return null;
+            var keep = 1f - discount;
+
+            var scope = new RepairCostScope(repair);
+            Discounted.Add(repair);
+            foreach (var requirement in repair.requirements)
+            {
+                if (requirement == null)
+                    continue;
+                scope._originals.Add(new Original
+                {
+                    Requirement = requirement,
+                    Amount = requirement.amount,
+                    DurabilityAmount = requirement.durabilityAmount
+                });
+                if (requirement.durabilityAmount > 0f)
+                    requirement.durabilityAmount *= keep;
+            }
+            DiscountWholeItems(repair.requirements, discount, keep);
+            return scope;
+        }
+
+        /// <summary>
+        /// Native costs are so small that rounding up would cancel the discount, so whole items round down, but
+        /// never below one. The smaller discount leaves amounts of one or two alone, unless that would save
+        /// nothing at all; then one item comes off the first requirement that can spare it.
+        /// </summary>
+        private static void DiscountWholeItems(IEnumerable<CraftingRequirement> requirements, float discount, float keep)
+        {
+            var smallestReduced = discount >= FullDiscountFraction ? 1 : 3;
+            var saved = false;
+            foreach (var requirement in requirements)
+            {
+                if (requirement == null || requirement.amount < smallestReduced)
+                    continue;
+                // The margin absorbs float error.
+                var lowered = Math.Max(1, Mathf.FloorToInt(requirement.amount * keep + 0.001f));
+                saved |= lowered < requirement.amount;
+                requirement.amount = lowered;
+            }
+            if (saved)
+                return;
+            var spare = requirements.FirstOrDefault(r => r != null && r.amount >= 2);
+            if (spare != null)
+                spare.amount--;
+        }
+
+        public static void Exit(RepairCostScope scope)
+        {
+            if (scope == null)
+                return;
+            for (var i = scope._originals.Count - 1; i >= 0; i--)
+            {
+                var original = scope._originals[i];
+                original.Requirement.amount = original.Amount;
+                original.Requirement.durabilityAmount = original.DurabilityAmount;
+            }
+            Discounted.Remove(scope._repair);
+        }
+    }
+
+    /// <summary>Decides which materials count as available, so it has to see the lowered costs.</summary>
+    [HarmonyPatch(typeof(RepairRequirements), "refresh", new Type[0])]
+    internal static class RepairRefreshCostPatch
+    {
+        private static void Prefix(RepairRequirements __instance, out RepairCostScope __state) { __state = RepairCostScope.Enter(__instance); }
+        private static void Finalizer(RepairCostScope __state) { RepairCostScope.Exit(__state); }
+    }
+
+    [HarmonyPatch(typeof(RepairRequirements), "removeIngredients", new Type[0])]
+    internal static class RepairRemoveCostPatch
+    {
+        private static void Prefix(RepairRequirements __instance, out RepairCostScope __state) { __state = RepairCostScope.Enter(__instance); }
+        private static void Finalizer(RepairCostScope __state) { RepairCostScope.Exit(__state); }
+    }
+
+    /// <summary>The tooltip lists the repair costs.</summary>
+    [HarmonyPatch(typeof(ItemPopup), "show", new[] { typeof(InvSlot), typeof(Inventory.InvType) })]
+    internal static class RepairPopupCostPatch
+    {
+        private static void Prefix(InvSlot slot, out RepairCostScope __state)
+        {
+            var item = slot != null ? slot.invItem : null;
+            __state = !InvItemClass.isNull(item) && item.baseClass != null
+                ? RepairCostScope.Enter(item.baseClass.GetComponent<RepairRequirements>())
+                : null;
+        }
+
+        private static void Finalizer(RepairCostScope __state) { RepairCostScope.Exit(__state); }
+    }
+
     internal static class RepairPolicy
     {
         /// <summary>True when owned items alone cover the repair, counted the way the native code counts them.</summary>
         public static bool HasOwnedMaterials(RepairRequirements repair)
+        {
+            var cost = RepairCostScope.Enter(repair);
+            try
+            {
+                return CoversCosts(repair);
+            }
+            finally
+            {
+                RepairCostScope.Exit(cost);
+            }
+        }
+
+        private static bool CoversCosts(RepairRequirements repair)
         {
             foreach (var requirement in repair.requirements)
             {
@@ -465,14 +612,14 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         {
             // Before the native body, which copies this level and lists recipes by it.
             if (CraftingPolicy.Enforced && Controller.Instance != null)
-                Controller.Instance.workbenchLevel = CraftingPolicy.PinnedLevel(__instance);
+                Controller.Instance.workbenchLevel = CraftingPolicy.PlannedLevel(__instance);
         }
 
         private static void Postfix(Workbench __instance)
         {
             if (!CraftingPolicy.Enforced)
                 return;
-            __instance.currentLevel = CraftingPolicy.PinnedLevel(__instance);
+            __instance.currentLevel = CraftingPolicy.PlannedLevel(__instance);
             CraftingPolicy.ApplyWhitelist(__instance.workbenchInventory, true);
         }
     }

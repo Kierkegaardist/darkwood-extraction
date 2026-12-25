@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using DarkwoodExtraction.Domain.Contracts;
+using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Presentation;
+using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 using UObject = UnityEngine.Object;
 
@@ -25,8 +28,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private const string CratePrefab = "Loot_Containers/_Locations/LootContainer_MetalCrate_big_2A";
         private const string RadioPrefab = "Furnitures/Cottage/radio";
-        private const string WolfmanPrefab = "Characters/NPC/Wolfman_att";
-        private const string WolfmanName = "DWX_Merchant_Wolfman";
+        private const string FallbackMerchantId = "wolfman";
+        private const string FallbackMerchantName = "THE WOLFMAN";
+        private const string FallbackMerchantPrefab = "Prefabs/Characters/NPC/Wolfman_att";
+        private const string MerchantNamePrefix = "DWX_Merchant_";
         private const string LampPrefab = "FX/candle_light";
 
         private static readonly Color WarmLamp = new Color(1f, 0.72f, 0.38f, 1f);
@@ -58,6 +63,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private float _perimeterPromptCooldownUntil;
         private HideoutRuntime _runtime;
 
+        private GameObject _activeMerchantGo;
+        private string _activeMerchantId = string.Empty;
+        private Vector3 _merchantSpot;
+        private float _merchantRotY;
+        private bool _merchantLampPlaced;
+
+        // Kept across Cleanup: the same player already carries the bonus, so reading it again would stack it.
+        private Player _statsPlayer;
+        private float _baseMaxHealth;
+        private float _baseMaxStamina;
+
         private bool _wasInventoryOpen;
         private bool _commitPending;
         private float _nextCommitAttempt;
@@ -83,7 +99,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         public bool IsHideoutReady { get; private set; }
 
-        /// <summary>Stations wired into the world: stash trunk, Wolfman merchant and deploy map.</summary>
+        /// <summary>Stations wired into the world: stash trunk, visiting merchant and deploy map.</summary>
         internal int PhysicalStationsReady { get; private set; }
 
         /// <summary>The bench whose storage is the bound stash.</summary>
@@ -124,13 +140,15 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return;
             }
 
+            Guard("stats projection", ApplyHideoutStatsProjection);
+
             Physics.SyncTransforms();
             _occupied.Add(player.transform.position);
             if (_workbench != null)
                 _occupied.Add(_workbench.transform.position);
 
             Guard("stash trunk", () => SetupStash(player));
-            Guard("merchant", () => SetupMerchantWolfman(player));
+            Guard("merchant", () => SetupMerchant(player));
             Guard("deploy map", () => SetupDeployMap(player));
 
             // Diagnostics only: the yard perimeter always offers a way to deploy.
@@ -179,6 +197,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
             _spawned.Clear();
             _occupied.Clear();
+            _activeMerchantGo = null;
+            _activeMerchantId = string.Empty;
+            _merchantLampPlaced = false;
 
             if (_environmentCaptured)
             {
@@ -520,6 +541,35 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
         }
 
+        /// <summary>
+        /// Shows the purchased health and stamina bonuses on the live player. Always computed from the values the
+        /// player started with, so it can be called as often as needed.
+        /// </summary>
+        public void ApplyHideoutStatsProjection()
+        {
+            var player = Player.Instance;
+            var profile = _coordinator.CurrentProfile;
+            if (player == null || profile == null)
+                return;
+
+            if (_statsPlayer != player)
+            {
+                _baseMaxHealth = player.maxHealth;
+                _baseMaxStamina = player.maxStamina;
+                _statsPlayer = player;
+            }
+
+            var plan = CapacityPlanResolver.Resolve(profile, PluginServices.Catalog);
+            player.maxHealth = _baseMaxHealth + plan.BonusMaxHealth;
+            player.maxStamina = _baseMaxStamina + plan.BonusMaxStamina;
+            if (plan.AutoHealInHideout)
+            {
+                // Clamped to maxHealth by the game, which is why the maximum is raised first.
+                player.setHealth(player.maxHealth);
+                player.stamina = player.maxStamina;
+            }
+        }
+
         private void WatchInventory(float now)
         {
             bool open = IsAnyInventoryOpen();
@@ -728,40 +778,146 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Mark(crate, InteractionKind.StashTrunk, "stash_trunk", "OPEN STASH", 45f);
         }
 
-        private void SetupMerchantWolfman(Player player)
+        private void SetupMerchant(Player player)
         {
-            var anchor = _workbench != null ? _workbench.transform.position : player.transform.position;
-            GameObject wolfman = null;
+            var anchor = MerchantAnchor(player);
+            _merchantSpot = PickMerchantSpot(anchor, player);
+            var facing = player.transform.position - _merchantSpot;
+            if (facing.x * facing.x + facing.z * facing.z < 1f)
+                facing = anchor - _merchantSpot;
+            _merchantRotY = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
+
+            if (!TryPlaceMerchant(ResolveActiveMerchant()))
+                SetupMerchantRadio(anchor, player);
+        }
+
+        /// <summary>Shows the merchant the campaign now names, in the same spot and without reloading the hideout.</summary>
+        public void RefreshActiveMerchant()
+        {
+            if (!IsHideoutReady)
+                return;
+            var player = Player.Instance;
+            if (player == null)
+                return;
+
+            Guard("merchant swap", () =>
+            {
+                var merchant = ResolveActiveMerchant();
+                var previous = _activeMerchantGo;
+                if (previous != null && string.Equals(_activeMerchantId, merchant.MerchantId, StringComparison.OrdinalIgnoreCase))
+                    return;
+
+                bool previousIsRadio = previous != null && previous.GetComponent<NPC>() == null;
+                // Destroying takes until the end of the frame, and two bodies must never share the spot.
+                if (previous != null && !previousIsRadio)
+                {
+                    RemoveStation(previous);
+                    previous = null;
+                    _activeMerchantGo = null;
+                    _activeMerchantId = string.Empty;
+                }
+
+                if (TryPlaceMerchant(merchant))
+                {
+                    if (previous != null)
+                        RemoveStation(previous);
+                    _diagnostics?.LogInfo(LogTag + "Swapped merchant to " + merchant.DisplayName);
+                }
+                else if (previous == null)
+                {
+                    SetupMerchantRadio(MerchantAnchor(player), player);
+                }
+            });
+        }
+
+        private Vector3 MerchantAnchor(Player player)
+        {
+            return _workbench != null ? _workbench.transform.position : player.transform.position;
+        }
+
+        private MerchantProfileConfig ResolveActiveMerchant()
+        {
+            MerchantProfileConfig merchant = null;
             try
             {
-                var spot = PickMerchantSpot(anchor, player);
-                var facing = player.transform.position - spot;
-                if (facing.x * facing.x + facing.z * facing.z < 1f)
-                    facing = anchor - spot;
-                float rotY = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
-
-                wolfman = SpawnWolfman(spot, rotY);
-                Mark(wolfman, InteractionKind.QuartermasterHatch, "merchant_wolfman", "TRADE WITH WOLFMAN", 45f);
-                Check("merchant_wolfman", true, wolfman.name + " at " + spot);
+                merchant = PluginServices.MerchantRotation?.GetActiveMerchant(_coordinator.CurrentProfile);
             }
             catch (Exception ex)
             {
-                _diagnostics?.LogError(LogTag + "Wolfman merchant failed, using the radio: " + ex);
-                Check("merchant_wolfman", false, ex.Message);
-                if (wolfman != null)
-                {
-                    _spawned.Remove(wolfman);
-                    wolfman.SetActive(false);
-                    UObject.Destroy(wolfman);
-                }
-                SetupMerchantRadio(anchor, player);
-                return;
+                _diagnostics?.LogError(LogTag + "Reading the active merchant failed, using the Wolfman: " + ex);
+            }
+            if (merchant != null && !string.IsNullOrEmpty(merchant.MerchantId))
+                return merchant;
+            return new MerchantProfileConfig
+            {
+                MerchantId = FallbackMerchantId,
+                DisplayName = FallbackMerchantName,
+                PrefabPath = FallbackMerchantPrefab
+            };
+        }
+
+        /// <summary>Spawns and wires the merchant at the merchant spot, or leaves nothing behind.</summary>
+        private bool TryPlaceMerchant(MerchantProfileConfig merchant)
+        {
+            GameObject go = null;
+            try
+            {
+                go = SpawnMerchant(merchant, _merchantSpot, _merchantRotY);
+                string displayName = string.IsNullOrEmpty(merchant.DisplayName) ? merchant.MerchantId : merchant.DisplayName;
+                Mark(go, InteractionKind.QuartermasterHatch, "merchant_" + merchant.MerchantId,
+                    "TRADE WITH " + displayName.ToUpperInvariant(), 45f);
+                _activeMerchantGo = go;
+                _activeMerchantId = merchant.MerchantId;
+                Check("merchant", true, go.name + " at " + _merchantSpot);
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogError(LogTag + "Merchant '" + merchant.MerchantId + "' failed: " + ex);
+                Check("merchant", false, merchant.MerchantId + ": " + ex.Message);
+                if (go != null)
+                    RemoveStation(go);
+                return false;
             }
 
-            // Beside him rather than on him, so the flame frames the sprite instead of bleaching it.
-            var side = wolfman.transform.right;
-            side.y = 0f;
-            Guard("merchant lamp", () => SpawnLamp(wolfman.transform.position + side.normalized * 60f, WarmLamp));
+            if (!_merchantLampPlaced)
+            {
+                // Beside the body rather than on it, so the flame frames the sprite instead of bleaching it.
+                var side = go.transform.right;
+                side.y = 0f;
+                Guard("merchant lamp", () =>
+                {
+                    SpawnLamp(_merchantSpot + side.normalized * 60f, WarmLamp);
+                    _merchantLampPlaced = true;
+                });
+            }
+            return true;
+        }
+
+        /// <summary>Unwires a station. Objects of the native hideout stay, spawned ones are destroyed.</summary>
+        private void RemoveStation(GameObject go)
+        {
+            Guard("station removal", () =>
+            {
+                var player = Player.Instance;
+                if (player != null && player.selectedObject != null && player.selectedObject.IsChildOf(go.transform))
+                    player.deselectObject(true);
+            });
+
+            foreach (var marker in go.GetComponents<ExtractionInteractable>())
+            {
+                _marked.Remove(marker);
+                marker.enabled = false;
+                UObject.Destroy(marker);
+            }
+            if (!_spawned.Remove(go))
+                return;
+            if (_location != null && _location.charactersList != null)
+            {
+                foreach (var character in go.GetComponentsInChildren<Character>(true))
+                    _location.charactersList.Remove(character);
+            }
+            go.SetActive(false);
+            UObject.Destroy(go);
         }
 
         private void SetupMerchantRadio(Vector3 anchor, Player player)
@@ -770,6 +926,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (radio == null)
                 radio = SpawnProp(RadioPrefab, "DWX_QuartermasterRadio", PickSpot(anchor, player, 110f));
             Mark(radio, InteractionKind.QuartermasterHatch, "quartermaster_hatch", "RAISE THE QUARTERMASTER", 45f);
+            _activeMerchantGo = radio;
+            _activeMerchantId = string.Empty;
             SpawnLamp(radio.transform.position, WarmLamp);
         }
 
@@ -793,14 +951,16 @@ namespace DarkwoodExtraction.Plugin.Hideout
             return IsInsideYardRect(spot, 80f) && !IsOccupied(spot) && IsStandable(spot);
         }
 
-        private GameObject SpawnWolfman(Vector3 position, float rotY)
+        private GameObject SpawnMerchant(MerchantProfileConfig merchant, Vector3 position, float rotY)
         {
-            var prefab = Resources.Load<GameObject>("Prefabs/" + WolfmanPrefab);
+            string prefabPath = string.IsNullOrEmpty(merchant.PrefabPath) ? FallbackMerchantPrefab : merchant.PrefabPath;
+            string objectName = MerchantNamePrefix + merchant.MerchantId;
+            var prefab = Resources.Load<GameObject>(prefabPath);
             if (prefab == null)
-                throw new InvalidOperationException("missing prefab " + WolfmanPrefab);
+                throw new InvalidOperationException("missing prefab " + prefabPath);
 
             // Core.AddPrefab would wake him before he is configured, and NPC.OnEnable removes him
-            // when the campaign flags call the Wolfman dead. Below an inactive parent he sleeps.
+            // when the campaign flags call that NPC dead. Below an inactive parent he sleeps.
             GameObject go = null;
             var nursery = new GameObject("DWX_Nursery");
             nursery.SetActive(false);
@@ -808,9 +968,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
             {
                 // 90 degrees on X lays the sprite flat, exactly as Location.spawnWolf does.
                 go = UObject.Instantiate(prefab, position, Quaternion.Euler(90f, rotY, 0f), nursery.transform);
-                go.name = WolfmanName;
+                go.name = objectName;
                 if (go.GetComponent<NPC>() == null || go.GetComponent<Character>() == null)
-                    throw new InvalidOperationException(WolfmanPrefab + " carries no NPC or Character");
+                    throw new InvalidOperationException(prefabPath + " carries no NPC or Character");
 
                 Guard("merchant story events", () => SilenceStory(go));
                 PacifyMerchant(go);
@@ -875,6 +1035,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 foreach (var character in go.GetComponentsInChildren<Character>(true))
                 {
                     character.isActive = true;
+                    // Serialized as true on NightTrader and TheThree: they skip hit effects, and their death
+                    // sets a campaign flag and starts a dream transition.
+                    character.isNightTrader = false;
                     character.invulnerable = true;
                     // Character.getHit skips the invulnerable check for bodies with a pre-death stage.
                     character.hasPreDeath = false;
@@ -892,8 +1055,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             {
                 foreach (var npc in go.GetComponentsInChildren<NPC>(true))
                 {
-                    // His own identity keeps him apart from the campaign Wolfman's dead or hostile state.
-                    npc.name = WolfmanName;
+                    // Their own identity keeps them apart from the campaign NPC's dead or hostile state.
+                    npc.name = go.name;
                     npc.disabled = false;
                     npc.standsStill = true;
                     npc.wantsToTrade = true;

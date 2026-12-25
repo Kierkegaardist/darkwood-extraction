@@ -144,6 +144,12 @@ namespace DarkwoodExtraction.Domain.Contracts
         void Cleanup();
     }
 
+    public interface IRaidDropService
+    {
+        bool SpawnSalvagePouch(long sessionGenerationId, string spawnId, string tierId, float worldX, float worldY, float worldZ);
+        void Cleanup();
+    }
+
     public interface ILandmarkReservationRegistry
     {
         bool TryReserve(string landmarkName, string owner);

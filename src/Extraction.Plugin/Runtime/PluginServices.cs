@@ -11,6 +11,12 @@ namespace DarkwoodExtraction.Plugin.Runtime
         public static ICampaignStore CampaignStore { get; set; }
         public static IInventoryBridge InventoryBridge { get; set; }
         public static ITradeService TradeService { get; set; }
+        public static IMerchantRotationService MerchantRotation { get; set; }
+        public static IHideoutUpgradeService Upgrades { get; set; }
+        public static IContractService Contracts { get; set; }
+        public static ILandmarkReservationRegistry Reservations { get; set; }
+        public static IEncounterDirector Encounters { get; set; }
+        public static IRaidDropService Drops { get; set; }
         public static ISectorContainment SectorContainment { get; set; }
         public static ILootService LootService { get; set; }
         public static ILastTransmissionService LastTransmission { get; set; }

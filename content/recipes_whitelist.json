@@ -20,7 +20,8 @@
       "workbenchLevel": 0,
       "ingredients": [
         { "typeId": "wood", "amount": 1, "durabilityFraction": 1.0 },
-        { "typeId": "rag", "amount": 1, "durabilityFraction": 1.0 }
+        { "typeId": "rag", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "matchstick", "amount": 1, "durabilityFraction": 1.0 }
       ],
       "secondaryOutputs": []
     },
@@ -30,18 +31,8 @@
       "requiresWorkbench": true,
       "workbenchLevel": 1,
       "ingredients": [
-        { "typeId": "wood", "amount": 1, "durabilityFraction": 1.0 },
-        { "typeId": "nail", "amount": 2, "durabilityFraction": 1.0 }
-      ],
-      "secondaryOutputs": []
-    },
-    {
-      "outputTypeId": "fabric",
-      "outputAmount": 1,
-      "requiresWorkbench": true,
-      "workbenchLevel": 1,
-      "ingredients": [
-        { "typeId": "rag", "amount": 2, "durabilityFraction": 1.0 }
+        { "typeId": "wood", "amount": 2, "durabilityFraction": 1.0 },
+        { "typeId": "nail", "amount": 10, "durabilityFraction": 1.0 }
       ],
       "secondaryOutputs": []
     },
@@ -54,7 +45,9 @@
         { "typeId": "bandages", "amount": 1, "durabilityFraction": 1.0 },
         { "typeId": "alcohol", "amount": 1, "durabilityFraction": 1.0 }
       ],
-      "secondaryOutputs": []
+      "secondaryOutputs": [
+        { "typeId": "bottle", "amount": 1 }
+      ]
     },
     {
       "outputTypeId": "lockpick",
@@ -74,7 +67,8 @@
       "ingredients": [
         { "typeId": "bottle", "amount": 1, "durabilityFraction": 1.0 },
         { "typeId": "gasoline", "amount": 1, "durabilityFraction": 1.0 },
-        { "typeId": "rag", "amount": 1, "durabilityFraction": 1.0 }
+        { "typeId": "rag", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "matchstick", "amount": 1, "durabilityFraction": 1.0 }
       ],
       "secondaryOutputs": []
     }

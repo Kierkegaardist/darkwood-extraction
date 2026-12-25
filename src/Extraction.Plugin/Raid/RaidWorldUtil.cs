@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Plugin.Hideout;
 using UnityEngine;
 
@@ -49,6 +50,18 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             Player player = Player.Instance;
             return player != null && player.alive && !player.dying;
+        }
+
+        /// <summary>
+        /// True where the mod may place enemies, exits and caches: inside the sector and outside every sealed or
+        /// hidden location. Walkability is a separate check.
+        /// </summary>
+        internal static bool IsValidSpawnPosition(ISectorContainment sector, float x, float z, float margin = 0f)
+        {
+            if (sector == null)
+                return false;
+            BiomeRaidSector biome = sector as BiomeRaidSector;
+            return biome != null ? biome.IsPointValidSpawn(x, z, margin) : sector.IsPointInSector(x, z, margin);
         }
 
         public static float FlatDistance(Vector3 a, Vector3 b)

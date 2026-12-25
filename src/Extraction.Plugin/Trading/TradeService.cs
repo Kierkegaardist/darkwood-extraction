@@ -30,7 +30,13 @@ namespace DarkwoodExtraction.Plugin.Trading
 
         public IReadOnlyList<TraderOfferEntry> GetVisibleOffers() => _core.GetVisibleOffers();
 
-        public int GetSellPrice(SerializedItem item) => EconomyCalculator.GetUnitSellValue(item, _catalog);
+        public MerchantProfileConfig GetActiveMerchant() => _core.GetActiveMerchant();
+
+        /// <summary>The price the present merchant pays, so that what is shown is what a sale credits.</summary>
+        public int GetSellPrice(SerializedItem item) => _core.GetSellPrice(item);
+
+        public int GetSellPriceForMerchant(SerializedItem item, MerchantProfileConfig merchant)
+            => EconomyCalculator.GetSellPriceForMerchant(item, merchant, _catalog);
 
         public int GetBuyPrice(TraderOfferEntry offer) => EconomyCalculator.GetBuyPrice(offer, _catalog);
 

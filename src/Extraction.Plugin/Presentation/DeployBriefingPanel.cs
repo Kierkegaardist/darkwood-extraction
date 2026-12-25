@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
@@ -15,54 +17,109 @@ namespace DarkwoodExtraction.Plugin.Presentation
     /// <summary>Annotated sector map and kit check shown before a raid.</summary>
     internal sealed class DeployBriefingPanel
     {
-        private const float Width = 1240f;
+        private const float Width = 1320f;
+        private const float StripWidth = Width - 80f;
+        private const float StripGap = 14f;
+        private const int ContractLines = 3;
+
+        private sealed class SectorCard
+        {
+            internal string SectorId;
+            internal UButton Button;
+            internal Text Name;
+            internal Text Threat;
+            internal Text Detail;
+            internal GameObject Lock;
+        }
 
         private readonly GameObject _root;
+        private readonly RectTransform _strip;
+        private readonly List<SectorCard> _sectorCards = new List<SectorCard>();
         private readonly Text _sector;
         private readonly Text _conditions;
+        private readonly Text _exits;
+        private readonly Text _description;
+        private readonly Text[] _contracts = new Text[ContractLines];
         private readonly Text _kitValue;
         private readonly Text _liquidity;
         private readonly Text _status;
         private readonly RectTransform _kit;
+        private readonly GameObject _overflowBar;
+        private readonly Text _overflowText;
+        private readonly UButton _overflow;
         private readonly UButton _recovery;
         private readonly UButton _deploy;
         private string _sectorId;
 
         internal DeployBriefingPanel(Transform parent, Action onClose)
         {
-            var card = SovietUiStyle.CreateDocumentCard("DeployBriefing", parent, new Vector2(Width, 860f), "DEPLOYMENT ORDER", "FORM 12\nSIGN BEFORE DEPARTURE");
+            var card = SovietUiStyle.CreateDocumentCard("DeployBriefing", parent, new Vector2(Width, 900f), "DEPLOYMENT ORDER", "FORM 12\nSIGN BEFORE DEPARTURE");
             _root = card.gameObject;
 
+            _strip = SovietUiStyle.TopLeft(SovietUiStyle.NewRect("Sectors", card), 40f, 96f, StripWidth, 102f);
+
+            // Left column: the selected sector and what to do there.
             var map = SovietUiStyle.CreatePanel("Map", card, Color.white, false);
             map.sprite = SovietUiStyle.MapSprite;
-            SovietUiStyle.TopLeft(map.rectTransform, 40f, 104f, 430f, 430f);
-            var stamp = SovietUiStyle.CreateStamp("Secret", map.transform, "RESTRICTED", 26, SovietUiStyle.Crimson, new Vector2(230f, 50f), 11f);
-            SovietUiStyle.Anchor((RectTransform)stamp.transform.parent, new Vector2(0.5f, 0f), new Vector2(40f, 34f), new Vector2(230f, 50f));
+            SovietUiStyle.TopLeft(map.rectTransform, 40f, 212f, 206f, 206f);
+            var stamp = SovietUiStyle.CreateStamp("Secret", map.transform, "RESTRICTED", 20, SovietUiStyle.Crimson, new Vector2(160f, 38f), 11f);
+            SovietUiStyle.Anchor((RectTransform)stamp.transform.parent, new Vector2(0.5f, 0f), new Vector2(12f, 24f), new Vector2(160f, 38f));
 
-            _sector = SovietUiStyle.CreateText("Sector", card, string.Empty, 26, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.TopLeft(_sector.rectTransform, 40f, 550f, 430f, 60f);
-            _conditions = SovietUiStyle.CreateText("Conditions", card, string.Empty, 18, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Normal);
+            _sector = SovietUiStyle.CreateText("Sector", card, string.Empty, 24, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
+            _sector.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.TopLeft(_sector.rectTransform, 262f, 212f, 280f, 60f);
+            _conditions = SovietUiStyle.CreateText("Conditions", card, string.Empty, 17, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Normal);
             _conditions.verticalOverflow = VerticalWrapMode.Truncate;
-            SovietUiStyle.TopLeft(_conditions.rectTransform, 40f, 614f, 430f, 150f);
+            _conditions.lineSpacing = 1.25f;
+            SovietUiStyle.TopLeft(_conditions.rectTransform, 262f, 278f, 280f, 140f);
 
+            _exits = SovietUiStyle.CreateText("Exits", card, string.Empty, 16, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
+            _exits.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.TopLeft(_exits.rectTransform, 40f, 430f, 502f, 64f);
+            _description = SovietUiStyle.CreateText("Description", card, string.Empty, 16, SovietUiStyle.InkFaded, TextAnchor.UpperLeft, FontStyle.Normal);
+            _description.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.TopLeft(_description.rectTransform, 40f, 500f, 502f, 66f);
+
+            var contractHeading = SovietUiStyle.CreateText("ContractHeading", card, "ACTIVE CONTRACTS", 18, SovietUiStyle.Crimson, TextAnchor.UpperLeft, FontStyle.Bold);
+            SovietUiStyle.TopLeft(contractHeading.rectTransform, 40f, 574f, 502f, 24f);
+            for (int i = 0; i < ContractLines; i++)
+            {
+                _contracts[i] = SovietUiStyle.CreateText("Contract" + i, card, string.Empty, 16, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Normal);
+                _contracts[i].verticalOverflow = VerticalWrapMode.Truncate;
+                SovietUiStyle.TopLeft(_contracts[i].rectTransform, 40f, 600f + i * 24f, 502f, 23f);
+            }
+
+            // Right column: what is carried in.
             var heading = SovietUiStyle.CreateText("KitHeading", card, "KIT CARRIED INTO SECTOR — LOST ON DEATH", 20, SovietUiStyle.Crimson, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.TopLeft(heading.rectTransform, 500f, 106f, 700f, 28f);
-            _kit = SovietUiStyle.CreateScrollArea("Kit", card, 500f, 140f, 700f, 394f, 2f);
+            SovietUiStyle.TopLeft(heading.rectTransform, 566f, 212f, 714f, 28f);
+            _kit = SovietUiStyle.CreateScrollArea("Kit", card, 566f, 244f, 714f, 326f, 2f);
 
             _kitValue = SovietUiStyle.CreateText("KitValue", card, string.Empty, 22, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.TopLeft(_kitValue.rectTransform, 500f, 550f, 700f, 30f);
+            SovietUiStyle.TopLeft(_kitValue.rectTransform, 566f, 580f, 714f, 28f);
             _liquidity = SovietUiStyle.CreateText("Liquidity", card, string.Empty, 17, SovietUiStyle.InkFaded, TextAnchor.UpperLeft, FontStyle.Normal);
-            SovietUiStyle.TopLeft(_liquidity.rectTransform, 500f, 584f, 700f, 66f);
+            _liquidity.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.TopLeft(_liquidity.rectTransform, 566f, 612f, 714f, 62f);
+
+            var overflowBar = SovietUiStyle.CreatePanel("Overflow", card, SovietUiStyle.Amber, false);
+            SovietUiStyle.TopLeft(overflowBar.rectTransform, 40f, 682f, StripWidth, 50f);
+            SovietUiStyle.CreateFrame("Rule", overflowBar.transform, SovietUiStyle.Ink);
+            _overflowBar = overflowBar.gameObject;
+            _overflowText = SovietUiStyle.CreateText("Text", overflowBar.transform, string.Empty, 18, SovietUiStyle.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            _overflowText.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.TopLeft(_overflowText.rectTransform, 14f, 2f, 880f, 46f);
+            _overflow = SovietUiStyle.CreateButton("Claim", overflowBar.transform, string.Empty, 18, SovietUiStyle.CharcoalLight, SovietUiStyle.Manila, OnClaimOverflow);
+            SovietUiStyle.TopLeft((RectTransform)_overflow.transform, 924f, 5f, 310f, 40f);
 
             _recovery = SovietUiStyle.CreateButton("Recovery", card, "[ISSUE RECOVERY KIT]", 19, SovietUiStyle.Olive, SovietUiStyle.Manila, OnRecovery);
-            SovietUiStyle.TopLeft((RectTransform)_recovery.transform, 500f, 664f, 330f, 58f);
+            SovietUiStyle.TopLeft((RectTransform)_recovery.transform, 566f, 744f, 340f, 58f);
             _deploy = SovietUiStyle.CreateButton("Deploy", card, "[DEPLOY INTO SECTOR]", 22, SovietUiStyle.Crimson, SovietUiStyle.Manila, OnDeploy);
-            SovietUiStyle.TopLeft((RectTransform)_deploy.transform, 850f, 664f, 350f, 58f);
+            SovietUiStyle.TopLeft((RectTransform)_deploy.transform, 924f, 744f, 356f, 58f);
             var close = SovietUiStyle.CreateButton("Close", card, "[CLOSE]", 19, SovietUiStyle.Newsprint, SovietUiStyle.Ink, onClose);
-            SovietUiStyle.TopLeft((RectTransform)close.transform, 1010f, 776f, 190f, 48f);
+            SovietUiStyle.TopLeft((RectTransform)close.transform, 1090f, 818f, 190f, 48f);
 
             _status = SovietUiStyle.CreateText("Status", card, string.Empty, 18, SovietUiStyle.Crimson, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.TopLeft(_status.rectTransform, 40f, 776f, 950f, 48f);
+            _status.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.TopLeft(_status.rectTransform, 40f, 818f, 1030f, 48f);
             _root.SetActive(false);
         }
 
@@ -80,7 +137,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             _status.text = string.Empty;
             _root.SetActive(true);
-            Fill(profile, raid ?? new RaidDefinition(), recovery ?? new RecoveryEligibilityResult());
+            Fill(profile, SelectedRaid() ?? raid ?? new RaidDefinition(), recovery ?? new RecoveryEligibilityResult());
         }
 
         internal void Hide()
@@ -88,13 +145,38 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _root.SetActive(false);
         }
 
+        /// <summary>Re-reads the campaign after a coordinator action; the status line stays.</summary>
+        internal void RefreshIfOpen()
+        {
+            if (IsVisible)
+                RefreshFromServices();
+        }
+
+        /// <summary>The coordinator owns the selection; null while it has none.</summary>
+        private static RaidDefinition SelectedRaid()
+        {
+            string selected = PluginServices.Coordinator?.SelectedSectorId;
+            return string.IsNullOrEmpty(selected) ? null : PluginServices.Catalog?.FindRaid(selected);
+        }
+
         private void Fill(CampaignProfile profile, RaidDefinition raid, RecoveryEligibilityResult recovery)
         {
             _sectorId = raid.SectorId;
-            _sector.text = raid.DisplayName + " — " + raid.ExpectedChunkCount + " SECTORS";
-            _conditions.text = "DAYLIGHT: " + SovietUiStyle.Clock(raid.DaylightDurationSeconds) + " -> NIGHTFALL\n"
-                + "EXITS:    " + raid.RequiredExtractionCount + "x FIELD RADIO — " + Mathf.RoundToInt(raid.ExtractionDurationSeconds) + "s SIGNAL\n\n"
-                + raid.Description;
+            _sector.text = raid.DisplayName;
+            _conditions.text = "THREAT:   TIER " + raid.ThreatTier + "\n"
+                + "LOOT:     " + raid.LootTierLabel + "\n"
+                + "DAYLIGHT: " + SovietUiStyle.Clock(raid.DaylightDurationSeconds) + "\n"
+                + "AREA:     " + raid.ExpectedChunkCount + " BLOCKS";
+            _exits.text = ExitText(raid);
+            _description.text = raid.Description;
+            FillSectors(profile);
+            FillContracts(profile);
+
+            int overflow = OverflowCount(profile);
+            _overflowBar.SetActive(overflow > 0);
+            _overflow.interactable = overflow > 0;
+            _overflowText.text = "WARNING: " + overflow + (overflow == 1 ? " ITEM DID" : " ITEMS DID") + " NOT FIT AND WAIT IN HOLDING";
+            SovietUiStyle.SetButtonLabel(_overflow, "[CLAIM OVERFLOW (" + overflow + ")]");
 
             SovietUiStyle.Clear(_kit);
             int total = 0;
@@ -120,7 +202,144 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _liquidity.text = liquidity.ToString();
 
             _recovery.interactable = recovery.Eligible;
-            _deploy.interactable = profile != null;
+            _deploy.interactable = profile != null && SectorUnlockPolicy.IsUnlocked(profile, raid);
+        }
+
+        private static string ExitText(RaidDefinition raid)
+        {
+            string text = "EXITS\n" + raid.RequiredExtractionCount + "x FIELD RADIO [" + Mathf.RoundToInt(raid.ExtractionDurationSeconds) + "s]";
+            var shortcut = raid.ShortcutExtract;
+            if (shortcut != null && shortcut.Enabled)
+                text += "\n1x FLARE/GAS SHORTCUT [" + Mathf.RoundToInt(shortcut.DurationSeconds) + "s, LOUDER!]";
+            return text;
+        }
+
+        private void FillSectors(CampaignProfile profile)
+        {
+            var raids = new List<RaidDefinition>();
+            var configured = PluginServices.Catalog?.Raids?.Raids;
+            if (configured != null)
+            {
+                foreach (var raid in configured)
+                {
+                    if (raid != null)
+                        raids.Add(raid);
+                }
+            }
+
+            // Cards are kept between refreshes so a gamepad does not lose its selection.
+            if (_sectorCards.Count != raids.Count)
+            {
+                SovietUiStyle.Clear(_strip);
+                _sectorCards.Clear();
+                float width = (StripWidth - StripGap * (raids.Count - 1)) / Mathf.Max(1, raids.Count);
+                for (int i = 0; i < raids.Count; i++)
+                    _sectorCards.Add(CreateSectorCard(i * (width + StripGap), width));
+            }
+
+            for (int i = 0; i < raids.Count; i++)
+            {
+                var raid = raids[i];
+                var card = _sectorCards[i];
+                bool unlocked = SectorUnlockPolicy.IsUnlocked(profile, raid);
+                bool selected = string.Equals(raid.SectorId, _sectorId, StringComparison.OrdinalIgnoreCase);
+                card.SectorId = raid.SectorId;
+                card.Button.interactable = unlocked;
+                card.Button.targetGraphic.color = selected && unlocked ? SovietUiStyle.Amber : SovietUiStyle.Newsprint;
+                card.Name.text = raid.DisplayName;
+                card.Threat.text = "TIER " + raid.ThreatTier + " — " + SovietUiStyle.Clock(raid.DaylightDurationSeconds) + " DAYLIGHT";
+                card.Detail.text = unlocked ? "LOOT: " + raid.LootTierLabel : SectorUnlockPolicy.FormatRequirement(raid);
+                card.Detail.color = unlocked ? SovietUiStyle.Ink : SovietUiStyle.Crimson;
+                card.Lock.SetActive(!unlocked);
+            }
+        }
+
+        private SectorCard CreateSectorCard(float x, float width)
+        {
+            var card = new SectorCard();
+            card.Button = SovietUiStyle.CreateButton("Sector", _strip, string.Empty, 18, SovietUiStyle.Newsprint, SovietUiStyle.Ink, () => OnSelectSector(card.SectorId));
+            var root = (RectTransform)card.Button.transform;
+            SovietUiStyle.TopLeft(root, x, 0f, width, 102f);
+            card.Name = SovietUiStyle.CreateText("Name", root, string.Empty, 21, SovietUiStyle.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.TopLeft(card.Name.rectTransform, 14f, 8f, width - 160f, 28f);
+            card.Threat = SovietUiStyle.CreateText("Threat", root, string.Empty, 15, SovietUiStyle.Ink, TextAnchor.MiddleLeft, FontStyle.Normal);
+            SovietUiStyle.TopLeft(card.Threat.rectTransform, 14f, 40f, width - 160f, 22f);
+            card.Detail = SovietUiStyle.CreateText("Detail", root, string.Empty, 15, SovietUiStyle.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.TopLeft(card.Detail.rectTransform, 14f, 68f, width - 28f, 24f);
+            var stamp = SovietUiStyle.CreateStamp("Lock", root, "LOCKED", 20, SovietUiStyle.Crimson, new Vector2(124f, 38f), -5f);
+            card.Lock = stamp.transform.parent.gameObject;
+            SovietUiStyle.Anchor((RectTransform)card.Lock.transform, new Vector2(1f, 1f), new Vector2(-12f, -14f), new Vector2(124f, 38f));
+            return card;
+        }
+
+        private void FillContracts(CampaignProfile profile)
+        {
+            var active = ContractText.Active(profile);
+            for (int i = 0; i < ContractLines; i++)
+            {
+                var line = _contracts[i];
+                line.color = SovietUiStyle.InkFaded;
+                line.text = i == 0 && active.Count == 0 ? "— NONE POSTED —" : string.Empty;
+                if (i >= active.Count)
+                    continue;
+                string reason;
+                bool ready = ContractText.CanTurnIn(profile, active[i], out reason);
+                line.color = ready ? SovietUiStyle.Olive : SovietUiStyle.Ink;
+                line.text = (ready ? "[READY] " : "[" + ContractText.Progress(profile, active[i], false) + "/" + active[i].Target + "] ")
+                    + ContractText.Objective(active[i]);
+            }
+        }
+
+        private void OnSelectSector(string sectorId)
+        {
+            var coordinator = PluginServices.Coordinator;
+            if (coordinator == null || string.IsNullOrEmpty(sectorId))
+                return;
+            try
+            {
+                coordinator.SelectSector(sectorId);
+                bool selected = string.Equals(coordinator.SelectedSectorId, sectorId, StringComparison.OrdinalIgnoreCase);
+                RefreshFromServices();
+                SetStatus(selected ? string.Empty : Fallback(coordinator.LastError, "SECTOR REFUSED"), selected);
+            }
+            catch (Exception ex)
+            {
+                ReportFailure("Sector selection", ex);
+            }
+        }
+
+        private void OnClaimOverflow()
+        {
+            var coordinator = PluginServices.Coordinator;
+            if (coordinator == null)
+                return;
+            int before = OverflowCount(coordinator.CurrentProfile);
+            try
+            {
+                coordinator.RequestClaimOverflow();
+                int left = OverflowCount(coordinator.CurrentProfile);
+                RefreshFromServices();
+                if (left < before)
+                    SetStatus(left == 0 ? "OVERFLOW CLAIMED" : "OVERFLOW PARTLY CLAIMED — " + left + " STILL IN HOLDING", true);
+                else
+                    SetStatus(Fallback(coordinator.LastError, "NO ROOM — FREE SOME STASH SLOTS FIRST"), false);
+            }
+            catch (Exception ex)
+            {
+                ReportFailure("Overflow claim", ex);
+            }
+        }
+
+        /// <summary>Counts single items, not stacks, so claiming a part of a stack shows as progress.</summary>
+        private static int OverflowCount(CampaignProfile profile)
+        {
+            return profile?.OverflowItems != null ? InventoryOperations.CountItems(profile.OverflowItems) : 0;
+        }
+
+        private void SetStatus(string text, bool ok)
+        {
+            _status.color = ok ? SovietUiStyle.Olive : SovietUiStyle.Crimson;
+            _status.text = text;
         }
 
         private int AddItems(string place, SerializedInventory inventory, ref int total)
@@ -167,9 +386,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 coordinator.RequestClaimRecoveryKit();
                 var profile = coordinator.CurrentProfile;
                 bool issued = profile != null && !string.IsNullOrEmpty(profile.ActiveRecoveryKitId) && profile.ActiveRecoveryKitId != before;
-                RefreshFromServices(coordinator.CurrentProfile);
-                _status.color = issued ? SovietUiStyle.Olive : SovietUiStyle.Crimson;
-                _status.text = issued ? "RECOVERY KIT ISSUED" : Fallback(coordinator.LastError, "RECOVERY KIT REFUSED");
+                RefreshFromServices();
+                SetStatus(issued ? "RECOVERY KIT ISSUED" : Fallback(coordinator.LastError, "RECOVERY KIT REFUSED"), issued);
             }
             catch (Exception ex)
             {
@@ -177,11 +395,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
         }
 
-        private void RefreshFromServices(CampaignProfile profile)
+        private void RefreshFromServices()
         {
             var trade = PluginServices.TradeService;
-            var raid = PluginServices.Catalog != null ? PluginServices.Catalog.FindRaid(_sectorId) : null;
-            Fill(profile, raid ?? new RaidDefinition(), trade != null ? trade.CheckRecoveryEligibility() : new RecoveryEligibilityResult());
+            var raid = SelectedRaid() ?? PluginServices.Catalog?.FindRaid(_sectorId);
+            Fill(PluginServices.Coordinator?.CurrentProfile, raid ?? new RaidDefinition(),
+                trade?.CheckRecoveryEligibility() ?? new RecoveryEligibilityResult());
         }
 
         private void OnDeploy()
@@ -198,8 +417,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 if (coordinator.Phase != SessionPhase.Hideout)
                     return;
                 _deploy.interactable = true;
-                _status.color = SovietUiStyle.Crimson;
-                _status.text = Fallback(coordinator.LastError, "DEPLOYMENT REFUSED");
+                SetStatus(Fallback(coordinator.LastError, "DEPLOYMENT REFUSED"), false);
             }
             catch (Exception ex)
             {
@@ -210,8 +428,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void ReportFailure(string what, Exception ex)
         {
-            _status.color = SovietUiStyle.Crimson;
-            _status.text = (what + " failed: " + ex.Message).ToUpperInvariant();
+            SetStatus((what + " failed: " + ex.Message).ToUpperInvariant(), false);
             PluginServices.Diagnostics?.LogError("[DeployBriefing] " + what + " failed: " + ex);
         }
 
@@ -258,6 +475,107 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (entry != null && entry.HasAmmo)
                 text += "  " + ammo + "/" + entry.MaxAmmo + " RDS";
             return text;
+        }
+
+        /// <summary>Units held in the given inventories that may be spent; issued recovery gear never counts.</summary>
+        internal static int CountOwned(string typeId, params SerializedInventory[] inventories)
+        {
+            var entry = PluginServices.Catalog != null ? PluginServices.Catalog.FindItem(typeId) : null;
+            bool checkGasDurability = entry != null && !entry.IgnoreDurabilityInValue && entry.NominalDurability > 0f
+                && string.Equals(entry.TypeId, "gasoline", StringComparison.OrdinalIgnoreCase);
+            float minGasDurability = checkGasDurability ? entry.NominalDurability * 0.5f : 0f;
+
+            int count = 0;
+            foreach (var inventory in inventories)
+            {
+                if (inventory == null || inventory.Slots == null)
+                    continue;
+                foreach (var slot in inventory.Slots)
+                {
+                    var item = slot != null ? slot.Item : null;
+                    if (item == null || item.IsRecipe || item.Origin == ItemOrigin.IssuedRecovery
+                        || !string.Equals(item.TypeId, typeId, StringComparison.Ordinal))
+                        continue;
+                    if (checkGasDurability && item.Durability >= 0f && item.Durability < minGasDurability)
+                        continue;
+                    count += Mathf.Max(0, item.Amount);
+                }
+            }
+            return count;
+        }
+    }
+
+    /// <summary>Contract wording shared by the briefing and the merchant dossier.</summary>
+    internal static class ContractText
+    {
+        /// <summary>Unclaimed contracts. A failing board is logged and reads as empty, so it cannot block a deployment.</summary>
+        internal static List<ContractProgressEntry> Active(CampaignProfile profile)
+        {
+            var result = new List<ContractProgressEntry>();
+            var service = PluginServices.Contracts;
+            if (service == null || profile == null)
+                return result;
+            try
+            {
+                var active = service.GetActiveContracts(profile);
+                if (active == null)
+                    return result;
+                foreach (var entry in active)
+                {
+                    if (entry != null && !entry.Claimed)
+                        result.Add(entry);
+                }
+            }
+            catch (Exception ex)
+            {
+                PluginServices.Diagnostics?.LogError("[Presentation] Reading contracts failed: " + ex);
+            }
+            return result;
+        }
+
+        internal static bool CanTurnIn(CampaignProfile profile, ContractProgressEntry entry, out string reason)
+        {
+            reason = string.Empty;
+            IContractService service = PluginServices.Contracts;
+            return service != null && service.CanTurnIn(profile, entry, out reason);
+        }
+
+        internal static ContractDefinition Definition(ContractProgressEntry entry)
+        {
+            return PluginServices.Catalog?.FindContract(entry.ContractId);
+        }
+
+        /// <summary>Recorded progress, or for deliveries the matching goods already in the stash.</summary>
+        internal static int Progress(CampaignProfile profile, ContractProgressEntry entry, bool ready)
+        {
+            if (ready || entry.Completed)
+                return entry.Target;
+            int progress = entry.Progress;
+            var definition = Definition(entry);
+            if (definition != null && definition.Kind == ContractObjectiveKind.DeliverItems && profile != null && profile.HomeInventory != null)
+                progress = Mathf.Max(progress, ItemText.CountOwned(definition.TargetItemTypeId, profile.HomeInventory.Stash));
+            return Mathf.Clamp(progress, 0, entry.Target);
+        }
+
+        internal static string Objective(ContractProgressEntry entry)
+        {
+            var definition = Definition(entry);
+            if (definition == null)
+                return entry.ContractId.ToUpperInvariant();
+            string sector = string.IsNullOrEmpty(definition.SectorId) ? null : PluginServices.Catalog?.FindRaid(definition.SectorId)?.DisplayName;
+            string where = string.IsNullOrEmpty(sector) ? string.Empty : " IN " + sector;
+            switch (definition.Kind)
+            {
+                case ContractObjectiveKind.DeliverItems: return "DELIVER " + entry.Target + "x " + ItemText.Name(definition.TargetItemTypeId).ToUpperInvariant();
+                case ContractObjectiveKind.ExtractSector: return "EXTRACT FROM " + (string.IsNullOrEmpty(sector) ? "ANY SECTOR" : sector);
+                case ContractObjectiveKind.EliminateAny: return "ELIMINATE " + entry.Target + " HOSTILES" + where;
+                case ContractObjectiveKind.EliminateScavs: return "ELIMINATE " + entry.Target + " SCAVS" + where;
+                case ContractObjectiveKind.EliminateMutants: return "ELIMINATE " + entry.Target + " MUTANTS" + where;
+                case ContractObjectiveKind.EliminateHvt: return "DEFEAT A SECTOR HVT" + where;
+                case ContractObjectiveKind.LootLastTransmission: return "OPEN A LAST TRANSMISSION CACHE" + where;
+                case ContractObjectiveKind.ExtractNightfall: return "EXTRACT AFTER NIGHTFALL" + where;
+                default: return definition.Title;
+            }
         }
     }
 }

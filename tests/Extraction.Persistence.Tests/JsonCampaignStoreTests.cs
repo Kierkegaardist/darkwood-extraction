@@ -38,8 +38,14 @@ namespace DarkwoodExtraction.Persistence.Tests
             Assert.Equal(250, profile.Credits);
             Assert.Equal(new[] { "plank_nails", "bandages", "torch" }, profile.HomeInventory.Hotbar.Slots.Select(s => s.Item.TypeId));
             Assert.Equal("rag", Assert.Single(profile.HomeInventory.PlayerInventory.Slots).Item.TypeId);
-            Assert.Equal(3, profile.HomeInventory.Stash.Slots.Count);
-            Assert.Equal(54, profile.HomeInventory.Stash.Capacity);
+            Assert.Equal(_catalog.Balance.StarterStash.Count, profile.HomeInventory.Stash.Slots.Count);
+            Assert.Equal(24, profile.HomeInventory.Stash.Capacity);
+            Assert.Equal(12, profile.HomeInventory.PlayerInventory.Capacity);
+            Assert.Equal(3, profile.HomeInventory.Hotbar.Capacity);
+            Assert.Equal(2, profile.SchemaVersion);
+            Assert.Equal("wolfman", profile.MerchantState.ActiveMerchantId);
+            Assert.Equal(1, profile.Upgrades.WorkbenchLevel);
+            Assert.Equal(0, profile.Upgrades.SmugglerStashLevel);
             Assert.All(InventoryOperations.EnumerateItems(profile.HomeInventory), i => Assert.Equal(ItemOrigin.Starter, i.Origin));
             Assert.True(File.Exists(Main));
         }
@@ -295,7 +301,7 @@ namespace DarkwoodExtraction.Persistence.Tests
         [Fact]
         public void ANewerCampaignWithoutABackupIsKeptAndLoadingFails()
         {
-            const string newer = "{ \"SchemaVersion\": 2, \"CampaignRevision\": 9 }";
+            const string newer = "{ \"SchemaVersion\": 3, \"CampaignRevision\": 9 }";
             Directory.CreateDirectory(_dir);
             File.WriteAllText(Main, newer);
 
@@ -308,7 +314,7 @@ namespace DarkwoodExtraction.Persistence.Tests
         [Fact]
         public void ANewerBackupIsKeptBeforeItIsRotatedAway()
         {
-            const string newer = "{ \"SchemaVersion\": 2 }";
+            const string newer = "{ \"SchemaVersion\": 3 }";
             Open().ApplyProfileMutation(AddCredit, 1);
             File.WriteAllText(Previous, newer);
             var store = Open();

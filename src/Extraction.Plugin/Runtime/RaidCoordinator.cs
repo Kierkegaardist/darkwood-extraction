@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
+using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Darkwood.SaveIsolation;
 using DarkwoodExtraction.Plugin.Darkwood.World;
+using DarkwoodExtraction.Plugin.Presentation;
 using Newtonsoft.Json;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -42,6 +44,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             public string ExtractionPointName = string.Empty;
             public string FailureReason = string.Empty;
             public bool CapturedDurably;
+            public CapturedRaidFacts Facts;
         }
 
         private sealed class PendingExtraction
@@ -69,6 +72,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
         private float _previousDaylight;
         private string _bannerText = string.Empty;
         private float _bannerUntil;
+        private string _selectedSectorId = string.Empty;
+        private string _contractToastText = string.Empty;
+        private float _contractToastUntil;
+        private readonly HashSet<string> _toastedContracts = new HashSet<string>(StringComparer.Ordinal);
 
         public RaidCoordinator(IDiagnosticsService diagnostics)
         {
@@ -84,6 +91,33 @@ namespace DarkwoodExtraction.Plugin.Runtime
         public RaidSummaryReport PendingSummary { get; private set; }
         public string LastError { get; private set; } = string.Empty;
         public bool SettlementRetryPending { get; private set; }
+
+        public string SelectedSectorId
+        {
+            get
+            {
+                var raids = PluginServices.Catalog?.Raids?.Raids;
+                if (raids == null || raids.Count == 0)
+                    return string.Empty;
+                var profile = CurrentProfile;
+                if (!string.IsNullOrEmpty(_selectedSectorId))
+                {
+                    var chosen = raids.FirstOrDefault(r =>
+                        r != null && string.Equals(r.SectorId, _selectedSectorId, StringComparison.OrdinalIgnoreCase));
+                    if (chosen != null && SectorUnlockPolicy.IsUnlocked(profile, chosen))
+                        return chosen.SectorId;
+                }
+                var dryMeadow = raids.FirstOrDefault(r =>
+                    r != null && string.Equals(r.SectorId, "dry_meadow", StringComparison.OrdinalIgnoreCase)
+                    && SectorUnlockPolicy.IsUnlocked(profile, r));
+                if (dryMeadow != null)
+                    return dryMeadow.SectorId;
+                var firstUnlocked = raids.FirstOrDefault(r => r != null && SectorUnlockPolicy.IsUnlocked(profile, r));
+                if (firstUnlocked != null)
+                    return firstUnlocked.SectorId;
+                return raids[0]?.SectorId ?? string.Empty;
+            }
+        }
 
         public bool SaveIsolationVerified
         {
@@ -154,6 +188,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             }
 
             LastError = string.Empty;
+            EnsureContractsPersisted();
             HideMenuOverlay();
             if (recovery != null)
             {
@@ -177,6 +212,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             }
 
             PendingSummary = null;
+            EnsureContractsPersisted();
             Present(p => p.HideDebrief());
             BeginHideoutLoad();
         }
@@ -329,7 +365,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
         public void RequestClaimRecoveryKit()
         {
             if (Phase != SessionPhase.Hideout || SettlementRetryPending)
+            {
+                ExplainHideoutRefusal();
                 return;
+            }
             try
             {
                 var result = PluginServices.TradeService.ClaimRecoveryKit();
@@ -345,24 +384,208 @@ namespace DarkwoodExtraction.Plugin.Runtime
             ShowDeployBriefing();
         }
 
-        // ---------------------------------------------------------------- deployment
-
-        public void RequestDeploy(string sectorId)
+        public void SelectSector(string sectorId)
         {
-            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
-                return;
-
-            var raid = PluginServices.Catalog.FindRaid(sectorId);
+            var raid = FindExactRaid(sectorId);
             if (raid == null)
             {
                 SetError("Unknown sector '" + sectorId + "'.");
                 return;
             }
+            if (!SectorUnlockPolicy.IsUnlocked(CurrentProfile, raid))
+            {
+                SetError(raid.DisplayName + " " + SectorUnlockPolicy.FormatRequirement(raid) + ".");
+                return;
+            }
+            _selectedSectorId = raid.SectorId;
+            LastError = string.Empty;
+        }
+
+        public void RequestCallMerchant(string merchantId)
+        {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            CommitBeforePanel();
+            try
+            {
+                var result = PluginServices.MerchantRotation.CallMerchant(merchantId);
+                if (result == null || !result.Success)
+                {
+                    SetError(result != null ? result.Message : "Could not reach merchant.");
+                }
+                else
+                {
+                    LastError = string.Empty;
+                    Guarded("merchant.swap", () => PluginServices.Hideout?.RefreshActiveMerchant());
+                    TellPlayer(result.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Radio call-in failed: " + ex.Message);
+            }
+            RefreshOpenPanels();
+        }
+
+        public void RequestPurchaseUpgrade(string upgradeId)
+        {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            if (!SyncHideoutBeforeMutation("upgrade"))
+            {
+                RefreshOpenPanels();
+                return;
+            }
+            try
+            {
+                var result = PluginServices.Upgrades.PurchaseUpgrade(upgradeId);
+                if (result == null || !result.Success)
+                {
+                    SetError(result != null ? result.Message : "Upgrade refused.");
+                }
+                else
+                {
+                    LastError = string.Empty;
+                    if (ReapplyHomeAfterMutation(true))
+                        TellPlayer(result.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Upgrade failed: " + ex.Message);
+            }
+            RefreshOpenPanels();
+        }
+
+        public void RequestTurnInContract(string contractInstanceId)
+        {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            if (!SyncHideoutBeforeMutation("contract turn-in"))
+            {
+                RefreshOpenPanels();
+                return;
+            }
+            try
+            {
+                var result = PluginServices.Contracts.TurnInContract(contractInstanceId);
+                if (result == null || !result.Success)
+                {
+                    SetError(result != null ? result.Message : "Contract turn-in refused.");
+                }
+                else
+                {
+                    LastError = string.Empty;
+                    if (ReapplyHomeAfterMutation(false))
+                        TellPlayer(result.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Contract turn-in failed: " + ex.Message);
+            }
+            RefreshOpenPanels();
+        }
+
+        public void RequestRerollContract(string contractInstanceId)
+        {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            try
+            {
+                var result = PluginServices.Contracts.RerollContract(contractInstanceId);
+                if (result == null || !result.Success)
+                {
+                    SetError(result != null ? result.Message : "Contract reroll refused.");
+                }
+                else
+                {
+                    LastError = string.Empty;
+                    TellPlayer(result.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Contract reroll failed: " + ex.Message);
+            }
+            RefreshOpenPanels();
+        }
+
+        public void RequestClaimOverflow()
+        {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            if (!SyncHideoutBeforeMutation("overflow claim"))
+            {
+                RefreshOpenPanels();
+                return;
+            }
+            try
+            {
+                var result = PluginServices.Upgrades.ClaimOverflowItems();
+                if (result == null || !result.Success)
+                {
+                    SetError(result != null ? result.Message : "No overflow items moved.");
+                }
+                else
+                {
+                    LastError = string.Empty;
+                    if (ReapplyHomeAfterMutation(false))
+                        TellPlayer(result.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Overflow claim failed: " + ex.Message);
+            }
+            RefreshOpenPanels();
+        }
+
+        // ---------------------------------------------------------------- deployment
+
+        public void RequestDeploy(string sectorId)
+        {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+
+            var raid = FindExactRaid(sectorId);
+            if (raid == null)
+            {
+                SetError("Unknown sector '" + sectorId + "'.");
+                return;
+            }
+            if (!SectorUnlockPolicy.IsUnlocked(CurrentProfile, raid))
+            {
+                SetError(raid.DisplayName + " " + SectorUnlockPolicy.FormatRequirement(raid) + ".");
+                ShowDeployBriefing();
+                return;
+            }
+            _selectedSectorId = raid.SectorId;
 
             SetPhase(SessionPhase.PreparingDeployment);
             try
             {
+                EnsureContractsPersisted();
                 var bridge = PluginServices.InventoryBridge;
+                RetryFailedHomeApply();
                 // Resolved before the stability check because an item on the cursor is itself unstable state.
                 if (!bridge.ResolveCursorHeldItem())
                     throw new InvalidOperationException("Put down the item you are holding first.");
@@ -434,9 +657,13 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 player.teleportTo(spawn, player.transform.rotation);
                 Singleton<WorldGrid>.Instance.refreshPosition(spawn, true, true);
 
+                PluginServices.Reservations?.Clear();
+                PluginServices.LootService.ConfigureForSector(raid);
                 PluginServices.LootService.InitializeForSession(gen, _worldSeed);
                 if (!PluginServices.Extracts.SetupExtractsForSession(gen, raid, _worldSeed, sector, out error))
                     throw new InvalidOperationException("Extraction points could not be placed: " + error);
+                PluginServices.Encounters?.InitializeForSession(gen, raid, _worldSeed, sector, PluginServices.Reservations);
+                RequireMandatoryPlacements(raid);
                 PluginServices.RaidClock.StartRaidClock(gen, raid);
                 PluginServices.Threats.InitializeForSession(gen, raid, sector);
                 PluginServices.LastTransmission.InitializeForSession(
@@ -445,6 +672,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 var run = CurrentProfile.ActiveRun;
                 PluginServices.InventoryBridge.ApplyRaidLoadout(run.DeployedLoadout);
                 PluginServices.InventoryBridge.EnsureLiveInventoryTracking();
+                PluginServices.Hideout?.ApplyHideoutStatsProjection();
+                player.setHealth(player.maxHealth);
+                player.stamina = player.maxStamina;
                 RequireSaveIsolation();
                 RequireDeployablePlayer();
                 // Last fallible step: the store can refund a Prepared run but not an Active one.
@@ -507,6 +737,19 @@ namespace DarkwoodExtraction.Plugin.Runtime
             return "Save isolation failed: " + (string.IsNullOrEmpty(SaveIsolationState.FailureReason)
                 ? "the native save paths could not be verified"
                 : SaveIsolationState.FailureReason);
+        }
+
+        /// <summary>The briefing promises these, so a raid without them is refunded instead of started.</summary>
+        private static void RequireMandatoryPlacements(RaidDefinition raid)
+        {
+            if (raid.ShortcutExtract != null && raid.ShortcutExtract.Enabled
+                && PluginServices.Extracts is DarkwoodExtraction.Plugin.Extraction.ExtractionService extSvc
+                && !extSvc.MandatoryShortcutPlaced)
+                throw new InvalidOperationException("Mandatory shortcut extract could not be placed in " + raid.DisplayName + ".");
+            if (raid.HvtBoss != null && raid.HvtBoss.Enabled
+                && PluginServices.Encounters is DarkwoodExtraction.Plugin.Raid.EncounterDirector encDir
+                && !encDir.HvtPlaced)
+                throw new InvalidOperationException("Mandatory sector HVT could not be placed in " + raid.DisplayName + ".");
         }
 
         private static void RequireDeployablePlayer()
@@ -695,8 +938,36 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         public void NotifyLastTransmissionLooted(long sessionGenerationId)
         {
-            if (IsSessionCurrent(sessionGenerationId) && Phase == SessionPhase.InRaid)
-                _lootedLastTransmission = true;
+            if (!IsSessionCurrent(sessionGenerationId) || Phase != SessionPhase.InRaid)
+                return;
+            _lootedLastTransmission = true;
+            ToastCompletedContracts(ContractObjectiveKind.LootLastTransmission, 1);
+        }
+
+        public void NotifyEnemyKilled(long sessionGenerationId, string category, bool isHvt, string hvtName)
+        {
+            if (!IsSessionCurrent(sessionGenerationId) || Phase != SessionPhase.InRaid)
+                return;
+            if (isHvt)
+            {
+                ShowBanner("HVT ELIMINATED: " + (string.IsNullOrEmpty(hvtName) ? "TARGET DOWN" : hvtName.ToUpperInvariant()));
+            }
+            var facts = PluginServices.Encounters?.CapturedFacts;
+            if (facts == null)
+                return;
+            ToastCompletedContracts(ContractObjectiveKind.EliminateAny, facts.PlayerAttributedKills);
+            ToastCompletedContracts(ContractObjectiveKind.EliminateScavs, facts.ScavKills);
+            ToastCompletedContracts(ContractObjectiveKind.EliminateMutants, facts.MutantKills);
+            if (facts.HvtDefeated)
+                ToastCompletedContracts(ContractObjectiveKind.EliminateHvt, 1);
+        }
+
+        public void NotifyContractToast(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return;
+            _contractToastText = text;
+            _contractToastUntil = Time.realtimeSinceStartup + 5f;
         }
 
         public void HandleInteraction(InteractionKind kind, string targetId, long sessionGenerationId)
@@ -719,7 +990,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 }
                 else if (Phase == SessionPhase.InRaid && PlayerPhase == PlayerPhase.Alive)
                 {
-                    if (kind == InteractionKind.ExtractionRadio)
+                    if (kind == InteractionKind.ExtractionRadio || kind == InteractionKind.ShortcutExtract)
                         PluginServices.Extracts.TryStartExtraction(sessionGenerationId, targetId);
                     else if (kind == InteractionKind.LastTransmissionCache)
                         PluginServices.LastTransmission.OnCacheInteracted(sessionGenerationId, targetId);
@@ -735,15 +1006,28 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 return;
 
             var run = CurrentProfile?.ActiveRun;
+            var reachedNightfall = LightPhase == LightPhase.Night;
+            var lootedTransmission = _lootedLastTransmission || LastTransmissionLooted();
+            var facts = PluginServices.Encounters?.CapturedFacts?.Clone() ?? new CapturedRaidFacts();
+            facts.SectorId = ActiveRaid != null ? ActiveRaid.SectorId : (run != null ? run.SectorId : string.Empty);
+            facts.NightfallReached |= reachedNightfall;
+            facts.LastTransmissionIntercepted |= lootedTransmission;
+            facts.ExtractionKind = outcome == RunOutcomeKind.Extracted
+                ? (PluginServices.Extracts != null && PluginServices.Extracts.ActivePointKind == ExtractionPointKind.ConditionalShortcut
+                    ? "shortcut"
+                    : "radio")
+                : string.Empty;
+
             _settlement = new PendingSettlement
             {
                 RunId = run != null ? run.RunId : string.Empty,
                 Outcome = outcome,
                 SurvivalSeconds = PluginServices.RaidClock.ElapsedSeconds,
-                ReachedNightfall = LightPhase == LightPhase.Night,
-                LootedLastTransmission = _lootedLastTransmission || LastTransmissionLooted(),
+                ReachedNightfall = reachedNightfall,
+                LootedLastTransmission = lootedTransmission,
                 ExtractionPointName = extractPointName ?? string.Empty,
-                FailureReason = reason ?? string.Empty
+                FailureReason = reason ?? string.Empty,
+                Facts = facts
             };
 
             SetPhase(SessionPhase.SettlingRaid);
@@ -792,9 +1076,19 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 var run = store.Current.ActiveRun;
                 if (run != null && run.RunId == pending.RunId && run.Status < RunLedgerStatus.OutcomeCaptured)
                 {
-                    store.CaptureOutcome(pending.RunId, pending.Outcome, pending.Survivors,
-                        pending.SurvivalSeconds, pending.ReachedNightfall, pending.LootedLastTransmission,
-                        pending.ExtractionPointName, pending.FailureReason, store.Current.CampaignRevision);
+                    // Facts and outcome go to disk in one write; a refunded deployment passes no facts.
+                    if (store is DarkwoodExtraction.Persistence.JsonCampaignStore jsonStore)
+                    {
+                        jsonStore.CaptureOutcomeWithFacts(pending.RunId, pending.Outcome, pending.Survivors, pending.Facts,
+                            pending.SurvivalSeconds, pending.ReachedNightfall, pending.LootedLastTransmission,
+                            pending.ExtractionPointName, pending.FailureReason, store.Current.CampaignRevision);
+                    }
+                    else
+                    {
+                        store.CaptureOutcome(pending.RunId, pending.Outcome, pending.Survivors,
+                            pending.SurvivalSeconds, pending.ReachedNightfall, pending.LootedLastTransmission,
+                            pending.ExtractionPointName, pending.FailureReason, store.Current.CampaignRevision);
+                    }
                 }
                 pending.CapturedDurably = true;
                 // Returns the original report if this run was already settled, and throws if it is unknown.
@@ -919,6 +1213,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 return;
             }
 
+            TickWhileInRaid(gen, "encounters", () => PluginServices.Encounters?.Tick(gen, LightPhase, delta));
             TickWhileInRaid(gen, "threats", () => PluginServices.Threats.Tick(
                 gen, LightPhase, PluginServices.RaidClock.ElapsedNightSeconds, delta));
             TickWhileInRaid(gen, "transmission", () => PluginServices.LastTransmission.Tick(
@@ -955,6 +1250,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 bannerLeft = transmission.BannerRemainingSeconds;
             }
 
+            var toastLeft = Mathf.Max(0f, _contractToastUntil - Time.realtimeSinceStartup);
+            var encounters = PluginServices.Encounters;
+
             return new RaidHudSnapshot
             {
                 SectorDisplayName = ActiveRaid.DisplayName,
@@ -972,6 +1270,11 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 PlayerInActiveExtractZone = points.Any(p => p.IsActiveSignal && p.PlayerInsideZone),
                 WarningBannerText = banner ?? string.Empty,
                 WarningBannerRemainingSeconds = bannerLeft,
+                ContractToastText = toastLeft > 0f ? _contractToastText : string.Empty,
+                ContractToastRemainingSeconds = toastLeft,
+                SessionKills = encounters?.CapturedFacts != null ? encounters.CapturedFacts.PlayerAttributedKills : 0,
+                ShortcutAvailable = points.Any(p => p.Kind == ExtractionPointKind.ConditionalShortcut),
+                HvtIntel = encounters?.HvtIntel ?? new HvtIntelState(),
                 Extracts = points,
                 LastTransmission = transmission
             };
@@ -1163,8 +1466,134 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         private void ShowDeployBriefing()
         {
-            Present(p => p.ShowDeployBriefing(CurrentProfile, PluginServices.Catalog.FindRaid("silent_forest"),
+            Present(p => p.ShowDeployBriefing(CurrentProfile, ResolveSelectedRaid(),
                 PluginServices.TradeService.CheckRecoveryEligibility()));
+        }
+
+        private RaidDefinition ResolveSelectedRaid()
+        {
+            var id = SelectedSectorId;
+            return string.IsNullOrEmpty(id) ? null : PluginServices.Catalog?.FindRaid(id);
+        }
+
+        private static RaidDefinition FindExactRaid(string sectorId)
+        {
+            if (string.IsNullOrEmpty(sectorId))
+                return null;
+            var raids = PluginServices.Catalog?.Raids?.Raids;
+            return raids?.FirstOrDefault(r =>
+                r != null && string.Equals(r.SectorId, sectorId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private void EnsureContractsPersisted()
+        {
+            var profile = CurrentProfile;
+            if (profile == null || profile.ActiveRun != null || PluginServices.Contracts == null)
+                return;
+            Guarded("contracts.populate", () =>
+            {
+                var probe = profile.Clone();
+                PluginServices.Contracts.EnsureContractsPopulated(probe);
+                var before = JsonConvert.SerializeObject(profile.Contracts?.ActiveContracts);
+                var after = JsonConvert.SerializeObject(probe.Contracts?.ActiveContracts);
+                if (before == after)
+                    return;
+                PluginServices.CampaignStore.ApplyProfileMutation(p =>
+                {
+                    PluginServices.Contracts.EnsureContractsPopulated(p);
+                    return p;
+                }, profile.CampaignRevision);
+            });
+        }
+
+        /// <summary>Replaces whatever an earlier action left in LastError, because the panels show it.</summary>
+        private void ExplainHideoutRefusal()
+        {
+            if (SettlementRetryPending)
+                LastError = "Wait until the pending raid settles.";
+            else if (Phase != SessionPhase.Hideout)
+                LastError = "This is only available in the hideout.";
+            else
+                LastError = "Hideout inventory is not synced yet \u2014 open stash to refresh.";
+        }
+
+        /// <summary>Until an earlier failed refresh is made up for, the bridge refuses every capture.</summary>
+        private static void RetryFailedHomeApply()
+        {
+            (PluginServices.InventoryBridge as DarkwoodExtraction.Plugin.Darkwood.Inventory.DarkwoodInventoryBridge)?.RetryFailedHomeApply();
+        }
+
+        private bool SyncHideoutBeforeMutation(string actionName)
+        {
+            Guarded("home.retry", RetryFailedHomeApply);
+            Guarded("cursor", () => PluginServices.InventoryBridge.ResolveCursorHeldItem());
+            string reason;
+            if (TryCommitHideoutInventory(out reason))
+                return true;
+            SetError("Cannot " + actionName + ": " + reason);
+            return false;
+        }
+
+        /// <summary>
+        /// Shows the saved campaign in the live inventory. The save has already succeeded, so a failure here is
+        /// reported as a refresh problem and never thrown; the bridge refuses captures until a later retry works.
+        /// </summary>
+        private bool ReapplyHomeAfterMutation(bool applyStats)
+        {
+            if (!TryShowCommittedHome("first attempt") && !TryShowCommittedHome("retry"))
+            {
+                SetError("Saved, but live inventory could not refresh \u2014 open stash to sync.");
+                TellPlayer(LastError);
+                return false;
+            }
+            if (applyStats)
+                Guarded("stats projection", () => PluginServices.Hideout?.ApplyHideoutStatsProjection());
+            return true;
+        }
+
+        private bool TryShowCommittedHome(string attempt)
+        {
+            try
+            {
+                var bridge = PluginServices.InventoryBridge;
+                var profile = CurrentProfile;
+                bridge.ApplyHomeInventory(profile.HomeInventory);
+                _committedHome = JsonConvert.SerializeObject(bridge.CaptureHomeInventory());
+                _committedHomeRevision = profile.CampaignRevision;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _diagnostics.LogError("[Coordinator] Saved, but the hideout inventory could not be refreshed (" + attempt + "): " + ex);
+                return false;
+            }
+        }
+
+        private void RefreshOpenPanels()
+        {
+            Guarded("presentation.refresh", () =>
+                (PluginServices.Presentation as RaidPresentationController)?.RefreshOpenPanels());
+        }
+
+        private void ToastCompletedContracts(ContractObjectiveKind kind, int delta)
+        {
+            if (delta <= 0)
+                return;
+            var contracts = CurrentProfile?.Contracts?.ActiveContracts;
+            var catalog = PluginServices.Catalog;
+            if (contracts == null || catalog == null)
+                return;
+            foreach (var entry in contracts)
+            {
+                if (entry == null || entry.Claimed || entry.Completed)
+                    continue;
+                var def = catalog.FindContract(entry.ContractId);
+                if (def == null || def.Kind != kind)
+                    continue;
+                var target = Math.Max(1, entry.Target);
+                if (entry.Progress + delta >= target && _toastedContracts.Add(entry.InstanceId))
+                    NotifyContractToast("CONTRACT OBJECTIVE MET: " + def.Title);
+            }
         }
 
         private void NextGeneration()
@@ -1186,6 +1615,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
             _lootedLastTransmission = false;
             _bannerText = string.Empty;
             _bannerUntil = 0f;
+            _contractToastText = string.Empty;
+            _contractToastUntil = 0f;
+            _toastedContracts.Clear();
             _previousDaylight = 0f;
             ActiveRaid = null;
             LightPhase = LightPhase.Day;
@@ -1203,8 +1635,11 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Guarded("cleanup.clock", () => PluginServices.RaidClock?.Stop());
             Guarded("cleanup.extracts", () => PluginServices.Extracts?.Cleanup());
             Guarded("cleanup.transmission", () => PluginServices.LastTransmission?.Cleanup());
+            Guarded("cleanup.encounters", () => PluginServices.Encounters?.Cleanup());
+            Guarded("cleanup.drops", () => PluginServices.Drops?.Cleanup());
             Guarded("cleanup.threats", () => PluginServices.Threats?.Cleanup());
             Guarded("cleanup.loot", () => PluginServices.LootService?.Cleanup());
+            Guarded("cleanup.reservations", () => PluginServices.Reservations?.Clear());
             Guarded("cleanup.sector", () => PluginServices.SectorContainment?.Cleanup());
             Present(p =>
             {

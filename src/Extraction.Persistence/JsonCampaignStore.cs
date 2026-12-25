@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -43,6 +44,10 @@ namespace DarkwoodExtraction.Persistence
     /// </summary>
     public sealed class JsonCampaignStore : ICampaignStore, IDisposable
     {
+        private const int LegacySchemaVersion = 1;
+        private const int LegacyStashSlots = 54;
+        private const int MaxStashUpgradeLevel = 3;
+
         private static readonly JsonSerializerSettings Json = new JsonSerializerSettings
         {
             Formatting = Formatting.Indented,
@@ -118,7 +123,11 @@ namespace DarkwoodExtraction.Persistence
 
                     var mainError = "file is missing";
                     if (mainExists && TryRead(_main, out var profile, out mainError))
-                        return Publish(profile);
+                    {
+                        if (profile.SchemaVersion != LegacySchemaVersion)
+                            return Publish(profile);
+                        return Write(UpgradeFile(_main, profile, catalog));
+                    }
 
                     if (!TryRead(_previous, out var backup, out var backupError))
                         throw new InvalidDataException(
@@ -126,6 +135,8 @@ namespace DarkwoodExtraction.Persistence
                             $"campaign.json: {mainError}. campaign.previous.json: {backupError}.");
 
                     var detail = DescribeRecovery(backup, mainError);
+                    if (backup.SchemaVersion == LegacySchemaVersion)
+                        backup = UpgradeFile(_previous, backup, catalog);
                     // Move the damaged file aside so that the next write cannot rotate it over the good backup.
                     if (mainExists)
                         File.Move(_main, Path.Combine(CampaignDirectory, $"campaign.corrupt-{DateTime.UtcNow:yyyyMMddHHmmssfff}.json"));
@@ -145,7 +156,10 @@ namespace DarkwoodExtraction.Persistence
             {
                 RequireNoRun(profile);
                 profile.HomeInventory = InventoryOperations.Sanitize(snapshot);
+                var kitId = profile.ActiveRecoveryKitId;
                 RecoveryKitPolicy.ClearConsumedKit(profile);
+                if (profile.OverflowItems.Any(InventoryOperations.IsIssued))
+                    profile.ActiveRecoveryKitId = kitId; // part of the kit is waiting in the overflow
                 return profile;
             });
         }
@@ -196,6 +210,31 @@ namespace DarkwoodExtraction.Persistence
             }
         }
 
+        /// <summary>
+        /// Records what has happened in the raid so far. It must come before <see cref="CaptureOutcome"/>, which
+        /// keeps these facts and makes them final. Unchanged facts are not written again; otherwise the campaign
+        /// revision advances.
+        /// </summary>
+        public CampaignProfile SetActiveRunFacts(string runId, CapturedRaidFacts facts)
+        {
+            if (facts == null) throw new ArgumentNullException(nameof(facts));
+            lock (_gate)
+            {
+                RequireLoaded();
+                var run = RequireRun(_current, runId);
+                if (JsonConvert.SerializeObject(run.CapturedFacts) == JsonConvert.SerializeObject(facts))
+                    return _published;
+                if (run.Status != RunLedgerStatus.Prepared && run.Status != RunLedgerStatus.Active)
+                    throw new InvalidRunTransitionException($"Run '{runId}' is {run.Status}; its facts are final.");
+                return Mutate(_current.CampaignRevision, profile =>
+                {
+                    profile.ActiveRun.CapturedFacts = facts.Clone();
+                    profile.ActiveRun.UpdatedUtc = DateTime.UtcNow;
+                    return profile;
+                });
+            }
+        }
+
         public CampaignProfile CaptureOutcome(string runId, RunOutcomeKind outcome, LoadoutSnapshot survivingInventory, float survivalSeconds, bool reachedNightfall, bool lootedLastTransmission, string extractionPointName, string failureReason, long expectedRevision)
         {
             if (outcome == RunOutcomeKind.Extracted && survivingInventory == null)
@@ -219,6 +258,61 @@ namespace DarkwoodExtraction.Persistence
                     run.LootedLastTransmission = lootedLastTransmission;
                     run.ExtractionPointName = extractionPointName ?? string.Empty;
                     run.FailureReason = failureReason ?? string.Empty;
+                    // Facts recorded earlier stay; the arguments only complete them.
+                    if (string.IsNullOrEmpty(run.CapturedFacts.SectorId))
+                        run.CapturedFacts.SectorId = run.SectorId ?? string.Empty;
+                    run.CapturedFacts.NightfallReached |= reachedNightfall;
+                    run.CapturedFacts.LastTransmissionIntercepted |= lootedLastTransmission;
+                    run.UpdatedUtc = DateTime.UtcNow;
+                    return profile;
+                });
+            }
+        }
+
+        /// <summary>
+        /// <see cref="SetActiveRunFacts"/> and <see cref="CaptureOutcome"/> in one write, so that a crash can never
+        /// leave the final facts without their outcome. Without facts the ones recorded earlier are kept.
+        /// Repeating the call for the outcome already captured changes nothing.
+        /// </summary>
+        public CampaignProfile CaptureOutcomeWithFacts(
+            string runId,
+            RunOutcomeKind outcome,
+            LoadoutSnapshot survivingInventory,
+            CapturedRaidFacts facts,
+            float survivalSeconds,
+            bool reachedNightfall,
+            bool lootedLastTransmission,
+            string extractionPointName,
+            string failureReason,
+            long expectedRevision)
+        {
+            if (outcome == RunOutcomeKind.Extracted && survivingInventory == null)
+                throw new ArgumentNullException(nameof(survivingInventory), "An extraction needs the surviving inventory.");
+            lock (_gate)
+            {
+                RequireLoaded();
+                var existing = _current.ActiveRun;
+                if (existing?.RunId == runId && existing?.Status == RunLedgerStatus.OutcomeCaptured && existing.CapturedOutcome == outcome)
+                    return _published;
+                return Mutate(expectedRevision, profile =>
+                {
+                    var run = RequireRun(profile, runId);
+                    if (!RaidStateMachine.CanCaptureOutcome(run.Status, outcome))
+                        throw new InvalidRunTransitionException($"Run '{runId}' is {run.Status} ({run.CapturedOutcome}) and cannot end as {outcome}.");
+                    run.Status = RunLedgerStatus.OutcomeCaptured;
+                    run.CapturedOutcome = outcome;
+                    run.CapturedInventory = survivingInventory == null ? null : InventoryOperations.Sanitize(survivingInventory);
+                    run.SurvivalSeconds = survivalSeconds;
+                    run.ReachedNightfall = reachedNightfall;
+                    run.LootedLastTransmission = lootedLastTransmission;
+                    run.ExtractionPointName = extractionPointName ?? string.Empty;
+                    run.FailureReason = failureReason ?? string.Empty;
+                    if (facts != null)
+                        run.CapturedFacts = facts.Clone();
+                    if (string.IsNullOrEmpty(run.CapturedFacts.SectorId))
+                        run.CapturedFacts.SectorId = run.SectorId ?? string.Empty;
+                    run.CapturedFacts.NightfallReached |= reachedNightfall;
+                    run.CapturedFacts.LastTransmissionIntercepted |= lootedLastTransmission;
                     run.UpdatedUtc = DateTime.UtcNow;
                     return profile;
                 });
@@ -317,18 +411,187 @@ namespace DarkwoodExtraction.Persistence
             var version = (ParseLoosely(path)?["SchemaVersion"] as JValue)?.Value as long?;
             if (version == null || version <= CampaignProfile.CurrentSchemaVersion)
                 return;
+            KeepCopy(path, "campaign.unsupported");
+        }
+
+        /// <summary>
+        /// Keeps the file's exact bytes as "prefix.timestamp.bak", which nothing here ever changes or replaces.
+        /// A copy that an earlier attempt already made is reused.
+        /// </summary>
+        private void KeepCopy(string path, string prefix)
+        {
             var content = File.ReadAllBytes(path);
-            if (Directory.GetFiles(CampaignDirectory, "campaign.unsupported.*.bak").Any(f => File.ReadAllBytes(f).SequenceEqual(content)))
-                return; // kept by an earlier attempt to load it
+            if (Directory.GetFiles(CampaignDirectory, prefix + ".*.bak").Any(f => File.ReadAllBytes(f).SequenceEqual(content)))
+                return;
+
+            // Written under a temporary name first, so that a .bak file is always complete.
+            var temp = Path.Combine(CampaignDirectory, $"campaign.{Guid.NewGuid():N}.tmp");
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(content, 0, content.Length);
+                stream.Flush(true);
+            }
 
             string target;
             var stamp = DateTime.UtcNow;
             do
             {
-                target = Path.Combine(CampaignDirectory, $"campaign.unsupported.{stamp:yyyyMMddHHmmssfff}.bak");
+                target = Path.Combine(CampaignDirectory, $"{prefix}.{stamp:yyyyMMddHHmmssfff}.bak");
                 stamp = stamp.AddMilliseconds(1);
             } while (File.Exists(target));
-            File.Copy(path, target);
+            File.Move(temp, target); // fails rather than overwrites
+        }
+
+        private CampaignProfile UpgradeFile(string path, CampaignProfile v1, ContentCatalog catalog)
+        {
+            KeepCopy(path, "campaign.v1.migrated");
+            var v2 = MigrateV1ToV2(v1, catalog);
+            Trace.TraceInformation($"[Campaign] Migrated revision {v1.CampaignRevision} from schema 1 to 2; {v2.OverflowItems.Count} stacks are waiting in the overflow.");
+            return v2;
+        }
+
+        /// <summary>
+        /// Converts a version 1 campaign without losing slots or items. The argument is not modified.
+        /// Throws if the items do not add up afterwards, in which case nothing may be written.
+        /// </summary>
+        public static CampaignProfile MigrateV1ToV2(CampaignProfile v1, ContentCatalog catalog)
+        {
+            if (v1 == null) throw new ArgumentNullException(nameof(v1));
+            if (catalog == null) throw new ArgumentNullException(nameof(catalog));
+            if (v1.SchemaVersion != LegacySchemaVersion)
+                throw new ArgumentException($"Expected schema version {LegacySchemaVersion}, not {v1.SchemaVersion}.", nameof(v1));
+
+            var v2 = v1.Clone();
+            var home = v2.HomeInventory;
+            var run = v2.ActiveRun;
+            // During a run the carried inventories live in the ledger, so it counts towards the entitlement too.
+            v2.LegacyEntitlements = new LegacyCapacityEntitlements
+            {
+                MinStashSlots = Math.Max(LegacyStashSlots, CapacityPlanResolver.RequiredSlots(home.Stash)),
+                MinBackpackSlots = Math.Max(12, Math.Max(CapacityPlanResolver.RequiredSlots(home.PlayerInventory),
+                    CapacityPlanResolver.RequiredSlots(run?.DeployedLoadout.PlayerInventory))),
+                MinHotbarSlots = Math.Max(3, Math.Max(CapacityPlanResolver.RequiredSlots(home.Hotbar),
+                    CapacityPlanResolver.RequiredSlots(run?.DeployedLoadout.Hotbar)))
+            };
+            v2.Upgrades.SmugglerStashLevel = MaxStashUpgradeLevel;
+            v2.Upgrades.WorkbenchLevel = Math.Max(1, v2.Upgrades.WorkbenchLevel);
+            v2.MerchantState = FirstVisit(catalog);
+            v2.Contracts = new ContractBoardState();
+
+            home.Stash.Capacity = v2.LegacyEntitlements.MinStashSlots;
+            home.PlayerInventory.Capacity = v2.LegacyEntitlements.MinBackpackSlots;
+            home.Hotbar.Capacity = v2.LegacyEntitlements.MinHotbarSlots;
+            v2.HomeInventory = home = InventoryOperations.Sanitize(home, catalog.Balance);
+
+            v2.OverflowItems = v2.OverflowItems.SelectMany(i => Split(i, catalog)).ToList();
+            SplitStacks(home.Stash, catalog, v2.OverflowItems);
+            SplitStacks(home.PlayerInventory, catalog, v2.OverflowItems);
+            SplitStacks(home.Hotbar, catalog, v2.OverflowItems);
+            if (run != null)
+            {
+                run.DeployedLoadout = MigrateLoadout(run.DeployedLoadout, catalog);
+                if (run.CapturedInventory != null)
+                    run.CapturedInventory = MigrateLoadout(run.CapturedInventory, catalog);
+                run.CapturedFacts.SectorId = run.SectorId ?? string.Empty;
+                run.CapturedFacts.NightfallReached |= run.ReachedNightfall;
+                run.CapturedFacts.LastTransmissionIntercepted |= run.LootedLastTransmission;
+            }
+
+            RequireSameItems("home", OwnedItems(v1), OwnedItems(v2));
+            RequireSameItems("deployed loadout", InventoryOperations.EnumerateItems(v1.ActiveRun?.DeployedLoadout), InventoryOperations.EnumerateItems(run?.DeployedLoadout));
+            RequireSameItems("captured loadout", InventoryOperations.EnumerateItems(v1.ActiveRun?.CapturedInventory), InventoryOperations.EnumerateItems(run?.CapturedInventory));
+
+            v2.SchemaVersion = CampaignProfile.CurrentSchemaVersion;
+            v2.CampaignRevision = v1.CampaignRevision + 1;
+            v2.UpdatedUtc = DateTime.UtcNow;
+            return v2;
+        }
+
+        private static LoadoutSnapshot MigrateLoadout(LoadoutSnapshot loadout, ContentCatalog catalog)
+        {
+            var result = InventoryOperations.Sanitize(loadout, catalog.Balance);
+            SplitStacks(result.PlayerInventory, catalog, null);
+            SplitStacks(result.Hotbar, catalog, null);
+            return result;
+        }
+
+        /// <summary>
+        /// Cuts stacks down to the catalog limit. The cut-off pieces go to free slots, then to
+        /// <paramref name="overflow"/>. Without one the inventory grows: a run's items must stay in its ledger,
+        /// so that they share its outcome, and settlement moves whatever is beyond the real capacity.
+        /// </summary>
+        private static void SplitStacks(SerializedInventory inventory, ContentCatalog catalog, List<SerializedItem> overflow)
+        {
+            foreach (var slot in inventory.Slots.ToList())
+            {
+                var pieces = Split(slot.Item, catalog);
+                slot.Item = pieces[0];
+                foreach (var piece in pieces.Skip(1))
+                {
+                    var index = InventoryOperations.FindFreeSlot(inventory);
+                    if (index < 0 && overflow != null)
+                    {
+                        overflow.Add(piece);
+                        continue;
+                    }
+                    if (index < 0)
+                        index = inventory.Capacity++;
+                    inventory.Slots.Add(new SerializedSlot { Index = index, Item = piece });
+                }
+            }
+            inventory.Slots.Sort((x, y) => x.Index.CompareTo(y.Index));
+        }
+
+        /// <summary>The first piece keeps the identity. Items the catalog does not know have no known limit and stay whole.</summary>
+        private static List<SerializedItem> Split(SerializedItem item, ContentCatalog catalog)
+        {
+            var entry = catalog.FindItem(item.TypeId);
+            var limit = entry == null ? int.MaxValue : Math.Max(1, entry.MaxStack);
+            var pieces = new List<SerializedItem> { item };
+            var remaining = item.Amount - limit;
+            item.Amount = Math.Min(item.Amount, limit);
+            while (remaining > 0)
+            {
+                var piece = item.Clone();
+                piece.InstanceId = Guid.NewGuid().ToString("N");
+                piece.Amount = Math.Min(remaining, limit);
+                piece.ShouldBeActive = false;
+                pieces.Add(piece);
+                remaining -= piece.Amount;
+            }
+            return pieces;
+        }
+
+        private static IEnumerable<SerializedItem> OwnedItems(CampaignProfile profile)
+        {
+            return InventoryOperations.EnumerateItems(profile.HomeInventory)
+                .Concat((profile.OverflowItems ?? new List<SerializedItem>()).Where(i => !InventoryOperations.IsEmpty(i)));
+        }
+
+        private static void RequireSameItems(string place, IEnumerable<SerializedItem> before, IEnumerable<SerializedItem> after)
+        {
+            var difference = new Dictionary<string, long>(StringComparer.Ordinal);
+            Tally(before, 1);
+            Tally(after, -1);
+            var wrong = difference.Where(d => d.Value != 0).Select(d => d.Key).ToList();
+            if (wrong.Count > 0)
+                throw new InvalidDataException($"Migrating the {place} would change the number of: {string.Join(", ", wrong)}. The campaign has been left untouched.");
+
+            void Tally(IEnumerable<SerializedItem> items, int sign)
+            {
+                foreach (var item in items)
+                {
+                    var key = $"{item.TypeId} ({item.Origin})";
+                    difference.TryGetValue(key, out var amount);
+                    difference[key] = amount + sign * (long)item.Amount;
+                }
+            }
+        }
+
+        private static MerchantState FirstVisit(ContentCatalog catalog)
+        {
+            var first = catalog.Merchants?.RotationOrder?.FirstOrDefault();
+            return new MerchantState { ActiveMerchantId = string.IsNullOrEmpty(first) ? "wolfman" : first };
         }
 
         private static JObject ParseLoosely(string path)
@@ -497,7 +760,7 @@ namespace DarkwoodExtraction.Persistence
             }
 
             error = profile == null ? "file is empty"
-                : profile.SchemaVersion != CampaignProfile.CurrentSchemaVersion ? $"unsupported schema version {profile.SchemaVersion}"
+                : profile.SchemaVersion != LegacySchemaVersion && profile.SchemaVersion != CampaignProfile.CurrentSchemaVersion ? $"unsupported schema version {profile.SchemaVersion}"
                 : profile.CampaignRevision < 1 ? $"invalid revision {profile.CampaignRevision}"
                 : profile.HomeInventory?.Stash == null || profile.HomeInventory.PlayerInventory == null || profile.HomeInventory.Hotbar == null ? "home inventory is missing"
                 : string.Empty;
@@ -507,11 +770,13 @@ namespace DarkwoodExtraction.Persistence
         private static CampaignProfile CreateStarterProfile(ContentCatalog catalog)
         {
             var balance = catalog.Balance;
+            // No profile yet: a new one would bring the larger default inventories, which the plan never shrinks.
+            var plan = CapacityPlanResolver.Resolve(null, catalog);
             var home = new HomeInventorySnapshot
             {
-                Stash = SerializedInventory.Empty(balance.StashCapacity),
-                PlayerInventory = SerializedInventory.Empty(balance.PlayerInventoryCapacity),
-                Hotbar = SerializedInventory.Empty(balance.HotbarCapacity)
+                Stash = SerializedInventory.Empty(plan.StashSlots),
+                PlayerInventory = SerializedInventory.Empty(plan.BackpackSlots),
+                Hotbar = SerializedInventory.Empty(plan.HotbarSlots)
             };
             foreach (var spec in balance.StarterLoadout)
                 Place(spec.PutInHotbar ? home.Hotbar : home.PlayerInventory, spec);
@@ -524,6 +789,7 @@ namespace DarkwoodExtraction.Persistence
                 CampaignRevision = 1,
                 Credits = balance.StarterCredits,
                 HomeInventory = home,
+                MerchantState = FirstVisit(catalog),
                 CreatedUtc = now,
                 UpdatedUtc = now
             };
