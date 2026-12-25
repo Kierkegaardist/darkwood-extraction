@@ -1,6 +1,8 @@
 {
   "version": 1,
-  "traderName": "QUARTERMASTER",
+  "traderName": "THE WOLFMAN",
+  "activeMerchantId": "wolfman",
+  "rotationNote": "ROTATING MERCHANT — ACTIVE: THE WOLFMAN",
   "defaultSellMultiplier": 1.0,
   "standingPerExtraction": 1,
   "standingBonusLastTransmission": 1,

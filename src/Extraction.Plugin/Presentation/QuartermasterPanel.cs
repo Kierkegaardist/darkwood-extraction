@@ -17,6 +17,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const int MaxBuyQuantity = 20;
 
         private readonly GameObject _root;
+        private readonly Text _form;
+        private readonly Text _rotation;
         private readonly Text _credits;
         private readonly Text _standing;
         private readonly Text _status;
@@ -28,13 +30,19 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal QuartermasterPanel(Transform parent, Action onClose)
         {
-            var card = SovietUiStyle.CreateDocumentCard("Quartermaster", parent, new Vector2(1240f, 900f), "SUPPLY LEDGER", "FORM 31 / COPY 2\nQUARTERMASTER");
+            var card = SovietUiStyle.CreateDocumentCard("Quartermaster", parent, new Vector2(1240f, 900f), "SUPPLY LEDGER", "FORM 31 / COPY 2\n" + MerchantName());
             _root = card.gameObject;
+            _form = card.Find("Form").GetComponent<Text>();
+
+            // Sits in the gap between the tabs and the credits, clear of the scroll rows below.
+            _rotation = SovietUiStyle.CreateText("Rotation", card, RotationNote(), 14, SovietUiStyle.InkFaded, TextAnchor.MiddleLeft, FontStyle.Normal);
+            _rotation.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.TopLeft(_rotation.rectTransform, 426f, 100f, 330f, 50f);
 
             _credits = SovietUiStyle.CreateText("Credits", card, string.Empty, 24, SovietUiStyle.Ink, TextAnchor.MiddleRight, FontStyle.Bold);
-            SovietUiStyle.TopLeft(_credits.rectTransform, 640f, 96f, 560f, 30f);
+            SovietUiStyle.TopLeft(_credits.rectTransform, 770f, 96f, 430f, 30f);
             _standing = SovietUiStyle.CreateText("Standing", card, string.Empty, 18, SovietUiStyle.Olive, TextAnchor.MiddleRight, FontStyle.Bold);
-            SovietUiStyle.TopLeft(_standing.rectTransform, 640f, 126f, 560f, 26f);
+            SovietUiStyle.TopLeft(_standing.rectTransform, 770f, 126f, 430f, 26f);
 
             _buyTab = SovietUiStyle.CreateButton("BuyTab", card, "BUY", 22, SovietUiStyle.Newsprint, SovietUiStyle.Ink, () => SetTab(false));
             SovietUiStyle.TopLeft((RectTransform)_buyTab.transform, 40f, 100f, 180f, 50f);
@@ -63,6 +71,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal void Show()
         {
             _quantities.Clear();
+            _form.text = "FORM 31 / COPY 2\n" + MerchantName();
+            _rotation.text = RotationNote();
             _root.SetActive(true);
             SetStatus(string.Empty, true);
             SetTab(false);
@@ -71,6 +81,20 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal void Hide()
         {
             _root.SetActive(false);
+        }
+
+        private static string MerchantName()
+        {
+            var trader = PluginServices.Catalog?.Trader;
+            return trader == null || string.IsNullOrEmpty(trader.TraderName) ? "THE WOLFMAN" : trader.TraderName.ToUpperInvariant();
+        }
+
+        private static string RotationNote()
+        {
+            var trader = PluginServices.Catalog?.Trader;
+            return trader == null || string.IsNullOrEmpty(trader.RotationNote)
+                ? "ROTATING MERCHANT — ACTIVE: " + MerchantName()
+                : trader.RotationNote;
         }
 
         private void SetTab(bool selling)
@@ -234,7 +258,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 var result = execute();
                 if (result == null)
-                    SetStatus("NO ANSWER FROM THE QUARTERMASTER", false);
+                    SetStatus("NO ANSWER FROM " + MerchantName(), false);
                 else if (result.Success)
                     SetStatus(verb + " " + name.ToUpperInvariant() + (quantity > 1 ? " x" + quantity : string.Empty) + " (" + SovietUiStyle.Signed(result.CreditsDelta) + " CR)", true);
                 else

@@ -55,13 +55,18 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (interactable == null)
                 return;
 
+            // The marker sits on the character root, the click target may be a child of it.
+            bool isNpc = interactable.GetComponentInChildren<NPC>() != null;
+            string action = isNpc ? "Talk" : "Use";
+            string icon = isNpc ? "Talk" : "Hand";
+
             var cursor = player.cursor;
             if (cursor != null)
             {
                 cursor.hasItemMenu = false;
                 if (cursor.actionText != null)
-                    cursor.actionText.text = Language.Get("Use", "UI");
-                cursor.doAction("Open", "Hand", !UiInput.ControllerMode);
+                    cursor.actionText.text = Language.Get(action, "UI");
+                cursor.doAction("Open", icon, !UiInput.ControllerMode);
             }
 
             // The native name label would print the raw localization key of a generated Item.
@@ -212,8 +217,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
     [HarmonyPatch(typeof(NPC), "talkTo", new Type[0])]
     internal static class NpcTalkToPatch
     {
-        private static bool Prefix()
+        private static bool Prefix(NPC __instance)
         {
+            var interactable = InteractionSupport.Find(__instance);
+            if (interactable != null)
+            {
+                InteractionSupport.Dispatch(interactable);
+                return false;
+            }
             if (!HideoutRules.Active)
                 return true;
             HideoutRules.Say(HideoutRules.UseStations);

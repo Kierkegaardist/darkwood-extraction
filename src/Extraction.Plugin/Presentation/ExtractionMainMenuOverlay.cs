@@ -113,8 +113,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             }
             // The pause menu is the same object during a run and must keep its page.
-            if (!IsTitleMenu(menu))
+            // Exception: crash-recovery RaidSummary opens on the Darkwood title scene and must shield native Options/Quit.
+            bool recoverySummaryOnTitle = string.Equals(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name, "Darkwood", StringComparison.OrdinalIgnoreCase)
+                && PluginServices.Coordinator != null
+                && PluginServices.Coordinator.Phase == SessionPhase.RaidSummary;
+            if (!IsTitleMenu(menu) && !recoverySummaryOnTitle)
+            {
+                if (_titlePageShielded)
+                    menu.Menu0.SetActive(true);
+                _titlePageShielded = false;
                 return;
+            }
             if (modalVisible && Core.mainMenu && menu.gameObject.activeInHierarchy && menu.Menu0.activeSelf)
             {
                 menu.Menu0.SetActive(false);
@@ -129,7 +138,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal static bool IsPauseMenu(MainMenu menu)
         {
-            return menu != null && menu.ResumeBtn != null && menu.ResumeBtn.gameObject.activeSelf;
+            return (PluginServices.Coordinator != null && PluginServices.Coordinator.Phase != SessionPhase.MainMenu)
+                || (menu != null && menu.ResumeBtn != null && menu.ResumeBtn.gameObject.activeSelf);
         }
 
         private static bool IsTitleMenu(MainMenu menu)

@@ -55,6 +55,15 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (go == null)
                 return null;
 
+            // Native characters are selected and clicked through their NPC, never through an Item.
+            if (go.GetComponent<Character>() != null || go.GetComponent<NPC>() != null)
+            {
+                if (go.GetComponent<Collider>() == null)
+                    EnsureCollider(go, radius);
+                EnsureSelectable(go);
+                return Attach(go, kind, targetId, sessionId, promptText);
+            }
+
             var item = go.GetComponent<Item>();
             bool isNewItem = item == null;
             bool wasActive = go.activeSelf;
@@ -68,15 +77,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 EnsureLayer(go, isNewItem);
                 EnsureCollider(go, radius);
 
-                var selectable = go.GetComponent<Selectable>();
-                if (selectable == null)
-                    selectable = go.AddComponent<Selectable>();
-                // Selectable.requirementsMet dereferences this list without a null check.
-                if (selectable.requirements == null)
-                    selectable.requirements = new List<EventTriggerRequirement>();
-                selectable.requirements.Clear();
-                selectable.inverseRequirements = false;
-                selectable.enabled = true;
+                EnsureSelectable(go);
 
                 if (isNewItem)
                 {
@@ -98,21 +99,40 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 if (body != null)
                     body.isKinematic = true;
 
-                var interactable = go.GetComponent<ExtractionInteractable>();
-                if (interactable == null)
-                    interactable = go.AddComponent<ExtractionInteractable>();
-                interactable.Kind = kind;
-                interactable.TargetId = targetId;
-                interactable.SessionId = sessionId;
-                interactable.PromptText = promptText;
-                interactable.enabled = true;
-                return interactable;
+                return Attach(go, kind, targetId, sessionId, promptText);
             }
             finally
             {
                 if (isNewItem && wasActive)
                     go.SetActive(true);
             }
+        }
+
+        private static void EnsureSelectable(GameObject go)
+        {
+            var selectable = go.GetComponent<Selectable>();
+            if (selectable == null)
+                selectable = go.AddComponent<Selectable>();
+            // Selectable.requirementsMet dereferences this list without a null check.
+            if (selectable.requirements == null)
+                selectable.requirements = new List<EventTriggerRequirement>();
+            selectable.requirements.Clear();
+            selectable.inverseRequirements = false;
+            selectable.enabled = true;
+        }
+
+        private static ExtractionInteractable Attach(
+            GameObject go, InteractionKind kind, string targetId, string sessionId, string promptText)
+        {
+            var interactable = go.GetComponent<ExtractionInteractable>();
+            if (interactable == null)
+                interactable = go.AddComponent<ExtractionInteractable>();
+            interactable.Kind = kind;
+            interactable.TargetId = targetId;
+            interactable.SessionId = sessionId;
+            interactable.PromptText = promptText;
+            interactable.enabled = true;
+            return interactable;
         }
 
         private static void EnsureLayer(GameObject go, bool isNewItem)

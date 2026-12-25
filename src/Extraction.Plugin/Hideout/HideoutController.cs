@@ -15,15 +15,18 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const string LogTag = "[Hideout] ";
         private const string PreferredHideout = "med_hideout_04";
         private const int MorningMinute = 540;
-        private const float HubRadius = 1600f;
-        private const float PreferredConfinement = 950f;
-        private const float FallbackConfinement = 850f;
-        private const string ConfinementMessage = "USE THE EXIT MAP TO DEPLOY INTO A RAID";
+        private const float PreferredMinimumRadius = 2200f;
+        private const float FallbackMinimumRadius = 1600f;
+        private const float MinimumSanitizeRadius = 2800f;
+        private const float BoundsOutlierDistance = 4000f;
+        private const float BoundsMargin = 150f;
         private const float StationSpacing = 80f;
         private const int StationCount = 3;
 
         private const string CratePrefab = "Loot_Containers/_Locations/LootContainer_MetalCrate_big_2A";
         private const string RadioPrefab = "Furnitures/Cottage/radio";
+        private const string WolfmanPrefab = "Characters/NPC/Wolfman_att";
+        private const string WolfmanName = "DWX_Merchant_Wolfman";
         private const string LampPrefab = "FX/candle_light";
 
         private static readonly Color WarmLamp = new Color(1f, 0.72f, 0.38f, 1f);
@@ -43,8 +46,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private Location _location;
         private Vector3 _hubCenter;
         private float _hubRadius;
+        private float _sanitizeRadius;
         private Vector3 _lastInsidePosition;
-        private HideoutTabsOverlay _tabs;
+        private bool _wasModalActive;
+        private float _perimeterPromptCooldownUntil;
         private HideoutRuntime _runtime;
 
         private bool _wasInventoryOpen;
@@ -72,11 +77,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         public bool IsHideoutReady { get; private set; }
 
-        /// <summary>Stations wired into the world: stash trunk, quartermaster post and deploy map.</summary>
+        /// <summary>Stations wired into the world: stash trunk, Wolfman merchant and deploy map.</summary>
         internal int PhysicalStationsReady { get; private set; }
-
-        /// <summary>True when the on-screen tabs, the fallback route to every station, exist.</summary>
-        internal bool FallbackTabsReady { get; private set; }
 
         /// <summary>The bench whose storage is the bound stash.</summary>
         internal Workbench HubWorkbench
@@ -87,6 +89,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         public void InitializeHideout(long sessionGenerationId)
         {
             Cleanup();
+            InputGate.PointerOverChrome = false;
             _sessionId = sessionGenerationId;
 
             var player = Player.Instance;
@@ -98,10 +101,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             _workbench = FindWorkbench(player.transform.position);
             _location = FindLocation(player);
-            _hubCenter = _workbench != null ? _workbench.transform.position : player.transform.position;
-            _hubRadius = _workbench != null && IsUnderPreferredHideout(_workbench.transform) ? PreferredConfinement : FallbackConfinement;
-            // A spawn far from the bench must not count as leaving the hub.
-            _hubRadius = Mathf.Max(_hubRadius, FlatDistance(player.transform.position, _hubCenter) + 150f);
+            ComputeHideoutBounds(player);
             _lastInsidePosition = player.transform.position;
 
             Guard("environment", FreezeMorning);
@@ -124,45 +124,33 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 _occupied.Add(_workbench.transform.position);
 
             Guard("stash trunk", () => SetupStash(player));
-            Guard("quartermaster", () => SetupQuartermaster(player));
+            Guard("merchant", () => SetupMerchantWolfman(player));
             Guard("deploy map", () => SetupDeployMap(player));
 
-            Guard("fallback tabs", () => _tabs = HideoutTabsOverlay.Create(OnTabClicked, ShouldShowTabs));
-
+            // Diagnostics only: the yard perimeter always offers a way to deploy.
             PhysicalStationsReady = _marked.Count;
-            FallbackTabsReady = _tabs != null;
             bool deployMapWired = _marked.Exists(marker => marker != null && marker.Kind == InteractionKind.DeployMap);
-            Check("PhysicalStationsReady", PhysicalStationsReady == StationCount,
-                PhysicalStationsReady + "/" + StationCount + " wired, deploy map " + (deployMapWired ? "yes" : "no"));
-            Check("FallbackTabsReady", FallbackTabsReady, FallbackTabsReady ? "tabs available" : "tabs could not be built");
-            _diagnostics?.LogInfo(LogTag + "Physical stations " + PhysicalStationsReady + "/" + StationCount
-                + ", fallback tabs " + (FallbackTabsReady ? "ready" : "missing"));
-
-            if (!deployMapWired && !FallbackTabsReady)
-            {
-                Fail("HideoutReady", "no way to open the deploy map");
-                Cleanup();
-                return;
-            }
+            string stations = PhysicalStationsReady + "/" + StationCount + " wired, deploy map " + (deployMapWired ? "yes" : "no");
+            Check("PhysicalStationsReady", PhysicalStationsReady == StationCount, stations);
+            _diagnostics?.LogInfo(LogTag + "Physical stations " + stations);
 
             _runtime = HideoutRuntime.Create(this);
             _wasInventoryOpen = IsAnyInventoryOpen();
             IsHideoutReady = true;
             Check("HideoutReady", true, "at " + (_location != null ? _location.name : "unknown location")
-                + ", confined to " + Mathf.RoundToInt(_hubRadius) + " units");
+                + ", perimeter at " + Mathf.RoundToInt(_hubRadius) + " units");
         }
 
         public void Cleanup()
         {
             IsHideoutReady = false;
             PhysicalStationsReady = 0;
-            FallbackTabsReady = false;
+            InputGate.PointerOverChrome = false;
+            _wasModalActive = false;
+            _perimeterPromptCooldownUntil = 0f;
             _commitPending = false;
             _wasInventoryOpen = false;
 
-            if (_tabs != null)
-                _tabs.Dispose();
-            _tabs = null;
             if (_runtime != null)
                 UObject.Destroy(_runtime.gameObject);
             _runtime = null;
@@ -224,13 +212,118 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 Guard("hostile sweep", ClearHostiles);
             }
 
-            ConfineToHub();
+            CheckHideoutPerimeter(now);
             WatchInventory(now);
         }
 
-        /// <summary>The player is invulnerable here, so the surrounding world must stay out of reach.</summary>
-        private void ConfineToHub()
+        // ---- perimeter -------------------------------------------------------------------
+
+        /// <summary>Sizes the hub so the whole house and the whole yard lie inside the perimeter.</summary>
+        private void ComputeHideoutBounds(Player player)
         {
+            var playerPosition = player.transform.position;
+            var anchor = _workbench != null ? _workbench.transform.position : playerPosition;
+            bool preferred = _workbench != null ? IsUnderPreferredHideout(_workbench.transform)
+                : _location != null && IsUnderPreferredHideout(_location.transform);
+
+            var compound = new Bounds();
+            int parts = 0;
+            if (_location != null)
+            {
+                try
+                {
+                    // Grounds and doors may use any collider type, everything else counts by its box.
+                    foreach (var ground in _location.GetComponentsInChildren<Ground>())
+                        AddColliders(ground, anchor, playerPosition, ref compound, ref parts);
+                    foreach (var door in _location.GetComponentsInChildren<Door>())
+                        AddColliders(door, anchor, playerPosition, ref compound, ref parts);
+                    foreach (var box in _location.GetComponentsInChildren<BoxCollider>())
+                    {
+                        if (box.enabled)
+                            AddPart(box.bounds, anchor, playerPosition, ref compound, ref parts);
+                    }
+                    foreach (var renderer in _location.GetComponentsInChildren<Renderer>())
+                    {
+                        // Light cones, particles and wandering characters reach past the walls.
+                        if (!renderer.enabled || renderer is ParticleSystemRenderer
+                            || renderer.GetComponent<Light2D>() != null
+                            || renderer.GetComponentInParent<Character>() != null)
+                            continue;
+                        AddPart(renderer.bounds, anchor, playerPosition, ref compound, ref parts);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _diagnostics?.LogError(LogTag + "Measuring the compound failed: " + ex.Message);
+                }
+            }
+
+            float radius = preferred ? PreferredMinimumRadius : FallbackMinimumRadius;
+            if (parts > 0)
+            {
+                _hubCenter = compound.center;
+                var extents = compound.extents;
+                radius = Mathf.Max(radius, Mathf.Sqrt(extents.x * extents.x + extents.z * extents.z) + BoundsMargin);
+            }
+            else
+            {
+                _hubCenter = (anchor + playerPosition) * 0.5f;
+            }
+            _hubCenter.y = anchor.y;
+
+            // Neither the bench nor a distant spawn may ever count as outside.
+            radius = Mathf.Max(radius, FlatDistance(anchor, _hubCenter) + BoundsMargin);
+            radius = Mathf.Max(radius, FlatDistance(playerPosition, _hubCenter) + BoundsMargin);
+            _hubRadius = radius;
+            _sanitizeRadius = Mathf.Max(MinimumSanitizeRadius, _hubRadius + 600f);
+
+            _diagnostics?.LogInfo(LogTag + "Compound of " + parts + " parts, size " + compound.size
+                + ", center " + _hubCenter + ", radius " + Mathf.RoundToInt(_hubRadius)
+                + ", sanitized to " + Mathf.RoundToInt(_sanitizeRadius));
+        }
+
+        private static void AddColliders(Component owner, Vector3 anchor, Vector3 player, ref Bounds compound, ref int parts)
+        {
+            foreach (var collider in owner.GetComponents<Collider>())
+            {
+                if (collider.enabled)
+                    AddPart(collider.bounds, anchor, player, ref compound, ref parts);
+            }
+        }
+
+        private static void AddPart(Bounds part, Vector3 anchor, Vector3 player, ref Bounds compound, ref int parts)
+        {
+            // Colliders that are not in the physics scene yet report an empty box at the origin.
+            if (part.size.x <= 0.01f && part.size.z <= 0.01f)
+                return;
+            if (IsOutlier(part, anchor) && IsOutlier(part, player))
+                return;
+            if (parts == 0)
+                compound = part;
+            else
+                compound.Encapsulate(part);
+            parts++;
+        }
+
+        private static bool IsOutlier(Bounds part, Vector3 from)
+        {
+            // Measured to the far corner, so one oversized backdrop cannot inflate the yard either.
+            float dx = Mathf.Abs(part.center.x - from.x) + part.extents.x;
+            float dz = Mathf.Abs(part.center.z - from.z) + part.extents.z;
+            return dx * dx + dz * dz > BoundsOutlierDistance * BoundsOutlierDistance;
+        }
+
+        /// <summary>
+        /// Walking off the yard offers a deployment. The player is invulnerable here, so the
+        /// surrounding world itself must stay out of reach.
+        /// </summary>
+        private void CheckHideoutPerimeter(float now)
+        {
+            bool modalActive = _inputGate.IsModalActive;
+            if (_wasModalActive && !modalActive)
+                _perimeterPromptCooldownUntil = Mathf.Max(_perimeterPromptCooldownUntil, now + 2.5f);
+            _wasModalActive = modalActive;
+
             var player = Player.Instance;
             if (player == null || !player.alive)
                 return;
@@ -239,21 +332,65 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (distance <= _hubRadius)
             {
                 // Remembering ground the player stood on avoids returning them into a wall.
-                if (distance <= _hubRadius * 0.95f)
+                if (distance <= _hubRadius * 0.94f)
                     _lastInsidePosition = position;
                 return;
             }
 
+            if (!modalActive && !Core.mainMenu && now >= _perimeterPromptCooldownUntil)
+            {
+                _perimeterPromptCooldownUntil = now + 3f;
+                ReturnPlayer(player, FindReturnSpot(position));
+                try
+                {
+                    _coordinator.HandleInteraction(InteractionKind.DeployMap, "perimeter_exit", _sessionId);
+                }
+                catch (Exception ex)
+                {
+                    _diagnostics?.LogError(LogTag + "Perimeter deploy prompt failed: " + ex);
+                }
+            }
+            else if (distance > _hubRadius + 150f)
+            {
+                ReturnPlayer(player, _lastInsidePosition);
+            }
+        }
+
+        private Vector3 FindReturnSpot(Vector3 position)
+        {
+            var direction = position - _hubCenter;
+            direction.y = 0f;
+            var spot = _hubCenter + direction.normalized * (_hubRadius * 0.96f);
+            spot.y = position.y;
+            return IsStandable(spot) ? spot : _lastInsidePosition;
+        }
+
+        private void ReturnPlayer(Player player, Vector3 spot)
+        {
             try
             {
-                player.teleportTo(_lastInsidePosition, player.transform.rotation);
-                WorldGrid.Instance?.refreshPosition(_lastInsidePosition, true, true);
+                player.teleportTo(spot, player.transform.rotation);
+                WorldGrid.Instance?.refreshPosition(spot, true, true);
             }
             catch (Exception ex)
             {
                 _diagnostics?.LogError(LogTag + "Returning the player to the hub failed: " + ex.Message);
             }
-            HideoutRules.Say(ConfinementMessage);
+        }
+
+        /// <summary>Walkable for the path grid, which snaps to the nearest node, and free of obstacles.</summary>
+        private static bool IsStandable(Vector3 spot)
+        {
+            try
+            {
+                return Core.isPointWalkable(spot)
+                    && !Physics.CheckSphere(spot, 26f, BlockMask, QueryTriggerInteraction.Ignore);
+            }
+            catch (Exception)
+            {
+                // No path grid loaded: treat the spot as unknown ground.
+                return false;
+            }
         }
 
         // ---- inventory -------------------------------------------------------------------
@@ -459,7 +596,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             foreach (var character in UObject.FindObjectsOfType<Character>())
             {
-                if (character == null || character.GetComponent<NPC>() != null || !IsInHub(character.transform))
+                if (character == null || character.GetComponent<NPC>() != null
+                    || character.GetComponentInParent<ExtractionInteractable>() != null
+                    || character.GetComponentInChildren<ExtractionInteractable>() != null
+                    || !IsInHub(character.transform))
                     continue;
                 // Character.removeMe() kills first, which leaves drops and death effects behind.
                 character.removeFromPlayerAttackers();
@@ -478,7 +618,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return false;
             if (_location != null && target.IsChildOf(_location.transform))
                 return true;
-            return FlatDistance(target.position, _hubCenter) <= HubRadius;
+            return FlatDistance(target.position, _hubCenter) <= _sanitizeRadius;
         }
 
         // ---- stations --------------------------------------------------------------------
@@ -486,20 +626,193 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private void SetupStash(Player player)
         {
             var anchor = _workbench != null ? _workbench.transform.position : player.transform.position;
-            var crate = FindExisting("lootcontainer_metalcrate_big", 450f);
+            var crate = FindExisting("lootcontainer_metalcrate_big", anchor, 450f);
             if (crate == null)
                 crate = SpawnProp(CratePrefab, "DWX_StashTrunk", PickSpot(anchor, player, 90f));
             Mark(crate, InteractionKind.StashTrunk, "stash_trunk", "OPEN STASH", 45f);
         }
 
-        private void SetupQuartermaster(Player player)
+        private void SetupMerchantWolfman(Player player)
         {
             var anchor = _workbench != null ? _workbench.transform.position : player.transform.position;
-            var radio = FindExisting("radio", 700f);
+            GameObject wolfman = null;
+            try
+            {
+                var spot = PickMerchantSpot(anchor, player);
+                var facing = player.transform.position - spot;
+                if (facing.x * facing.x + facing.z * facing.z < 1f)
+                    facing = anchor - spot;
+                float rotY = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
+
+                wolfman = SpawnWolfman(spot, rotY);
+                Mark(wolfman, InteractionKind.QuartermasterHatch, "merchant_wolfman", "TRADE WITH WOLFMAN", 45f);
+                Check("merchant_wolfman", true, wolfman.name + " at " + spot);
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogError(LogTag + "Wolfman merchant failed, using the radio: " + ex);
+                Check("merchant_wolfman", false, ex.Message);
+                if (wolfman != null)
+                {
+                    _spawned.Remove(wolfman);
+                    wolfman.SetActive(false);
+                    UObject.Destroy(wolfman);
+                }
+                SetupMerchantRadio(anchor, player);
+                return;
+            }
+
+            // Beside him rather than on him, so the flame frames the sprite instead of bleaching it.
+            var side = wolfman.transform.right;
+            side.y = 0f;
+            Guard("merchant lamp", () => SpawnLamp(wolfman.transform.position + side.normalized * 60f, WarmLamp));
+        }
+
+        private void SetupMerchantRadio(Vector3 anchor, Player player)
+        {
+            var radio = FindExisting("radio", anchor, 700f);
             if (radio == null)
                 radio = SpawnProp(RadioPrefab, "DWX_QuartermasterRadio", PickSpot(anchor, player, 110f));
             Mark(radio, InteractionKind.QuartermasterHatch, "quartermaster_hatch", "RAISE THE QUARTERMASTER", 45f);
             SpawnLamp(radio.transform.position, WarmLamp);
+        }
+
+        private Vector3 PickMerchantSpot(Vector3 anchor, Player player)
+        {
+            if (_location != null)
+            {
+                if (IsMerchantSpot(_location.wolfPosition))
+                    return _location.wolfPosition.transform.position;
+                if (IsMerchantSpot(_location.traderPosition))
+                    return _location.traderPosition.transform.position;
+            }
+            return PickSpot(anchor, player, 140f);
+        }
+
+        private bool IsMerchantSpot(GameObject marker)
+        {
+            if (marker == null)
+                return false;
+            var spot = marker.transform.position;
+            return FlatDistance(spot, _hubCenter) <= _hubRadius * 0.94f && !IsOccupied(spot) && IsStandable(spot);
+        }
+
+        private GameObject SpawnWolfman(Vector3 position, float rotY)
+        {
+            var prefab = Resources.Load<GameObject>("Prefabs/" + WolfmanPrefab);
+            if (prefab == null)
+                throw new InvalidOperationException("missing prefab " + WolfmanPrefab);
+
+            // Core.AddPrefab would wake him before he is configured, and NPC.OnEnable removes him
+            // when the campaign flags call the Wolfman dead. Below an inactive parent he sleeps.
+            GameObject go = null;
+            var nursery = new GameObject("DWX_Nursery");
+            nursery.SetActive(false);
+            try
+            {
+                // 90 degrees on X lays the sprite flat, exactly as Location.spawnWolf does.
+                go = UObject.Instantiate(prefab, position, Quaternion.Euler(90f, rotY, 0f), nursery.transform);
+                go.name = WolfmanName;
+                if (go.GetComponent<NPC>() == null || go.GetComponent<Character>() == null)
+                    throw new InvalidOperationException(WolfmanPrefab + " carries no NPC or Character");
+
+                Guard("merchant story events", () => SilenceStory(go));
+                PacifyMerchant(go);
+
+                var parent = _location != null && _location.characters != null
+                    && _location.characters.gameObject.activeInHierarchy ? _location.characters : null;
+                go.transform.SetParent(parent, true);
+                go.transform.position = position;
+                go.SetActive(true);
+            }
+            catch
+            {
+                if (go != null)
+                    UObject.Destroy(go);
+                throw;
+            }
+            finally
+            {
+                UObject.Destroy(nursery);
+            }
+
+            _spawned.Add(go);
+            // Character.init runs a frame later and reads these flags again.
+            PacifyMerchant(go);
+            Guard("merchant dialogue state", () => go.GetComponent<NPC>().setWantToTalk());
+            return go;
+        }
+
+        private static void SilenceStory(GameObject go)
+        {
+            foreach (var random in go.GetComponentsInChildren<InventoryRandom>(true))
+            {
+                random.disabled = true;
+                random.spawnedItems = true;
+                random.enabled = false;
+            }
+            foreach (var triggers in go.GetComponentsInChildren<EventTriggers>(true))
+            {
+                if (triggers.eventTriggers != null)
+                {
+                    foreach (var trigger in triggers.eventTriggers)
+                    {
+                        if (trigger != null)
+                            trigger.disabled = true;
+                    }
+                }
+                triggers.enabled = false;
+            }
+            foreach (var gameEvents in go.GetComponentsInChildren<GameEvents>(true))
+            {
+                gameEvents.fired = true;
+                gameEvents.multipleFire = false;
+                gameEvents.enabled = false;
+            }
+        }
+
+        /// <summary>Alive, rooted to the spot, blind to the world and impossible to hurt.</summary>
+        private void PacifyMerchant(GameObject go)
+        {
+            Guard("merchant character", () =>
+            {
+                foreach (var character in go.GetComponentsInChildren<Character>(true))
+                {
+                    character.isActive = true;
+                    character.invulnerable = true;
+                    // Character.getHit skips the invulnerable check for bodies with a pre-death stage.
+                    character.hasPreDeath = false;
+                    character.ignoreMe = true;
+                    character.blind = true;
+                    character.deaf = true;
+                    character.faction = Faction.villagerNeutral;
+                    // NPC.standsStill only freezes the body; these stop waypoint walks and turning.
+                    character.dontMove = true;
+                    character.immobile = true;
+                    character.dontRotate = true;
+                }
+            });
+            Guard("merchant npc", () =>
+            {
+                foreach (var npc in go.GetComponentsInChildren<NPC>(true))
+                {
+                    // His own identity keeps him apart from the campaign Wolfman's dead or hostile state.
+                    npc.name = WolfmanName;
+                    npc.disabled = false;
+                    npc.standsStill = true;
+                    npc.wantsToTrade = true;
+                    npc.noHealthBar = true;
+                    npc.trader = true;
+                    npc.dontRandomizeInventory = true;
+                    npc.onlyOneInstance = false;
+                }
+            });
+            Guard("merchant body", () =>
+            {
+                var body = go.GetComponent<Rigidbody>();
+                if (body != null)
+                    body.isKinematic = true;
+            });
         }
 
         private void SetupDeployMap(Player player)
@@ -534,7 +847,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Check("Station_" + kind, true, go.name + " at " + go.transform.position);
         }
 
-        private GameObject FindExisting(string namePrefix, float maxDistance)
+        private GameObject FindExisting(string namePrefix, Vector3 anchor, float maxDistance)
         {
             GameObject best = null;
             float bestDistance = maxDistance;
@@ -544,7 +857,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     continue;
                 if (!item.gameObject.name.StartsWith(namePrefix, StringComparison.OrdinalIgnoreCase))
                     continue;
-                float distance = FlatDistance(item.transform.position, _hubCenter);
+                float distance = FlatDistance(item.transform.position, anchor);
                 if (distance < bestDistance)
                 {
                     bestDistance = distance;
@@ -560,7 +873,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             GameObject go;
             if (prefab == null)
             {
-                // The proxy and its tab still work without art.
+                // The proxy still works without art.
                 _diagnostics?.LogWarning(LogTag + "Missing prefab " + prefabPath + ", using a paper marker");
                 go = new GameObject(name);
                 go.transform.position = position;
@@ -613,8 +926,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private Vector3 PickSpot(Vector3 anchor, Player player, float preferredDistance)
         {
             const int angles = 20;
-            int wallMask = (1 << 0) | (1 << 15);
-            int blockMask = wallMask | LayerBit("Furniture") | LayerBit("Blockade") | LayerBit("Water");
+            int blockMask = BlockMask;
             var origin = player.transform.position;
             float floorY = _workbench != null ? _workbench.transform.position.y : origin.y;
 
@@ -630,7 +942,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                         continue;
 
                     float score = Mathf.Abs(radius - preferredDistance) + FlatDistance(candidate, origin) * 0.25f;
-                    if (Physics.Linecast(origin, new Vector3(candidate.x, origin.y, candidate.z), wallMask, QueryTriggerInteraction.Ignore))
+                    if (Physics.Linecast(origin, new Vector3(candidate.x, origin.y, candidate.z), WallMask, QueryTriggerInteraction.Ignore))
                         score += 600f;
                     if (!IsIndoors(candidate))
                         score += 250f;
@@ -648,6 +960,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _diagnostics?.LogWarning(LogTag + "No clear floor near " + anchor + ", placing station beside the player");
             float fallback = _occupied.Count * 1.3f;
             return new Vector3(origin.x + Mathf.Cos(fallback) * 90f, floorY, origin.z + Mathf.Sin(fallback) * 90f);
+        }
+
+        private const int WallMask = (1 << 0) | (1 << 15);
+
+        private static int BlockMask
+        {
+            get { return WallMask | LayerBit("Furniture") | LayerBit("Blockade") | LayerBit("Water"); }
         }
 
         private static int LayerBit(string name)
@@ -742,6 +1061,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private Location FindLocation(Player player)
         {
             var location = _workbench != null ? _workbench.GetComponentInParent<Location>() : null;
+            // The bench may stand in a sub-location that covers the house without its yard.
+            if (location != null && location.bigLocation != null)
+                location = location.bigLocation;
             if (location == null && player.whereAmI != null)
                 location = player.whereAmI.bigLocation;
             return location;
@@ -752,31 +1074,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
             float dx = a.x - b.x;
             float dz = a.z - b.z;
             return Mathf.Sqrt(dx * dx + dz * dz);
-        }
-
-        // ---- tabs ------------------------------------------------------------------------
-
-        private bool ShouldShowTabs()
-        {
-            return IsHideoutReady
-                && _coordinator.Phase == SessionPhase.Hideout
-                && !Core.mainMenu
-                && !_inputGate.IsModalActive
-                && !IsAnyInventoryOpen();
-        }
-
-        private void OnTabClicked(InteractionKind kind)
-        {
-            if (!ShouldShowTabs())
-                return;
-            try
-            {
-                _coordinator.HandleInteraction(kind, "tab_" + kind, _sessionId);
-            }
-            catch (Exception ex)
-            {
-                _diagnostics?.LogError(LogTag + "Tab " + kind + " failed: " + ex);
-            }
         }
 
         // ---- diagnostics -----------------------------------------------------------------

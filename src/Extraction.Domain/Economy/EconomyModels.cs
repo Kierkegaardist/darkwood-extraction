@@ -39,7 +39,9 @@ namespace DarkwoodExtraction.Domain.Economy
     public sealed class TraderCatalogConfig
     {
         public int Version { get; set; } = 1;
-        public string TraderName { get; set; } = "QUARTERMASTER";
+        public string TraderName { get; set; } = "THE WOLFMAN";
+        public string ActiveMerchantId { get; set; } = "wolfman";
+        public string RotationNote { get; set; } = "ROTATING MERCHANT — ACTIVE: THE WOLFMAN";
         public float DefaultSellMultiplier { get; set; } = 1.0f;
         public int StandingPerExtraction { get; set; } = 1;
         public int StandingBonusLastTransmission { get; set; } = 1;
