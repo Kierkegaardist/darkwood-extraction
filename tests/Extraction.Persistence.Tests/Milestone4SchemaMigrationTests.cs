@@ -15,7 +15,7 @@ namespace DarkwoodExtraction.Persistence.Tests
     public sealed class Milestone4SchemaMigrationTests : IDisposable
     {
         private const float Gasoline = 137.625f;
-        private const string Siege = "{\"SiegeId\":\"siege-1\",\"Kind\":1,\"Status\":1}";
+        private static readonly string Siege = JsonConvert.SerializeObject(new ActiveSiegeLedger { SiegeId = "siege-1", Kind = SiegeKind.ScavengerRaid, Status = SiegeLedgerStatus.Active });
         private const string Pending = "{\"Kind\":1,\"ThreatTier\":1,\"Seed\":5}";
 
         private readonly string _dir = Path.Combine(Path.GetTempPath(), "dwx-schema4-" + Guid.NewGuid().ToString("N"));
@@ -107,9 +107,9 @@ namespace DarkwoodExtraction.Persistence.Tests
 
         public static IEnumerable<object[]> NewerVersions()
         {
-            yield return new object[] { 5, 400 };
-            yield return new object[] { 4, 410 };
-            yield return new object[] { 3, 410 };
+            yield return new object[] { 5, 410 };
+            yield return new object[] { 4, 420 };
+            yield return new object[] { 3, 420 };
         }
 
         [Theory]
@@ -123,7 +123,7 @@ namespace DarkwoodExtraction.Persistence.Tests
 
             var error = Assert.Throws<InvalidDataException>(() => Open());
             Assert.Contains("newer version of the mod", error.Message);
-            Assert.Contains(schema > 4 ? "schema version 5" : "milestone 410", error.Message);
+            Assert.Contains(schema > 4 ? "schema version 5" : "milestone 420", error.Message);
             Assert.Equal(error.Message, _open.LastError);
             Assert.Throws<InvalidDataException>(() => Open());
             Assert.Equal(newer, File.ReadAllBytes(Main));
@@ -152,13 +152,36 @@ namespace DarkwoodExtraction.Persistence.Tests
         {
             Open().ApplyProfileMutation(AddCredit, 1);
             var json = JObject.Parse(File.ReadAllText(Previous));
-            json["MinimumReaderMilestone"] = 410;
+            json["MinimumReaderMilestone"] = 420;
             File.WriteAllText(Previous, json.ToString());
             var newer = File.ReadAllBytes(Previous);
 
             Open().ApplyProfileMutation(AddCredit, 2);
             Assert.False(_open.RecoveredFromBackup);
             Assert.Equal(newer, File.ReadAllBytes(Assert.Single(Unsupported)));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void AMilestone400CampaignLoadsAndIsStampedByTheNextWrite(bool fromBackup)
+        {
+            Open().ApplyProfileMutation(AddCredit, 1);
+            Edit(json => json["MinimumReaderMilestone"] = 400);
+            var bytes = File.ReadAllBytes(Main);
+            if (fromBackup)
+            {
+                File.WriteAllBytes(Previous, bytes);
+                File.WriteAllText(Main, "damaged");
+            }
+            Assert.Equal((fromBackup, 2L), (Open().RecoveredFromBackup, _open.Current.CampaignRevision));
+            Assert.Empty(Directory.GetFiles(_dir, "*.bak"));
+            if (!fromBackup)
+                Assert.Equal(bytes, File.ReadAllBytes(Main)); // loading alone changes nothing
+
+            _open.ApplyProfileMutation(AddCredit, 2);
+            Assert.Equal(410, (int)JObject.Parse(File.ReadAllText(Main))["MinimumReaderMilestone"]);
+            Assert.Equal((4, 410), (Open().Current.SchemaVersion, _open.Current.MinimumReaderMilestone));
         }
 
         // ---- validation of version 4 files ----
@@ -311,7 +334,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             Assert.Throws<InvalidOperationException>(() => store.ApplyProfileMutation(p => { p.Hideout.GeneratorFuelUnits = 201; return p; }, 1));
             Assert.Throws<InvalidOperationException>(() => store.ApplyProfileMutation(p => { p.Hideout.Heat = 100; return p; }, 1));
             store.ApplyProfileMutation(p => { p.MinimumReaderMilestone = 999; return p; }, 1);
-            Assert.Equal(400, Open().Current.MinimumReaderMilestone);
+            Assert.Equal(410, Open().Current.MinimumReaderMilestone);
             Assert.Equal(2, _open.Current.CampaignRevision);
         }
 
@@ -539,7 +562,7 @@ namespace DarkwoodExtraction.Persistence.Tests
 
         private static void AssertFreshVersion4(CampaignProfile profile)
         {
-            Assert.Equal((4, 400), (profile.SchemaVersion, profile.MinimumReaderMilestone));
+            Assert.Equal((4, 410), (profile.SchemaVersion, profile.MinimumReaderMilestone));
             var hideout = profile.Hideout;
             Assert.Equal(("med_hideout_04", 1, 50, false, false), (hideout.LayoutId, hideout.LayoutVersion, hideout.GeneratorFuelUnits, hideout.GeneratorOn, hideout.PreparedEmergencyTreatment));
             Assert.Equal((0, 0, 0), (hideout.RawEssence, hideout.CookedEssence, hideout.Heat));

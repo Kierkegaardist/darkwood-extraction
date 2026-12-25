@@ -6,6 +6,7 @@ using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Hideout;
 using DarkwoodExtraction.Plugin.Runtime;
 using HarmonyLib;
 using UnityEngine;
@@ -274,38 +275,29 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         public static bool CanStartCraft(PoweredRecipeSpec spec)
         {
             if (!PluginServices.IsInExtractionHideout)
-                return Refuse(NeedsHideout);
+                return HideoutTransaction.Refuse(NeedsHideout);
             if (!Available)
-                return Refuse(Unavailable);
-            try
-            {
-                if (!TryCaptureHome(out var home, out var reason))
-                    return Refuse(reason);
-                var quote = PluginServices.HideoutActions.QuotePoweredCraft(PluginServices.CampaignStore.Current, home, spec);
-                return quote.Allowed || Refuse(quote.RefusalReason);
-            }
-            catch (Exception ex)
-            {
-                return RefuseAfter("quoting a craft", ex);
-            }
+                return HideoutTransaction.Refuse(Unavailable);
+            return HideoutTransaction.CanStart(home =>
+                PluginServices.HideoutActions.QuotePoweredCraft(PluginServices.CampaignStore.Current, home, spec));
         }
 
         public static void Craft(CraftingRecipes recipes, PoweredRecipeSpec spec)
         {
             if (!PluginServices.IsInExtractionHideout)
             {
-                Refuse(NeedsHideout);
+                HideoutTransaction.Refuse(NeedsHideout);
                 return;
             }
             if (!Available)
             {
-                Refuse(Unavailable);
+                HideoutTransaction.Refuse(Unavailable);
                 return;
             }
-            var done = Complete(InventoryCompletionKind.Crafting, home => PluginServices.HideoutActions.ExecutePoweredCraft(home, spec));
+            var done = HideoutTransaction.Complete(InventoryCompletionKind.Crafting, home => PluginServices.HideoutActions.ExecutePoweredCraft(home, spec));
             if (!done)
                 return;
-            Try("finishing a craft", () =>
+            HideoutTransaction.Try("finishing a craft", () =>
             {
                 AudioController.Play("UI_craftItem");
                 if (recipes.timesCraftedLimit > 0)
@@ -315,7 +307,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
 
         public static void Repair(InvItemClass item, RepairRequirements repair)
         {
-            var done = Complete(InventoryCompletionKind.Repairing, home =>
+            var done = HideoutTransaction.Complete(InventoryCompletionKind.Repairing, home =>
             {
                 // Quoted again, now against everything the player holds at this moment.
                 var target = (PluginServices.InventoryBridge as DarkwoodInventoryBridge)?.FindReference(item);
@@ -328,11 +320,18 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                 return PluginServices.HideoutActions.ExecutePoweredRepair(home, quote);
             });
             if (done)
-                Try("finishing a repair", () => AudioController.Play("UI_placeItem"));
+                HideoutTransaction.Try("finishing a repair", () => AudioController.Play("UI_placeItem"));
         }
+    }
 
+    /// <summary>
+    /// One campaign action on the live hideout inventory: capture, commit, redraw from the save. Used by powered
+    /// crafts and repairs, fortifications and traps.
+    /// </summary>
+    internal static class HideoutTransaction
+    {
         /// <summary>Runs one action on the live inventory. When it returns false, nothing has been used up.</summary>
-        private static bool Complete(InventoryCompletionKind kind, Func<HomeInventorySnapshot, HideoutActionResult> action)
+        internal static bool Complete(InventoryCompletionKind kind, Func<HomeInventorySnapshot, HideoutActionResult> action)
         {
             try
             {
@@ -349,14 +348,30 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                 }
 
                 // The save stands from here on, whatever happens on screen.
-                Try("refreshing the workbench", PluginServices.InventoryBridge.RefreshCraftingAndRepairUi);
+                Try("refreshing inventory windows", PluginServices.InventoryBridge.RefreshCraftingAndRepairUi);
                 Try("refreshing the generator", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(PluginServices.CampaignStore.Current));
                 Say(shown ? result.Feedback : result.Feedback + " Saved, but the inventory could not refresh. Reopen the stash to sync.");
                 return true;
             }
             catch (Exception ex)
             {
-                return RefuseAfter("a powered workbench action", ex);
+                return RefuseAfter("a hideout action", ex);
+            }
+        }
+
+        /// <summary>Asks for the price before an action's progress starts, so that nobody waits for one that must fail.</summary>
+        internal static bool CanStart(Func<HomeInventorySnapshot, HideoutActionQuote> ask)
+        {
+            try
+            {
+                if (!TryCaptureHome(out var home, out var reason))
+                    return Refuse(reason);
+                var quote = ask(home);
+                return quote.Allowed || Refuse(quote.RefusalReason);
+            }
+            catch (Exception ex)
+            {
+                return RefuseAfter("quoting a hideout action", ex);
             }
         }
 
@@ -385,7 +400,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                 () => PluginServices.InventoryBridge.ApplyHomeInventory(PluginServices.CampaignStore.Current.HomeInventory));
         }
 
-        private static bool Try(string what, Action action)
+        internal static bool Try(string what, Action action)
         {
             try
             {
@@ -394,18 +409,18 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             }
             catch (Exception ex)
             {
-                PluginServices.Diagnostics?.LogError("[Crafting] Problem while " + what + ": " + ex);
+                PluginServices.Diagnostics?.LogError("[Hideout action] Problem while " + what + ": " + ex);
                 return false;
             }
         }
 
-        private static bool RefuseAfter(string what, Exception ex)
+        internal static bool RefuseAfter(string what, Exception ex)
         {
-            PluginServices.Diagnostics?.LogError("[Crafting] Problem while " + what + ": " + ex);
-            return Refuse("The workbench action failed.");
+            PluginServices.Diagnostics?.LogError("[Hideout action] Problem while " + what + ": " + ex);
+            return Refuse("That could not be done.");
         }
 
-        private static bool Refuse(string reason)
+        internal static bool Refuse(string reason)
         {
             Say(reason);
             return false;
@@ -767,9 +782,16 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
     [HarmonyPatch(typeof(InvItemClass), "canRepair", new[] { typeof(bool) })]
     internal static class CanRepairPatch
     {
-        private static void Prefix(InvItemClass __instance, bool displayMsg, out InvItemClass __state)
+        private static bool Prefix(InvItemClass __instance, bool displayMsg, ref bool __result, out InvItemClass __state)
         {
             __state = RepairQuotes.Subject;
+            if (HideoutRules.IsSiegeLocked())
+            {
+                if (displayMsg)
+                    HideoutRules.Say(HideoutRules.Sealed);
+                __result = false;
+                return false;
+            }
             RepairQuotes.Subject = __instance;
             // The player clicked: the generator may have been switched since the costs were last compared.
             if (displayMsg && PluginServices.IsInExtractionMode && __instance.baseClass != null)
@@ -778,6 +800,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                 if (repair != null)
                     repair.refresh();
             }
+            return true;
         }
 
         private static void Finalizer(InvItemClass __state) { RepairQuotes.Subject = __state; }
@@ -901,6 +924,8 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             __state = RepairQuotes.Subject;
             if (!PluginServices.IsInExtractionMode)
                 return true;
+            if (HideoutRules.RefuseWhileSealed())
+                return false;
             RepairQuotes.Subject = __instance;
             try
             {
@@ -930,15 +955,25 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
     [HarmonyPatch(typeof(Workbench), "setRecipes", new Type[0])]
     internal static class WorkbenchSetRecipesPatch
     {
-        private static void Prefix(Workbench __instance)
+        private static bool Prefix(Workbench __instance)
         {
+            if (HideoutRules.IsSiegeLocked())
+                return false;
             // Before the native body, which copies this level and lists recipes by it.
             if (CraftingPolicy.Enforced && Controller.Instance != null)
                 Controller.Instance.workbenchLevel = CraftingPolicy.PlannedLevel(__instance);
+            return true;
         }
 
         private static void Postfix(Workbench __instance)
         {
+            if (HideoutRules.IsSiegeLocked())
+            {
+                // Runs although the native body was skipped: recipes listed before the siege must go as well.
+                if (__instance.workbenchInventory != null)
+                    __instance.workbenchInventory.clear();
+                return;
+            }
             if (!CraftingPolicy.Enforced)
                 return;
             __instance.currentLevel = CraftingPolicy.PlannedLevel(__instance);
@@ -978,6 +1013,8 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         private static bool Prefix(CraftingRecipes __instance, CraftingRecipes.Recipe recipe, out StackScope __state)
         {
             __state = StackScope.Current;
+            if (HideoutRules.RefuseWhileSealed())
+                return false;
             if (!CraftingPolicy.Enforced || recipe == null)
                 return true;
             if (!CraftingPolicy.CheckCraft(__instance, recipe))
@@ -1000,6 +1037,8 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
     {
         private static bool Prefix(InvItemClass __instance)
         {
+            if (HideoutRules.RefuseWhileSealed())
+                return false;
             if (!CraftingPolicy.Enforced || InventoryController.Instance.RepairMode || InventoryController.Instance.UpgradeMode)
                 return true;
             var recipes = __instance.baseClass != null ? __instance.baseClass.GetComponent<CraftingRecipes>() : null;

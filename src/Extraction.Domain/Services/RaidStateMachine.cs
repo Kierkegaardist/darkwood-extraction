@@ -8,10 +8,10 @@ namespace DarkwoodExtraction.Domain.Services
     {
         private static readonly Dictionary<SessionPhase, SessionPhase[]> Transitions = new Dictionary<SessionPhase, SessionPhase[]>
         {
-            // RaidSummary: showing the report of a raid that was interrupted by a crash.
-            [SessionPhase.MainMenu] = new[] { SessionPhase.LoadingHideout, SessionPhase.RaidSummary },
+            // The summaries: showing the report of a raid or siege that was interrupted by a crash.
+            [SessionPhase.MainMenu] = new[] { SessionPhase.LoadingHideout, SessionPhase.RaidSummary, SessionPhase.SiegeSummary },
             [SessionPhase.LoadingHideout] = new[] { SessionPhase.Hideout, SessionPhase.MainMenu },
-            [SessionPhase.Hideout] = new[] { SessionPhase.PreparingDeployment, SessionPhase.LoadingHideout, SessionPhase.MainMenu },
+            [SessionPhase.Hideout] = new[] { SessionPhase.PreparingDeployment, SessionPhase.PreparingSiege, SessionPhase.LoadingHideout, SessionPhase.MainMenu },
             // The backward edges are refunds after a failed deployment.
             [SessionPhase.PreparingDeployment] = new[] { SessionPhase.GeneratingRaid, SessionPhase.SettlingRaid, SessionPhase.Hideout, SessionPhase.LoadingHideout },
             // SettlingRaid: generation failed and the deployment is being refunded.
@@ -19,7 +19,13 @@ namespace DarkwoodExtraction.Domain.Services
             // A raid can only end through settlement.
             [SessionPhase.InRaid] = new[] { SessionPhase.SettlingRaid },
             [SessionPhase.SettlingRaid] = new[] { SessionPhase.RaidSummary },
-            [SessionPhase.RaidSummary] = new[] { SessionPhase.LoadingHideout, SessionPhase.MainMenu }
+            [SessionPhase.RaidSummary] = new[] { SessionPhase.LoadingHideout, SessionPhase.MainMenu },
+            // SettlingSiege: the siege could not start and is being refunded. Hideout: nothing was written yet.
+            [SessionPhase.PreparingSiege] = new[] { SessionPhase.InSiege, SessionPhase.SettlingSiege, SessionPhase.Hideout },
+            // Like a raid, a siege can only end through settlement.
+            [SessionPhase.InSiege] = new[] { SessionPhase.SettlingSiege },
+            [SessionPhase.SettlingSiege] = new[] { SessionPhase.SiegeSummary },
+            [SessionPhase.SiegeSummary] = new[] { SessionPhase.LoadingHideout, SessionPhase.MainMenu }
         };
 
         public static bool CanTransition(SessionPhase from, SessionPhase to)
@@ -60,6 +66,35 @@ namespace DarkwoodExtraction.Domain.Services
                     return outcome == RunOutcomeKind.Extracted
                         || outcome == RunOutcomeKind.KilledInAction
                         || outcome == RunOutcomeKind.Abandoned;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// As <see cref="ResolveOutcome"/>, for a siege: an outcome already captured is final, and a player who dies
+        /// on the frame the timer runs out has lost.
+        /// </summary>
+        public static SiegeOutcomeKind ResolveSiegeOutcome(SiegeOutcomeKind alreadyCaptured, PlayerPhase player, bool victoryReached, bool abandonRequested = false)
+        {
+            if (alreadyCaptured != SiegeOutcomeKind.None)
+                return alreadyCaptured;
+            if (player != PlayerPhase.Alive)
+                return SiegeOutcomeKind.Defeat;
+            if (victoryReached)
+                return SiegeOutcomeKind.Victory;
+            return abandonRequested ? SiegeOutcomeKind.Defeat : SiegeOutcomeKind.None;
+        }
+
+        public static bool CanCaptureSiegeOutcome(SiegeLedgerStatus status, SiegeOutcomeKind outcome)
+        {
+            switch (status)
+            {
+                case SiegeLedgerStatus.Prepared:
+                    return outcome == SiegeOutcomeKind.Refunded;
+                case SiegeLedgerStatus.Active:
+                    // Not Refunded, for the same reason as in a raid.
+                    return outcome == SiegeOutcomeKind.Victory || outcome == SiegeOutcomeKind.Defeat;
                 default:
                     return false;
             }

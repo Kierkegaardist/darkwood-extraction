@@ -143,6 +143,30 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
                     else if (c.Phase == SessionPhase.Hideout && h.PreparedEmergencyTreatment)
                         sb.Append("   Med: READY");
                     sb.AppendLine();
+
+                    var forts = PluginServices.Fortifications;
+                    var trapCount = h.PlacedTraps != null ? h.PlacedTraps.Count : 0;
+                    var pendingKind = h.PendingSiege != null ? h.PendingSiege.Kind.ToString() : "none";
+                    sb.Append("Heat ").Append(h.Heat).Append("/100")
+                        .Append("   Pending ").Append(pendingKind)
+                        .Append("   Fortified ")
+                        .Append(forts != null ? (forts.FortifiedPerimeterCount + "/" + forts.TotalPerimeterCount) : "-")
+                        .Append("   Traps ").Append(trapCount).Append('/').Append(DarkwoodExtraction.Domain.Campaign.HideoutFortificationCatalog.MaxPlacedTraps)
+                        .AppendLine();
+                }
+
+                if (PluginServices.IsInSiege && PluginServices.SiegeDirector != null)
+                {
+                    var snap = PluginServices.SiegeDirector.HudSnapshot;
+                    if (snap != null)
+                    {
+                        sb.Append("Siege W").Append(snap.WaveIndex).Append('/').Append(snap.TotalWaves)
+                            .Append("   Hostiles ").Append(snap.ActiveHostiles)
+                            .Append("   Slain ").Append(snap.EnemiesDefeated)
+                            .Append("   Left ").Append(snap.RemainingSeconds.ToString("0")).Append('s')
+                            .Append("   Fuel ").Append(PluginServices.SiegeDirector.FuelConsumed)
+                            .AppendLine();
+                    }
                 }
 
                 var pouch = PluginServices.SecurePouch;

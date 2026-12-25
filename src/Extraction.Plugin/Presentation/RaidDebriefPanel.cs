@@ -9,7 +9,7 @@ using UButton = UnityEngine.UI.Button;
 
 namespace DarkwoodExtraction.Plugin.Presentation
 {
-    /// <summary>Stamped field report shown after every run.</summary>
+    /// <summary>Stamped field report shown after every run and every siege.</summary>
     internal sealed class RaidDebriefPanel
     {
         private const int MaxContractLines = 4;
@@ -19,6 +19,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float ButtonOffset = 240f;
 
         private readonly GameObject _root;
+        private readonly Text _title;
         private readonly Text _stamp;
         private readonly Text _facts;
         private readonly Text _combat;
@@ -27,6 +28,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Text _badges;
         private readonly Text _contracts;
         private readonly Text _next;
+        private readonly Text _heat;
+        private readonly Text _credits;
         private readonly Text _listHeading;
         private readonly Text _totals;
         private readonly GameObject _essenceBadge;
@@ -37,12 +40,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly UButton _action;
         private readonly UButton _abandon;
         private bool _retry;
+        private bool _siege;
         private float _clickedAt = -100f;
 
         internal RaidDebriefPanel(Transform parent)
         {
             var card = SovietUiStyle.CreateDocumentCard("Debrief", parent, new Vector2(1100f, 940f), "FIELD REPORT", "FORM 19\nFOR THE FILE");
             _root = card.gameObject;
+            _title = card.Find("Title").GetComponent<Text>();
 
             _stamp = SovietUiStyle.CreateStamp("Outcome", card, "EXTRACTED", 36, SovietUiStyle.MossBright, new Vector2(430f, 82f), -5f);
             SovietUiStyle.Anchor((RectTransform)_stamp.transform.parent, new Vector2(1f, 1f), new Vector2(-56f, -112f), new Vector2(430f, 82f));
@@ -81,7 +86,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.Stretch(_essenceText.rectTransform, 8f, 2f, 8f, 2f);
             _next = SovietUiStyle.CreateText("NextVisitor", card, string.Empty, 18, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
             SovietUiStyle.FitText(_next, 12);
-            SovietUiStyle.TopLeft(_next.rectTransform, 40f, 750f, 1020f, 26f);
+            SovietUiStyle.TopLeft(_next.rectTransform, 40f, 750f, 410f, 26f);
+            _heat = SovietUiStyle.CreateText("Heat", card, string.Empty, 20, SovietUiStyle.Bone, TextAnchor.MiddleRight, FontStyle.Bold);
+            SovietUiStyle.FitText(_heat, 12);
+            SovietUiStyle.TopLeft(_heat.rectTransform, 460f, 748f, 600f, 30f);
+            _credits = SovietUiStyle.CreateText("Credits", card, string.Empty, 23, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_credits, 14);
+            SovietUiStyle.TopLeft(_credits.rectTransform, 40f, 644f, 700f, 30f);
 
             var banner = SovietUiStyle.CreatePanel("ErrorBanner", card, SovietUiStyle.Blood, false);
             SovietUiStyle.TopLeft(banner.rectTransform, 40f, 784f, 1020f, 46f);
@@ -112,9 +123,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal void Show(RaidSummaryReport summary, bool retryRequired, string errorMessage)
         {
             summary = summary ?? new RaidSummaryReport();
-            _retry = retryRequired;
-            _clickedAt = -100f;
-            _root.SetActive(true);
+            Open(false, retryRequired);
 
             bool extracted = summary.Outcome == RunOutcomeKind.Extracted;
             bool refunded = summary.Outcome == RunOutcomeKind.Refunded;
@@ -166,12 +175,115 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!string.IsNullOrEmpty(summary.Notes))
                 totals += "\n" + summary.Notes;
             _totals.text = totals;
-            bool harvested = summary.RawEssenceEarned > 0;
-            _essenceBadge.SetActive(harvested);
-            _essenceText.text = "+" + summary.RawEssenceEarned + " RAW ESSENCE";
-            // The badge takes the right end of the totals block.
-            SovietUiStyle.TopLeft(_totals.rectTransform, 40f, 646f, harvested ? 700f : 1020f, 100f);
+            FillEssence(summary.RawEssenceEarned, 646f, 100f);
 
+            // An unsaved report is provisional and does not know the heat yet.
+            _heat.text = retryRequired ? string.Empty
+                : (summary.HeatDelta < 0 ? string.Empty : "+") + summary.HeatDelta + " HEAT \u2192 " + summary.HeatAfter + "/" + SiegeText.MaxHeat
+                    + (summary.SiegeTriggered ? "   SIEGE TRIGGERED \u2014 RETURN TO FORTIFY" : string.Empty);
+            _heat.color = summary.SiegeTriggered ? SovietUiStyle.BloodBright : SiegeText.HeatColor(summary.HeatAfter);
+            FillFooter(retryRequired, errorMessage);
+
+            // Only a raid whose backup checkpoint failed can still be given up from here.
+            bool canAbandon = retryRequired && (PluginServices.Coordinator as RaidCoordinator)?.ActivationMirrorPending == true;
+            _abandon.gameObject.SetActive(canAbandon);
+            _abandon.interactable = true;
+            PlaceButton(_action, canAbandon ? -ButtonOffset : 0f);
+        }
+
+        /// <summary>The same card for a siege; whatever only a raid has is blanked.</summary>
+        internal void ShowSiege(SiegeSummaryReport summary, bool retryRequired, string errorMessage)
+        {
+            summary = summary ?? new SiegeSummaryReport();
+            Open(true, retryRequired);
+
+            bool victory = summary.Outcome == SiegeOutcomeKind.Victory;
+            bool refunded = summary.Outcome == SiegeOutcomeKind.Refunded;
+            SovietUiStyle.SetStamp(_stamp, SiegeText.Outcome(summary.Outcome),
+                victory ? SovietUiStyle.MossBright : refunded ? SovietUiStyle.Ember : SovietUiStyle.BloodBright);
+            _facts.text = "ASSAULT: " + SiegeText.Kind(summary.Kind) + "\nTHREAT: TIER " + summary.ThreatTier
+                + "\nSURVIVED: " + SovietUiStyle.Clock(summary.SurvivalSeconds) + "\nFUEL BURNED: " + summary.FuelConsumed;
+            _combat.text = "HOSTILES SLAIN: " + summary.EnemiesDefeated;
+            _hvtBadge.SetActive(false);
+            _badges.text = string.Empty;
+            _next.text = string.Empty;
+            FillContracts(null);
+
+            SovietUiStyle.Clear(_items);
+            _listHeading.text = string.Empty;
+            if (victory)
+                AddSection("SPOILS OF THE SIEGE", summary.RewardItems);
+            AddSection("LOST IN THE SIEGE", summary.LostItems);
+            if (!victory)
+                AddSection("SPOILS OF THE SIEGE", summary.RewardItems);
+            AddSection(refunded ? "KIT RETURNED TO STORES" : "KIT RECOVERED", summary.RecoveredItems);
+            if (_listHeading.text.Length == 0)
+            {
+                _listHeading.text = "MATERIEL";
+                FillItems(null);
+            }
+
+            _credits.text = "CREDITS: " + SovietUiStyle.Signed(summary.CreditsDelta) + " CR";
+            _credits.color = summary.CreditsDelta > 0 ? SovietUiStyle.MossBright : summary.CreditsDelta < 0 ? SovietUiStyle.BloodBright : SovietUiStyle.Bone;
+            string totals = "STANDING: " + SovietUiStyle.Signed(summary.StandingDelta);
+            if (summary.LostKitValue > 0)
+                totals += "     KIT LOST: " + summary.LostKitValue + " CR";
+            if (summary.ReclaimedIssuedCount > 0)
+                totals += "\nISSUED ITEMS RECLAIMED: " + summary.ReclaimedIssuedCount;
+            if (!string.IsNullOrEmpty(summary.Notes))
+                totals += "\n" + summary.Notes;
+            _totals.text = totals;
+            FillEssence(summary.RawEssenceEarned, 676f, 70f);
+            _heat.text = retryRequired ? string.Empty : "HEAT NOW: " + summary.HeatAfter + "/" + SiegeText.MaxHeat;
+            _heat.color = SiegeText.HeatColor(summary.HeatAfter);
+
+            FillFooter(retryRequired, errorMessage);
+            bool canAbandon = retryRequired && (PluginServices.Coordinator as RaidCoordinator)?.SiegeActivationMirrorPending == true;
+            _abandon.gameObject.SetActive(canAbandon);
+            _abandon.interactable = true;
+            PlaceButton(_action, canAbandon ? -ButtonOffset : 0f);
+        }
+
+        internal void HideSiege()
+        {
+            if (_siege)
+                Hide();
+        }
+
+        private void Open(bool siege, bool retryRequired)
+        {
+            _siege = siege;
+            _retry = retryRequired;
+            _clickedAt = -100f;
+            _title.text = siege ? "SIEGE REPORT" : "FIELD REPORT";
+            _credits.gameObject.SetActive(siege);
+            _items.anchoredPosition = Vector2.zero;
+            _root.SetActive(true);
+        }
+
+        /// <summary>The badge takes the right end of the totals block.</summary>
+        private void FillEssence(int earned, float totalsTop, float totalsHeight)
+        {
+            bool harvested = earned > 0;
+            _essenceBadge.SetActive(harvested);
+            _essenceText.text = "+" + earned + " RAW ESSENCE";
+            SovietUiStyle.TopLeft(_totals.rectTransform, 40f, totalsTop, harvested ? 700f : 1020f, totalsHeight);
+        }
+
+        /// <summary>Skips an empty section. The first one uses the fixed heading above the list.</summary>
+        private void AddSection(string heading, List<SummaryItemLine> lines)
+        {
+            if (lines == null || lines.Count == 0)
+                return;
+            if (_listHeading.text.Length == 0)
+                _listHeading.text = heading;
+            else
+                AddHeading(heading);
+            FillItems(lines);
+        }
+
+        private void FillFooter(bool retryRequired, string errorMessage)
+        {
             bool hasError = retryRequired || !string.IsNullOrEmpty(errorMessage);
             _errorBanner.SetActive(hasError);
             _error.text = string.IsNullOrEmpty(errorMessage)
@@ -180,13 +292,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             SovietUiStyle.SetButtonLabel(_action, retryRequired ? "[RETRY SAVE]" : "[RETURN TO HIDEOUT]");
             SovietUiStyle.SetButtonFill(_action, retryRequired ? SovietUiStyle.Blood : SovietUiStyle.Moss);
+            SovietUiStyle.SetButtonLabel(_abandon, _siege ? "[ABANDON SIEGE]" : "[ABANDON RAID]");
             _action.interactable = true;
-
-            // Only a raid whose backup checkpoint failed can still be given up from here.
-            bool canAbandon = retryRequired && (PluginServices.Coordinator as RaidCoordinator)?.ActivationMirrorPending == true;
-            _abandon.gameObject.SetActive(canAbandon);
-            _abandon.interactable = true;
-            PlaceButton(_action, canAbandon ? -ButtonOffset : 0f);
         }
 
         private static void PlaceButton(UButton button, float x)
@@ -313,7 +420,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void OnAbandon()
         {
             var coordinator = PluginServices.Coordinator as RaidCoordinator;
-            if (coordinator != null)
+            if (coordinator == null)
+                return;
+            if (_siege)
+                Run(() => coordinator.RequestAbandonActiveSiege("Abandoned after siege backup checkpoint failure."));
+            else
                 Run(coordinator.AbandonActivationMirrorWait);
         }
 

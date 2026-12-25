@@ -10,8 +10,8 @@ using DarkwoodExtraction.Domain.Raids;
 namespace DarkwoodExtraction.Domain.Services
 {
     /// <summary>
-    /// The only committer of generator, oven, med station, radio and powered workbench actions. Every action is
-    /// worked out on copies and saved in one write, so fuel, credits, essence and items change together or not at all.
+    /// The only committer of generator, oven, med station, radio, powered workbench, fortification and trap actions.
+    /// Every action is worked out on copies and saved in one write, so fuel, credits, essence and items change together or not at all.
     /// </summary>
     public sealed class HideoutActionService : IHideoutActionService
     {
@@ -545,6 +545,359 @@ namespace DarkwoodExtraction.Domain.Services
             return _perkService.GetAllPerks().FirstOrDefault(p => p.Rank == rank && string.Equals(p.BranchId, branchId, StringComparison.OrdinalIgnoreCase));
         }
 
+        // ---- fortifications --------------------------------------------------------------------
+
+        // Manual work: none of these actions needs the generator or uses fuel.
+
+        public HideoutActionQuote QuoteBarricadeFixture(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId)
+        {
+            return SimulateBarricade(WithHideout(profile), currentHome, fixtureId, out _, out _);
+        }
+
+        public HideoutActionResult BarricadeFixture(HomeInventorySnapshot currentHome, string fixtureId)
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = SimulateBarricade(profile, currentHome, fixtureId, out var home, out var record);
+            return CommitFixture(quote, profile, home, record, "Barricade built.");
+        }
+
+        private HideoutActionQuote SimulateBarricade(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId,
+            out HomeInventorySnapshot home, out HideoutFortificationRecord record)
+        {
+            var quote = NewQuote(profile, HideoutActionKind.BarricadeFixture);
+            var refusal = LocateFixture(profile, currentHome, fixtureId, out home, out record)
+                ?? (record.DoorDestroyed ? "Rebuild the door first." : null)
+                ?? (record.Barricaded ? "That is already barricaded." : null)
+                ?? PayMaterials(quote, home, HideoutFortificationCatalog.BarricadeWoodCost, HideoutFortificationCatalog.BarricadeNailCost);
+            if (refusal != null)
+                return Decide(quote, refusal);
+
+            record.Barricaded = true;
+            record.MaxBarricadeHealth = MaxBarricadeHealth(profile, record);
+            record.BarricadeHealth = record.MaxBarricadeHealth;
+            record.BarricadePlayerBuilt = true;
+            return Decide(quote, null);
+        }
+
+        public HideoutActionQuote QuoteRebuildDoor(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId)
+        {
+            return SimulateRebuild(WithHideout(profile), currentHome, fixtureId, out _, out _);
+        }
+
+        public HideoutActionResult RebuildDoor(HomeInventorySnapshot currentHome, string fixtureId)
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = SimulateRebuild(profile, currentHome, fixtureId, out var home, out var record);
+            return CommitFixture(quote, profile, home, record, "Door rebuilt.");
+        }
+
+        private HideoutActionQuote SimulateRebuild(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId,
+            out HomeInventorySnapshot home, out HideoutFortificationRecord record)
+        {
+            var quote = NewQuote(profile, HideoutActionKind.RebuildDoor);
+            var refusal = LocateFixture(profile, currentHome, fixtureId, out home, out record)
+                ?? (IsDoor(record) ? null : "Only doors can be rebuilt.")
+                ?? (record.DoorDestroyed ? null : "That door is still standing.")
+                ?? PayMaterials(quote, home, HideoutFortificationCatalog.RebuildDoorWoodCost, HideoutFortificationCatalog.RebuildDoorNailCost);
+            if (refusal != null)
+                return Decide(quote, refusal);
+
+            record.DoorDestroyed = false;
+            record.MaxDoorHealth = HideoutFortificationCatalog.DefaultDoorHealth;
+            record.DoorHealth = HideoutFortificationCatalog.DefaultDoorHealth;
+            RemoveBarricade(record);
+            return Decide(quote, null);
+        }
+
+        public HideoutActionQuote QuoteRepairFixture(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId)
+        {
+            return SimulateFixtureRepair(WithHideout(profile), currentHome, fixtureId, out _, out _);
+        }
+
+        public HideoutActionResult RepairFixture(HomeInventorySnapshot currentHome, string fixtureId)
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = SimulateFixtureRepair(profile, currentHome, fixtureId, out var home, out var record);
+            return CommitFixture(quote, profile, home, record, "Fortification repaired.");
+        }
+
+        private HideoutActionQuote SimulateFixtureRepair(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId,
+            out HomeInventorySnapshot home, out HideoutFortificationRecord record)
+        {
+            var quote = NewQuote(profile, HideoutActionKind.RepairFixture);
+            var refusal = LocateFixture(profile, currentHome, fixtureId, out home, out record)
+                ?? (record.DoorDestroyed ? "Rebuild the door first." : null);
+            if (refusal != null)
+                return Decide(quote, refusal);
+
+            // The perk also strengthens barricades that were built before it was unlocked, once they are repaired.
+            var maxBarricade = MaxBarricadeHealth(profile, record);
+            var damaged = (record.Barricaded && record.BarricadeHealth < maxBarricade)
+                || (IsDoor(record) && record.DoorHealth < record.MaxDoorHealth);
+            refusal = (damaged ? null : "That does not need repairs.")
+                ?? PayMaterials(quote, home, HideoutFortificationCatalog.RepairWoodCost, HideoutFortificationCatalog.RepairNailCost);
+            if (refusal != null)
+                return Decide(quote, refusal);
+
+            if (record.Barricaded)
+            {
+                record.MaxBarricadeHealth = maxBarricade;
+                record.BarricadeHealth = maxBarricade;
+            }
+            if (IsDoor(record))
+                record.DoorHealth = record.MaxDoorHealth;
+            return Decide(quote, null);
+        }
+
+        public HideoutActionQuote QuoteDismantleFortification(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId)
+        {
+            return SimulateDismantle(WithHideout(profile), currentHome, fixtureId, out _, out _);
+        }
+
+        public HideoutActionResult DismantleFortification(HomeInventorySnapshot currentHome, string fixtureId)
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = SimulateDismantle(profile, currentHome, fixtureId, out var home, out var record);
+            return CommitFixture(quote, profile, home, record, "Barricade dismantled.");
+        }
+
+        private HideoutActionQuote SimulateDismantle(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId,
+            out HomeInventorySnapshot home, out HideoutFortificationRecord record)
+        {
+            var quote = NewQuote(profile, HideoutActionKind.DismantleFortification);
+            var refusal = LocateFixture(profile, currentHome, fixtureId, out home, out record)
+                ?? (record.Barricaded ? null : "There is no barricade to dismantle.")
+                ?? (record.BarricadePlayerBuilt ? null : "Original barricade cannot be salvaged.");
+            if (refusal != null)
+                return Decide(quote, refusal);
+
+            HideoutFortificationCatalog.GetDismantleRefund(record.Kind, record.BarricadeHealth, record.MaxBarricadeHealth, out var wood, out var nails);
+            AddOutput(quote, HideoutFortificationCatalog.WoodTypeId, wood);
+            AddOutput(quote, HideoutFortificationCatalog.NailTypeId, nails);
+            refusal = PlaceOutputs(quote, home);
+            if (refusal != null)
+                return Decide(quote, refusal);
+
+            RemoveBarricade(record);
+            return Decide(quote, null);
+        }
+
+        /// <summary>
+        /// Copies the inventory and finds the fixture's state: a copy of its saved record or, as records are sparse,
+        /// the layout's baseline. Returns why the fixture cannot be worked on, or null.
+        /// </summary>
+        private string LocateFixture(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId,
+            out HomeInventorySnapshot home, out HideoutFortificationRecord record)
+        {
+            home = CopyHome(profile, currentHome);
+            record = null;
+            var refusal = BusyReason(profile) ?? (home == null ? NoInventory : null);
+            if (refusal != null)
+                return refusal;
+            var hideout = profile.Hideout;
+            var spec = HideoutFortificationCatalog.FindSpec(hideout.LayoutId, hideout.LayoutVersion, fixtureId);
+            if (spec == null)
+                return "That cannot be fortified.";
+            record = HideoutFortificationCatalog.ResolveEffective(hideout, fixtureId, BarricadeMultiplier(profile));
+            record.Kind = spec.Kind; // the layout decides, whatever the save says
+            return null;
+        }
+
+        private HideoutActionResult CommitFixture(HideoutActionQuote quote, CampaignProfile profile, HomeInventorySnapshot home,
+            HideoutFortificationRecord record, string message)
+        {
+            if (!quote.Allowed)
+                return Fail(quote, profile);
+            var updated = profile.Clone();
+            var records = updated.Hideout.Fortifications;
+            var index = records.FindIndex(r => string.Equals(r.FixtureId, record.FixtureId, StringComparison.Ordinal));
+            if (index < 0)
+                records.Add(record);
+            else
+                records[index] = record;
+            return Commit(quote.Action, profile, updated, message, home);
+        }
+
+        private float BarricadeMultiplier(CampaignProfile profile)
+        {
+            return _perkService.ResolveModifiers(profile).BarricadeHpMultiplier;
+        }
+
+        private int MaxBarricadeHealth(CampaignProfile profile, HideoutFortificationRecord record)
+        {
+            return HideoutFortificationCatalog.ComputeMaxBarricadeHealth(record.Kind, BarricadeMultiplier(profile));
+        }
+
+        private static bool IsDoor(HideoutFortificationRecord record)
+        {
+            return string.Equals(record.Kind, HideoutFortificationCatalog.KindDoor, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static void RemoveBarricade(HideoutFortificationRecord record)
+        {
+            record.Barricaded = false;
+            record.BarricadeHealth = 0;
+            record.BarricadePlayerBuilt = false;
+        }
+
+        /// <summary>Lists the price in the quote and takes it from the copied inventory. Returns what is missing, or null.</summary>
+        private string PayMaterials(HideoutActionQuote quote, HomeInventorySnapshot home, int wood, int nails)
+        {
+            quote.MaterialDeltas.Add(new HideoutMaterialDelta { TypeId = HideoutFortificationCatalog.WoodTypeId, Amount = -wood });
+            quote.MaterialDeltas.Add(new HideoutMaterialDelta { TypeId = HideoutFortificationCatalog.NailTypeId, Amount = -nails });
+            var needs = quote.MaterialDeltas.Select(d => new Need(d.TypeId, -d.Amount, 0, false));
+            return TryConsume(home, needs, out var missing) ? null : $"Not enough {DisplayName(missing)} of your own.";
+        }
+
+        private static void AddOutput(HideoutActionQuote quote, string typeId, int amount)
+        {
+            if (amount > 0)
+                quote.Outputs.Add(new RecipeOutputSpec { TypeId = typeId, Amount = amount });
+        }
+
+        /// <summary>Puts salvage into the copied inventory, the stash last. Returns why it does not all fit, or null.</summary>
+        private string PlaceOutputs(HideoutActionQuote quote, HomeInventorySnapshot home)
+        {
+            foreach (var output in quote.Outputs)
+            {
+                var item = new SerializedItem { TypeId = output.TypeId, Amount = output.Amount, Origin = ItemOrigin.Standard };
+                if (ProfileTransaction.Place(item, _catalog, home.PlayerInventory, home.Hotbar, home.Stash) > 0)
+                    return $"There is no room for {DisplayName(output.TypeId)}.";
+            }
+            return null;
+        }
+
+        // ---- traps -----------------------------------------------------------------------------
+
+        public HideoutActionQuote QuotePlaceTrap(CampaignProfile profile, HomeInventorySnapshot currentHome, TrapPlacementRequest request)
+        {
+            return SimulatePlaceTrap(WithHideout(profile), currentHome, request, out _, out _);
+        }
+
+        public HideoutActionResult PlaceTrap(HomeInventorySnapshot currentHome, TrapPlacementRequest request)
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = SimulatePlaceTrap(profile, currentHome, request, out var home, out var typeId);
+            if (!quote.Allowed)
+                return Fail(quote, profile);
+
+            var updated = profile.Clone();
+            // Always last: callers read the last committed record to spawn the live trap.
+            updated.Hideout.PlacedTraps.Add(new HideoutTrapRecord
+            {
+                TrapId = Guid.NewGuid().ToString("N"),
+                TypeId = typeId,
+                WorldX = request.WorldX,
+                WorldY = request.WorldY,
+                WorldZ = request.WorldZ,
+                RotationY = request.RotationY,
+                Armed = true,
+                Triggered = false,
+                PlayerBuilt = true
+            });
+            return Commit(quote.Action, profile, updated, $"Placed {DisplayName(typeId)}.", home);
+        }
+
+        private HideoutActionQuote SimulatePlaceTrap(CampaignProfile profile, HomeInventorySnapshot currentHome, TrapPlacementRequest request,
+            out HomeInventorySnapshot home, out string typeId)
+        {
+            home = CopyHome(profile, currentHome);
+            typeId = null;
+            SerializedSlot slot = null;
+            SerializedInventory container = null;
+            var quote = NewQuote(profile, HideoutActionKind.PlaceTrap);
+            var refusal = BusyReason(profile)
+                ?? (home == null ? NoInventory : null)
+                ?? (request?.Source == null ? "No trap was selected." : null)
+                ?? (IsFinite(request.WorldX) && IsFinite(request.WorldY) && IsFinite(request.WorldZ) && IsFinite(request.RotationY)
+                    ? null : "A trap cannot be placed there.")
+                ?? ((profile.Hideout.PlacedTraps?.Count ?? 0) >= HideoutFortificationCatalog.MaxPlacedTraps
+                    ? $"No more than {HideoutFortificationCatalog.MaxPlacedTraps} traps can be placed." : null)
+                ?? (IsTrapSource(request.Source.ContainerKind) ? null : "Traps can only be placed from the backpack, hotbar or stash.")
+                ?? Locate(home, request.Source, out slot, out container)
+                ?? (slot.Item.IsRecipe || !HideoutFortificationCatalog.IsSupportedTrapType(slot.Item.TypeId) ? "That is not a trap." : null)
+                ?? (InventoryOperations.IsIssued(slot.Item) ? "Issued recovery gear cannot be placed as a trap." : null);
+            if (refusal != null)
+                return Decide(quote, refusal);
+
+            typeId = slot.Item.TypeId;
+            quote.MaterialDeltas.Add(new HideoutMaterialDelta { TypeId = typeId, Amount = -1 });
+            if (--slot.Item.Amount == 0)
+                container.Slots.Remove(slot);
+            return Decide(quote, null);
+        }
+
+        public HideoutActionQuote QuoteDisarmTrap(CampaignProfile profile, HomeInventorySnapshot currentHome, string trapId)
+        {
+            return SimulateDisarm(WithHideout(profile), currentHome, trapId, out _, out _);
+        }
+
+        public HideoutActionResult DisarmTrap(HomeInventorySnapshot currentHome, string trapId)
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = SimulateDisarm(profile, currentHome, trapId, out var home, out var typeId);
+            if (!quote.Allowed)
+                return Fail(quote, profile);
+
+            var updated = profile.Clone();
+            updated.Hideout.PlacedTraps.RemoveAt(updated.Hideout.PlacedTraps.FindIndex(t => IsTrap(t, trapId)));
+            return Commit(quote.Action, profile, updated, $"Removed {DisplayName(typeId)}.", home);
+        }
+
+        private HideoutActionQuote SimulateDisarm(CampaignProfile profile, HomeInventorySnapshot currentHome, string trapId,
+            out HomeInventorySnapshot home, out string typeId)
+        {
+            home = CopyHome(profile, currentHome);
+            typeId = null;
+            var quote = NewQuote(profile, HideoutActionKind.DisarmTrap);
+            var refusal = BusyReason(profile) ?? (home == null ? NoInventory : null);
+            if (refusal != null)
+                return Decide(quote, refusal);
+            var trap = string.IsNullOrEmpty(trapId) ? null : profile.Hideout.PlacedTraps?.FirstOrDefault(t => IsTrap(t, trapId));
+            if (trap == null)
+                return Decide(quote, "That trap is no longer there.");
+
+            typeId = trap.TypeId;
+            AddTrapSalvage(quote, trap);
+            return Decide(quote, PlaceOutputs(quote, home));
+        }
+
+        /// <summary>Unbroken glass is picked up again. Metal traps become scrap, and less or none once they have gone off.</summary>
+        private static void AddTrapSalvage(HideoutActionQuote quote, HideoutTrapRecord trap)
+        {
+            var ready = trap.Armed && !trap.Triggered;
+            switch (trap.TypeId)
+            {
+                case HideoutFortificationCatalog.TrapBrokenGlass:
+                    AddOutput(quote, HideoutFortificationCatalog.TrapBrokenGlass, trap.Triggered ? 0 : 1);
+                    break;
+                case HideoutFortificationCatalog.TrapBearTrap:
+                    AddOutput(quote, HideoutFortificationCatalog.ScrapTypeId, ready ? 2 : 1);
+                    break;
+                case HideoutFortificationCatalog.TrapChainTrap:
+                    AddOutput(quote, HideoutFortificationCatalog.ScrapTypeId, ready ? 2 : 0);
+                    break;
+            }
+        }
+
+        private static bool IsTrap(HideoutTrapRecord trap, string trapId)
+        {
+            return trap != null && string.Equals(trap.TrapId, trapId, StringComparison.Ordinal);
+        }
+
+        /// <summary>Stricter than <see cref="Locate"/>: the container has to be named, by its own name.</summary>
+        private static bool IsTrapSource(string kind)
+        {
+            return string.Equals(kind, "backpack", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(kind, "hotbar", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(kind, "stash", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
         // ---- items -----------------------------------------------------------------------------
 
         /// <summary>Whole items or, if <see cref="Units"/> is set, item durability counted in full items.</summary>
@@ -811,20 +1164,5 @@ namespace DarkwoodExtraction.Domain.Services
                     updated.Hideout.GeneratorOn, message, saved.CreditsDelta, saved.NewCredits, home != null, merchantChanged)
                 : Fail(kind, _store.Current, saved.Message);
         }
-
-        // ---- M4B fortification & trap stubs (implemented in M4B-B) -------------------------------
-
-        public HideoutActionQuote QuoteBarricadeFixture(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId) => throw new NotImplementedException();
-        public HideoutActionQuote QuoteRebuildDoor(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId) => throw new NotImplementedException();
-        public HideoutActionQuote QuoteRepairFixture(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId) => throw new NotImplementedException();
-        public HideoutActionQuote QuoteDismantleFortification(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId) => throw new NotImplementedException();
-        public HideoutActionQuote QuotePlaceTrap(CampaignProfile profile, HomeInventorySnapshot currentHome, TrapPlacementRequest request) => throw new NotImplementedException();
-        public HideoutActionQuote QuoteDisarmTrap(CampaignProfile profile, HomeInventorySnapshot currentHome, string trapId) => throw new NotImplementedException();
-        public HideoutActionResult BarricadeFixture(HomeInventorySnapshot currentHome, string fixtureId) => throw new NotImplementedException();
-        public HideoutActionResult RebuildDoor(HomeInventorySnapshot currentHome, string fixtureId) => throw new NotImplementedException();
-        public HideoutActionResult RepairFixture(HomeInventorySnapshot currentHome, string fixtureId) => throw new NotImplementedException();
-        public HideoutActionResult DismantleFortification(HomeInventorySnapshot currentHome, string fixtureId) => throw new NotImplementedException();
-        public HideoutActionResult PlaceTrap(HomeInventorySnapshot currentHome, TrapPlacementRequest request) => throw new NotImplementedException();
-        public HideoutActionResult DisarmTrap(HomeInventorySnapshot currentHome, string trapId) => throw new NotImplementedException();
     }
 }

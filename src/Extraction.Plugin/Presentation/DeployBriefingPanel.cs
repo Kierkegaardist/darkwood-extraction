@@ -22,6 +22,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float StripWidth = Width - 80f;
         private const float StripGap = 14f;
         private const int ContractLines = 3;
+        private const float KitTop = 244f;
+        private const float KitHeight = 326f;
+        private const float KitHeightUnderSiege = 258f;
+        private const string ForestLocked = "FOREST LOCKED \u2014 DEFEND HIDEOUT FIRST";
 
         private sealed class SectorCard
         {
@@ -52,7 +56,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly UButton _overflow;
         private readonly UButton _recovery;
         private readonly UButton _deploy;
+        private readonly Text _heat;
+        private readonly Text _heatNote;
+        private readonly RectTransform _heatBar;
+        private readonly Image _heatFill;
+        private readonly Image _heatRule;
+        private readonly UButton _defend;
         private string _sectorId;
+        private bool _siegePending;
 
         internal DeployBriefingPanel(Transform parent, Action onClose)
         {
@@ -100,7 +111,24 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var heading = SovietUiStyle.CreateHeading("KitHeading", card, "KIT CARRIED INTO SECTOR — LOST ON DEATH", 20, SovietUiStyle.BloodBright, TextAnchor.UpperLeft);
             SovietUiStyle.FitText(heading, 14);
             SovietUiStyle.TopLeft(heading.rectTransform, 566f, 212f, 714f, 28f);
-            _kit = SovietUiStyle.CreateScrollArea("Kit", card, 566f, 244f, 714f, 384f, 2f);
+            _kit = SovietUiStyle.CreateScrollArea("Kit", card, 566f, KitTop, 714f, KitHeight, 2f);
+
+            // Only there while a siege is pending; the kit list then gives up the room.
+            _defend = SovietUiStyle.CreateButton("Defend", card, string.Empty, 22, SovietUiStyle.Blood, SovietUiStyle.Bone, OnDefend);
+            SovietUiStyle.TopLeft((RectTransform)_defend.transform, 566f, 510f, 714f, 60f);
+            SovietUiStyle.Stretch(SovietUiStyle.CreateFrame("Alarm", _defend.transform, SovietUiStyle.Ember).rectTransform, 4f, 4f, 4f, 4f);
+            _defend.gameObject.SetActive(false);
+
+            _heat = SovietUiStyle.CreateHeading("Heat", card, string.Empty, 19, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
+            SovietUiStyle.FitText(_heat, 13);
+            SovietUiStyle.TopLeft(_heat.rectTransform, 566f, 578f, 300f, 26f);
+            _heatNote = SovietUiStyle.CreateText("HeatNote", card, string.Empty, 17, SovietUiStyle.Ember, TextAnchor.MiddleRight, FontStyle.Bold);
+            SovietUiStyle.FitText(_heatNote, 12);
+            SovietUiStyle.TopLeft(_heatNote.rectTransform, 880f, 578f, 400f, 26f);
+            _heatBar = SovietUiStyle.CreateProgressBar("HeatBar", card, SovietUiStyle.SurfaceDeep, SovietUiStyle.Ember);
+            SovietUiStyle.TopLeft(_heatBar, 566f, 606f, 714f, 22f);
+            _heatFill = _heatBar.Find("Fill").GetComponent<Image>();
+            _heatRule = _heatBar.Find("Rule").GetComponent<Image>();
 
             _kitValue = SovietUiStyle.CreateText("KitValue", card, string.Empty, 22, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
             SovietUiStyle.FitText(_kitValue, 14);
@@ -145,7 +173,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal GameObject FirstSelected
         {
-            get { return _deploy.gameObject; }
+            get { return (_siegePending ? _defend : _deploy).gameObject; }
         }
 
         internal void Show(CampaignProfile profile, RaidDefinition raid, RecoveryEligibilityResult recovery)
@@ -220,6 +248,46 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             _recovery.interactable = recovery.Eligible;
             _deploy.interactable = profile != null && SectorUnlockPolicy.IsUnlocked(profile, raid);
+            FillHeat(profile);
+        }
+
+        private void FillHeat(CampaignProfile profile)
+        {
+            var hideout = profile?.Hideout;
+            var siege = hideout?.PendingSiege;
+            int heat = SiegeText.Heat(hideout);
+            var color = SiegeText.HeatColor(hideout);
+            _heat.text = "HEAT: " + heat + " / " + SiegeText.MaxHeat;
+            _heat.color = color;
+            _heatNote.text = SiegeText.HeatNote(hideout);
+            _heatNote.color = color;
+            _heatFill.color = color;
+            _heatRule.color = SovietUiStyle.Alpha(color, 0.6f);
+            SovietUiStyle.SetProgress(_heatBar, heat / (float)SiegeText.MaxHeat);
+
+            _siegePending = siege != null;
+            _defend.gameObject.SetActive(_siegePending);
+            // The list root is the content's grandparent (root / viewport / content).
+            SovietUiStyle.TopLeft((RectTransform)_kit.parent.parent, 566f, KitTop, 714f, _siegePending ? KitHeightUnderSiege : KitHeight);
+            SovietUiStyle.SetButtonLabel(_deploy, _siegePending ? "[FOREST LOCKED]" : "[DEPLOY INTO SECTOR]");
+            if (_siegePending)
+            {
+                _deploy.interactable = false;
+                SovietUiStyle.SetButtonLabel(_defend, "[DEFEND HIDEOUT \u2014 " + SiegeText.Kind(siege.Kind) + " TIER " + siege.ThreatTier + "]");
+                if (_status.text.Length == 0)
+                    SetStatus(string.Empty, false);
+            }
+            else if (_status.text == ForestLocked)
+            {
+                _status.text = string.Empty;
+            }
+        }
+
+        private void OnDefend()
+        {
+            string error;
+            if (!SiegeText.TryStartSiege(out error))
+                SetStatus(error, false);
         }
 
         private static string ExitText(RaidDefinition raid, CampaignProfile profile)
@@ -391,6 +459,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void SetStatus(string text, bool ok)
         {
+            // While the forest is closed, an otherwise empty line says why.
+            if (_siegePending && string.IsNullOrEmpty(text))
+            {
+                text = ForestLocked;
+                ok = false;
+            }
             _status.color = ok ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright;
             _status.text = text;
         }
@@ -467,7 +541,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void OnDeploy()
         {
             var coordinator = PluginServices.Coordinator;
-            if (coordinator == null)
+            if (coordinator == null || _siegePending)
                 return;
             _deploy.interactable = false;
             _status.color = SovietUiStyle.Bone;
@@ -563,6 +637,81 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 }
             }
             return count;
+        }
+    }
+
+    /// <summary>Heat and siege wording shared by the briefing, the dossier, the siege readout and the debrief.</summary>
+    internal static class SiegeText
+    {
+        internal const int MaxHeat = 100;
+        private const int HotHeat = 60;
+
+        internal static int Heat(HideoutState hideout)
+        {
+            return hideout != null ? Mathf.Clamp(hideout.Heat, 0, MaxHeat) : 0;
+        }
+
+        /// <summary>A siege that is already waiting outranks whatever the gauge says.</summary>
+        internal static Color HeatColor(HideoutState hideout)
+        {
+            return hideout?.PendingSiege != null ? SovietUiStyle.BloodBright : HeatColor(Heat(hideout));
+        }
+
+        internal static Color HeatColor(int heat)
+        {
+            return heat >= MaxHeat ? SovietUiStyle.BloodBright : heat >= HotHeat ? SovietUiStyle.Ember : SovietUiStyle.Bone;
+        }
+
+        internal static string HeatNote(HideoutState hideout)
+        {
+            int heat = Heat(hideout);
+            return heat >= MaxHeat || hideout?.PendingSiege != null ? "SIEGE IMMINENT"
+                : heat >= HotHeat ? "HOSTILE SIGNAL RISING"
+                : string.Empty;
+        }
+
+        internal static string Kind(SiegeKind kind)
+        {
+            switch (kind)
+            {
+                case SiegeKind.ScavengerRaid: return "SCAVENGER RAID";
+                case SiegeKind.NightfallSwarm: return "NIGHTFALL SWARM";
+                default: return "HIDEOUT SIEGE";
+            }
+        }
+
+        internal static string Outcome(SiegeOutcomeKind outcome)
+        {
+            switch (outcome)
+            {
+                case SiegeOutcomeKind.Victory: return "HIDEOUT DEFENDED";
+                case SiegeOutcomeKind.Defeat: return "HIDEOUT OVERRUN";
+                case SiegeOutcomeKind.Refunded: return "SIEGE REFUNDED";
+                default: return "SIEGE UNRESOLVED";
+            }
+        }
+
+        /// <summary>Asks for the pending siege. The request returns nothing, so leaving the hideout phase means it began.</summary>
+        internal static bool TryStartSiege(out string error)
+        {
+            error = "THE SIEGE COULD NOT BE STARTED";
+            var coordinator = PluginServices.Coordinator;
+            if (coordinator == null)
+                return false;
+            try
+            {
+                coordinator.RequestStartSiege();
+                if (PluginServices.IsInSiege || coordinator.Phase != SessionPhase.Hideout)
+                    return true;
+                if (!string.IsNullOrEmpty(coordinator.LastError))
+                    error = coordinator.LastError.ToUpperInvariant();
+            }
+            catch (Exception ex)
+            {
+                error += ": " + ex.Message.ToUpperInvariant();
+                PluginServices.Diagnostics?.LogError("[Presentation] Starting the siege failed: " + ex);
+            }
+            return false;
         }
     }
 

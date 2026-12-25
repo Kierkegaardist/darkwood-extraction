@@ -52,7 +52,9 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
                         return;
 
                     var phase = PluginServices.Coordinator?.Phase;
-                    if (phase != Domain.Raids.SessionPhase.InRaid && phase != Domain.Raids.SessionPhase.Hideout)
+                    if (phase != Domain.Raids.SessionPhase.InRaid
+                        && phase != Domain.Raids.SessionPhase.Hideout
+                        && phase != Domain.Raids.SessionPhase.InSiege)
                         return;
 
                     if (Singleton<WorldGrid>.Instance != null)

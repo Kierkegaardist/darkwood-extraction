@@ -112,6 +112,62 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Theory]
+        [InlineData("junk", 24, 10, 5)]
+        [InlineData("beartrap", 65, 28, 1)]
+        [InlineData("chainTrap", 55, 24, 1)]
+        [InlineData("brokenGlass", 24, 10, 1)]
+        public void TrapsAndScrapAreSoldAndFound(string typeId, int buy, int sell, int maxStack)
+        {
+            var entry = _catalog.FindItem(typeId);
+            Assert.NotNull(entry);
+            Assert.Equal((buy, sell, maxStack, true), (entry.BaseBuyPrice, entry.BaseSellPrice, entry.MaxStack, entry.Sellable));
+            Assert.Contains(_catalog.Merchants.Merchants, m => m.Offers.Any(o => o.TypeId == typeId));
+            Assert.Contains(_catalog.Loot.Tiers, t => t.Entries.Any(e => e.TypeId == typeId && e.Weight > 0 && e.MaxAmount > 0));
+            Assert.DoesNotContain(EconomyCalculator.ValidateNoArbitrage(_catalog), i => i.Detail.Contains(typeId));
+        }
+
+        [Fact]
+        public void SalvageIsWorthLessThanWhatWasBuilt()
+        {
+            // Written out independently of the validator.
+            Assert.True(2 * Best("wood") + 5 * Best("nail") < 3 * Cheapest("wood") + 7 * Cheapest("nail"));
+            Assert.True(2 * Best("junk") < Cheapest("beartrap"));
+            Assert.True(2 * Best("junk") < Cheapest("chainTrap"));
+            Assert.True(Best("brokenGlass") < Cheapest("brokenGlass"));
+
+            int Best(string typeId) => EconomyCalculator.GetBestSellPrice(Make.Item(typeId), _catalog);
+            double Cheapest(string typeId) => _catalog.Merchants.Merchants.SelectMany(m => m.Offers).Concat(_catalog.Trader.Offers)
+                .Where(o => o.TypeId == typeId).Min(o => EconomyCalculator.GetBuyPrice(o, _catalog) / (double)o.BundleAmount);
+        }
+
+        [Fact]
+        public void DetectsProfitFromDismantledBarricades()
+        {
+            _catalog.FindItem("wood").BaseSellPrice = 60; // 2 wood alone return 120 of the 115 spent
+            Assert.Contains(Rules(), r => r == "BarricadeSalvage");
+        }
+
+        [Theory]
+        [InlineData("beartrap")]
+        [InlineData("chainTrap")]
+        public void DetectsProfitFromDisarmedTraps(string typeId)
+        {
+            var scrap = 2 * EconomyCalculator.GetBestSellPrice(Make.Item("junk"), _catalog);
+            var offer = _catalog.Merchants.Merchants.SelectMany(m => m.Offers).First(o => o.TypeId == typeId);
+            offer.BuyPriceOverride = scrap + 1;
+            Assert.DoesNotContain(Rules(), r => r == "TrapSalvage");
+            offer.BuyPriceOverride = scrap; // breaking even at a single merchant is a violation
+            Assert.Contains(typeId, Assert.Single(EconomyCalculator.ValidateNoArbitrage(_catalog), i => i.Rule == "TrapSalvage").Detail);
+        }
+
+        [Fact]
+        public void DetectsProfitFromPickedUpGlass()
+        {
+            _catalog.FindItem("brokenGlass").BaseSellPrice = 24;
+            Assert.Contains(Rules(), r => r == "TrapSalvage");
+        }
+
+        [Theory]
         [InlineData(20f, 2)]
         [InlineData(100f, 12)]
         [InlineData(200f, 24)]

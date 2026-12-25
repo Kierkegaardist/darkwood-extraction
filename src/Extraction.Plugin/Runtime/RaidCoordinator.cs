@@ -54,6 +54,22 @@ namespace DarkwoodExtraction.Plugin.Runtime
             public string PointName;
         }
 
+        private sealed class PendingSiegeSettlement
+        {
+            public string SiegeId = string.Empty;
+            public SiegeKind Kind;
+            public int ThreatTier = 1;
+            public SiegeOutcomeKind Outcome;
+            public LoadoutSnapshot Survivors;
+            public List<HideoutFortificationRecord> Fortifications;
+            public List<HideoutTrapRecord> Traps;
+            public int FuelConsumed;
+            public float SurvivalSeconds;
+            public int EnemiesDefeated;
+            public string FailureReason = string.Empty;
+            public bool CapturedDurably;
+        }
+
         private readonly IDiagnosticsService _diagnostics;
         private readonly Dictionary<string, float> _lastTickError = new Dictionary<string, float>();
 
@@ -83,6 +99,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
         private bool _activationMirrorPending;
         private bool _emergencyTreatmentArmed;
         private bool _emergencyTreatmentTriggered;
+        private PendingSiegeSettlement _siegeSettlement;
+        private long? _pendingSiegeVictoryGen;
+        private bool _siegeActivationMirrorPending;
 
         public RaidCoordinator(IDiagnosticsService diagnostics)
         {
@@ -142,6 +161,11 @@ namespace DarkwoodExtraction.Plugin.Runtime
             get { return _activationMirrorPending; }
         }
 
+        internal bool SiegeActivationMirrorPending
+        {
+            get { return _siegeActivationMirrorPending; }
+        }
+
         public CampaignProfile CurrentProfile
         {
             get { return PluginServices.CampaignStore?.Current; }
@@ -180,10 +204,15 @@ namespace DarkwoodExtraction.Plugin.Runtime
             }
 
             RaidSummaryReport recovery;
+            SiegeSummaryReport siegeRecovery;
             try
             {
                 PluginServices.CampaignStore.LoadOrCreate(PluginServices.Catalog);
-                PluginServices.CampaignStore.RecoverInterruptedRun(PluginServices.Catalog, out recovery);
+                // Must run before RecoverInterruptedRun, which refuses while a siege ledger exists.
+                PluginServices.CampaignStore.RecoverInterruptedSiege(PluginServices.Catalog, out siegeRecovery);
+                recovery = null;
+                if (siegeRecovery == null)
+                    PluginServices.CampaignStore.RecoverInterruptedRun(PluginServices.Catalog, out recovery);
                 if (PluginServices.CampaignStore.RecoveredFromBackup)
                 {
                     var jsonStore = PluginServices.CampaignStore as DarkwoodExtraction.Persistence.JsonCampaignStore;
@@ -203,6 +232,13 @@ namespace DarkwoodExtraction.Plugin.Runtime
             LastError = string.Empty;
             EnsureContractsPersisted();
             HideMenuOverlay();
+            if (siegeRecovery != null)
+            {
+                PendingSiegeSummary = siegeRecovery;
+                SetPhase(SessionPhase.SiegeSummary);
+                Present(p => p.ShowSiegeDebrief(siegeRecovery, false, string.Empty));
+                return;
+            }
             if (recovery != null)
             {
                 PendingSummary = recovery;
@@ -216,6 +252,20 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         public void ReturnToHideoutFromSummary()
         {
+            if (Phase == SessionPhase.SiegeSummary)
+            {
+                if (SettlementRetryPending)
+                {
+                    ShowSiegeRetryDebrief();
+                    return;
+                }
+                PendingSiegeSummary = null;
+                _siegeSettlement = null;
+                EnsureContractsPersisted();
+                Present(p => p.HideSiegeDebrief());
+                BeginHideoutLoad();
+                return;
+            }
             if (Phase != SessionPhase.RaidSummary)
                 return;
             if (SettlementRetryPending)
@@ -233,6 +283,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
         private void BeginHideoutLoad()
         {
             _homeInventoryLive = false;
+            PluginServices.IsInSiege = false;
+            Guarded("cleanup.siege", () => PluginServices.SiegeDirector?.StopAndCleanup());
             CleanupHideout();
             Guarded("cleanup.pouch", () => PluginServices.SecurePouch?.Cleanup());
             ResetRunState();
@@ -980,6 +1032,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
         {
             if (Phase == SessionPhase.InRaid && PlayerPhase == PlayerPhase.Alive && IsPlayerDyingOrDead())
                 NotifyPlayerDying(SessionGenerationId);
+            if (Phase == SessionPhase.InSiege && PlayerPhase == PlayerPhase.Alive && IsPlayerDyingOrDead())
+                NotifyPlayerDying(SessionGenerationId);
 
             if (Phase == SessionPhase.InRaid && PlayerPhase == PlayerPhase.Alive && _settlement == null)
             {
@@ -991,6 +1045,23 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
             if (_pendingExtraction != null)
                 ResolvePendingExtraction();
+            if (_pendingSiegeVictoryGen.HasValue)
+                ResolvePendingSiegeVictory();
+        }
+
+        private void ResolvePendingSiegeVictory()
+        {
+            var pendingGen = _pendingSiegeVictoryGen.Value;
+            _pendingSiegeVictoryGen = null;
+            if (!IsSessionCurrent(pendingGen) || Phase != SessionPhase.InSiege || _siegeSettlement != null)
+                return;
+            if (Player.Instance == null || IsPlayerDyingOrDead())
+            {
+                _diagnostics.LogInfo("[Coordinator] Siege victory discarded: the player died in the same frame.");
+                NotifyPlayerDying(pendingGen);
+                return;
+            }
+            BeginSiegeSettlement(SiegeOutcomeKind.Victory, string.Empty);
         }
 
         private void ResolvePendingExtraction()
@@ -1011,8 +1082,19 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         public void NotifyPlayerDying(long sessionGenerationId)
         {
-            if (!IsSessionCurrent(sessionGenerationId) || Phase != SessionPhase.InRaid
-                || _settlement != null || PlayerPhase != PlayerPhase.Alive)
+            if (!IsSessionCurrent(sessionGenerationId) || PlayerPhase != PlayerPhase.Alive)
+                return;
+            if (Phase == SessionPhase.InSiege)
+            {
+                if (_siegeSettlement != null)
+                    return;
+                PlayerPhase = PlayerPhase.Dying;
+                _pendingSiegeVictoryGen = null;
+                _dyingSince = Time.realtimeSinceStartup;
+                _diagnostics.LogInfo("[Coordinator] Player is dying during siege.");
+                return;
+            }
+            if (Phase != SessionPhase.InRaid || _settlement != null)
                 return;
 
             PlayerPhase = PlayerPhase.Dying;
@@ -1038,6 +1120,14 @@ namespace DarkwoodExtraction.Plugin.Runtime
             {
                 // Dying at home costs nothing: reload from the last committed inventory.
                 BeginHideoutLoad();
+                return;
+            }
+            if (Phase == SessionPhase.InSiege)
+            {
+                if (_siegeSettlement != null)
+                    return;
+                PlayerPhase = PlayerPhase.Dead;
+                BeginSiegeSettlement(SiegeOutcomeKind.Defeat, "Killed during hideout siege.");
                 return;
             }
             if (Phase != SessionPhase.InRaid || _settlement != null)
@@ -1312,6 +1402,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 {
                     LastError = string.Empty;
                     Guarded("stats.projection", () => PluginServices.Hideout?.ApplyHideoutStatsProjection());
+                    Guarded("fortifications.apply", () => PluginServices.Fortifications?.ApplyState(CurrentProfile));
                     Guarded("projection.gen", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(CurrentProfile));
                     TellPlayer(result.Feedback);
                 }
@@ -1449,22 +1540,374 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         public void RequestStartSiege()
         {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive || PluginServices.IsInSiege)
+            {
+                ExplainHideoutRefusal();
+                RefreshOpenPanels();
+                return;
+            }
+            var pending = CurrentProfile?.Hideout?.PendingSiege;
+            if (pending == null)
+            {
+                SetError("No hostile force is approaching.");
+                RefreshOpenPanels();
+                return;
+            }
+
+            try
+            {
+                RequireSaveIsolation();
+                var player = Player.Instance;
+                if (player == null || !player.alive || player.dying)
+                    throw new InvalidOperationException("The player is not ready.");
+                if (PluginServices.SiegeDirector == null)
+                    throw new InvalidOperationException("The siege director is not available.");
+
+                Present(p => p.HideAllSessionOverlays());
+                Guarded("close.stash", () => player.closeOpenedItemInventory());
+                Guarded("close.inv", () => player.closeInventory());
+                Guarded("close.popups", () => player.closePopups());
+                Guarded("close.construct", () => ConstructionMenu.Instance?.close());
+
+                var bridge = PluginServices.InventoryBridge;
+                if (!bridge.ResolveCursorHeldItem())
+                    throw new InvalidOperationException("Put down the item you are holding first.");
+                if (!bridge.IsInventoryStateStable(out var unstable))
+                    throw new InvalidOperationException("Inventory is busy: " + unstable);
+
+                var home = bridge.CaptureHomeInventory();
+                SetPhase(SessionPhase.PreparingSiege);
+                PluginServices.IsInSiege = true;
+                PlayerPhase = PlayerPhase.Alive;
+                _siegeSettlement = null;
+                _pendingSiegeVictoryGen = null;
+                _siegeActivationMirrorPending = false;
+                LastError = string.Empty;
+
+                PluginServices.CampaignStore.PrepareSiege(home, CurrentProfile.CampaignRevision);
+                var activeSiege = CurrentProfile.ActiveSiege;
+                if (activeSiege == null)
+                    throw new InvalidOperationException("The campaign store returned no active siege.");
+
+                // The siege ledger owns the carry loadout; the stash stays sealed.
+                _homeInventoryLive = false;
+                Guarded("fortifications.apply", () => PluginServices.Fortifications?.ApplyState(CurrentProfile));
+                Guarded("traps.arm", () => PluginServices.Traps?.SetSiegeArmed(true));
+                if (!PluginServices.SiegeDirector.StartSiege(SessionGenerationId, activeSiege, CurrentProfile, out var startErr))
+                    throw new InvalidOperationException(string.IsNullOrEmpty(startErr) ? "Siege director refused to start." : startErr);
+
+                PluginServices.CampaignStore.CommitSiegeActive(activeSiege.SiegeId, CurrentProfile.CampaignRevision);
+                for (int attempt = 0; attempt < 2 && CurrentProfile?.ActiveSiege?.CheckpointMirrorPending == true; attempt++)
+                {
+                    try
+                    {
+                        PluginServices.CampaignStore.RetryPendingCheckpointMirror();
+                    }
+                    catch (Exception retryEx)
+                    {
+                        _diagnostics.LogWarning("[Coordinator] Immediate siege mirror retry " + (attempt + 1) + " failed: " + retryEx.Message);
+                    }
+                }
+                if (CurrentProfile?.ActiveSiege?.CheckpointMirrorPending == true)
+                {
+                    _siegeActivationMirrorPending = true;
+                    SettlementRetryPending = true;
+                    Time.timeScale = 0f;
+                    PendingSiegeSummary = BuildSiegeActivationMirrorReport(activeSiege);
+                    SetError("SIEGE ACTIVATED ON DISK \u2014 BACKUP CHECKPOINT FAILED. CLICK RETRY.");
+                    ShowSiegeRetryDebrief();
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                _diagnostics.LogError("[Coordinator] Could not start siege: " + ex);
+                if (CurrentProfile?.ActiveSiege?.Status >= SiegeLedgerStatus.Active)
+                {
+                    BeginSiegeSettlement(SiegeOutcomeKind.Defeat, "Siege aborted after activation: " + ex.Message);
+                    return;
+                }
+                if (CurrentProfile?.ActiveSiege != null)
+                {
+                    BeginSiegeSettlement(SiegeOutcomeKind.Refunded, ex.Message);
+                    return;
+                }
+                PluginServices.IsInSiege = false;
+                Guarded("traps.disarm", () => PluginServices.Traps?.SetSiegeArmed(false));
+                Guarded("cleanup.siege", () => PluginServices.SiegeDirector?.StopAndCleanup());
+                if (Phase != SessionPhase.Hideout)
+                    SetPhase(SessionPhase.Hideout);
+                SetError("Could not start siege: " + ex.Message);
+                RefreshOpenPanels();
+                return;
+            }
+
+            CompleteEntryIntoSiegeAfterActivation();
+        }
+
+        private void CompleteEntryIntoSiegeAfterActivation()
+        {
+            var player = Player.Instance;
+            if (player != null)
+                player.invulnerable = false;
+            Time.timeScale = 1f;
+            ReleaseInput();
+            SetPhase(SessionPhase.InSiege);
+            ShowBanner("DEFEND THE HIDEOUT!");
+        }
+
+        private static SiegeSummaryReport BuildSiegeActivationMirrorReport(ActiveSiegeLedger siege)
+        {
+            return new SiegeSummaryReport
+            {
+                SiegeId = siege != null ? siege.SiegeId : string.Empty,
+                Kind = siege != null ? siege.Kind : SiegeKind.None,
+                Outcome = SiegeOutcomeKind.None,
+                ThreatTier = siege != null ? siege.ThreatTier : 1,
+                Notes = "Backup checkpoint could not be synced after siege activation. Click Retry once the file lock clears."
+            };
         }
 
         public void RequestAbandonActiveSiege(string reason)
         {
+            if (Phase == SessionPhase.PreparingSiege)
+            {
+                if (_siegeActivationMirrorPending)
+                {
+                    _siegeActivationMirrorPending = false;
+                    SettlementRetryPending = false;
+                    PendingSiegeSummary = null;
+                    Present(p => p.HideSiegeDebrief());
+                    BeginSiegeSettlement(SiegeOutcomeKind.Defeat, reason);
+                    return;
+                }
+                if (CurrentProfile?.ActiveSiege?.Status >= SiegeLedgerStatus.Active)
+                {
+                    BeginSiegeSettlement(SiegeOutcomeKind.Defeat, reason);
+                    return;
+                }
+                BeginSiegeSettlement(SiegeOutcomeKind.Refunded, reason);
+                return;
+            }
+            if (Phase != SessionPhase.InSiege)
+                return;
+            if (IsPlayerDyingOrDead())
+            {
+                NotifyPlayerDying(SessionGenerationId);
+                return;
+            }
+            if (_pendingSiegeVictoryGen.HasValue)
+            {
+                ResolvePendingSiegeVictory();
+                return;
+            }
+            BeginSiegeSettlement(SiegeOutcomeKind.Defeat, reason);
         }
 
         public void NotifySiegeVictory(long sessionGenerationId)
         {
+            if (!IsSessionCurrent(sessionGenerationId) || Phase != SessionPhase.InSiege
+                || _siegeSettlement != null || _pendingSiegeVictoryGen.HasValue)
+                return;
+            if (IsPlayerDyingOrDead())
+            {
+                NotifyPlayerDying(sessionGenerationId);
+                return;
+            }
+            _pendingSiegeVictoryGen = sessionGenerationId;
         }
 
         public void RequestCheckpointSiege(List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated)
         {
+            if (Phase != SessionPhase.InSiege || _siegeSettlement != null)
+                return;
+            var siege = CurrentProfile?.ActiveSiege;
+            if (siege == null || siege.Status != SiegeLedgerStatus.Active)
+                return;
+            Guarded("siege.checkpoint", () =>
+                PluginServices.CampaignStore.CheckpointSiege(
+                    siege.SiegeId, fortifications, traps, fuelConsumed, survivalSeconds, enemiesDefeated,
+                    CurrentProfile.CampaignRevision));
         }
 
         public void RequestRepairFixture(string fixtureId)
         {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive || PluginServices.IsInSiege)
+            {
+                ExplainHideoutRefusal();
+                RefreshOpenPanels();
+                return;
+            }
+            if (!SyncHideoutBeforeMutation("repair fixture"))
+            {
+                RefreshOpenPanels();
+                return;
+            }
+            try
+            {
+                var home = PluginServices.InventoryBridge.CaptureHomeInventory();
+                var result = PluginServices.HideoutActions?.RepairFixture(home, fixtureId);
+                if (result == null || !result.Success)
+                {
+                    SetError(result != null ? result.Feedback : "Fixture repair refused.");
+                }
+                else
+                {
+                    LastError = string.Empty;
+                    var applied = !result.RequiresInventoryRefresh || ReapplyHomeAfterMutation(false);
+                    Guarded("fortifications.apply", () => PluginServices.Fortifications?.ApplyState(CurrentProfile));
+                    if (applied)
+                        TellPlayer(result.Feedback);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Fixture repair failed: " + ex.Message);
+            }
+            RefreshOpenPanels();
+        }
+
+        private void BeginSiegeSettlement(SiegeOutcomeKind outcome, string reason)
+        {
+            if (_siegeSettlement != null)
+                return;
+
+            var player = Player.Instance;
+            if (player != null)
+                player.invulnerable = true;
+            Guarded("traps.disarm", () => PluginServices.Traps?.SetSiegeArmed(false));
+
+            var director = PluginServices.SiegeDirector;
+            int fuelConsumed = director != null ? director.FuelConsumed : 0;
+            float survivalSeconds = director != null ? director.ElapsedSeconds : 0f;
+            int enemiesDefeated = director != null ? director.EnemiesDefeated : 0;
+            if (outcome == SiegeOutcomeKind.Victory)
+                Guarded("siege.victory", () => director?.StopForVictory());
+            else
+                Guarded("siege.stop", () => director?.StopAndCleanup());
+
+            List<HideoutFortificationRecord> fortifications = null;
+            List<HideoutTrapRecord> traps = null;
+            Guarded("fortifications.snapshot", () => fortifications = PluginServices.Fortifications?.SnapshotCurrentState(CurrentProfile));
+            Guarded("traps.snapshot", () => traps = PluginServices.Traps?.SnapshotCurrentState());
+            var activeSiege = CurrentProfile?.ActiveSiege;
+
+            _siegeSettlement = new PendingSiegeSettlement
+            {
+                SiegeId = activeSiege != null ? activeSiege.SiegeId : string.Empty,
+                Kind = activeSiege != null ? activeSiege.Kind : SiegeKind.None,
+                ThreatTier = activeSiege != null ? activeSiege.ThreatTier : 1,
+                Outcome = outcome,
+                Fortifications = fortifications,
+                Traps = traps,
+                FuelConsumed = fuelConsumed,
+                SurvivalSeconds = survivalSeconds,
+                EnemiesDefeated = enemiesDefeated,
+                FailureReason = reason ?? string.Empty
+            };
+
+            SetPhase(SessionPhase.SettlingSiege);
+            _diagnostics.LogInfo("[Coordinator] Settling siege " + _siegeSettlement.SiegeId + " as " + outcome + ".");
+
+            Core.cantChangeForbidInputs = false;
+            Core.forbidInputs = true;
+            Guarded("menu.close", CloseNativePauseMenu);
+
+            var settled = TryCompleteSiegeSettlement();
+            Guarded("cleanup.siege", () => director?.StopAndCleanup());
+            PluginServices.IsInSiege = false;
+            Present(p => p.HideSiegeHud());
+            Time.timeScale = 0f;
+            if (settled)
+                ShowSettledSiegeDebrief();
+        }
+
+        private bool TryCompleteSiegeSettlement()
+        {
+            var pending = _siegeSettlement;
+            try
+            {
+                var store = PluginServices.CampaignStore;
+                if (pending.Outcome == SiegeOutcomeKind.Victory && pending.Survivors == null)
+                {
+                    if (!PluginServices.InventoryBridge.ResolveCursorHeldItem())
+                        _diagnostics.LogWarning("[Coordinator] The held item has no free slot; capturing it from the cursor.");
+                    pending.Survivors = PluginServices.InventoryBridge.CaptureRaidLoadout();
+                    if (pending.Survivors == null)
+                        throw new InvalidOperationException("The surviving loadout could not be captured.");
+                }
+
+                var siege = store.Current.ActiveSiege;
+                if (siege != null && siege.SiegeId == pending.SiegeId && siege.Status < SiegeLedgerStatus.OutcomeCaptured)
+                {
+                    store.CaptureSiegeOutcome(new SiegeOutcomeCapture
+                    {
+                        SiegeId = pending.SiegeId,
+                        Outcome = pending.Outcome,
+                        SurvivingLoadout = pending.Outcome == SiegeOutcomeKind.Victory ? pending.Survivors : null,
+                        Fortifications = pending.Fortifications,
+                        Traps = pending.Traps,
+                        FuelConsumed = pending.FuelConsumed,
+                        SurvivalSeconds = pending.SurvivalSeconds,
+                        EnemiesDefeated = pending.EnemiesDefeated,
+                        FailureReason = pending.FailureReason
+                    }, store.Current.CampaignRevision);
+                    if (store.Current?.ActiveSiege?.CheckpointMirrorPending == true)
+                        Guarded("mirror.retry", () => store.RetryPendingCheckpointMirror());
+                }
+                pending.CapturedDurably = true;
+
+                SiegeSummaryReport report;
+                store.CommitSiegeSettlement(
+                    pending.SiegeId, PluginServices.Catalog, store.Current.CampaignRevision, out report);
+
+                PendingSiegeSummary = report ?? BuildProvisionalSiegeReport(pending);
+                SettlementRetryPending = false;
+                if (pending.Outcome != SiegeOutcomeKind.Refunded)
+                    LastError = string.Empty;
+                SetPhase(SessionPhase.SiegeSummary);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _diagnostics.LogError("[Coordinator] Siege settlement failed: " + ex);
+                SetError((pending.CapturedDurably
+                    ? "SIEGE OUTCOME CAPTURED \u2014 RETRY FINAL SETTLEMENT"
+                    : "SIEGE OUTCOME NOT YET SAVED \u2014 DO NOT CLOSE GAME, CLICK RETRY") + " (" + ex.Message + ")");
+                SettlementRetryPending = true;
+                PendingSiegeSummary = BuildProvisionalSiegeReport(pending);
+                SetPhase(SessionPhase.SiegeSummary);
+                ShowSiegeRetryDebrief();
+                return false;
+            }
+        }
+
+        private void ShowSiegeRetryDebrief()
+        {
+            Present(p => p.ShowSiegeDebrief(PendingSiegeSummary, true, LastError));
+        }
+
+        private void ShowSettledSiegeDebrief()
+        {
+            var note = _siegeSettlement != null && _siegeSettlement.Outcome == SiegeOutcomeKind.Refunded
+                ? "Siege cancelled and refunded: " + _siegeSettlement.FailureReason
+                : string.Empty;
+            Present(p => p.ShowSiegeDebrief(PendingSiegeSummary, false, note));
+        }
+
+        private static SiegeSummaryReport BuildProvisionalSiegeReport(PendingSiegeSettlement pending)
+        {
+            return new SiegeSummaryReport
+            {
+                SiegeId = pending.SiegeId,
+                Kind = pending.Kind,
+                Outcome = pending.Outcome,
+                ThreatTier = pending.ThreatTier,
+                SurvivalSeconds = pending.SurvivalSeconds,
+                FuelConsumed = pending.FuelConsumed,
+                EnemiesDefeated = pending.EnemiesDefeated,
+                Notes = pending.FailureReason
+            };
         }
 
         public void HandleInteraction(InteractionKind kind, string targetId, long sessionGenerationId)
@@ -1575,6 +2018,46 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         public void RetryPendingSettlement()
         {
+            if (_siegeActivationMirrorPending)
+            {
+                try
+                {
+                    PluginServices.CampaignStore.RetryPendingCheckpointMirror();
+                    if (CurrentProfile?.ActiveSiege?.CheckpointMirrorPending == true)
+                        throw new InvalidOperationException("The siege backup checkpoint is still pending.");
+                    _siegeActivationMirrorPending = false;
+                    SettlementRetryPending = false;
+                    PendingSiegeSummary = null;
+                    LastError = string.Empty;
+                    Present(p => p.HideSiegeDebrief());
+                    Time.timeScale = 1f;
+                    RequireSaveIsolation();
+                    CompleteEntryIntoSiegeAfterActivation();
+                }
+                catch (Exception ex)
+                {
+                    if (CurrentProfile?.ActiveSiege?.CheckpointMirrorPending != true)
+                    {
+                        _siegeActivationMirrorPending = false;
+                        SettlementRetryPending = false;
+                        PendingSiegeSummary = null;
+                        Present(p => p.HideSiegeDebrief());
+                        BeginSiegeSettlement(SiegeOutcomeKind.Defeat, "Could not enter siege after activation: " + ex.Message);
+                        return;
+                    }
+                    SetError("SIEGE ACTIVATED ON DISK \u2014 BACKUP CHECKPOINT STILL FAILED (" + ex.Message + ").");
+                    ShowSiegeRetryDebrief();
+                }
+                return;
+            }
+            if (_siegeSettlement != null)
+            {
+                if (!SettlementRetryPending)
+                    return;
+                if (TryCompleteSiegeSettlement())
+                    ShowSettledSiegeDebrief();
+                return;
+            }
             if (_activationMirrorPending)
             {
                 try
@@ -1719,7 +2202,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 TickMainMenu();
                 return;
             }
-            if (Phase != SessionPhase.Hideout && Phase != SessionPhase.InRaid)
+            if (Phase != SessionPhase.Hideout && Phase != SessionPhase.InRaid && Phase != SessionPhase.InSiege)
                 return;
 
             if (SceneManager.GetActiveScene().name == DarkwoodWorldSession.MainMenuScene)
@@ -1740,7 +2223,49 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 return;
             }
 
+            if (Phase == SessionPhase.InSiege)
+            {
+                TickSiege();
+                return;
+            }
+
             TickRaid();
+        }
+
+        private void TickSiege()
+        {
+            var gen = SessionGenerationId;
+            var delta = Time.deltaTime;
+
+            if (PlayerPhase == PlayerPhase.Alive && IsPlayerDyingOrDead())
+                NotifyPlayerDying(gen);
+
+            if (Phase == SessionPhase.InSiege && IsSessionCurrent(gen))
+                Guarded("siege.tick", () => PluginServices.SiegeDirector?.Tick(gen, delta));
+
+            if (PlayerPhase != PlayerPhase.Alive && Time.realtimeSinceStartup - _dyingSince >= DeathDelaySeconds)
+            {
+                NotifyPlayerDeathReadyToSettle(gen);
+                return;
+            }
+
+            if (Phase == SessionPhase.InSiege && CurrentProfile?.ActiveSiege?.CheckpointMirrorPending == true
+                && Time.realtimeSinceStartup >= _nextMirrorRetryAt)
+            {
+                _nextMirrorRetryAt = Time.realtimeSinceStartup + 5f;
+                Guarded("mirror.retry", () => PluginServices.CampaignStore.RetryPendingCheckpointMirror());
+            }
+
+            if (Phase == SessionPhase.InSiege && IsSessionCurrent(gen) && Time.realtimeSinceStartup >= _nextHudAt)
+            {
+                _nextHudAt = Time.realtimeSinceStartup + HudIntervalSeconds;
+                Guarded("siege.hud", () =>
+                {
+                    var snap = PluginServices.SiegeDirector?.HudSnapshot;
+                    if (snap != null)
+                        PluginServices.Presentation.UpdateSiegeHud(snap);
+                });
+            }
         }
 
         private void TickRaid()
@@ -1894,10 +2419,13 @@ namespace DarkwoodExtraction.Plugin.Runtime
         {
             if (SettlementRetryPending)
             {
-                _diagnostics.LogWarning("[Coordinator] Main menu blocked: the raid result is not saved yet.");
+                _diagnostics.LogWarning("[Coordinator] Main menu blocked: the result is not saved yet.");
                 Guarded("menu.close", CloseNativePauseMenu);
                 Time.timeScale = 0f;
-                ShowRetryDebrief();
+                if (_siegeSettlement != null || _siegeActivationMirrorPending || Phase == SessionPhase.SiegeSummary)
+                    ShowSiegeRetryDebrief();
+                else
+                    ShowRetryDebrief();
                 return false;
             }
 
@@ -1909,8 +2437,13 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 case SessionPhase.GeneratingRaid:
                     RequestAbandonActiveRaid("Returned to main menu");
                     return false;
+                case SessionPhase.InSiege:
+                case SessionPhase.PreparingSiege:
+                    RequestAbandonActiveSiege("Returned to main menu");
+                    return false;
                 case SessionPhase.PreparingDeployment:
                 case SessionPhase.SettlingRaid:
+                case SessionPhase.SettlingSiege:
                     return false;
                 default:
                     if (!CommitBeforeLeavingHideout())
@@ -1938,11 +2471,15 @@ namespace DarkwoodExtraction.Plugin.Runtime
         internal void HandleApplicationQuit()
         {
             ResolvePendingExtraction();
+            if (_pendingSiegeVictoryGen.HasValue)
+                ResolvePendingSiegeVictory();
             if (Phase == SessionPhase.Hideout)
                 Guarded("cursor", () => PluginServices.InventoryBridge.ResolveCursorHeldItem());
             CommitHideoutInventoryIfStable();
-            if (_activationMirrorPending)
+            if (_activationMirrorPending || _siegeActivationMirrorPending)
                 Guarded("mirror.retry", () => PluginServices.CampaignStore.RetryPendingCheckpointMirror());
+            else if (_siegeSettlement != null && (SettlementRetryPending || Phase == SessionPhase.SettlingSiege))
+                TryCompleteSiegeSettlement();
             else if (_settlement != null && (SettlementRetryPending || Phase == SessionPhase.SettlingRaid))
                 TryCompleteSettlement();
         }
@@ -1950,11 +2487,14 @@ namespace DarkwoodExtraction.Plugin.Runtime
         private void ResetToMainMenu()
         {
             _homeInventoryLive = false;
+            PluginServices.IsInSiege = false;
+            Guarded("cleanup.siege", () => PluginServices.SiegeDirector?.StopAndCleanup());
             CancelWorldLoad();
             CleanupHideout();
             CleanupRaidServices();
             ResetRunState();
             PendingSummary = null;
+            PendingSiegeSummary = null;
             NextGeneration();
             Present(p => p.HideAllSessionOverlays());
             PluginServices.InputGate?.ResetForSceneChange();
@@ -2211,6 +2751,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
             _activationMirrorPending = false;
             _emergencyTreatmentArmed = false;
             _emergencyTreatmentTriggered = false;
+            _siegeSettlement = null;
+            _pendingSiegeVictoryGen = null;
+            _siegeActivationMirrorPending = false;
             _previousDaylight = 0f;
             ActiveRaid = null;
             LightPhase = LightPhase.Day;

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
@@ -16,6 +17,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float NoteWidth = 430f;
         private const float NoteHeight = 48f;
         private const float VaultUnlockingHeight = 78f;
+        private const float SiegeWidth = 430f;
+        private const float SiegeHeight = 172f;
+        private const int SiegeFinalSeconds = 20;
+        private const int SiegeLowFuel = 15;
         private const string InterceptTitle = "/// INTERCEPT — LAST TRANSMISSION";
         private const string DaylightTitle = "/// DAYLIGHT WARNING";
         private const string WatchTitle = "/// FIELD WATCH";
@@ -66,6 +71,29 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly GameObject _prompt;
         private readonly Text _promptText;
 
+        private readonly GameObject _siege;
+        private readonly Text _siegeHeader;
+        private readonly Image _siegeRule;
+        private readonly Text _siegeClock;
+        private readonly Text _siegeCaption;
+        private readonly Text _siegeWave;
+        private readonly Image _siegeLights;
+        private readonly Image _siegeLightsRule;
+        private readonly Text _siegeLightsText;
+        private readonly GameObject _siegeBanner;
+        private readonly Image _siegeBannerRule;
+        private readonly Text _siegeBannerText;
+
+        private bool _siegeRequested;
+        private int _siegeSecond = -1;
+        private SiegeKind _siegeKind;
+        private int _siegeTier = -1;
+        private int _siegeWaveIndex = -1;
+        private int _siegeWaveTotal = -1;
+        private int _siegeHostiles = -1;
+        private int _siegeSlain = -1;
+        private int _siegeFuel = -1;
+        private bool _siegeLit;
         private bool _requested;
         private string _promptValue = string.Empty;
         private int _lastClockSecond = int.MinValue;
@@ -188,6 +216,43 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.FitText(_treatmentText, 11);
             _treatment.SetActive(false);
 
+            // A siege has its own root. It takes the top left, where a raid shows its transmissions, and the band below
+            // the raid's watch; like everything else it stays out of the top right.
+            var siege = SovietUiStyle.NewRect("SiegeHud", parent);
+            SovietUiStyle.Stretch(siege, 0f, 0f, 0f, 0f);
+            _siege = siege.gameObject;
+            var plate = CreateCard("Plate", siege, SovietUiStyle.SurfaceCard, 0.88f);
+            SovietUiStyle.Anchor(plate.rectTransform, new Vector2(0f, 1f), new Vector2(26f, -26f), new Vector2(SiegeWidth, SiegeHeight));
+            _siegeRule = SovietUiStyle.CreateFrame("Rule", plate.transform, SovietUiStyle.Ember);
+            _siegeHeader = SovietUiStyle.CreateHeading("Header", plate.transform, string.Empty, 20, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
+            SovietUiStyle.TopLeft(_siegeHeader.rectTransform, 14f, 8f, SiegeWidth - 28f, 28f);
+            SovietUiStyle.FitText(_siegeHeader, 13);
+            SovietUiStyle.CreateDivider(plate.transform, 14f, 38f, SiegeWidth - 28f, 1f, SovietUiStyle.BorderMid);
+            _siegeClock = SovietUiStyle.CreateHeading("Clock", plate.transform, "--:--", 48, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
+            _siegeClock.horizontalOverflow = HorizontalWrapMode.Overflow;
+            SovietUiStyle.TopLeft(_siegeClock.rectTransform, 14f, 42f, 170f, 56f);
+            _siegeCaption = CreateLabel("Caption", plate.transform, "SURVIVE", 17, SovietUiStyle.Ash, TextAnchor.MiddleLeft);
+            SovietUiStyle.TopLeft(_siegeCaption.rectTransform, 200f, 42f, SiegeWidth - 214f, 56f);
+            _siegeWave = CreateLabel("Wave", plate.transform, string.Empty, 16, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
+            SovietUiStyle.TopLeft(_siegeWave.rectTransform, 14f, 102f, SiegeWidth - 28f, 24f);
+            SovietUiStyle.FitText(_siegeWave, 11);
+            _siegeLights = CreateCard("Lights", plate.transform, SovietUiStyle.Moss, 0.92f);
+            SovietUiStyle.TopLeft(_siegeLights.rectTransform, 14f, 130f, SiegeWidth - 28f, 30f);
+            _siegeLightsRule = SovietUiStyle.CreateFrame("Rule", _siegeLights.transform, SovietUiStyle.MossBright);
+            _siegeLightsText = CreateLabel("Text", _siegeLights.transform, string.Empty, 16, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
+            SovietUiStyle.Stretch(_siegeLightsText.rectTransform, 8f, 2f, 8f, 2f);
+            SovietUiStyle.FitText(_siegeLightsText, 11);
+
+            var alarm = CreateCard("Alarm", siege, SovietUiStyle.Blood, 0.94f);
+            SovietUiStyle.Anchor(alarm.rectTransform, top, new Vector2(0f, -124f), new Vector2(640f, 56f));
+            _siegeBanner = alarm.gameObject;
+            _siegeBannerRule = SovietUiStyle.CreateFrame("Rule", alarm.transform, SovietUiStyle.BloodBright);
+            _siegeBannerText = SovietUiStyle.CreateHeading("Text", alarm.transform, string.Empty, 23, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
+            SovietUiStyle.Stretch(_siegeBannerText.rectTransform, 12f, 4f, 12f, 4f);
+            SovietUiStyle.FitText(_siegeBannerText, 13);
+            _siegeBanner.SetActive(false);
+            _siege.SetActive(false);
+
             // The hideout uses the same prompt, so the pill sits outside the raid root.
             var prompt = CreateCard("Prompt", parent, SovietUiStyle.SurfaceInset, 0.94f);
             SovietUiStyle.Anchor(prompt.rectTransform, bottom, new Vector2(0f, 128f), new Vector2(460f, 42f));
@@ -245,6 +310,72 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SetActive(_root, false);
         }
 
+        internal void UpdateSiege(SiegeHudSnapshot snapshot)
+        {
+            if (snapshot == null || !snapshot.Active)
+            {
+                HideSiege();
+                return;
+            }
+            _siegeRequested = true;
+
+            if (snapshot.Kind != _siegeKind || snapshot.ThreatTier != _siegeTier)
+            {
+                _siegeKind = snapshot.Kind;
+                _siegeTier = snapshot.ThreatTier;
+                _siegeHeader.text = SiegeText.Kind(_siegeKind) + "  \u2022  TIER " + _siegeTier;
+            }
+
+            int second = Mathf.Max(0, Mathf.CeilToInt(snapshot.RemainingSeconds));
+            bool final = second <= SiegeFinalSeconds;
+            if (second != _siegeSecond)
+            {
+                _siegeSecond = second;
+                _siegeClock.text = SovietUiStyle.Clock(second);
+                _siegeClock.color = final ? SovietUiStyle.BloodBright : SovietUiStyle.Bone;
+                _siegeCaption.text = final ? "HOLD ON" : "SURVIVE";
+                _siegeCaption.color = final ? SovietUiStyle.BloodBright : SovietUiStyle.Ash;
+            }
+            float pulse = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 7f);
+            _siegeRule.color = final ? SovietUiStyle.Alpha(SovietUiStyle.BloodBright, pulse) : SovietUiStyle.Alpha(SovietUiStyle.Ember, 0.7f);
+
+            if (snapshot.WaveIndex != _siegeWaveIndex || snapshot.TotalWaves != _siegeWaveTotal
+                || snapshot.ActiveHostiles != _siegeHostiles || snapshot.EnemiesDefeated != _siegeSlain)
+            {
+                _siegeWaveIndex = snapshot.WaveIndex;
+                _siegeWaveTotal = snapshot.TotalWaves;
+                _siegeHostiles = snapshot.ActiveHostiles;
+                _siegeSlain = snapshot.EnemiesDefeated;
+                _siegeWave.text = "WAVE " + _siegeWaveIndex + "/" + _siegeWaveTotal
+                    + "  \u2022  HOSTILES " + _siegeHostiles + "  \u2022  SLAIN " + _siegeSlain;
+            }
+
+            if (snapshot.GeneratorOn != _siegeLit || snapshot.RemainingFuelUnits != _siegeFuel)
+            {
+                _siegeLit = snapshot.GeneratorOn;
+                _siegeFuel = snapshot.RemainingFuelUnits;
+                bool low = _siegeFuel <= SiegeLowFuel;
+                var ink = !_siegeLit ? SovietUiStyle.BloodBright : low ? SovietUiStyle.Ember : SovietUiStyle.MossBright;
+                _siegeLights.color = SovietUiStyle.Alpha(!_siegeLit ? SovietUiStyle.Blood : low ? SovietUiStyle.EmberDeep : SovietUiStyle.Moss, 0.92f);
+                _siegeLightsRule.color = SovietUiStyle.Alpha(ink, 0.8f);
+                _siegeLightsText.text = _siegeLit ? "LIGHTS ON  \u2022  " + _siegeFuel + " FUEL" : "DARKNESS";
+            }
+
+            bool alarm = snapshot.WarningBannerRemainingSeconds > 0f && !string.IsNullOrEmpty(snapshot.WarningBannerText);
+            SetActive(_siegeBanner, alarm);
+            if (!alarm)
+                return;
+            if (_siegeBannerText.text != snapshot.WarningBannerText)
+                _siegeBannerText.text = snapshot.WarningBannerText;
+            _siegeBannerRule.color = SovietUiStyle.Alpha(SovietUiStyle.BloodBright, pulse);
+        }
+
+        internal void HideSiege()
+        {
+            _siegeRequested = false;
+            SetActive(_siege, false);
+        }
+
         internal void SetPrompt(string text)
         {
             _promptValue = text ?? string.Empty;
@@ -254,6 +385,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal void Tick(bool blocked)
         {
             SetActive(_root, _requested && !blocked);
+            SetActive(_siege, _siegeRequested && !blocked);
             bool showPrompt = !blocked && _promptValue.Length > 0;
             if (showPrompt && !ReferenceEquals(_promptText.text, _promptValue))
                 _promptText.text = _promptValue;

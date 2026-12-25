@@ -40,6 +40,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private OvenPerkPanel _oven;
         private RaidDebriefPanel _debrief;
         private EmergencyDebrief _emergencyDebrief;
+        private bool _emergencyIsSiege;
         private IDisposable _lease;
         private SessionPhase _lastPhase;
         private bool _quitting;
@@ -70,10 +71,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private bool AnyModalVisible
         {
+            get { return HideoutModalVisible || _debrief.IsVisible; }
+        }
+
+        private bool HideoutModalVisible
+        {
             get
             {
                 return _deploy.IsVisible || _quartermaster.IsVisible || _pouch.IsVisible
-                    || _generator.IsVisible || _oven.IsVisible || _debrief.IsVisible;
+                    || _generator.IsVisible || _oven.IsVisible;
             }
         }
 
@@ -97,7 +103,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         public void ShowDeployBriefing(CampaignProfile profile, RaidDefinition raid, RecoveryEligibilityResult recovery)
         {
-            if (!Build())
+            if (IsSiegeLocked() || !Build())
                 return;
             _quartermaster.Hide();
             _pouch.Hide();
@@ -125,7 +131,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal void ShowQuartermaster(QuartermasterPanel.Tab initialTab)
         {
-            if (!Build())
+            if (IsSiegeLocked() || !Build())
                 return;
             _deploy.Hide();
             _pouch.Hide();
@@ -149,7 +155,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         public void ShowSecurePouch()
         {
             var phase = _coordinator.Phase;
-            if ((phase != SessionPhase.Hideout && phase != SessionPhase.InRaid) || !Build() || _debrief.IsVisible)
+            if (IsSiegeLocked() || (phase != SessionPhase.Hideout && phase != SessionPhase.InRaid) || !Build() || _debrief.IsVisible)
                 return;
             if (_pouch.IsVisible && _pouchPhase == phase)
             {
@@ -181,7 +187,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         public void ShowGenerator()
         {
-            if (_coordinator.Phase != SessionPhase.Hideout || !Build() || _debrief.IsVisible)
+            if (IsSiegeLocked() || _coordinator.Phase != SessionPhase.Hideout || !Build() || _debrief.IsVisible)
                 return;
             _deploy.Hide();
             _quartermaster.Hide();
@@ -204,7 +210,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         public void ShowOven()
         {
-            if (_coordinator.Phase != SessionPhase.Hideout || !Build() || _debrief.IsVisible)
+            if (IsSiegeLocked() || _coordinator.Phase != SessionPhase.Hideout || !Build() || _debrief.IsVisible)
                 return;
             _deploy.Hide();
             _quartermaster.Hide();
@@ -261,35 +267,42 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         public void ShowDebrief(RaidSummaryReport summary, bool retryRequired, string errorMessage)
         {
+            if (TryShowDebrief("Debrief", () => _debrief.Show(summary, retryRequired, errorMessage)))
+                return;
+            _emergencyIsSiege = false;
+            _emergencyDebrief = EmergencyDebrief.Show(_inputGate, _diagnostics, summary, retryRequired, errorMessage);
+        }
+
+        /// <summary>
+        /// False when the debrief could not be shown. Nothing else leads out of a summary phase, so the caller then
+        /// has to put up the emergency debrief: the player always gets some button.
+        /// </summary>
+        private bool TryShowDebrief(string owner, Action show)
+        {
             CloseEmergencyDebrief();
             bool shown = false;
             try
             {
                 if (Build())
                 {
-                    _deploy.Hide();
-                    _quartermaster.Hide();
-                    _pouch.Hide();
-                    _generator.Hide();
-                    _oven.Hide();
+                    HideHideoutModals();
                     _hud.Hide();
-                    shown = ShowModal("Debrief", () =>
+                    _hud.HideSiege();
+                    shown = ShowModal(owner, () =>
                     {
-                        _debrief.Show(summary, retryRequired, errorMessage);
+                        show();
                         SelectForPad(_debrief.FirstSelected);
                     }, _debrief.Hide);
                 }
             }
             catch (Exception ex)
             {
-                _diagnostics?.LogError("[Presentation] Debrief failed: " + ex);
+                _diagnostics?.LogError("[Presentation] " + owner + " failed: " + ex);
             }
-
-            // Nothing else leads out of the summary phase, so the player always gets some button.
             if (shown || _quitting)
-                return;
+                return true;
             _diagnostics?.LogWarning("[Presentation] Using the emergency debrief.");
-            _emergencyDebrief = EmergencyDebrief.Show(_inputGate, _diagnostics, summary, retryRequired, errorMessage);
+            return false;
         }
 
         public void HideDebrief()
@@ -303,18 +316,70 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         public void UpdateSiegeHud(SiegeHudSnapshot snapshot)
         {
+            // An update that arrives after the siege ended must not bring the readout back.
+            if (_coordinator.Phase != SessionPhase.InSiege)
+                HideSiegeHud();
+            else if (Build())
+                _hud.UpdateSiege(snapshot);
         }
 
         public void HideSiegeHud()
         {
+            if (_root != null)
+                _hud.HideSiege();
         }
 
         public void ShowSiegeDebrief(SiegeSummaryReport summary, bool retryRequired, string errorMessage)
         {
+            if (TryShowDebrief("SiegeDebrief", () => _debrief.ShowSiege(summary, retryRequired, errorMessage)))
+                return;
+            _emergencyIsSiege = true;
+            _emergencyDebrief = EmergencyDebrief.Show(_inputGate, _diagnostics, DescribeSiege(summary), retryRequired, errorMessage);
         }
 
         public void HideSiegeDebrief()
         {
+            if (_emergencyIsSiege)
+                CloseEmergencyDebrief();
+            if (_root == null)
+                return;
+            _debrief.HideSiege();
+            SyncModal();
+        }
+
+        /// <summary>The emergency debrief prints only the outcome and the place, so the siege is worded into those.</summary>
+        private static RaidSummaryReport DescribeSiege(SiegeSummaryReport summary)
+        {
+            var outcome = summary != null ? summary.Outcome : SiegeOutcomeKind.None;
+            return new RaidSummaryReport
+            {
+                Outcome = outcome == SiegeOutcomeKind.Victory ? RunOutcomeKind.Extracted
+                    : outcome == SiegeOutcomeKind.Defeat ? RunOutcomeKind.KilledInAction
+                    : outcome == SiegeOutcomeKind.Refunded ? RunOutcomeKind.Refunded
+                    : RunOutcomeKind.None,
+                SectorDisplayName = "HIDEOUT (" + SiegeText.Outcome(outcome) + ")"
+            };
+        }
+
+        /// <summary>
+        /// The stash and the stations stay shut from the start of a siege until its summary is answered: anything
+        /// moved in between would be missing from the siege ledger or be paid out twice.
+        /// </summary>
+        private bool IsSiegeLocked()
+        {
+            var phase = _coordinator.Phase;
+            return PluginServices.IsInSiege || (phase >= SessionPhase.PreparingSiege && phase <= SessionPhase.SiegeSummary);
+        }
+
+        private void HideHideoutModals()
+        {
+            if (_pouch.IsVisible)
+                _pouchClosedFrame = Time.frameCount;
+            _deploy.Hide();
+            _quartermaster.Hide();
+            _pouch.Hide();
+            _generator.Hide();
+            _oven.Hide();
         }
 
         public void SetInteractionPrompt(string text)
@@ -330,13 +395,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             CloseEmergencyDebrief();
             if (_root == null)
                 return;
-            _deploy.Hide();
-            _quartermaster.Hide();
-            _pouch.Hide();
-            _generator.Hide();
-            _oven.Hide();
+            HideHideoutModals();
             _debrief.Hide();
             _hud.Hide();
+            _hud.HideSiege();
             _hud.SetPrompt(null);
             SyncModal();
         }
@@ -391,6 +453,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (_emergencyDebrief != null)
                 _emergencyDebrief.Close();
             _emergencyDebrief = null;
+            _emergencyIsSiege = false;
         }
 
         /// <summary>
@@ -464,6 +527,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 OnPhaseChanged(phase);
             }
 
+            // The siege flag may be raised before the phase changes.
+            if (HideoutModalVisible && IsSiegeLocked())
+            {
+                HideHideoutModals();
+                SyncModal();
+            }
             if (_pouch.IsVisible && (phase != _pouchPhase || (PouchOpenInRaid && _coordinator.PlayerPhase != PlayerPhase.Alive)))
                 HideSecurePouch();
             if (Input.GetKeyDown(KeyCode.V))
@@ -508,7 +577,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             }
             // The pouch service may have closed it on this same key press.
-            if (_pouchClosedFrame == Time.frameCount)
+            if (_pouchClosedFrame == Time.frameCount || IsSiegeLocked())
                 return;
             bool playable = phase == SessionPhase.Hideout || (phase == SessionPhase.InRaid && _coordinator.PlayerPhase == PlayerPhase.Alive);
             if (!playable || AnyModalVisible || _inputGate.IsModalActive || Core.mainMenu || Core.loadingGame || Core.ForbidInputs)
@@ -541,6 +610,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _debrief.Hide();
             if (phase != SessionPhase.InRaid)
                 _hud.Hide();
+            if (phase != SessionPhase.InSiege)
+                _hud.HideSiege();
             if (phase != SessionPhase.MainMenu)
                 _mainMenu.Hide();
             _hud.SetPrompt(null);
@@ -559,7 +630,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             bool upPressed = upHeld && !_dpadUpWasHeld;
             _dpadUpWasHeld = upHeld;
 
-            if (!upPressed || !UiInput.ControllerMode || !pad.GetButton("LB") || (_root != null && _pouch.IsVisible))
+            if (!upPressed || !UiInput.ControllerMode || !pad.GetButton("LB") || IsSiegeLocked() || (_root != null && _pouch.IsVisible))
                 return false;
             var phase = _coordinator.Phase;
             bool playable = phase == SessionPhase.Hideout || (phase == SessionPhase.InRaid && _coordinator.PlayerPhase == PlayerPhase.Alive);

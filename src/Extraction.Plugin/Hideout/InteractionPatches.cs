@@ -18,6 +18,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
         /// <summary>Hands a click on one of our stations to the coordinator.</summary>
         internal static void Dispatch(ExtractionInteractable interactable)
         {
+            // Every station comes through here, whatever was clicked to use it.
+            if (HideoutRules.Active && HideoutRules.RefuseWhileSealed())
+                return;
             var coordinator = PluginServices.Coordinator;
             if (coordinator == null)
                 return;
@@ -52,6 +55,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             if (selected == null || player == null || player.selectedObject != selected)
                 return;
+            if (HideoutTraps.IsSprung(selected) && !HideoutRules.IsSiegeLocked())
+            {
+                // The game shows no action on a trap that has gone off.
+                if (player.cursor != null)
+                {
+                    if (player.cursor.actionText != null)
+                        player.cursor.actionText.text = Language.Get("Disarm", "UI");
+                    player.cursor.doAction("Open", "Hand", !UiInput.ControllerMode);
+                }
+                return;
+            }
             var interactable = Find(selected);
             if (interactable == null)
                 return;
@@ -108,6 +122,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
     /// </summary>
     internal static class HideoutRules
     {
+        internal const string Sealed = "Sealed while the hideout is under attack.";
         internal const string UseStations = "USE STASH TRUNK OR WORKBENCH";
         internal const string FloorNotSaved = "STORE GEAR IN STASH TRUNK — FLOOR ITEMS ARE NOT SAVED";
 
@@ -117,6 +132,41 @@ namespace DarkwoodExtraction.Plugin.Hideout
         internal static bool Active
         {
             get { return PluginServices.IsInExtractionHideout; }
+        }
+
+        /// <summary>From the moment a siege is prepared until its summary is closed, nothing in the hideout may change.</summary>
+        internal static bool IsSiegeLocked()
+        {
+            if (PluginServices.IsInSiege)
+                return true;
+            var coordinator = PluginServices.Coordinator;
+            if (coordinator == null)
+                return false;
+            switch (coordinator.Phase)
+            {
+                case SessionPhase.PreparingSiege:
+                case SessionPhase.InSiege:
+                case SessionPhase.SettlingSiege:
+                case SessionPhase.SiegeSummary:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>True, with a message, while a siege keeps the hideout sealed.</summary>
+        internal static bool RefuseWhileSealed()
+        {
+            if (!IsSiegeLocked())
+                return false;
+            Say(Sealed);
+            return true;
+        }
+
+        /// <summary>Why something was refused: the siege, or the usual reason.</summary>
+        internal static void SayRefused(string usualReason)
+        {
+            Say(IsSiegeLocked() ? Sealed : usualReason);
         }
 
         internal static void Say(string message)
@@ -141,16 +191,19 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var hub = PluginServices.Hideout as HideoutController;
             var hubBench = hub != null ? hub.HubWorkbench : null;
             var inventory = item.GetComponent<Inventory>();
+            var sealedOff = IsSiegeLocked();
 
             if (IsBoundStash(inventory))
-                return true;
+                return !sealedOff;
+            if (HideoutTraps.IsTracked(item))
+                return !sealedOff;
 
             var bench = item.GetComponent<Workbench>();
             if (bench == null)
                 bench = item.GetComponentInParent<Workbench>();
             // Another bench in the world would open storage that is never saved.
             if (bench != null)
-                return (hubBench == null || bench == hubBench)
+                return !sealedOff && (hubBench == null || bench == hubBench)
                     && (bench.gameObject == item.gameObject || inventory == null || inventory == bench.workbenchInventory);
 
             if (inventory != null || item.isDroppedItem || item.invItem != null)
@@ -192,11 +245,19 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return false;
             }
 
+            if (HideoutRules.Active && !__instance.beingDragged && HideoutTraps.IsTracked(__instance))
+            {
+                // Natively a sprung trap opens as a container, and a ready one can refuse for lack of a free slot.
+                __result = true;
+                HideoutTraps.Disarm(Player.Instance, __instance);
+                return false;
+            }
+
             // A drag in progress ends through activate and must be able to.
             if (!HideoutRules.Active || __instance.beingDragged || HideoutRules.IsAllowed(__instance))
                 return true;
             __result = false;
-            HideoutRules.Say(HideoutRules.UseStations);
+            HideoutRules.SayRefused(HideoutRules.UseStations);
             return false;
         }
     }
@@ -217,7 +278,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
             if (!HideoutMutationGuard.HoldsFuel(__instance))
                 return true;
-            HideoutRules.Say(HideoutRules.UseStations);
+            HideoutRules.SayRefused(HideoutRules.UseStations);
             return false;
         }
     }
@@ -238,9 +299,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
             if (!HideoutRules.Active)
                 return true;
-            if (HideoutRules.IsBoundStash(__instance.GetComponent<Inventory>()))
+            if (HideoutTraps.IsTracked(__instance))
+            {
+                HideoutTraps.Disarm(Player.Instance, __instance);
+                return false;
+            }
+            if (HideoutRules.IsBoundStash(__instance.GetComponent<Inventory>()) && !HideoutRules.IsSiegeLocked())
                 return true;
-            HideoutRules.Say(HideoutRules.UseStations);
+            HideoutRules.SayRefused(HideoutRules.UseStations);
             return false;
         }
     }
@@ -253,7 +319,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             if (!HideoutRules.Active)
                 return true;
-            HideoutRules.Say(HideoutRules.UseStations);
+            HideoutRules.SayRefused(HideoutRules.UseStations);
             return false;
         }
     }
@@ -271,7 +337,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
             if (!HideoutRules.Active)
                 return true;
-            HideoutRules.Say(HideoutRules.UseStations);
+            HideoutRules.SayRefused(HideoutRules.UseStations);
             return false;
         }
     }

@@ -328,6 +328,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             var order = _catalog.Merchants.RotationOrder;
             for (var i = 1; i <= order.Count + 1; i++)
             {
+                store.ApplyProfileMutation(p => { p.Hideout.Heat = 0; p.Hideout.PendingSiege = null; return p; }, store.Current.CampaignRevision);
                 var state = Raid(store, outcome, new CapturedRaidFacts(), out var report).MerchantState;
                 Assert.Equal(i % order.Count, state.RotationIndex);
                 Assert.Equal(order[i % order.Count], state.ActiveMerchantId);

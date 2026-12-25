@@ -32,7 +32,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     _fatalHitGeneration = coordinator.SessionGenerationId;
                     _fatalHitAt = Time.realtimeSinceStartup;
                 }
-                if (PluginServices.IsInExtractionRun)
+                if (PluginServices.IsInExtractionRun || PluginServices.IsInSiege)
                     coordinator.NotifyPlayerDying(coordinator.SessionGenerationId);
             }
         }
@@ -73,6 +73,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
             while (Time.realtimeSinceStartup < started + delay)
                 yield return null;
 
+            // Raid and siege settle here. Without either the player died in the peaceful hideout, which the
+            // coordinator reloads. Not conditional on the flags: they may change during the fade.
             coordinator.NotifyPlayerDeathReadyToSettle(generation);
         }
     }

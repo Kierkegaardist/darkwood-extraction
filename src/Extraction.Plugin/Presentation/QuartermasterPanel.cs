@@ -326,6 +326,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void FillUpgrades(CampaignProfile profile)
         {
             AddTreatmentRow(profile);
+            AddDefenseRows(profile);
             var service = PluginServices.Upgrades;
             var definitions = service != null ? service.GetDefinitions() : null;
             if (definitions == null || definitions.Count == 0)
@@ -349,7 +350,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var next = level >= definition.MaxLevel ? null : FindLevel(definition, level + 1);
             string name = definition.DisplayName.ToUpperInvariant();
 
-            // The treatment card and four stations fill the list; the rest is reached by scrolling.
             var row = SovietUiStyle.CreateRow(_rows, 116f, SovietUiStyle.RowTint);
             AddText(row, name, 20, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 440f, 26f);
             AddText(row, "LV " + level + " / " + definition.MaxLevel, 18, SovietUiStyle.MossBright, FontStyle.Bold, 470f, 9f, 180f, 24f);
@@ -421,6 +421,123 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 AddText(row, refusal, 15, SovietUiStyle.BloodBright, FontStyle.Bold, 940f, 68f, 256f, 40f).alignment = TextAnchor.UpperCenter;
         }
 
+        // ---- defense ---------------------------------------------------------------------
+
+        /// <summary>Heat, perimeter and traps at a glance, with one more row for every fixture that needs work.</summary>
+        private void AddDefenseRows(CampaignProfile profile)
+        {
+            var hideout = profile.Hideout;
+            if (hideout == null)
+                return;
+            bool pending = hideout.PendingSiege != null;
+            var row = SovietUiStyle.CreateRow(_rows, 76f, pending ? SovietUiStyle.Alpha(SovietUiStyle.Blood, 0.45f) : SovietUiStyle.RowTint);
+            string note = pending
+                ? SiegeText.Kind(hideout.PendingSiege.Kind) + " TIER " + hideout.PendingSiege.ThreatTier + " AT THE DOOR"
+                : SiegeText.HeatNote(hideout);
+            AddText(row, "HIDEOUT DEFENSE" + (note.Length > 0 ? " \u2014 " + note : string.Empty), 20, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 900f, 26f);
+            AddText(row, "HEAT: " + SiegeText.Heat(hideout) + "/" + SiegeText.MaxHeat, 17, SiegeText.HeatColor(hideout), FontStyle.Bold, 14f, 42f, 180f, 24f);
+
+            var perimeter = PluginServices.Fortifications;
+            int total = perimeter != null ? perimeter.TotalPerimeterCount : 0;
+            int fortified = perimeter != null ? perimeter.FortifiedPerimeterCount : 0;
+            AddText(row, "PERIMETER FORTIFIED: " + fortified + "/" + total, 17, total > 0 && fortified >= total ? SovietUiStyle.MossBright : SovietUiStyle.Bone,
+                FontStyle.Bold, 210f, 42f, 330f, 24f);
+            int armed = 0;
+            if (hideout.PlacedTraps != null)
+            {
+                foreach (var trap in hideout.PlacedTraps)
+                {
+                    if (trap != null && trap.Armed && !trap.Triggered)
+                        armed++;
+                }
+            }
+            AddText(row, "TRAPS ARMED: " + armed + "/" + HideoutFortificationCatalog.MaxPlacedTraps, 17, armed > 0 ? SovietUiStyle.MossBright : SovietUiStyle.Bone,
+                FontStyle.Bold, 560f, 42f, 330f, 24f);
+            if (pending)
+                AddButton(row, "[DEFEND HIDEOUT]", SovietUiStyle.Blood, SovietUiStyle.Bone, true, 940f, 14f, 256f, 48f, OnDefend);
+
+            float mult = PluginServices.OvenPerks?.ResolveModifiers(profile).BarricadeHpMultiplier ?? 1f;
+            foreach (var spec in HideoutFortificationCatalog.GetSpecs(hideout.LayoutId, hideout.LayoutVersion))
+            {
+                var fixture = HideoutFortificationCatalog.ResolveEffective(hideout, spec.FixtureId, mult);
+                string damage = DescribeDamage(spec, fixture, mult);
+                if (damage.Length > 0)
+                    AddFixtureRow(profile, spec, damage);
+            }
+        }
+
+        private void AddFixtureRow(CampaignProfile profile, FixtureBaselineSpec spec, string damage)
+        {
+            string fixtureId = spec.FixtureId;
+            string name = spec.DisplayName.ToUpperInvariant();
+            string price = HideoutFortificationCatalog.RepairWoodCost + "W " + HideoutFortificationCatalog.RepairNailCost + "N";
+            string refusal = RepairRefusal(profile, fixtureId);
+
+            var row = SovietUiStyle.CreateRow(_rows, 48f, SovietUiStyle.RowTint);
+            AddText(row, name, 17, SovietUiStyle.Bone, FontStyle.Bold, 34f, 13f, 270f, 24f);
+            AddText(row, damage, 16, SovietUiStyle.BloodBright, FontStyle.Bold, 314f, 13f, 320f, 24f);
+            if (refusal != null)
+                AddText(row, refusal, 14, SovietUiStyle.Ash, FontStyle.Normal, 644f, 5f, 280f, 38f).alignment = TextAnchor.MiddleRight;
+            AddButton(row, "[REPAIR (" + price + ")]", SovietUiStyle.Moss, SovietUiStyle.Bone, refusal == null, 940f, 5f, 256f, 38f,
+                () => Request(c => c.RequestRepairFixture(fixtureId), p => FixtureState(p, fixtureId), name + " REPAIRED (-" + price + ")", "REPAIR REFUSED"));
+        }
+
+        /// <summary>Empty for a sound fixture. A door that was never hung counts as sound.</summary>
+        private static string DescribeDamage(FixtureBaselineSpec spec, HideoutFortificationRecord fixture, float barricadeHpMultiplier)
+        {
+            if (fixture == null)
+                return string.Empty;
+            var parts = new List<string>();
+            if (fixture.DoorDestroyed)
+            {
+                if (!spec.InitiallyDestroyed)
+                    parts.Add("DOOR DESTROYED");
+            }
+            else if (fixture.DoorHealth < fixture.MaxDoorHealth)
+            {
+                parts.Add("DOOR " + fixture.DoorHealth + "/" + fixture.MaxDoorHealth);
+            }
+            if (fixture.Barricaded)
+            {
+                int targetMax = Math.Max(fixture.MaxBarricadeHealth,
+                    HideoutFortificationCatalog.ComputeMaxBarricadeHealth(fixture.Kind, barricadeHpMultiplier));
+                if (fixture.BarricadeHealth < targetMax)
+                    parts.Add("BARRICADE " + fixture.BarricadeHealth + "/" + targetMax);
+            }
+            return string.Join("   ", parts.ToArray());
+        }
+
+        private static string FixtureState(CampaignProfile profile, string fixtureId)
+        {
+            var fixture = HideoutFortificationCatalog.ResolveEffective(profile?.Hideout, fixtureId);
+            return fixture == null ? string.Empty : fixture.DoorHealth + "/" + fixture.BarricadeHealth + "/" + fixture.Barricaded + "/" + fixture.DoorDestroyed;
+        }
+
+        /// <summary>Why the fixture cannot be repaired now, or null when it can. A quote that fails costs only its own button.</summary>
+        private static string RepairRefusal(CampaignProfile profile, string fixtureId)
+        {
+            var service = PluginServices.HideoutActions;
+            if (service == null)
+                return "REPAIRS UNAVAILABLE";
+            try
+            {
+                var quote = service.QuoteRepairFixture(profile, profile.HomeInventory, fixtureId);
+                return quote == null ? "REPAIRS UNAVAILABLE" : HideoutPower.Refusal(quote);
+            }
+            catch (Exception ex)
+            {
+                PluginServices.Diagnostics?.LogError("[Quartermaster] Quoting the repair of " + fixtureId + " failed: " + ex.Message);
+                return "REPAIRS UNAVAILABLE";
+            }
+        }
+
+        private void OnDefend()
+        {
+            string error;
+            if (!SiegeText.TryStartSiege(out error))
+                SetStatus(error, false);
+        }
+
         private static bool IsTreatmentPrepared(CampaignProfile profile)
         {
             return profile != null && profile.Hideout != null && profile.Hideout.PreparedEmergencyTreatment;
@@ -445,6 +562,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void FillRadio(CampaignProfile profile, MerchantProfileConfig active)
         {
+            AddDefenseRows(profile);
             var plan = PluginServices.Upgrades?.ResolveCapacityPlan(profile);
             if (plan == null || !plan.MerchantCallInUnlocked)
             {

@@ -143,6 +143,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             Guard("stats projection", ApplyHideoutStatsProjection);
 
+            // After the clutter pass, which would remove placed traps, and before the stations look for free floor.
+            Guard("fortifications", () => PluginServices.Fortifications?.InitializeForHideout(_sessionId, _isStandaloneHideout, _coordinator.CurrentProfile));
+            Guard("traps", () => PluginServices.Traps?.InitializeForHideout(_sessionId, _isStandaloneHideout, _coordinator.CurrentProfile));
+
             Physics.SyncTransforms();
             _occupied.Add(player.transform.position);
             if (_workbench != null)
@@ -184,6 +188,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             IsHideoutReady = false;
             Guard("projection cleanup", () => PluginServices.HideoutProjection?.Cleanup());
+            Guard("trap cleanup", () => PluginServices.Traps?.Cleanup());
+            Guard("fortification cleanup", () => PluginServices.Fortifications?.Cleanup());
             PhysicalStationsReady = 0;
             InputGate.PointerOverChrome = false;
             _wasModalActive = false;
@@ -748,7 +754,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 if (character == null || character.GetComponent<NPC>() != null
                     || character.GetComponentInParent<ExtractionInteractable>() != null
                     || character.GetComponentInChildren<ExtractionInteractable>() != null
-                    || !IsInHub(character.transform))
+                    || !IsInHub(character.transform)
+                    || PluginServices.SiegeDirector?.OwnsHostile(character) == true)
                     continue;
                 // Character.removeMe() kills first, which leaves drops and death effects behind.
                 character.removeFromPlayerAttackers();

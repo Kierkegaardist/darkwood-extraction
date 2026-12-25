@@ -2,6 +2,10 @@ using System;
 using System.Collections;
 using System.Linq;
 using System.Reflection;
+using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Inventory;
+using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Plugin.Darkwood.Inventory;
 using DarkwoodExtraction.Plugin.Runtime;
 using HarmonyLib;
 using UnityEngine;
@@ -15,9 +19,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
     internal static class HideoutMutationGuard
     {
         internal const string UseGeneratorPanel = "Use the Generator panel to refuel.";
-        internal const string FortificationsLocked = "Hideout fortifications unlock in a future update.";
-        internal const string TrapsLocked = "Hideout traps unlock in a future update.";
-        internal const string TrapsFixed = "Hideout traps cannot be disarmed here.";
+        internal const string FortificationsLocked = "That cannot be fortified.";
+        internal const string TrapsLocked = "That cannot be set up inside the hideout.";
+        internal const string TrapsFixed = "That cannot be disarmed here.";
 
         // Everything the game lets the player set down is a trap or an explosive.
         private static readonly string[] TrapTypes =
@@ -70,7 +74,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 || type.IndexOf("trap", StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
-        internal static bool RefuseTrap(Player player)
+        internal static bool RefuseTrap(Player player, string message)
         {
             try
             {
@@ -80,7 +84,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             {
                 InteractionSupport.Report("hide trap preview", ex);
             }
-            return Refuse(TrapsLocked);
+            return Refuse(message);
         }
     }
 
@@ -164,14 +168,200 @@ namespace DarkwoodExtraction.Plugin.Hideout
         }
     }
 
-    // ---- fortifications and traps --------------------------------------------------------
+    // ---- fortifications --------------------------------------------------------------------
+
+    /// <summary>
+    /// Building on doors and windows. The native menu and hammering are kept, but the result comes from the campaign:
+    /// quoted before the first hit, committed on the last, and then shown on the fixture. The native code would apply
+    /// the barricade first and take the materials afterwards, from a world that is never saved.
+    /// </summary>
+    internal static class HideoutConstruction
+    {
+        private const int HitsToFinish = 3; // as Door and Window count them
+        private const float NormalMass = 2f;
+
+        private static HideoutActionKind _action;
+        private static string _fixtureId;
+        private static Transform _fixture;
+        private static int _hits;
+
+        /// <summary>Only while the menu hands an accepted order to the player.</summary>
+        internal static bool Starting { get; private set; }
+
+        internal static bool CanOpenMenu(Transform target)
+        {
+            if (HideoutRules.RefuseWhileSealed())
+                return false;
+            var service = PluginServices.Fortifications;
+            if (service == null || string.IsNullOrEmpty(service.ResolveFixtureId(target)))
+                return HideoutMutationGuard.Refuse(HideoutMutationGuard.FortificationsLocked);
+            // The player may have hit the door meanwhile. The menu has to offer what the campaign would accept.
+            service.ApplyState(PluginServices.CampaignStore?.Current);
+            return true;
+        }
+
+        /// <summary>False leaves the menu open, as the native code does when materials are missing.</summary>
+        internal static bool TryStart(ConstructionMenu menu)
+        {
+            Clear();
+            if (HideoutRules.RefuseWhileSealed())
+            {
+                menu.close();
+                return false;
+            }
+            var action = ActionFor(menu.selectedIcon.type);
+            var fixtureId = PluginServices.Fortifications?.ResolveFixtureId(menu.selectedObject);
+            if (action == HideoutActionKind.None || string.IsNullOrEmpty(fixtureId))
+                return HideoutMutationGuard.Refuse(HideoutMutationGuard.FortificationsLocked);
+            if (!HideoutTransaction.CanStart(home => Quote(action, home, fixtureId)))
+                return false;
+
+            // The campaign also counts the stash, which the icon does not know about.
+            foreach (var requirement in menu.selectedIcon.requirements)
+                requirement.met = true;
+            _action = action;
+            _fixtureId = fixtureId;
+            _fixture = menu.selectedObject;
+            PluginServices.Fortifications.ResetFixtureBuildProgress(_fixture);
+            Starting = true;
+            return true;
+        }
+
+        internal static void Started()
+        {
+            if (!Starting)
+                return;
+            Starting = false;
+            HideoutFortificationService.NeutralizeConstruction();
+            var player = Player.Instance;
+            if (player == null || !player.wantToHammer)
+                Clear();
+        }
+
+        /// <summary>One blow of the hammer, in place of the whole native reaction to it.</summary>
+        internal static void Hit(Player player)
+        {
+            if (_action == HideoutActionKind.None || _fixture == null || HideoutRules.IsSiegeLocked())
+            {
+                Stop(player);
+                HideoutRules.RefuseWhileSealed();
+                return;
+            }
+            AudioController.Play("hammer_barricade", player.transform);
+            if (++_hits < HitsToFinish)
+                return;
+
+            var action = _action;
+            var fixtureId = _fixtureId;
+            try
+            {
+                // Still hammering: ending it re-equips the selected item, which must be one of the redrawn inventory.
+                if (HideoutTransaction.Complete(InventoryCompletionKind.Constructing, home => Execute(action, home, fixtureId)))
+                    HideoutTransaction.Try("showing a fortification", () => PluginServices.Fortifications.ApplyState(PluginServices.CampaignStore.Current));
+            }
+            finally
+            {
+                Stop(player);
+            }
+        }
+
+        /// <summary>The native interruption forgets the half-built fixture and the weight that pins the player down.</summary>
+        internal static void Interrupted(Player player)
+        {
+            if (_action == HideoutActionKind.None)
+                return;
+            Clear();
+            if (player.Rigidbody != null)
+                player.Rigidbody.mass = NormalMass;
+        }
+
+        private static void Stop(Player player)
+        {
+            Clear();
+            try
+            {
+                player.endHammering();
+            }
+            catch (Exception ex)
+            {
+                InteractionSupport.Report("end hammering", ex);
+                player.wantToHammer = false;
+                player.hammering = false;
+                player.performingAction = false;
+            }
+            player.doneBuilding = false;
+        }
+
+        private static void Clear()
+        {
+            if (_fixture != null)
+                PluginServices.Fortifications?.ResetFixtureBuildProgress(_fixture);
+            HideoutFortificationService.NeutralizeConstruction();
+            Starting = false;
+            _action = HideoutActionKind.None;
+            _fixtureId = null;
+            _fixture = null;
+            _hits = 0;
+        }
+
+        private static HideoutActionKind ActionFor(string icon)
+        {
+            switch (icon)
+            {
+                case "wood": return HideoutActionKind.BarricadeFixture;
+                case "door": return HideoutActionKind.RebuildDoor;
+                case "dismantle": return HideoutActionKind.DismantleFortification;
+                default: return HideoutActionKind.None;
+            }
+        }
+
+        private static HideoutActionQuote Quote(HideoutActionKind action, HomeInventorySnapshot home, string fixtureId)
+        {
+            var actions = PluginServices.HideoutActions;
+            var profile = PluginServices.CampaignStore.Current;
+            switch (action)
+            {
+                case HideoutActionKind.BarricadeFixture: return actions.QuoteBarricadeFixture(profile, home, fixtureId);
+                case HideoutActionKind.RebuildDoor: return actions.QuoteRebuildDoor(profile, home, fixtureId);
+                default: return actions.QuoteDismantleFortification(profile, home, fixtureId);
+            }
+        }
+
+        private static HideoutActionResult Execute(HideoutActionKind action, HomeInventorySnapshot home, string fixtureId)
+        {
+            var actions = PluginServices.HideoutActions;
+            switch (action)
+            {
+                case HideoutActionKind.BarricadeFixture: return actions.BarricadeFixture(home, fixtureId);
+                case HideoutActionKind.RebuildDoor: return actions.RebuildDoor(home, fixtureId);
+                default: return actions.DismantleFortification(home, fixtureId);
+            }
+        }
+    }
 
     [HarmonyPatch(typeof(ConstructionMenu), "initialize", new[] { typeof(Transform) })]
     internal static class ConstructionMenuPatch
     {
-        private static bool Prefix()
+        private static bool Prefix(Transform __0)
         {
-            return !HideoutRules.Active || HideoutMutationGuard.Refuse(HideoutMutationGuard.FortificationsLocked);
+            return !HideoutRules.Active || HideoutConstruction.CanOpenMenu(__0);
+        }
+    }
+
+    [HarmonyPatch(typeof(ConstructionMenu), "onInstantClick", new Type[0])]
+    internal static class ConstructionMenuClickPatch
+    {
+        private static bool Prefix(ConstructionMenu __instance)
+        {
+            if (!HideoutRules.Active || !__instance.open || __instance.selectedIcon == null
+                || InputScript.Instance.didInstantAction)
+                return true;
+            return HideoutConstruction.TryStart(__instance);
+        }
+
+        private static void Finalizer()
+        {
+            HideoutConstruction.Started();
         }
     }
 
@@ -180,7 +370,153 @@ namespace DarkwoodExtraction.Plugin.Hideout
     {
         private static bool Prefix()
         {
-            return !HideoutRules.Active || HideoutMutationGuard.Refuse(HideoutMutationGuard.FortificationsLocked);
+            return !HideoutRules.Active || HideoutConstruction.Starting
+                || HideoutMutationGuard.Refuse(HideoutMutationGuard.FortificationsLocked);
+        }
+    }
+
+    [HarmonyPatch(typeof(Player), "checkFrameTrigger", new[]
+    {
+        typeof(string), typeof(int), typeof(float), typeof(tk2dSpriteAnimationFrame.Trigger.Type), typeof(Vector3),
+        typeof(Vector3), typeof(UnityEngine.Object), typeof(string), typeof(bool)
+    })]
+    internal static class PlayerHammerWorkPatch
+    {
+        private static bool Prefix(Player __instance, string eventInfo)
+        {
+            if (eventInfo != "HammerWork" || !HideoutRules.Active)
+                return true;
+            HideoutConstruction.Hit(__instance);
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(Player), "stopAllPerformingActionAnims", new Type[0])]
+    internal static class PlayerStopHammeringPatch
+    {
+        private static void Postfix(Player __instance)
+        {
+            if (HideoutRules.Active)
+                HideoutConstruction.Interrupted(__instance);
+        }
+    }
+
+    // ---- traps -----------------------------------------------------------------------------
+
+    /// <summary>
+    /// Placing and disarming the campaign's traps. The native progress bars are kept. What happens at their end is
+    /// replaced, because the native code would pay or take items on its own.
+    /// </summary>
+    internal static class HideoutTraps
+    {
+        internal static bool IsTracked(object target)
+        {
+            return HideoutRules.Active && PluginServices.Traps != null && PluginServices.Traps.IsTrackedTrap(target);
+        }
+
+        internal static bool IsSprung(object target)
+        {
+            var service = PluginServices.Traps as HideoutTrapService;
+            return HideoutRules.Active && service != null && service.IsSprung(target);
+        }
+
+        /// <summary>Checked when the player clicks. True lets the native progress bar start.</summary>
+        internal static bool CanStartPlacing(Player player)
+        {
+            if (HideoutRules.IsSiegeLocked())
+                return HideoutMutationGuard.RefuseTrap(player, HideoutRules.Sealed);
+            var service = PluginServices.Traps as HideoutTrapService;
+            if (service == null || !service.AcceptsPlacement || !HideoutFortificationCatalog.IsSupportedTrapType(player.currentItem.type))
+                return HideoutMutationGuard.RefuseTrap(player, HideoutMutationGuard.TrapsLocked);
+            // With an item on the cursor the native click does nothing.
+            if (!InvItemClass.isNull(Controller.Instance.pickedUpItem))
+                return true;
+            var request = RequestAt(player.proxyItem.transform);
+            return HideoutTransaction.CanStart(home =>
+            {
+                request.Source = SourceOf(player);
+                return PluginServices.HideoutActions.QuotePlaceTrap(PluginServices.CampaignStore.Current, home, request);
+            });
+        }
+
+        internal static void FinishPlacing(Player player)
+        {
+            if (HideoutRules.RefuseWhileSealed())
+                return;
+            var service = PluginServices.Traps as HideoutTrapService;
+            if (player.proxyItem == null || service == null || !service.AcceptsPlacement)
+            {
+                HideoutMutationGuard.Refuse(HideoutMutationGuard.TrapsLocked);
+                return;
+            }
+
+            // Read first: redrawing the inventory removes the preview.
+            var request = RequestAt(player.proxyItem.transform);
+            var done = HideoutTransaction.Complete(InventoryCompletionKind.PlacingTrap, home =>
+            {
+                request.Source = SourceOf(player);
+                return PluginServices.HideoutActions.PlaceTrap(home, request);
+            });
+            if (!done)
+                return;
+            HideoutTransaction.Try("placing a trap", () =>
+            {
+                // The action service always appends the new trap.
+                var record = PluginServices.CampaignStore.Current.Hideout.PlacedTraps.Last();
+                service.SpawnPlacedTrap(record, false);
+                AudioController.Play(record.TypeId == HideoutFortificationCatalog.TrapBrokenGlass ? "brokenGlass_use" : "beartrap_use", player.transform);
+            });
+        }
+
+        /// <summary>Takes a sprung trap away at once and starts the progress bar for a ready one.</summary>
+        internal static void Disarm(Player player, Item trap)
+        {
+            if (HideoutRules.RefuseWhileSealed() || player == null)
+                return;
+            if (IsSprung(trap))
+            {
+                FinishDisarming(trap);
+                return;
+            }
+            if (player.progressBar != null || player.disarmingTrap || player.placingItem)
+                return;
+            var trapId = PluginServices.Traps.ResolveTrapId(trap);
+            // Not Player.attemptToDisarm, which wants a free slot even when the salvage fits elsewhere.
+            if (HideoutTransaction.CanStart(home => PluginServices.HideoutActions.QuoteDisarmTrap(PluginServices.CampaignStore.Current, home, trapId)))
+                player.doDisarm(trap);
+        }
+
+        internal static void FinishDisarming(Item trap)
+        {
+            if (HideoutRules.RefuseWhileSealed())
+                return;
+            var trapId = trap != null && PluginServices.Traps != null ? PluginServices.Traps.ResolveTrapId(trap) : null;
+            if (string.IsNullOrEmpty(trapId))
+            {
+                HideoutMutationGuard.Refuse(HideoutMutationGuard.TrapsFixed);
+                return;
+            }
+            if (HideoutTransaction.Complete(InventoryCompletionKind.DisarmingTrap, home => PluginServices.HideoutActions.DisarmTrap(home, trapId)))
+                HideoutTransaction.Try("removing a trap", () => PluginServices.Traps.RemoveTrapObject(trapId));
+        }
+
+        /// <summary>After capturing the inventory, which may give duplicate stacks new ids.</summary>
+        private static NativeItemReference SourceOf(Player player)
+        {
+            return (PluginServices.InventoryBridge as DarkwoodInventoryBridge)?.FindReference(player.currentItem);
+        }
+
+        private static TrapPlacementRequest RequestAt(Transform preview)
+        {
+            // Lying flat, the sprite's up axis is its heading. Euler angles are ambiguous at 90 degrees.
+            var heading = preview.up;
+            return new TrapPlacementRequest
+            {
+                WorldX = preview.position.x,
+                WorldY = preview.position.y,
+                WorldZ = preview.position.z,
+                RotationY = Mathf.Atan2(heading.x, heading.z) * Mathf.Rad2Deg
+            };
         }
     }
 
@@ -189,7 +525,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
     {
         private static bool Prefix(Player __instance)
         {
-            return !HideoutMutationGuard.IsPlacingTrap(__instance) || HideoutMutationGuard.RefuseTrap(__instance);
+            return !HideoutMutationGuard.IsPlacingTrap(__instance) || HideoutTraps.CanStartPlacing(__instance);
         }
     }
 
@@ -199,26 +535,81 @@ namespace DarkwoodExtraction.Plugin.Hideout
     {
         private static bool Prefix(Player __instance)
         {
-            return !HideoutMutationGuard.IsPlacingTrap(__instance) || HideoutMutationGuard.RefuseTrap(__instance);
+            return !HideoutMutationGuard.IsPlacingTrap(__instance) || HideoutTraps.CanStartPlacing(__instance);
+        }
+    }
+
+    /// <summary>
+    /// The end of the bar for placing or disarming. The caller, ProgressBar.onCompleted, then clears the work flags
+    /// and removes the preview and the bar itself.
+    /// </summary>
+    [HarmonyPatch(typeof(Player), "progressBarCompleted", new Type[0])]
+    internal static class PlayerProgressBarCompletedPatch
+    {
+        private static readonly MethodInfo ResetProgressBar = AccessTools.Method(typeof(Player), "resetProgressBar");
+
+        private static bool Prefix(Player __instance, Item ___trapBeingDisarmed)
+        {
+            if (!HideoutRules.Active || !(__instance.placingItem || __instance.disarmingTrap))
+                return true;
+            // Redrawing the inventory switches items, which would stop the bar halfway through this method.
+            __instance.progressBar = null;
+            try
+            {
+                if (__instance.placingItem)
+                    HideoutTraps.FinishPlacing(__instance);
+                else
+                    HideoutTraps.FinishDisarming(___trapBeingDisarmed);
+            }
+            catch (Exception ex)
+            {
+                InteractionSupport.Report("progressBarCompleted", ex);
+            }
+            finally
+            {
+                ResetProgressBar.Invoke(__instance, null);
+            }
+            return false;
         }
     }
 
     [HarmonyPatch(typeof(Player), "attemptToDisarm", new[] { typeof(Item) })]
     internal static class PlayerDisarmPatch
     {
-        private static bool Prefix()
+        private static bool Prefix(Player __instance, Item __0)
         {
-            return !HideoutRules.Active || HideoutMutationGuard.Refuse(HideoutMutationGuard.TrapsFixed);
+            if (!HideoutRules.Active)
+                return true;
+            if (!HideoutTraps.IsTracked(__0))
+                return HideoutMutationGuard.Refuse(HideoutMutationGuard.TrapsFixed);
+            HideoutTraps.Disarm(__instance, __0);
+            return false;
         }
     }
 
-    /// <summary>A disarmed trap would become a free item.</summary>
+    /// <summary>Natively a disarmed trap becomes free items.</summary>
     [HarmonyPatch(typeof(Item), "disarm", new Type[0])]
     internal static class ItemDisarmPatch
     {
-        private static bool Prefix()
+        private static bool Prefix(Item __instance)
         {
-            return !HideoutRules.Active || HideoutMutationGuard.Refuse(HideoutMutationGuard.TrapsFixed);
+            if (!HideoutRules.Active)
+                return true;
+            HideoutTraps.FinishDisarming(__instance);
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(Trigger), "OnAfterTrigger", new[] { typeof(Collider), typeof(bool) })]
+    internal static class TriggerSprungPatch
+    {
+        private static void Postfix(Trigger __instance)
+        {
+            // Restoring a sprung trap runs the same method.
+            if (!HideoutRules.Active || __instance.loadedFromSave)
+                return;
+            try { PluginServices.Traps?.RecordTrapTriggered(__instance); }
+            catch (Exception ex) { InteractionSupport.Report("OnAfterTrigger", ex); }
         }
     }
 }

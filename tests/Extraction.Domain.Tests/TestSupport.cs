@@ -115,6 +115,8 @@ namespace DarkwoodExtraction.Domain.Tests
             return Mutate(p =>
             {
                 RequireNoLedger(p);
+                if (p.Hideout.PendingSiege != null)
+                    throw new InvalidRunTransitionException("Hostiles approaching \u2014 defend your hideout first.");
                 var home = currentHome.Clone();
                 p.ActiveRun = new ActiveRunLedger
                 {
@@ -139,12 +141,99 @@ namespace DarkwoodExtraction.Domain.Tests
         public CampaignProfile CaptureOutcome(string runId, RunOutcomeKind outcome, LoadoutSnapshot survivingInventory, float survivalSeconds, bool reachedNightfall, bool lootedLastTransmission, string extractionPointName, string failureReason, long expectedRevision) => throw new NotSupportedException();
         public CampaignProfile CommitSettlement(string runId, ContentCatalog catalog, long expectedRevision, out RaidSummaryReport report) => throw new NotSupportedException();
         public CampaignProfile RecoverInterruptedRun(ContentCatalog catalog, out RaidSummaryReport recoveryReport) => throw new NotSupportedException();
-        public CampaignProfile PrepareSiege(HomeInventorySnapshot currentHome, long expectedRevision) => throw new NotSupportedException();
-        public CampaignProfile CommitSiegeActive(string siegeId, long expectedRevision) => throw new NotSupportedException();
-        public CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision) => throw new NotSupportedException();
-        public CampaignProfile CaptureSiegeOutcome(SiegeOutcomeCapture capture, long expectedRevision) => throw new NotSupportedException();
-        public CampaignProfile CommitSiegeSettlement(string siegeId, ContentCatalog catalog, long expectedRevision, out SiegeSummaryReport report) => throw new NotSupportedException();
+        public CampaignProfile PrepareSiege(HomeInventorySnapshot currentHome, long expectedRevision)
+        {
+            return Mutate(p =>
+            {
+                RequireNoLedger(p);
+                var pending = p.Hideout.PendingSiege ?? throw new InvalidRunTransitionException("No siege is pending.");
+                var home = currentHome.Clone();
+                p.ActiveSiege = new ActiveSiegeLedger
+                {
+                    SiegeId = Guid.NewGuid().ToString("N"),
+                    Kind = pending.Kind,
+                    Seed = pending.Seed,
+                    ThreatTier = pending.ThreatTier,
+                    DeployedLoadout = home.ToLoadout(),
+                    StartedCredits = p.Credits,
+                    GeneratorOnAtStart = p.Hideout.GeneratorOn,
+                    FuelReserved = SiegeSettlementCalculator.ComputeFuelReserved(p, pending),
+                    RewardManifest = SiegeSettlementCalculator.BuildRewardManifest(pending, Content.Load())
+                };
+                home.PlayerInventory = SerializedInventory.Empty(home.PlayerInventory.Capacity);
+                home.Hotbar = SerializedInventory.Empty(home.Hotbar.Capacity);
+                p.HomeInventory = home;
+                return p;
+            }, expectedRevision);
+        }
+
+        public CampaignProfile CommitSiegeActive(string siegeId, long expectedRevision)
+        {
+            return Mutate(p =>
+            {
+                var siege = Siege(p, siegeId);
+                if (siege.Status != SiegeLedgerStatus.Prepared)
+                    throw new InvalidRunTransitionException($"The siege is {siege.Status}.");
+                siege.Status = SiegeLedgerStatus.Active;
+                return p;
+            }, expectedRevision);
+        }
+
+        public CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision)
+        {
+            return Mutate(p =>
+            {
+                var siege = Siege(p, siegeId);
+                if (siege.Status != SiegeLedgerStatus.Active)
+                    throw new InvalidRunTransitionException($"The siege is {siege.Status}.");
+                siege.DamageRevision++;
+                Record(siege, fortifications, traps, fuelConsumed, survivalSeconds, enemiesDefeated);
+                return p;
+            }, expectedRevision);
+        }
+
+        public CampaignProfile CaptureSiegeOutcome(SiegeOutcomeCapture capture, long expectedRevision)
+        {
+            return Mutate(p =>
+            {
+                var siege = Siege(p, capture.SiegeId);
+                if (!RaidStateMachine.CanCaptureSiegeOutcome(siege.Status, capture.Outcome))
+                    throw new InvalidRunTransitionException($"{siege.Status} cannot end as {capture.Outcome}.");
+                siege.Status = SiegeLedgerStatus.OutcomeCaptured;
+                siege.CapturedOutcome = capture.Outcome;
+                siege.CapturedSurvivors = capture.SurvivingLoadout;
+                siege.FailureReason = capture.FailureReason;
+                Record(siege, capture.Fortifications, capture.Traps, capture.FuelConsumed, capture.SurvivalSeconds, capture.EnemiesDefeated);
+                return p;
+            }, expectedRevision);
+        }
+
+        public CampaignProfile CommitSiegeSettlement(string siegeId, ContentCatalog catalog, long expectedRevision, out SiegeSummaryReport report)
+        {
+            SiegeSummaryReport settled = null;
+            if (SiegeSettlementCalculator.FindRecord(Current, siegeId) != null)
+                SiegeSettlementCalculator.Settle(Current, siegeId, catalog, out settled);
+            else
+                Mutate(p => SiegeSettlementCalculator.Settle(p, siegeId, catalog, out settled), expectedRevision);
+            report = settled;
+            return Current;
+        }
+
         public CampaignProfile RecoverInterruptedSiege(ContentCatalog catalog, out SiegeSummaryReport recoveryReport) => throw new NotSupportedException();
+
+        private static void Record(ActiveSiegeLedger siege, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated)
+        {
+            siege.CapturedFortifications = fortifications ?? siege.CapturedFortifications;
+            siege.CapturedTraps = traps ?? siege.CapturedTraps;
+            siege.FuelConsumed = Math.Max(0, Math.Min(siege.FuelReserved, fuelConsumed));
+            siege.SurvivalSeconds = survivalSeconds;
+            siege.EnemiesDefeated = enemiesDefeated;
+        }
+
+        private static ActiveSiegeLedger Siege(CampaignProfile profile, string siegeId)
+        {
+            return profile.ActiveSiege?.SiegeId == siegeId ? profile.ActiveSiege : throw new InvalidRunTransitionException("Not the active siege.");
+        }
 
         public CampaignProfile CaptureOutcome(RunOutcomeCapture capture, long expectedRevision)
         {

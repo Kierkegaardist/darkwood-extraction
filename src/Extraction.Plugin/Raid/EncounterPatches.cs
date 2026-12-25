@@ -13,7 +13,8 @@ namespace DarkwoodExtraction.Plugin.Raid
 
     /// <summary>
     /// Kill attribution, drops and loot denial. Characters without a <see cref="RaidEncounterIdentity"/> keep their
-    /// vanilla behaviour; for daytime enemies among them, player kills are counted.
+    /// vanilla behaviour; for daytime enemies among them, player kills are counted. Deaths of siege attackers go to the
+    /// siege director instead.
     /// </summary>
     internal static class EncounterPatches
     {
@@ -35,6 +36,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             /// <summary>Null for an ambient enemy.</summary>
             public RaidEncounterIdentity Identity;
             public int AmbientId;
+            /// <summary>A siege attacker: only the siege director hears about it.</summary>
+            public bool Siege;
         }
 
         /// <summary>
@@ -54,6 +57,15 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return null;
             RaidEncounterIdentity identity = character.GetComponent<RaidEncounterIdentity>();
             return identity != null ? identity : null;
+        }
+
+        /// <summary>True for a living attacker of the running siege. IsInExtractionRun is false then.</summary>
+        private static bool IsSiegeHostile(Character character)
+        {
+            return PluginServices.IsInSiege
+                && character != null
+                && PluginServices.SiegeDirector != null
+                && PluginServices.SiegeDirector.OwnsHostile(character);
         }
 
         private static bool IsBansheeBaby(Character character)
@@ -213,6 +225,13 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             private static void Prefix(Character __instance)
             {
+                if (IsSiegeHostile(__instance))
+                {
+                    RaidEncounterIdentity attacker = __instance.GetComponent<RaidEncounterIdentity>();
+                    if (attacker != null)
+                        attacker.Despawning = true;
+                    return;
+                }
                 if (!PluginServices.IsInExtractionRun || __instance == null)
                     return;
                 RaidEncounterIdentity identity = Find(__instance);
@@ -229,6 +248,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             private static void Prefix(Character __instance, bool soundless, out DeathState __state)
             {
                 __state = null;
+                if (!soundless && IsSiegeHostile(__instance))
+                {
+                    if (PrepareSiegeDeath(__instance))
+                        __state = new DeathState { Siege = true };
+                    return;
+                }
                 if (!PluginServices.IsInExtractionRun || __instance == null || soundless)
                     return;
 
@@ -276,7 +301,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                     return;
                 try
                 {
-                    if (__state.Identity != null)
+                    if (__state.Siege)
+                        PluginServices.SiegeDirector?.NotifyHostileDefeated(__instance);
+                    else if (__state.Identity != null)
                         Settle(__instance, __state.Identity);
                     else
                         SettleAmbient(__instance, __state.AmbientId);
@@ -298,11 +325,37 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             private static bool Prefix(Character __instance)
             {
-                if (Find(__instance) == null)
+                // Siege attackers for the same reasons; die() then reports the death through die2.
+                if (Find(__instance) == null && !IsSiegeHostile(__instance))
                     return true;
                 __instance.die();
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Leaves the body without loot: a siege pays through its reward manifest only. False when the attacker merely
+        /// despawns, which is no defeat. Whatever killed it, traps included, a real death counts.
+        /// </summary>
+        private static bool PrepareSiegeDeath(Character character)
+        {
+            // getHit pays saturation and raises native difficulty for kills that are not "temporary spawned".
+            character.temporarySpawned = true;
+            RaidEncounterIdentity identity = character.GetComponent<RaidEncounterIdentity>();
+            if (identity == null)
+                return true;
+            if (identity.TerminalProcessed)
+                return false;
+            identity.TerminalProcessed = true;
+            try
+            {
+                identity.RemoveNativeLoot();
+            }
+            catch (Exception ex)
+            {
+                PluginServices.Diagnostics?.LogError("Siege: clearing loot failed: " + ex.Message);
+            }
+            return !identity.Despawning;
         }
 
         /// <summary>True, once, when the player damaged this native enemy shortly before its death.</summary>

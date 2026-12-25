@@ -6,6 +6,7 @@ using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Hideout;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 using UObject = UnityEngine.Object;
@@ -36,8 +37,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         private Player _failedHomePlayer; // set while the campaign could not be shown to this player
         private ItemsDatabase _syncedDatabase;
         private HashSet<string> _livePouchIds = new HashSet<string>(StringComparer.Ordinal);
-        private int _craftingScopes;
-        private int _repairingScopes;
+        private readonly Dictionary<InventoryCompletionKind, int> _scopes = new Dictionary<InventoryCompletionKind, int>();
 
         public DarkwoodInventoryBridge(IDiagnosticsService diagnostics, ContentCatalog catalog)
         {
@@ -61,7 +61,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             else if (!InvItemClass.isNull(controller.pickedUpItem))
                 reason = "an item is held on the cursor";
             else if (HasUnrelatedWork(player))
-                reason = "crafting, repair or upgrade in progress";
+                reason = "crafting, repair, building or trap work in progress";
             else if (PluginServices.IsInExtractionHideout && !IsHomeLive)
                 reason = "the campaign inventory has not been applied yet";
             else
@@ -70,18 +70,33 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         }
 
         /// <summary>
-        /// The game clears its crafting and repair flags only after the finished action has run. An action that
+        /// The game clears its work flags only after the finished action has run. An action that
         /// opened a completion scope may therefore see its own flag, but never another one next to it.
         /// </summary>
         private bool HasUnrelatedWork(Player player)
         {
-            return player.upgradingItem
-                || (player.crafting && player.repairingItem)
-                || (player.crafting && _craftingScopes == 0)
-                || (player.repairingItem && _repairingScopes == 0);
+            if (player.upgradingItem)
+                return true;
+            var active = 0;
+            var unscoped = false;
+            Count(InventoryCompletionKind.Crafting, player.crafting);
+            Count(InventoryCompletionKind.Repairing, player.repairingItem);
+            // Doors and windows are hammered without "constructing" ever being set.
+            Count(InventoryCompletionKind.Constructing, player.constructing || player.wantToHammer || player.hammering);
+            Count(InventoryCompletionKind.PlacingTrap, player.placingItem);
+            Count(InventoryCompletionKind.DisarmingTrap, player.disarmingTrap);
+            return unscoped || active > 1;
+
+            void Count(InventoryCompletionKind kind, bool busy)
+            {
+                if (!busy)
+                    return;
+                active++;
+                unscoped |= !_scopes.TryGetValue(kind, out var open) || open <= 0;
+            }
         }
 
-        /// <summary>Marks the running code as the completion of a craft or repair, until the scope is disposed.</summary>
+        /// <summary>Marks the running code as the completion of this kind of work, until the scope is disposed.</summary>
         public IDisposable BeginCompletionScope(InventoryCompletionKind kind)
         {
             return new CompletionScope(this, kind);
@@ -89,10 +104,10 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
 
         private void CountScope(InventoryCompletionKind kind, int change)
         {
-            if (kind == InventoryCompletionKind.Crafting)
-                _craftingScopes += change;
-            else if (kind == InventoryCompletionKind.Repairing)
-                _repairingScopes += change;
+            if (kind == InventoryCompletionKind.None)
+                return;
+            _scopes.TryGetValue(kind, out var open);
+            _scopes[kind] = open + change;
         }
 
         private sealed class CompletionScope : IDisposable
@@ -225,8 +240,9 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             var player = Player.Instance;
             if (player == null)
                 return null;
-            // The stash only counts while it shows the campaign. Anything put in earlier would be overwritten.
-            var candidates = new[] { player.Inventory, player.Hotbar, IsHomeLive ? _stash : null }.Where(i => i != null).ToList();
+            // The stash only counts while it shows the campaign and no siege has sealed it. Anything put in earlier would be overwritten or lost.
+            var allowStash = IsHomeLive && PluginServices.CampaignStore?.Current?.ActiveSiege == null;
+            var candidates = new[] { player.Inventory, player.Hotbar, allowStash ? _stash : null }.Where(i => i != null).ToList();
             if (origin != null && InvItemClass.isNull(origin.invItem) && candidates.Contains(origin.inventory))
                 return origin;
             return candidates.Select(i => i.getNextFreeSlot()).FirstOrDefault(s => s != null);
@@ -264,7 +280,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
 
         public bool OpenHideoutStash()
         {
-            if (!BindHideoutStashInventory())
+            if (HideoutRules.IsSiegeLocked() || !BindHideoutStashInventory())
                 return false;
             RetryFailedHomeApply();
             if (!IsHomeLive)
@@ -281,7 +297,8 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         public void RetryFailedHomeApply()
         {
             var profile = PluginServices.CampaignStore?.Current;
-            if (_failedHomePlayer == null || _failedHomePlayer != Player.Instance || IsHomeLive || profile == null || profile.ActiveRun != null)
+            if (_failedHomePlayer == null || _failedHomePlayer != Player.Instance || IsHomeLive || profile == null || profile.ActiveRun != null
+                || profile.ActiveSiege != null)
                 return;
             Guard("refreshing the hideout inventory", () => ApplyHomeInventory(profile.HomeInventory));
             // The upgrade bonuses were held back together with the inventory.
@@ -351,7 +368,11 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         public LoadoutSnapshot CaptureRaidLoadout()
         {
             var player = RequirePlayer();
-            if (_appliedRaidPlayer != player)
+            // A siege runs on the hideout player rather than ApplyRaidLoadout. Check the ledger, not IsInSiege,
+            // because IsInSiege is cleared before any victory retry.
+            var siegeLoadout = _appliedHomePlayer == player
+                && PluginServices.CampaignStore?.Current?.ActiveSiege != null;
+            if (_appliedRaidPlayer != player && !siegeLoadout)
                 throw new InvalidOperationException("The raid loadout has not been applied to this player.");
             var ids = ReservedIds();
             var loadout = new LoadoutSnapshot

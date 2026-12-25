@@ -1,0 +1,807 @@
+using System;
+using System.Collections.Generic;
+using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Contracts;
+using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Plugin.Raid;
+using DarkwoodExtraction.Plugin.Runtime;
+using UnityEngine;
+using UObject = UnityEngine.Object;
+
+namespace DarkwoodExtraction.Plugin.Hideout
+{
+    /// <summary>
+    /// Runs one siege of the hideout: dusk, attack waves, generator fuel, checkpoints and the victory call.
+    /// It never writes to the campaign. The coordinator reads the totals here, which stay valid until
+    /// <see cref="StopAndCleanup"/>.
+    /// </summary>
+    public sealed class HideoutSiegeDirector : IHideoutSiegeDirector
+    {
+        private const string LogTag = "[Siege] ";
+
+        private const float ScavengerDuration = 100f;
+        private const float SwarmDuration = 110f;
+        private const float SpawnCutoffBeforeEnd = 15f;
+
+        private const float SpawnSpacingSeconds = 0.5f;
+        private const float SpawnRetrySeconds = 2f;
+        private const int MaxSpawnRetries = 6;
+        private const int PositionAttempts = 24;
+        private const float SpawnMinDistance = 750f;
+        private const float SpawnMaxDistance = 1150f;
+        private const float PreferredPlayerDistance = 700f;
+        private const float MinimumPlayerDistance = 450f;
+
+        private const float FirstWatchSeconds = 1f;
+        private const float WatchIntervalSeconds = 4f;
+        private const float StallDistance = 15f;
+        private const float FixtureReach = 200f;
+
+        private const float SecondsPerFuelUnit = 5f;
+        private const float CheckpointIntervalSeconds = 25f;
+        private const float BannerSeconds = 4f;
+
+        private const int MorningMinute = 540;
+        // Still day for Core.isDay (night starts at 1100), so no native night logic wakes up.
+        private const int DuskMinute = 1065;
+        private const float DuskRampSeconds = 6f;
+        private const float DuskStepSeconds = 0.1f;
+
+        // Standalone med_hideout_04, in world units.
+        private static readonly Rect SpawnBounds = Rect.MinMaxRect(-1220f, -950f, 1220f, 1480f);
+        private static readonly Rect HouseFootprint = Rect.MinMaxRect(-580f, -140f, 640f, 640f);
+        private static readonly Rect StandaloneYard = Rect.MinMaxRect(-1180f, -920f, 1180f, 1450f);
+        private const float FallbackYardHalfExtent = 1300f;
+        /// <summary>Beyond this overshoot the player was moved by something other than walking.</summary>
+        private const float NudgeLimit = 100f;
+
+        private const string Breacher = "Redneck";
+        private const string Gunman = "Redneck02";
+        private const string Hound = "DogMutated";
+        private const string RedChomper = "ChomperRed";
+        private const string BlackChomper = "ChomperBlack";
+        private static readonly string[] Raiders = { "VillagerPitchfork", "VillagerTorch", "Villager3_plank" };
+
+        private sealed class Wave
+        {
+            public float StartsAt;
+            public readonly List<string> Prefabs = new List<string>();
+        }
+
+        private sealed class PendingSpawn
+        {
+            public string Prefab;
+            public int Retries;
+            public float NotBefore;
+        }
+
+        private sealed class Hostile
+        {
+            public Character Character;
+            public Vector3 LastPosition;
+            public float NextWatchAt;
+        }
+
+        private readonly IDiagnosticsService _diagnostics;
+        private readonly List<Wave> _waves = new List<Wave>();
+        private readonly List<PendingSpawn> _pendingSpawns = new List<PendingSpawn>();
+        private readonly List<Hostile> _hostiles = new List<Hostile>();
+
+        private bool _active;
+        private bool _victoryNotified;
+        private long _sessionId;
+        private SiegeKind _kind;
+        private int _threatTier = 1;
+        private System.Random _rng;
+        private int _nextWave;
+        private bool _waveSpawning;
+        private int _nextSpawnNumber;
+        private float _nextSpawnAt;
+        private int _lostHostiles;
+        private float _lastCheckpointAt;
+
+        private bool _standalone;
+        private Rect _yard;
+        private Vector3 _spawnCenter;
+        private Vector3 _lastInsidePosition;
+
+        private bool _duskOwned;
+        private float _duskElapsed;
+        private float _duskStepTimer;
+
+        private bool _lightsOn;
+        private bool _blackout;
+        private int _fuelReserved;
+        private int _fuelConsumed;
+        private int _totalFuelAtStart;
+        private float _fuelTimer;
+        private float _secondsPerUnit = SecondsPerFuelUnit;
+
+        private string _bannerText = string.Empty;
+        private float _bannerRemaining;
+
+        public HideoutSiegeDirector(IDiagnosticsService diagnostics)
+        {
+            _diagnostics = diagnostics;
+            HudSnapshot = new SiegeHudSnapshot();
+        }
+
+        public bool IsSiegeActive
+        {
+            get { return _active; }
+        }
+
+        public int ActiveHostileCount
+        {
+            get { return _hostiles.Count; }
+        }
+
+        public int EnemiesDefeated { get; private set; }
+
+        public int FuelConsumed
+        {
+            get { return _fuelConsumed; }
+        }
+
+        public float ElapsedSeconds { get; private set; }
+        public float TotalDurationSeconds { get; private set; }
+        public SiegeHudSnapshot HudSnapshot { get; private set; }
+
+        private int MaxActiveHostiles
+        {
+            get { return 6 + _threatTier * 2; }
+        }
+
+        private float SpawnCutoff
+        {
+            get { return TotalDurationSeconds - SpawnCutoffBeforeEnd; }
+        }
+
+        public bool StartSiege(long sessionGenerationId, ActiveSiegeLedger ledger, CampaignProfile profile, out string error)
+        {
+            StopAndCleanup();
+
+            var player = Player.Instance;
+            if (ledger == null || profile == null)
+                error = "The siege has no ledger or profile.";
+            else if (ledger.Kind != SiegeKind.ScavengerRaid && ledger.Kind != SiegeKind.NightfallSwarm)
+                error = "Unknown siege kind '" + ledger.Kind + "'.";
+            else if (player == null || !RaidWorldUtil.IsPlayerAlive())
+                error = "There is no living player to defend the hideout.";
+            else if (CharacterSpawner.Instance == null || Controller.Instance == null)
+                error = "The hideout scene is not ready.";
+            else
+                error = string.Empty;
+            if (error.Length > 0)
+                return false;
+
+            _sessionId = sessionGenerationId;
+            _kind = ledger.Kind;
+            _threatTier = Mathf.Clamp(ledger.ThreatTier, 1, 3);
+            _rng = new System.Random(ledger.Seed ^ 0x53494547);
+            TotalDurationSeconds = _kind == SiegeKind.ScavengerRaid ? ScavengerDuration : SwarmDuration;
+
+            _totalFuelAtStart = profile.Hideout != null ? Math.Max(0, profile.Hideout.GeneratorFuelUnits) : 0;
+            _fuelReserved = Math.Max(0, ledger.FuelReserved);
+            _lightsOn = ledger.GeneratorOnAtStart;
+            float drain = 1f;
+            Guard("fuel drain perk", () =>
+            {
+                var modifiers = PluginServices.OvenPerks?.ResolveModifiers(profile);
+                if (modifiers != null)
+                    drain = modifiers.SiegeFuelDrainMultiplier;
+            });
+            _secondsPerUnit = SecondsPerFuelUnit / (drain > 0.01f ? drain : 1f);
+
+            ChooseGround(player);
+            BuildWaves();
+
+            _duskOwned = true;
+            _active = true;
+            ShowBanner(_kind == SiegeKind.ScavengerRaid ? "SCAVENGERS AT THE FENCE" : "THE FOREST IS MOVING");
+            UpdateHud();
+            _diagnostics?.LogInfo(LogTag + _kind + " tier " + _threatTier + " started, standalone=" + _standalone
+                + ", generator " + (_lightsOn ? "on" : "off") + ", fuel reserve " + _fuelReserved + "/" + _totalFuelAtStart + ".");
+            return true;
+        }
+
+        public bool OwnsHostile(object characterComponent)
+        {
+            return _active && FindHostile(characterComponent) >= 0;
+        }
+
+        /// <summary>Counts a real death once. Despawns never come through here.</summary>
+        public void NotifyHostileDefeated(object characterComponent)
+        {
+            if (!_active)
+                return;
+            int index = FindHostile(characterComponent);
+            if (index < 0)
+                return;
+            _hostiles.RemoveAt(index);
+            EnemiesDefeated++;
+        }
+
+        public void Tick(long sessionGenerationId, float deltaTime)
+        {
+            if (sessionGenerationId != _sessionId)
+                return;
+            // HideoutController does not tick during a siege, so the clock is held here. It stays held between
+            // the victory and the cleanup, and also while the game is paused.
+            HoldClock();
+            if (!_active)
+                return;
+
+            if (deltaTime > 0f && !Core.Paused && Time.timeScale > 0f && !_victoryNotified)
+                Advance(deltaTime);
+            // A victory may have made the coordinator stop this siege already.
+            if (_active)
+                UpdateHud();
+        }
+
+        /// <summary>Removes the surviving attackers without loot. The totals and the dusk stay.</summary>
+        public void StopForVictory()
+        {
+            _active = false;
+            _pendingSpawns.Clear();
+            DestroyHostiles();
+            HudSnapshot = new SiegeHudSnapshot();
+        }
+
+        public void StopAndCleanup()
+        {
+            _active = false;
+            DestroyHostiles();
+
+            if (_blackout)
+                RefreshGenerator(PluginServices.Coordinator?.CurrentProfile);
+            // A late cleanup must not turn back the clock of a raid.
+            if (_duskOwned && !PluginServices.IsInExtractionRun)
+                Guard("morning light", () => SetClock(MorningMinute));
+
+            _waves.Clear();
+            _pendingSpawns.Clear();
+            _victoryNotified = false;
+            _sessionId = 0;
+            _kind = SiegeKind.None;
+            _threatTier = 1;
+            _rng = null;
+            _nextWave = 0;
+            _waveSpawning = false;
+            _nextSpawnNumber = 0;
+            _nextSpawnAt = 0f;
+            _lostHostiles = 0;
+            _lastCheckpointAt = 0f;
+            _standalone = false;
+            _duskOwned = false;
+            _duskElapsed = 0f;
+            _duskStepTimer = 0f;
+            _lightsOn = false;
+            _blackout = false;
+            _fuelReserved = 0;
+            _fuelConsumed = 0;
+            _totalFuelAtStart = 0;
+            _fuelTimer = 0f;
+            _secondsPerUnit = SecondsPerFuelUnit;
+            _bannerText = string.Empty;
+            _bannerRemaining = 0f;
+            EnemiesDefeated = 0;
+            ElapsedSeconds = 0f;
+            TotalDurationSeconds = 0f;
+            HudSnapshot = new SiegeHudSnapshot();
+        }
+
+        private void Advance(float deltaTime)
+        {
+            Guard("dusk", () => RampDusk(deltaTime));
+            PruneHostiles();
+            // The dead neither win nor burn fuel; the coordinator settles the defeat.
+            if (!RaidWorldUtil.IsPlayerAlive())
+                return;
+
+            ElapsedSeconds = Mathf.Min(TotalDurationSeconds, ElapsedSeconds + deltaTime);
+            _bannerRemaining = Mathf.Max(0f, _bannerRemaining - deltaTime);
+
+            Guard("yard", ContainPlayer);
+            BurnFuel(deltaTime);
+            LaunchWaves();
+            SpawnNext();
+            WatchHostiles();
+
+            if (IsWon())
+            {
+                _victoryNotified = true;
+                _diagnostics?.LogInfo(LogTag + "Held after " + Mathf.RoundToInt(ElapsedSeconds) + "s, defeated "
+                    + EnemiesDefeated + ", lost track of " + _lostHostiles + ", fuel burned " + _fuelConsumed + ".");
+                PluginServices.Coordinator?.NotifySiegeVictory(_sessionId);
+                return;
+            }
+
+            bool waveFinished = _waveSpawning && _pendingSpawns.Count == 0;
+            if (waveFinished)
+                _waveSpawning = false;
+            if (waveFinished || ElapsedSeconds - _lastCheckpointAt >= CheckpointIntervalSeconds)
+                Checkpoint();
+        }
+
+        private bool IsWon()
+        {
+            if (ElapsedSeconds >= TotalDurationSeconds)
+                return true;
+            // Without a single kill the yard is only empty because spawning failed; that has to be waited out.
+            return _nextWave >= _waves.Count && _pendingSpawns.Count == 0 && _hostiles.Count == 0 && EnemiesDefeated > 0;
+        }
+
+        // ---- light and clock -------------------------------------------------------------
+
+        private void HoldClock()
+        {
+            if (!_duskOwned)
+                return;
+            var controller = Controller.Instance;
+            if (controller != null && controller.DoUpdateTime)
+                controller.DoUpdateTime = false;
+        }
+
+        private void RampDusk(float deltaTime)
+        {
+            var controller = Controller.Instance;
+            if (controller == null)
+                return;
+            _duskElapsed += deltaTime;
+            _duskStepTimer -= deltaTime;
+            if (_duskStepTimer > 0f)
+                return;
+            _duskStepTimer = DuskStepSeconds;
+
+            int minute = Mathf.RoundToInt(Mathf.Lerp(MorningMinute, DuskMinute, _duskElapsed / DuskRampSeconds));
+            if (controller.CurrentTime != minute)
+                SetClock(minute);
+        }
+
+        /// <summary>refreshTime would run the native day and night events; this only changes the light.</summary>
+        private static void SetClock(int minute)
+        {
+            var controller = Controller.Instance;
+            if (controller == null)
+                return;
+            controller.DoUpdateTime = false;
+            controller.CurrentTime = minute;
+            controller.refreshTimeNoLogic();
+        }
+
+        // ---- fuel ------------------------------------------------------------------------
+
+        private void BurnFuel(float deltaTime)
+        {
+            if (!_lightsOn)
+                return;
+            if (_fuelConsumed < _fuelReserved)
+            {
+                _fuelTimer += deltaTime;
+                while (_fuelTimer >= _secondsPerUnit && _fuelConsumed < _fuelReserved)
+                {
+                    _fuelTimer -= _secondsPerUnit;
+                    _fuelConsumed++;
+                }
+            }
+            if (_fuelConsumed < _fuelReserved || _totalFuelAtStart - _fuelConsumed > 0)
+                return;
+
+            _lightsOn = false;
+            _blackout = true;
+            ApplyBlackout();
+            ShowBanner("THE GENERATOR IS DRY");
+            _diagnostics?.LogInfo(LogTag + "Generator ran dry at " + Mathf.RoundToInt(ElapsedSeconds) + "s.");
+        }
+
+        /// <summary>The projection draws whatever profile it is given, so it gets a copy with an empty tank.</summary>
+        private void ApplyBlackout()
+        {
+            var profile = PluginServices.Coordinator?.CurrentProfile?.Clone();
+            if (profile == null)
+                return;
+            if (profile.Hideout == null)
+                profile.Hideout = new HideoutState();
+            profile.Hideout.GeneratorFuelUnits = 0;
+            profile.Hideout.GeneratorOn = false;
+            RefreshGenerator(profile);
+        }
+
+        private void RefreshGenerator(CampaignProfile profile)
+        {
+            if (profile != null)
+                Guard("generator visuals", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(profile));
+        }
+
+        // ---- checkpoints -----------------------------------------------------------------
+
+        private void Checkpoint()
+        {
+            _lastCheckpointAt = ElapsedSeconds;
+            var coordinator = PluginServices.Coordinator;
+            if (coordinator == null)
+                return;
+            Guard("checkpoint", () =>
+            {
+                // Null means "not captured", which is what a missing service must report: empty would mean "all gone".
+                var fortifications = PluginServices.Fortifications?.SnapshotCurrentState(coordinator.CurrentProfile);
+                var traps = PluginServices.Traps?.SnapshotCurrentState();
+                coordinator.RequestCheckpointSiege(fortifications, traps, _fuelConsumed, ElapsedSeconds, EnemiesDefeated);
+            });
+            // The profile still has its fuel, so a refresh caused by the checkpoint would light the lamps again.
+            if (_active && _blackout)
+                ApplyBlackout();
+        }
+
+        // ---- waves -----------------------------------------------------------------------
+
+        private void BuildWaves()
+        {
+            int tier = _threatTier;
+            if (_kind == SiegeKind.ScavengerRaid)
+            {
+                AddWave(3f, Units(Breacher, 1), RandomRaiders(1 + tier));
+                AddWave(25f, Units(Breacher, 1), RandomRaiders(1 + tier), Units(Gunman, tier >= 2 ? 1 : 0));
+                AddWave(50f, Units(Breacher, tier >= 3 ? 2 : 1), RandomRaiders(1 + tier), Units(Gunman, 1));
+                AddWave(72f, Units(Breacher, tier >= 2 ? 2 : 1), RandomRaiders(tier), Units(Gunman, tier >= 2 ? 2 : 1));
+                return;
+            }
+
+            AddWave(3f, Units(Hound, 1 + tier));
+            AddWave(28f, Units(Hound, 1 + tier), Units(RedChomper, 1));
+            AddWave(55f, Units(Hound, 1 + tier), Units(RedChomper, tier >= 3 ? 2 : 1), Units(BlackChomper, tier >= 2 ? 1 : 0));
+            AddWave(80f, Units(Hound, 2), Units(RedChomper, tier), Units(BlackChomper, tier - 1));
+        }
+
+        private void AddWave(float startsAt, params List<string>[] groups)
+        {
+            var wave = new Wave { StartsAt = startsAt };
+            foreach (var group in groups)
+                wave.Prefabs.AddRange(group);
+            _waves.Add(wave);
+        }
+
+        private static List<string> Units(string prefab, int count)
+        {
+            var units = new List<string>();
+            for (int i = 0; i < count; i++)
+                units.Add(prefab);
+            return units;
+        }
+
+        private List<string> RandomRaiders(int count)
+        {
+            var units = new List<string>();
+            for (int i = 0; i < count; i++)
+                units.Add(Raiders[_rng.Next(Raiders.Length)]);
+            return units;
+        }
+
+        private void LaunchWaves()
+        {
+            while (_nextWave < _waves.Count && ElapsedSeconds >= _waves[_nextWave].StartsAt)
+            {
+                var wave = _waves[_nextWave++];
+                foreach (string prefab in wave.Prefabs)
+                    _pendingSpawns.Add(new PendingSpawn { Prefab = prefab });
+                _waveSpawning = true;
+                if (_nextWave > 1)
+                    ShowBanner(_nextWave == _waves.Count ? "FINAL WAVE" : "WAVE " + _nextWave);
+                _diagnostics?.LogInfo(LogTag + "Wave " + _nextWave + "/" + _waves.Count + " at "
+                    + Mathf.RoundToInt(ElapsedSeconds) + "s with " + wave.Prefabs.Count + " attackers.");
+            }
+        }
+
+        private void SpawnNext()
+        {
+            if (_pendingSpawns.Count == 0)
+                return;
+            if (ElapsedSeconds >= SpawnCutoff)
+            {
+                _pendingSpawns.Clear();
+                return;
+            }
+            if (ElapsedSeconds < _nextSpawnAt || _hostiles.Count >= MaxActiveHostiles)
+                return;
+
+            int index = _pendingSpawns.FindIndex(spawn => ElapsedSeconds >= spawn.NotBefore);
+            if (index < 0)
+                return;
+            _nextSpawnAt = ElapsedSeconds + SpawnSpacingSeconds;
+
+            var pending = _pendingSpawns[index];
+            if (TrySpawn(pending.Prefab))
+            {
+                _pendingSpawns.RemoveAt(index);
+            }
+            else if (pending.Retries >= MaxSpawnRetries)
+            {
+                _pendingSpawns.RemoveAt(index);
+                _diagnostics?.LogWarning(LogTag + "Gave up on a " + pending.Prefab + " after " + MaxSpawnRetries + " retries.");
+            }
+            else
+            {
+                pending.Retries++;
+                pending.NotBefore = ElapsedSeconds + SpawnRetrySeconds;
+            }
+        }
+
+        private bool TrySpawn(string prefab)
+        {
+            var player = Player.Instance;
+            var spawner = CharacterSpawner.Instance;
+            Vector3 position;
+            if (player == null || spawner == null)
+                return false;
+
+            Character character = null;
+            try
+            {
+                if (!TryFindSpawnPosition(player.transform.position, out position))
+                    return false;
+                float distance = Mathf.Max(1f, RaidWorldUtil.FlatDistance(player.transform.position, position));
+                // With a non-zero offset Darkwood spawns at offset * distance in world space, not relative to the player.
+                // Never nocturnal: Character.checkStuff deletes nocturnal characters in daylight, and dusk is still day.
+                character = spawner.spawnCharacterAround(
+                    player.gameObject, position / distance, distance, prefab, false, true, true, false);
+                if (character == null)
+                    return false;
+                Configure(character, prefab);
+                _hostiles.Add(new Hostile
+                {
+                    Character = character,
+                    LastPosition = character.transform.position,
+                    NextWatchAt = ElapsedSeconds + FirstWatchSeconds
+                });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogWarning(LogTag + "Spawning '" + prefab + "' failed: " + ex.Message);
+                // Half-configured attackers would be untracked, lootable and never counted.
+                if (character != null)
+                    DestroySilently(character);
+                return false;
+            }
+        }
+
+        private void Configure(Character character, string prefab)
+        {
+            // One side per siege, so the attackers do not fight each other or the merchant.
+            if (RaidEncounterIdentity.IsHumanPrefab(prefab))
+                FactionCombatAdapter.ConfigureScav(character);
+            else
+                FactionCombatAdapter.ConfigureMutant(character);
+            if (prefab == Gunman)
+                ArmedScavConfigurator.TryArm(character, _diagnostics);
+
+            // A territorial character walks home once it is 1300 from its spawn point.
+            character.territorial = false;
+            // DenyAll strips every native drop; the reward comes from the ledger's manifest.
+            RaidEncounterIdentity.Attach(
+                character, _sessionId, "siege", "siege/" + _nextSpawnNumber++, EncounterOrigin.NightPursuit,
+                EncounterLootPolicy.DenyAll, RaidEncounterIdentity.CategoryForPrefab(prefab), string.Empty)
+                .KillCreditEligible = false;
+            character.attackPlayer();
+        }
+
+        private void ChooseGround(Player player)
+        {
+            var position = player.transform.position;
+            var projection = PluginServices.HideoutProjection;
+            _standalone = projection != null && projection.IsStandaloneLayout && Contains(StandaloneYard, position);
+            _lastInsidePosition = position;
+            if (_standalone)
+            {
+                _yard = StandaloneYard;
+                _spawnCenter = new Vector3(HouseFootprint.center.x, 0f, HouseFootprint.center.y);
+                return;
+            }
+            _yard = Rect.MinMaxRect(
+                position.x - FallbackYardHalfExtent, position.z - FallbackYardHalfExtent,
+                position.x + FallbackYardHalfExtent, position.z + FallbackYardHalfExtent);
+        }
+
+        private bool TryFindSpawnPosition(Vector3 playerPosition, out Vector3 position)
+        {
+            var center = _standalone ? _spawnCenter : playerPosition;
+            for (int attempt = 0; attempt < PositionAttempts; attempt++)
+            {
+                float radians = RaidWorldUtil.Range(_rng, 0f, Mathf.PI * 2f);
+                float distance = RaidWorldUtil.Range(_rng, SpawnMinDistance, SpawnMaxDistance);
+                position = new Vector3(
+                    center.x + Mathf.Sin(radians) * distance,
+                    Core.getYpos(PosType.character, false),
+                    center.z + Mathf.Cos(radians) * distance);
+                if (_standalone)
+                {
+                    position.x = Mathf.Clamp(position.x, SpawnBounds.xMin, SpawnBounds.xMax);
+                    position.z = Mathf.Clamp(position.z, SpawnBounds.yMin, SpawnBounds.yMax);
+                    if (Contains(HouseFootprint, position))
+                        continue;
+                }
+
+                // The first half of the attempts looks for ideal ground, the second half takes what is acceptable:
+                // closed doors can make a barricaded player unreachable for the path grid.
+                bool picky = attempt < PositionAttempts / 2;
+                float minimum = picky ? PreferredPlayerDistance : MinimumPlayerDistance;
+                if (RaidWorldUtil.FlatDistance(position, playerPosition) < minimum
+                    || !Core.isPointWalkable(position)
+                    || !Core.canSpawnHere(position)
+                    || (picky && !Core.canWalkFromTo(position, playerPosition)))
+                    continue;
+                return true;
+            }
+            position = Vector3.zero;
+            return false;
+        }
+
+        // ---- attackers -------------------------------------------------------------------
+
+        private int FindHostile(object characterComponent)
+        {
+            if (characterComponent == null)
+                return -1;
+            for (int i = 0; i < _hostiles.Count; i++)
+            {
+                if (ReferenceEquals(_hostiles[i].Character, characterComponent))
+                    return i;
+            }
+            return -1;
+        }
+
+        /// <summary>
+        /// Real deaths leave the list in <see cref="NotifyHostileDefeated"/>. Whatever else is gone was despawned
+        /// by the game (temporary characters more than 3500 from the player) and counts as lost, not defeated.
+        /// </summary>
+        private void PruneHostiles()
+        {
+            for (int i = _hostiles.Count - 1; i >= 0; i--)
+            {
+                var character = _hostiles[i].Character;
+                if (character != null && character.alive)
+                    continue;
+                _hostiles.RemoveAt(i);
+                _lostHostiles++;
+            }
+        }
+
+        private void WatchHostiles()
+        {
+            for (int i = _hostiles.Count - 1; i >= 0; i--)
+            {
+                var hostile = _hostiles[i];
+                if (ElapsedSeconds < hostile.NextWatchAt)
+                    continue;
+                hostile.NextWatchAt = ElapsedSeconds + WatchIntervalSeconds;
+                var character = hostile.Character;
+                if (character == null || !character.alive)
+                    continue;
+
+                var position = character.transform.position;
+                bool stalled = RaidWorldUtil.FlatDistance(position, hostile.LastPosition) < StallDistance;
+                hostile.LastPosition = position;
+                // After a failed path the game may send an attacker back to its waypoints: moving, but not attacking.
+                bool distracted = character.target == null || character.behaviour != Character.Behaviour.chasingTarget;
+                if ((stalled || distracted) && !IsBusy(character))
+                    Guard("stall watchdog", () => Rouse(character));
+            }
+        }
+
+        private static bool IsBusy(Character character)
+        {
+            if (character.attacking || character.recoveringFromAttack || character.inBearTrap || character.jumping)
+                return true;
+            var target = character.target;
+            // Breaking through a door or window: between two blows it stands still.
+            return target != null
+                && (target.GetComponent<Door>() != null || target.GetComponent<Window>() != null)
+                && RaidWorldUtil.FlatDistance(target.position, character.transform.position) <= FixtureReach;
+        }
+
+        private static void Rouse(Character character)
+        {
+            // Character.onPathFailed sets dontMove when its waypoints run out, and nothing else clears it.
+            character.dontMove = false;
+            if (character.AIpath != null)
+                character.AIpath.canSearch = true;
+            character.attackPlayer();
+        }
+
+        private void DestroyHostiles()
+        {
+            foreach (var hostile in _hostiles)
+            {
+                if (hostile.Character != null)
+                    DestroySilently(hostile.Character);
+            }
+            if (_hostiles.Count > 0 || _duskOwned)
+                Guard("projectiles", ArmedScavConfigurator.Cleanup);
+            _hostiles.Clear();
+        }
+
+        /// <summary>Character.removeMe() would kill first, which leaves a body and death effects behind.</summary>
+        private void DestroySilently(Character character)
+        {
+            Guard("attacker removal", () =>
+            {
+                character.removeFromPlayerAttackers();
+                character.removeCheckingOutFromLocation();
+                CharacterSpawner.Instance?.spawnedCharacters?.Remove(character.gameObject);
+            });
+            character.gameObject.SetActive(false);
+            UObject.Destroy(character.gameObject);
+        }
+
+        // ---- player ----------------------------------------------------------------------
+
+        /// <summary>Holds the player at the yard edge, without the deploy briefing the peaceful hideout opens there.</summary>
+        private void ContainPlayer()
+        {
+            var player = Player.Instance;
+            var position = player.transform.position;
+            if (Contains(_yard, position))
+            {
+                _lastInsidePosition = position;
+                return;
+            }
+
+            var edge = new Vector3(
+                Mathf.Clamp(position.x, _yard.xMin, _yard.xMax), position.y, Mathf.Clamp(position.z, _yard.yMin, _yard.yMax));
+            if (RaidWorldUtil.FlatDistance(position, edge) <= NudgeLimit)
+            {
+                // teleportTo also snaps the camera, which would jitter on every step against the edge.
+                player.transform.position = edge;
+                return;
+            }
+            var spot = new Vector3(_lastInsidePosition.x, position.y, _lastInsidePosition.z);
+            player.teleportTo(spot, player.transform.rotation);
+            WorldGrid.Instance?.refreshPosition(spot, true, true);
+        }
+
+        /// <summary>The rectangles lie on the ground: their y axis is the world's z axis.</summary>
+        private static bool Contains(Rect area, Vector3 point)
+        {
+            return point.x >= area.xMin && point.x <= area.xMax && point.z >= area.yMin && point.z <= area.yMax;
+        }
+
+        // ---- presentation ----------------------------------------------------------------
+
+        private void ShowBanner(string text)
+        {
+            _bannerText = text;
+            _bannerRemaining = BannerSeconds;
+        }
+
+        private void UpdateHud()
+        {
+            var hud = HudSnapshot;
+            hud.Active = _active;
+            hud.Kind = _kind;
+            hud.ThreatTier = _threatTier;
+            hud.RemainingSeconds = Mathf.Max(0f, TotalDurationSeconds - ElapsedSeconds);
+            hud.TotalDurationSeconds = TotalDurationSeconds;
+            hud.ActiveHostiles = _hostiles.Count;
+            hud.EnemiesDefeated = EnemiesDefeated;
+            hud.WaveIndex = _nextWave;
+            hud.TotalWaves = _waves.Count;
+            hud.GeneratorOn = _lightsOn;
+            hud.RemainingFuelUnits = Math.Max(0, _totalFuelAtStart - _fuelConsumed);
+            hud.WarningBannerText = _bannerRemaining > 0f ? _bannerText : string.Empty;
+            hud.WarningBannerRemainingSeconds = _bannerRemaining;
+        }
+
+        private void Guard(string what, Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogError(LogTag + what + " failed: " + ex.Message);
+            }
+        }
+    }
+}

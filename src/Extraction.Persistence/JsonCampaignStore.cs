@@ -47,7 +47,7 @@ namespace DarkwoodExtraction.Persistence
     /// <summary>
     /// Stores the campaign as campaign.json plus the revision before it. At every instant at least one of the two
     /// is a complete revision, and in-memory state only advances once the new file is in place.
-    /// Steps of a raid that must never be undone (activation, using up a pouched item, the outcome) are written to
+    /// Steps of a raid or siege that must never be undone (activation, using up a pouched item, the outcome) are written to
     /// both files, so that losing campaign.json cannot bring back the state before them.
     /// From the first load until <see cref="Dispose"/> the store holds campaign.lock, so that a second copy of the
     /// game cannot write to the same campaign. The operating system releases it if the process dies.
@@ -58,6 +58,7 @@ namespace DarkwoodExtraction.Persistence
         private const int MaxStashUpgradeLevel = 3;
         private const int MaxPerkRank = 3;
         private const int MaxHeat = 100;
+        private const int MaxThreatTier = 3;
         private const int EngineerCapacityBonus = 30;
         private const string EngineerPerk = "engineer";
 
@@ -193,6 +194,8 @@ namespace DarkwoodExtraction.Persistence
             return Mutate(expectedRevision, profile =>
             {
                 RequireNoLedger(profile);
+                if (profile.Hideout?.PendingSiege != null)
+                    throw new InvalidRunTransitionException("Hostiles approaching \u2014 defend your hideout first.");
                 var home = InventoryOperations.Sanitize(currentHome, null, StoredIds(profile));
                 var pouchSlots = CapacityPlanResolver.Resolve(profile, _catalog).SecurePouchSlots;
                 var pouch = profile.SecurePouch;
@@ -529,8 +532,8 @@ namespace DarkwoodExtraction.Persistence
         }
 
         /// <summary>
-        /// Ends a run that the game did not finish. An interrupted siege cannot be recovered by this version, so with
-        /// one in progress this throws and leaves the campaign as it is.
+        /// Ends a run that the game did not finish. A siege has <see cref="RecoverInterruptedSiege"/>; with one in
+        /// progress this throws and leaves the campaign as it is.
         /// </summary>
         public CampaignProfile RecoverInterruptedRun(ContentCatalog catalog, out RaidSummaryReport recoveryReport)
         {
@@ -900,12 +903,27 @@ namespace DarkwoodExtraction.Persistence
             var detail = $"campaign.json could not be used ({mainError}). Restored revision {backup.CampaignRevision} from {backup.UpdatedUtc:u}; any later changes were rolled back.";
 
             // The damaged file may still say what was lost.
-            var lostRun = ParseLoosely(_main)?["ActiveRun"] as JObject;
-            if (lostRun != null)
+            var lost = ParseLoosely(_main);
+            if (lost?["ActiveRun"] is JObject lostRun)
+                detail += $" The unusable file held run '{lostRun["RunId"]}' as {StatusName(lostRun, n => ((RunLedgerStatus)n).ToString())}.";
+            if (lost?["ActiveSiege"] is JObject lostSiege)
+                detail += $" The unusable file held siege '{lostSiege["SiegeId"]}' as {StatusName(lostSiege, n => ((SiegeLedgerStatus)n).ToString())}.";
+
+            var siege = backup.ActiveSiege;
+            if (siege != null)
             {
-                var status = (lostRun["Status"] as JValue)?.Value;
-                var name = status is long number ? ((RunLedgerStatus)number).ToString() : status?.ToString() ?? "unknown";
-                detail += $" The unusable file held run '{lostRun["RunId"]}' as {name}.";
+                detail += $" The restored campaign holds siege '{siege.SiegeId}' as {siege.Status}";
+                switch (siege.Status)
+                {
+                    case SiegeLedgerStatus.Prepared:
+                        return detail + ": if the siege had already started, that was rolled back and the loadout is refunded.";
+                    case SiegeLedgerStatus.Active:
+                        return detail + ": if an outcome had already been captured, it was rolled back and the siege counts as lost.";
+                    case SiegeLedgerStatus.OutcomeCaptured:
+                        return detail + $" ({siege.CapturedOutcome}): if it had already been settled, that was rolled back and it is settled again.";
+                    default:
+                        return detail + ".";
+                }
             }
 
             var run = backup.ActiveRun;
@@ -923,6 +941,12 @@ namespace DarkwoodExtraction.Persistence
                 default:
                     return detail + ".";
             }
+
+            string StatusName(JObject ledger, Func<long, string> nameOf)
+            {
+                var status = (ledger["Status"] as JValue)?.Value;
+                return status is long number ? nameOf(number) : status?.ToString() ?? "unknown";
+            }
         }
 
         private CampaignProfile Mutate(long expectedRevision, Func<CampaignProfile, CampaignProfile> change)
@@ -933,12 +957,16 @@ namespace DarkwoodExtraction.Persistence
                 if (expectedRevision != _current.CampaignRevision)
                     throw new RevisionConflictException(expectedRevision, _current.CampaignRevision);
 
-                // Cloning the result detaches it from anything the mutator may still reference.
-                var updated = change(_current.Clone())?.Clone();
-                if (updated == null)
+                var changed = change(_current.Clone());
+                if (changed == null)
                     throw new InvalidOperationException("A profile mutation returned no profile.");
+                // Cloning the result detaches it from anything the mutator may still reference.
+                var updated = changed.Clone();
                 // The next load would reject such a file, and with it everything saved since the backup.
                 var hideoutError = FindHideoutStateError(updated.Hideout);
+                // Before cloning, which would quietly repair missing lists and entries.
+                if (hideoutError.Length == 0)
+                    hideoutError = FindSiegeStateError(changed);
                 if (hideoutError.Length > 0)
                     throw new InvalidOperationException($"The change would make the campaign invalid: {hideoutError}.");
                 updated.SchemaVersion = CampaignProfile.CurrentSchemaVersion;
@@ -946,8 +974,7 @@ namespace DarkwoodExtraction.Persistence
                 updated.CampaignRevision = _current.CampaignRevision + 1;
                 updated.UpdatedUtc = DateTime.UtcNow;
                 // Describes the backup of one particular revision, so it is never part of the next one.
-                if (updated.ActiveRun != null)
-                    updated.ActiveRun.CheckpointMirrorPending = false;
+                SetMirrorPending(updated, false);
                 return Track(() => Write(updated));
             }
         }
@@ -964,18 +991,29 @@ namespace DarkwoodExtraction.Persistence
         {
             _current = profile;
             _published = profile.Clone();
-            if (_published.ActiveRun != null)
-                _published.ActiveRun.CheckpointMirrorPending = _mirrorPending;
+            SetMirrorPending(_published, _mirrorPending);
             return _published;
+        }
+
+        private static void SetMirrorPending(CampaignProfile profile, bool pending)
+        {
+            if (profile.ActiveRun != null)
+                profile.ActiveRun.CheckpointMirrorPending = pending;
+            if (profile.ActiveSiege != null)
+                profile.ActiveSiege.CheckpointMirrorPending = pending;
+        }
+
+        private static bool SaysMirrorPending(CampaignProfile profile)
+        {
+            return profile.ActiveRun?.CheckpointMirrorPending == true || profile.ActiveSiege?.CheckpointMirrorPending == true;
         }
 
         /// <summary>Publishes what campaign.json holds, and finishes a mirror that a crash may have interrupted.</summary>
         private CampaignProfile PublishLoaded(CampaignProfile profile)
         {
             _committed = File.ReadAllBytes(_main);
-            _mirrorPending = profile.ActiveRun?.CheckpointMirrorPending == true || IsBackupBehind(profile.ActiveRun);
-            if (profile.ActiveRun != null)
-                profile.ActiveRun.CheckpointMirrorPending = false;
+            _mirrorPending = SaysMirrorPending(profile) || IsBackupBehind(profile.ActiveRun) || IsBackupBehind(profile.ActiveSiege);
+            SetMirrorPending(profile, false);
             Publish(profile);
             return MirrorIfPending();
         }
@@ -994,14 +1032,28 @@ namespace DarkwoodExtraction.Persistence
                 || JsonConvert.SerializeObject(older.SecurePouchFloor) != JsonConvert.SerializeObject(run.SecurePouchFloor);
         }
 
+        /// <summary>As above, for a siege. Every checkpoint of one counts, as each records damage that is final.</summary>
+        private bool IsBackupBehind(ActiveSiegeLedger siege)
+        {
+            if (siege == null || (siege.Status != SiegeLedgerStatus.Active && siege.Status != SiegeLedgerStatus.OutcomeCaptured))
+                return false;
+            if (!TryRead(_previous, out var backup, out _) || backup.ActiveSiege == null)
+                return true;
+            var older = backup.ActiveSiege;
+            return older.SiegeId != siege.SiegeId
+                || older.Status != siege.Status
+                || older.CapturedOutcome != siege.CapturedOutcome
+                || older.DamageRevision != siege.DamageRevision;
+        }
+
         private bool IsMirrorPending()
         {
-            return _mirrorPending || _current.ActiveRun?.CheckpointMirrorPending == true;
+            return _mirrorPending || SaysMirrorPending(_current);
         }
 
         /// <summary>
         /// Tries to finish a pending mirror. The revision itself is already committed, so a file error only leaves
-        /// the mirror pending: the published run says so, and the next write or retry completes it.
+        /// the mirror pending: the published ledger says so, and the next write or retry completes it.
         /// </summary>
         private CampaignProfile MirrorIfPending()
         {
@@ -1041,8 +1093,7 @@ namespace DarkwoodExtraction.Persistence
                     return true;
                 });
                 _mirrorPending = false;
-                if (_current.ActiveRun != null)
-                    _current.ActiveRun.CheckpointMirrorPending = false;
+                SetMirrorPending(_current, false);
             }
             finally
             {
@@ -1290,8 +1341,175 @@ namespace DarkwoodExtraction.Persistence
                 return "the active run does not say whether an emergency treatment was deployed";
             if (profile.ActiveRun != null && profile.ActiveSiege != null)
                 return "a run and a siege are active at the same time";
-            return FindHideoutStateError(profile.Hideout);
+            var error = FindHideoutStateError(profile.Hideout);
+            return error.Length > 0 ? error : FindSiegeStateError(hideout, raw["ActiveSiege"], profile);
         }
+
+        /// <summary>The same check for a profile about to be written: it looks at exactly what the file would say.</summary>
+        private static string FindSiegeStateError(CampaignProfile profile)
+        {
+            if (profile.ActiveRun != null && profile.ActiveSiege != null)
+                return "a run and a siege are active at the same time";
+            if (profile.Hideout == null)
+                return "hideout is missing";
+            var hideout = JObject.Parse(JsonConvert.SerializeObject(profile.Hideout, Json));
+            var siege = profile.ActiveSiege == null ? null : JObject.Parse(JsonConvert.SerializeObject(profile.ActiveSiege, Json));
+            return FindSiegeStateError(hideout, siege, profile);
+        }
+
+        /// <summary>
+        /// Fortifications, traps, and the pending and active siege, as they are in the file. Fixtures unknown to this
+        /// version's layout are fine as long as their values make sense.
+        /// </summary>
+        private static string FindSiegeStateError(JObject hideout, JToken siege, CampaignProfile profile)
+        {
+            var barricadeMultiplier = new OvenPerkService().ResolveModifiers(profile).BarricadeHpMultiplier;
+            var error = FindFortificationError(hideout["Fortifications"], "hideout fortifications", barricadeMultiplier);
+            if (error.Length == 0)
+                error = FindTrapError(hideout["PlacedTraps"], "hideout traps");
+            // Read from the model as well, which also accepts a name in the wrong case.
+            if (error.Length == 0 && profile.Hideout.PendingSiege != null)
+                error = FindPendingSiegeError(hideout["PendingSiege"]);
+            if (error.Length == 0 && profile.ActiveSiege != null)
+                error = FindActiveSiegeError(siege, barricadeMultiplier);
+            return error;
+        }
+
+        private static string FindFortificationError(JToken token, string name, float barricadeMultiplier)
+        {
+            if (!(token is JArray records))
+                return name + " are missing";
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var record in records)
+            {
+                if (!(record is JObject) || !IsText(record["FixtureId"]))
+                    return name + " have an entry without a fixture id";
+                var id = (string)record["FixtureId"];
+                var where = $"{name}: '{id}' ";
+                if (!ids.Add(id))
+                    return where + "is listed twice";
+                var kind = IsText(record["Kind"]) ? (string)record["Kind"] : string.Empty;
+                if (kind != HideoutFortificationCatalog.KindDoor && kind != HideoutFortificationCatalog.KindWindow)
+                    return where + "is neither a door nor a window";
+                if (!IsInteger(record["DoorHealth"], 0, out var door) || !IsInteger(record["MaxDoorHealth"], 0, out var maxDoor)
+                    || !IsInteger(record["BarricadeHealth"], 0, out var barricade) || !IsInteger(record["MaxBarricadeHealth"], 0, out var maxBarricade))
+                    return where + "has no valid health";
+                if (!IsFlag(record["Barricaded"], out var barricaded) || !IsFlag(record["DoorDestroyed"], out var destroyed)
+                    || !IsFlag(record["BarricadePlayerBuilt"], out _))
+                    return where + "has no valid state";
+                if (destroyed && barricaded)
+                    return where + "is both destroyed and barricaded";
+                if (kind == HideoutFortificationCatalog.KindWindow && (door != 0 || maxDoor != 0 || destroyed))
+                    return where + "is a window with a door";
+                if (door > maxDoor)
+                    return where + $"has door health {door} of {maxDoor}";
+                if (destroyed && door != 0)
+                    return where + "is destroyed but has door health";
+                if (maxBarricade > HideoutFortificationCatalog.ComputeMaxBarricadeHealth(kind, barricadeMultiplier))
+                    return where + $"has a barricade limit of {maxBarricade}, which is too high";
+                if (barricaded ? barricade == 0 || barricade > maxBarricade : barricade != 0)
+                    return where + $"has barricade health {barricade} of {maxBarricade} but is {(barricaded ? string.Empty : "not ")}barricaded";
+            }
+            return string.Empty;
+        }
+
+        private static string FindTrapError(JToken token, string name)
+        {
+            if (!(token is JArray traps))
+                return name + " are missing";
+            if (traps.Count > HideoutFortificationCatalog.MaxPlacedTraps)
+                return $"{name}: {traps.Count} are more than {HideoutFortificationCatalog.MaxPlacedTraps}";
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var trap in traps)
+            {
+                if (!(trap is JObject) || !IsText(trap["TrapId"]))
+                    return name + " have an entry without a trap id";
+                var id = (string)trap["TrapId"];
+                var where = $"{name}: '{id}' ";
+                if (!ids.Add(id))
+                    return where + "is listed twice";
+                if (!IsText(trap["TypeId"]) || !HideoutFortificationCatalog.IsSupportedTrapType((string)trap["TypeId"]))
+                    return where + "has an unknown type";
+                if (!IsFinite(trap["WorldX"]) || !IsFinite(trap["WorldY"]) || !IsFinite(trap["WorldZ"]) || !IsFinite(trap["RotationY"]))
+                    return where + "has no valid position";
+                if (!IsFlag(trap["Armed"], out var armed) || !IsFlag(trap["Triggered"], out var triggered) || !IsFlag(trap["PlayerBuilt"], out _))
+                    return where + "has no valid state";
+                if (armed && triggered)
+                    return where + "is both armed and triggered";
+            }
+            return string.Empty;
+        }
+
+        private static string FindPendingSiegeError(JToken token)
+        {
+            if (!(token is JObject pending))
+                return "pending siege is missing";
+            if (!IsSiegeKind(pending["Kind"]))
+                return "pending siege has no valid kind";
+            if (!IsThreatTier(pending["ThreatTier"]))
+                return "pending siege has no valid threat tier";
+            return IsInteger(pending["Seed"], int.MinValue, out _) ? string.Empty : "pending siege has no valid seed";
+        }
+
+        private static string FindActiveSiegeError(JToken token, float barricadeMultiplier)
+        {
+            if (!(token is JObject siege))
+                return "active siege is missing";
+            if (!IsText(siege["SiegeId"]))
+                return "active siege has no id";
+            if (!IsSiegeKind(siege["Kind"]))
+                return "active siege has no valid kind";
+            if (!IsThreatTier(siege["ThreatTier"]))
+                return "active siege has no valid threat tier";
+            if (!IsInteger(siege["Status"], 0, out var status) || !IsInteger(siege["CapturedOutcome"], 0, out var outcome)
+                || !IsValidOutcome((SiegeLedgerStatus)status, (SiegeOutcomeKind)outcome))
+                return "active siege has a status and an outcome that do not belong together";
+            if (!IsInteger(siege["FuelReserved"], 0, out _) || !IsInteger(siege["FuelConsumed"], 0, out _))
+                return "active siege has no valid fuel";
+
+            var error = FindLoadoutError(siege["DeployedLoadout"], "siege deployed loadout");
+            // For the rest an explicit null means "not captured", so the name itself must be there.
+            var survivors = siege["CapturedSurvivors"];
+            if (error.Length == 0 && (survivors?.Type != JTokenType.Null || (SiegeOutcomeKind)outcome == SiegeOutcomeKind.Victory))
+                error = FindLoadoutError(survivors, "siege surviving loadout");
+            if (error.Length == 0 && siege["CapturedFortifications"]?.Type != JTokenType.Null)
+                error = FindFortificationError(siege["CapturedFortifications"], "captured fortifications", barricadeMultiplier);
+            if (error.Length == 0 && siege["CapturedTraps"]?.Type != JTokenType.Null)
+                error = FindTrapError(siege["CapturedTraps"], "captured traps");
+            if (error.Length > 0)
+                return error;
+            return siege["RewardManifest"] is JArray rewards && rewards.All(IsItem) ? string.Empty : "active siege has no valid rewards";
+        }
+
+        private static bool IsValidOutcome(SiegeLedgerStatus status, SiegeOutcomeKind outcome)
+        {
+            switch (status)
+            {
+                case SiegeLedgerStatus.Prepared:
+                    return outcome == SiegeOutcomeKind.None || outcome == SiegeOutcomeKind.Refunded;
+                case SiegeLedgerStatus.Active:
+                    return outcome == SiegeOutcomeKind.None;
+                case SiegeLedgerStatus.OutcomeCaptured:
+                    return outcome == SiegeOutcomeKind.Victory || outcome == SiegeOutcomeKind.Defeat || outcome == SiegeOutcomeKind.Refunded;
+                default:
+                    return false; // settlement removes the ledger, so a committed one is never stored
+            }
+        }
+
+        private static string FindLoadoutError(JToken token, string name)
+        {
+            if (!(token is JObject loadout))
+                return name + " is missing";
+            var error = FindInventoryError(loadout["PlayerInventory"], name + " (backpack)");
+            return error.Length > 0 ? error : FindInventoryError(loadout["Hotbar"], name + " (hotbar)");
+        }
+
+        private static bool IsSiegeKind(JToken token)
+        {
+            return IsInteger(token, 0, out var kind) && (kind == (long)SiegeKind.ScavengerRaid || kind == (long)SiegeKind.NightfallSwarm);
+        }
+
+        private static bool IsThreatTier(JToken token) => IsInteger(token, 1, out var tier) && tier <= MaxThreatTier;
 
         private static string FindHideoutStateError(HideoutState hideout)
         {
@@ -1356,12 +1574,32 @@ namespace DarkwoodExtraction.Persistence
                 if (index >= capacity || !seenIndices.Add(index))
                     return name + " has an invalid slot index";
                 var item = slot["Item"];
-                if (!(item is JObject) || !IsText(item["TypeId"]) || !IsText(item["InstanceId"]) || !IsInteger(item["Amount"], 1, out _))
+                if (!IsItem(item))
                     return name + " has an invalid item";
                 if (!seenIds.Add((string)item["InstanceId"]))
                     return name + " has a duplicate item id";
             }
             return string.Empty;
+        }
+
+        private static bool IsItem(JToken item)
+        {
+            return item is JObject && IsText(item["TypeId"]) && IsText(item["InstanceId"]) && IsInteger(item["Amount"], 1, out _);
+        }
+
+        private static bool IsFlag(JToken token, out bool value)
+        {
+            value = token?.Type == JTokenType.Boolean && (bool)token;
+            return token?.Type == JTokenType.Boolean;
+        }
+
+        /// <summary>A number that fits a float. NaN and infinity are stored as text, or overflow when read.</summary>
+        private static bool IsFinite(JToken token)
+        {
+            if (token?.Type != JTokenType.Float && token?.Type != JTokenType.Integer)
+                return false;
+            var value = (double)token;
+            return !double.IsNaN(value) && Math.Abs(value) <= float.MaxValue;
         }
 
         private static bool IsInteger(JToken token, long minimum, out long value)
@@ -1536,17 +1774,209 @@ namespace DarkwoodExtraction.Persistence
             return profile.ActiveRun;
         }
 
-        // ---- M4B siege stubs (implemented in M4B-A) --------------------------------------------
+        private static ActiveSiegeLedger RequireSiege(CampaignProfile profile, string siegeId)
+        {
+            if (profile.ActiveSiege == null || !string.Equals(profile.ActiveSiege.SiegeId, siegeId, StringComparison.Ordinal))
+                throw new InvalidRunTransitionException($"Siege '{siegeId}' is not the active siege.");
+            return profile.ActiveSiege;
+        }
 
-        public CampaignProfile PrepareSiege(HomeInventorySnapshot currentHome, long expectedRevision) => throw new NotImplementedException();
-        public CampaignProfile CommitSiegeActive(string siegeId, long expectedRevision) => throw new NotImplementedException();
-        public CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision) => throw new NotImplementedException();
-        public CampaignProfile CaptureSiegeOutcome(SiegeOutcomeCapture capture, long expectedRevision) => throw new NotImplementedException();
-        public CampaignProfile CommitSiegeSettlement(string siegeId, ContentCatalog catalog, long expectedRevision, out SiegeSummaryReport report) => throw new NotImplementedException();
+        // ---- siege ----
+
+        /// <summary>
+        /// Moves what the player carries into a siege ledger and fixes the reward. The stash, the secure pouch, the
+        /// fuel and the emergency treatment stay where they are. The pending siege also stays until settlement:
+        /// without it a campaign at the heat limit would be invalid, and a refund could not bring it back.
+        /// </summary>
+        public CampaignProfile PrepareSiege(HomeInventorySnapshot currentHome, long expectedRevision)
+        {
+            if (currentHome == null) throw new ArgumentNullException(nameof(currentHome));
+            return Mutate(expectedRevision, profile =>
+            {
+                RequireNoLedger(profile);
+                var pending = profile.Hideout.PendingSiege;
+                if (pending == null)
+                    throw new InvalidRunTransitionException("No siege is pending.");
+                var home = InventoryOperations.Sanitize(currentHome, null, StoredIds(profile));
+                var now = DateTime.UtcNow;
+                profile.ActiveSiege = new ActiveSiegeLedger
+                {
+                    SiegeId = Guid.NewGuid().ToString("N"),
+                    Kind = pending.Kind,
+                    Seed = pending.Seed,
+                    ThreatTier = pending.ThreatTier,
+                    Status = SiegeLedgerStatus.Prepared,
+                    DeployedLoadout = home.ToLoadout(),
+                    StartedCredits = profile.Credits,
+                    GeneratorOnAtStart = profile.Hideout.GeneratorOn,
+                    FuelReserved = SiegeSettlementCalculator.ComputeFuelReserved(profile, pending),
+                    RewardManifest = SiegeSettlementCalculator.BuildRewardManifest(pending, _catalog),
+                    StartedUtc = now,
+                    UpdatedUtc = now
+                };
+                home.PlayerInventory = SerializedInventory.Empty(home.PlayerInventory.Capacity);
+                home.Hotbar = SerializedInventory.Empty(home.Hotbar.Capacity);
+                profile.HomeInventory = home;
+                return profile;
+            });
+        }
+
+        /// <summary>Marks the siege as started, which rules out a refund. A failed mirror is handled as in <see cref="CommitRaidActive"/>.</summary>
+        public CampaignProfile CommitSiegeActive(string siegeId, long expectedRevision)
+        {
+            lock (_gate)
+            {
+                RequireLoaded();
+                if (_current.ActiveSiege?.SiegeId == siegeId && _current.ActiveSiege?.Status == SiegeLedgerStatus.Active)
+                    return MirrorIfPending();
+                Mutate(expectedRevision, profile =>
+                {
+                    var siege = RequireSiege(profile, siegeId);
+                    if (siege.Status != SiegeLedgerStatus.Prepared)
+                        throw new InvalidRunTransitionException($"Siege '{siegeId}' is {siege.Status} and cannot become active.");
+                    siege.Status = SiegeLedgerStatus.Active;
+                    siege.UpdatedUtc = DateTime.UtcNow;
+                    return profile;
+                });
+                _mirrorPending = true;
+                return MirrorIfPending();
+            }
+        }
+
+        /// <summary>
+        /// Records the damage so far, in both files, so that quitting cannot repair it. A null list means that it was
+        /// not captured, which keeps the one from the previous checkpoint; an empty list means that none are left.
+        /// </summary>
+        public CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision)
+        {
+            lock (_gate)
+            {
+                Mutate(expectedRevision, profile =>
+                {
+                    var siege = RequireSiege(profile, siegeId);
+                    if (siege.Status != SiegeLedgerStatus.Active)
+                        throw new InvalidRunTransitionException($"Siege '{siegeId}' is {siege.Status}; its progress cannot change.");
+                    siege.DamageRevision++;
+                    RecordProgress(siege, fortifications, traps, fuelConsumed, survivalSeconds, enemiesDefeated);
+                    return profile;
+                });
+                _mirrorPending = true;
+                return MirrorIfPending();
+            }
+        }
+
+        /// <summary>
+        /// Records how the siege ended, with everything settlement needs, in one write that also reaches the backup.
+        /// Repeating the call for the outcome already captured changes nothing. A survivor that is also stored at
+        /// home is rejected: keeping both would duplicate it for good.
+        /// </summary>
+        public CampaignProfile CaptureSiegeOutcome(SiegeOutcomeCapture capture, long expectedRevision)
+        {
+            if (capture == null) throw new ArgumentNullException(nameof(capture));
+            if (capture.Outcome == SiegeOutcomeKind.Victory && capture.SurvivingLoadout == null)
+                throw new ArgumentNullException(nameof(capture), "A victory needs the surviving loadout.");
+            lock (_gate)
+            {
+                RequireLoaded();
+                var existing = _current.ActiveSiege;
+                if (existing?.SiegeId == capture.SiegeId && existing?.Status == SiegeLedgerStatus.OutcomeCaptured && existing.CapturedOutcome == capture.Outcome)
+                    return MirrorIfPending();
+                Mutate(expectedRevision, profile =>
+                {
+                    var siege = RequireSiege(profile, capture.SiegeId);
+                    if (!RaidStateMachine.CanCaptureSiegeOutcome(siege.Status, capture.Outcome))
+                        throw new InvalidRunTransitionException($"Siege '{siege.SiegeId}' is {siege.Status} ({siege.CapturedOutcome}) and cannot end as {capture.Outcome}.");
+                    if (capture.SurvivingLoadout != null)
+                    {
+                        var stored = new HashSet<string>(InventoryOperations.EnumerateOwned(profile).Select(i => i.InstanceId ?? string.Empty), StringComparer.Ordinal);
+                        var twice = InventoryOperations.EnumerateItems(capture.SurvivingLoadout)
+                            .FirstOrDefault(i => !string.IsNullOrEmpty(i.InstanceId) && stored.Contains(i.InstanceId));
+                        if (twice != null)
+                            throw new InvalidRunTransitionException($"The same '{twice.TypeId}' is both stored at home and among the surviving items.");
+                        siege.CapturedSurvivors = InventoryOperations.Sanitize(capture.SurvivingLoadout, null, stored);
+                    }
+                    siege.Status = SiegeLedgerStatus.OutcomeCaptured;
+                    siege.CapturedOutcome = capture.Outcome;
+                    RecordProgress(siege, capture.Fortifications, capture.Traps, capture.FuelConsumed, capture.SurvivalSeconds, capture.EnemiesDefeated);
+                    siege.FailureReason = capture.FailureReason ?? string.Empty;
+                    return profile;
+                });
+                _mirrorPending = true;
+                return MirrorIfPending();
+            }
+        }
+
+        public CampaignProfile CommitSiegeSettlement(string siegeId, ContentCatalog catalog, long expectedRevision, out SiegeSummaryReport report)
+        {
+            lock (_gate)
+            {
+                RequireLoaded();
+                SiegeSummaryReport settled = null;
+                CampaignProfile result;
+                if (SiegeSettlementCalculator.FindRecord(_current, siegeId) != null)
+                {
+                    // A retry legitimately carries a stale revision, so this comes before the revision check.
+                    SiegeSettlementCalculator.Settle(_current, siegeId, catalog, out settled);
+                    result = _published;
+                }
+                else
+                {
+                    result = Mutate(expectedRevision, profile => SiegeSettlementCalculator.Settle(profile, siegeId, catalog, out settled));
+                }
+                report = settled;
+                return result;
+            }
+        }
+
+        /// <summary>
+        /// Ends a siege that the game did not finish, in one write. One that never started is refunded. One that did
+        /// is lost, with the damage of the last checkpoint and all of the reserved fuel, so that quitting never pays.
+        /// </summary>
         public CampaignProfile RecoverInterruptedSiege(ContentCatalog catalog, out SiegeSummaryReport recoveryReport)
         {
-            recoveryReport = null;
-            return _current;
+            lock (_gate)
+            {
+                RequireLoaded();
+                recoveryReport = null;
+                if (_current.ActiveSiege == null)
+                    return _published;
+
+                SiegeSummaryReport settled = null;
+                var result = Mutate(_current.CampaignRevision, profile =>
+                {
+                    var siege = profile.ActiveSiege;
+                    switch (siege.Status)
+                    {
+                        case SiegeLedgerStatus.Prepared:
+                            siege.CapturedOutcome = SiegeOutcomeKind.Refunded;
+                            siege.FailureReason = "The siege never started. Your loadout was returned.";
+                            break;
+                        case SiegeLedgerStatus.Active:
+                            siege.CapturedOutcome = SiegeOutcomeKind.Defeat;
+                            siege.FuelConsumed = siege.FuelReserved;
+                            siege.FailureReason = "The game closed during the siege. The hideout was overrun.";
+                            break;
+                    }
+                    var updated = SiegeSettlementCalculator.Settle(profile, siege.SiegeId, catalog, out settled);
+                    updated.ActiveSiege = null; // also when it had been settled before
+                    return updated;
+                });
+                recoveryReport = settled;
+                return result;
+            }
+        }
+
+        private static void RecordProgress(ActiveSiegeLedger siege, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated)
+        {
+            // Null entries are kept for the validation to reject.
+            if (fortifications != null)
+                siege.CapturedFortifications = fortifications.Select(f => f?.Clone()).ToList();
+            if (traps != null)
+                siege.CapturedTraps = traps.Select(t => t?.Clone()).ToList();
+            siege.FuelConsumed = Math.Max(0, Math.Min(siege.FuelReserved, fuelConsumed));
+            siege.SurvivalSeconds = survivalSeconds;
+            siege.EnemiesDefeated = enemiesDefeated;
+            siege.UpdatedUtc = DateTime.UtcNow;
         }
     }
 }

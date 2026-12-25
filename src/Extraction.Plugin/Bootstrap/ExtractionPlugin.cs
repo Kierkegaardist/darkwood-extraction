@@ -26,7 +26,7 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
     {
         public const string PluginGuid = "com.darkwood.extraction";
         public const string PluginName = "Darkwood Extraction";
-        public const string PluginVersion = "0.4.0";
+        public const string PluginVersion = "0.5.0";
 
         private DiagnosticsService _diagnostics;
         private bool _databaseChecked;
@@ -139,6 +139,9 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
             var coordinator = new RaidCoordinator(_diagnostics);
             PluginServices.Coordinator = coordinator;
             PluginServices.HideoutProjection = new HideoutProjectionService(_diagnostics);
+            PluginServices.Fortifications = new HideoutFortificationService(_diagnostics);
+            PluginServices.Traps = new HideoutTrapService(_diagnostics);
+            PluginServices.SiegeDirector = new HideoutSiegeDirector(_diagnostics);
             PluginServices.Hideout = new HideoutController(
                 coordinator, PluginServices.InventoryBridge, PluginServices.InputGate, _diagnostics);
             PluginServices.Presentation = new RaidPresentationController(

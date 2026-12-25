@@ -12,6 +12,9 @@ namespace DarkwoodExtraction.Domain.Services
     {
         private const int StandingBonusHvt = 1;
         private const int MaxRawEssencePerExtraction = 4;
+        private const int MaxHeat = 100;
+        private const int DefaultSectorHeat = 25;
+        private const int HeatBonus = 10;
 
         /// <summary>
         /// Settles the active run and returns the updated copy of the profile: inventory, contracts, standing,
@@ -91,6 +94,7 @@ namespace DarkwoodExtraction.Domain.Services
                         + (facts.HvtDefeated ? StandingBonusHvt : 0);
                     report.RawEssenceEarned = RawEssenceFor(facts);
                     updated.Hideout.RawEssence += report.RawEssenceEarned;
+                    RaiseHeat(updated, run, facts, catalog, report);
                     break;
 
                 case RunOutcomeKind.KilledInAction:
@@ -146,6 +150,7 @@ namespace DarkwoodExtraction.Domain.Services
 
             updated.Standing = Math.Max(0, profile.Standing + standing);
             report.StandingDelta = updated.Standing - profile.Standing;
+            report.HeatAfter = updated.Hideout.Heat;
 
             updated.CompletedRuns.Add(new CompletedRunRecord
             {
@@ -171,6 +176,9 @@ namespace DarkwoodExtraction.Domain.Services
                 VaultIdsUnlocked = new List<string>(report.VaultIdsUnlocked),
                 SecuredItemCount = report.SecuredItemCount,
                 RawEssenceEarned = report.RawEssenceEarned,
+                HeatDelta = report.HeatDelta,
+                HeatAfter = report.HeatAfter,
+                SiegeTriggered = report.SiegeTriggered,
                 CompletedUtc = DateTime.UtcNow
             });
             // At least the latest run must stay: it is what makes a repeated settlement recognisable.
@@ -209,6 +217,9 @@ namespace DarkwoodExtraction.Domain.Services
                 VaultIdsUnlocked = new List<string>(record.VaultIdsUnlocked ?? new List<string>()),
                 SecuredItemCount = record.SecuredItemCount,
                 RawEssenceEarned = record.RawEssenceEarned,
+                HeatDelta = record.HeatDelta,
+                HeatAfter = record.HeatAfter,
+                SiegeTriggered = record.SiegeTriggered,
                 EstimatedHaulValue = record.EstimatedHaulValue,
                 LostKitValue = record.LostKitValue,
                 StandingDelta = record.StandingDelta
@@ -223,6 +234,47 @@ namespace DarkwoodExtraction.Domain.Services
                 + (facts.LastTransmissionIntercepted ? 1 : 0)
                 + (facts.VaultsUnlocked > 0 ? 1 : 0)
                 + (facts.NightfallReached ? 1 : 0));
+        }
+
+        /// <summary>
+        /// Coming home with loot draws attention. At the limit a siege is announced in the same change, because a
+        /// campaign may never be at the limit without one. Which siege it is follows from the run id alone, so
+        /// settling the same run again after a crash cannot change it.
+        /// </summary>
+        private static void RaiseHeat(CampaignProfile updated, ActiveRunLedger run, CapturedRaidFacts facts, ContentCatalog catalog, RaidSummaryReport report)
+        {
+            var hideout = updated.Hideout;
+            // The gain itself; HeatAfter shows what was left of it at the limit.
+            report.HeatDelta = HeatFor(run.SectorId, facts);
+            hideout.Heat = Math.Min(MaxHeat, hideout.Heat + report.HeatDelta);
+            if (hideout.Heat < MaxHeat || hideout.PendingSiege != null)
+                return;
+
+            var hash = HideoutFortificationCatalog.ComputeFnv1a(run.RunId);
+            hideout.PendingSiege = new PendingSiegeRecord
+            {
+                Kind = hash % 2 == 0 ? SiegeKind.ScavengerRaid : SiegeKind.NightfallSwarm,
+                ThreatTier = Math.Max(1, Math.Min(3, catalog.FindRaid(run.SectorId)?.ThreatTier ?? 1)),
+                Seed = hash,
+                TriggeredUtc = DateTime.UtcNow
+            };
+            report.SiegeTriggered = true;
+        }
+
+        private static int HeatFor(string sectorId, CapturedRaidFacts facts)
+        {
+            int heat;
+            switch ((sectorId ?? string.Empty).ToLowerInvariant())
+            {
+                case "dry_meadow": heat = 20; break;
+                case "silent_forest": heat = 30; break;
+                case "old_woods": heat = 40; break;
+                default: heat = DefaultSectorHeat; break;
+            }
+            return heat
+                + (facts.HvtDefeated ? HeatBonus : 0)
+                + (facts.VaultsUnlocked > 0 ? HeatBonus : 0)
+                + (string.Equals(facts.ExtractionKind, "shortcut", StringComparison.OrdinalIgnoreCase) ? HeatBonus : 0);
         }
 
         /// <summary>The captured facts, completed from the ledger for runs that were captured without them.</summary>
@@ -241,7 +293,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// goes to a free backpack slot, then to the stash, then to the overflow list. Growing the stash instead
         /// would hand out the extra slot for good.
         /// </summary>
-        private static void BringHome(CampaignProfile profile, LoadoutSnapshot loadout, ContentCatalog catalog)
+        internal static void BringHome(CampaignProfile profile, LoadoutSnapshot loadout, ContentCatalog catalog)
         {
             var plan = CapacityPlanResolver.Resolve(profile, catalog);
             var home = InventoryOperations.RestoreLoadout(profile.HomeInventory, loadout);
@@ -408,7 +460,7 @@ namespace DarkwoodExtraction.Domain.Services
             return string.IsNullOrEmpty(name) ? merchantId ?? string.Empty : name;
         }
 
-        private static List<SummaryItemLine> Lines(IEnumerable<SerializedItem> items, ContentCatalog catalog)
+        internal static List<SummaryItemLine> Lines(IEnumerable<SerializedItem> items, ContentCatalog catalog)
         {
             return items.Select(item => new SummaryItemLine
             {

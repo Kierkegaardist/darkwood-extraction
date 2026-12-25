@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
@@ -111,6 +112,7 @@ namespace DarkwoodExtraction.Domain.Services
             CheckOffers(catalog, issues);
             CheckRecipes(catalog, issues);
             CheckVaultsAndKeys(catalog, issues);
+            CheckHideoutSalvage(catalog, issues);
             CheckFlagGraph(catalog, issues);
             return issues;
         }
@@ -286,6 +288,34 @@ namespace DarkwoodExtraction.Domain.Services
                     + (hasBonus ? model.BestWorth(contract.BonusItemTypeId, 0) * contract.BonusItemAmount : 0);
                 if (!double.IsInfinity(cost) && reward >= cost - Epsilon)
                     Add(issues, "KeyContractResale", $"Contract '{contract.ContractId}' pays {reward:0.##} for a key that costs {cost:0.##}.", reward - cost);
+            }
+        }
+
+        /// <summary>
+        /// Barricades and traps that are built from bought goods and taken apart again must lose money, also when the
+        /// salvage is crafted onward. Doors have the better refund rate, so an undamaged door is the worst case.
+        /// </summary>
+        private static void CheckHideoutSalvage(ContentCatalog catalog, List<EconomyValidationIssue> issues)
+        {
+            var model = new ValueModel(catalog);
+            HideoutFortificationCatalog.GetDismantleRefund(HideoutFortificationCatalog.KindDoor, 1, 1, out var wood, out var nails);
+            var refund = model.BestWorth(HideoutFortificationCatalog.WoodTypeId, 0) * wood
+                + model.BestWorth(HideoutFortificationCatalog.NailTypeId, 0) * nails;
+            var cost = model.CheapestOffer(HideoutFortificationCatalog.WoodTypeId) * HideoutFortificationCatalog.BarricadeWoodCost
+                + model.CheapestOffer(HideoutFortificationCatalog.NailTypeId) * HideoutFortificationCatalog.BarricadeNailCost;
+            if (refund >= cost - Epsilon)
+                Add(issues, "BarricadeSalvage", $"A barricade costs {cost:0.##}, but dismantling it returns {refund:0.##} credits of goods.", refund - cost);
+
+            var scrap = model.BestWorth(HideoutFortificationCatalog.ScrapTypeId, 0) * 2;
+            CheckTrap(HideoutFortificationCatalog.TrapBearTrap, scrap);
+            CheckTrap(HideoutFortificationCatalog.TrapChainTrap, scrap);
+            CheckTrap(HideoutFortificationCatalog.TrapBrokenGlass, model.BestWorth(HideoutFortificationCatalog.TrapBrokenGlass, 0));
+
+            void CheckTrap(string typeId, double salvage)
+            {
+                var price = model.CheapestOffer(typeId); // infinite, and so never a problem, when nobody sells it
+                if (salvage >= price - Epsilon)
+                    Add(issues, "TrapSalvage", $"Trap '{typeId}' costs {price:0.##}, but disarming it returns {salvage:0.##} credits of goods.", salvage - price);
             }
         }
 

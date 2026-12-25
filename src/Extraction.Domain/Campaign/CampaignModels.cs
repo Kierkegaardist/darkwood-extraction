@@ -715,7 +715,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public const int CurrentSchemaVersion = 4;
         public const int TargetMilestone3SchemaVersion = 3;
         public const int TargetMilestone4SchemaVersion = 4;
-        public const int CurrentReaderMilestone = 400;
+        public const int CurrentReaderMilestone = 410;
         public const int TargetMilestone4BReaderMilestone = 410;
 
         public int SchemaVersion { get; set; } = CurrentSchemaVersion;

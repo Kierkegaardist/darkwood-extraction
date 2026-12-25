@@ -1,0 +1,381 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Contracts;
+using DarkwoodExtraction.Plugin.Runtime;
+using HarmonyLib;
+using UnityEngine;
+
+namespace DarkwoodExtraction.Plugin.Hideout
+{
+    /// <summary>
+    /// Shows the campaign's doors and barricades on the native fixtures of the standalone hideout and reads them back
+    /// after a siege. It never charges or refunds anything; that is the hideout action service's job.
+    /// </summary>
+    public sealed class HideoutFortificationService : IHideoutFortificationService
+    {
+        private const string LogTag = "[Fortifications] ";
+        private const string LayoutId = HideoutState.DefaultLayoutId;
+        private const string BarricadedSuffix = "_barricaded"; // Door.destroyBarricade cuts these 11 characters blindly
+
+        private static readonly System.Reflection.MethodInfo PathfindingClosed = AccessTools.Method(typeof(Door), "setPathfindingClosed");
+        private static readonly System.Reflection.MethodInfo PathfindingOpen = AccessTools.Method(typeof(Door), "setPathfindingOpen");
+
+        private sealed class Fixture
+        {
+            public string Id;
+            public Door Door;
+            public Window Window;
+            public bool Applied; // false: the live object does not show the campaign, so it must not be read back
+
+            public bool Alive
+            {
+                get { return Door != null || Window != null; }
+            }
+
+            public bool Barricaded
+            {
+                get
+                {
+                    return Door != null ? Door.barricaded && !Door.destroyed && Door.barricadeHealth > 0
+                        : Window != null && Window.barricaded && Window.barricadeHealth > 0;
+                }
+            }
+        }
+
+        private readonly IDiagnosticsService _diagnostics;
+        private readonly List<Fixture> _fixtures = new List<Fixture>();
+
+        public HideoutFortificationService(IDiagnosticsService diagnostics)
+        {
+            _diagnostics = diagnostics;
+        }
+
+        public int BoundFixtureCount
+        {
+            get { return _fixtures.Count(f => f.Alive); }
+        }
+
+        /// <summary>Perimeter fixtures with a standing barricade right now.</summary>
+        public int FortifiedPerimeterCount
+        {
+            get { return _fixtures.Count(f => f.Barricaded && IsPerimeter(f.Id)); }
+        }
+
+        public int TotalPerimeterCount
+        {
+            get { return Specs().Count(s => s.IsPerimeterDefense); }
+        }
+
+        public void InitializeForHideout(long sessionGenerationId, bool isStandaloneHideout, CampaignProfile profile)
+        {
+            Cleanup();
+            if (!isStandaloneHideout)
+            {
+                _diagnostics?.LogInfo(LogTag + "Fallback hideout: saved fortifications are kept but not shown");
+                return;
+            }
+
+            // Includes objects that the world grid has switched off, but not prefabs.
+            foreach (var door in Resources.FindObjectsOfTypeAll<Door>())
+            {
+                if (IsInLayout(door))
+                    _fixtures.Add(new Fixture { Id = BuildId(door), Door = door });
+            }
+            foreach (var window in Resources.FindObjectsOfTypeAll<Window>())
+            {
+                if (IsInLayout(window))
+                    _fixtures.Add(new Fixture { Id = BuildId(window), Window = window });
+            }
+
+            var missing = Specs().Where(s => _fixtures.All(f => f.Id != s.FixtureId)).Select(s => s.FixtureId).ToArray();
+            if (missing.Length > 0)
+                _diagnostics?.LogWarning(LogTag + "Not found in the scene: " + string.Join("; ", missing));
+            _diagnostics?.RecordCheck("Hideout", "FortificationsBound", missing.Length == 0,
+                _fixtures.Count + " fixtures, " + missing.Length + " missing");
+
+            ApplyState(profile);
+        }
+
+        public void ApplyState(CampaignProfile profile)
+        {
+            // Left on "dismantle", any native barricade call below would pay out free materials.
+            NeutralizeConstruction();
+            if (profile == null || profile.Hideout == null)
+                return;
+
+            var multiplier = Multiplier(profile);
+            foreach (var fixture in _fixtures)
+            {
+                if (!fixture.Alive)
+                    continue;
+                try
+                {
+                    var record = HideoutFortificationCatalog.ResolveEffective(profile.Hideout, fixture.Id, multiplier);
+                    if (record == null)
+                        continue; // not part of the campaign's layout
+                    if (fixture.Door != null)
+                        ApplyDoor(fixture.Door, record, multiplier, !fixture.Applied);
+                    else
+                        ApplyWindow(fixture.Window, record, multiplier, !fixture.Applied);
+                    fixture.Applied = true;
+                }
+                catch (Exception ex)
+                {
+                    fixture.Applied = false;
+                    _diagnostics?.LogError(LogTag + "Could not restore " + fixture.Id + ": " + ex);
+                }
+            }
+        }
+
+        public string ResolveFixtureId(object fixtureComponent)
+        {
+            var fixture = Find(fixtureComponent);
+            return fixture != null ? fixture.Id : string.Empty;
+        }
+
+        /// <summary>Native code leaves half-finished hammering on the fixture, where a later build would continue it.</summary>
+        public void ResetFixtureBuildProgress(object fixtureComponent)
+        {
+            var fixture = Find(fixtureComponent);
+            if (fixture == null)
+                return;
+            if (fixture.Door != null)
+                fixture.Door.barricadeState = 0;
+            if (fixture.Window != null)
+                fixture.Window.barricadeState = 0;
+        }
+
+        /// <summary>
+        /// The records that differ from the layout's baseline. Anything that is not live here keeps its saved record,
+        /// so a fallback hideout or a missing object never erases what the player built.
+        /// </summary>
+        public List<HideoutFortificationRecord> SnapshotCurrentState(CampaignProfile profile)
+        {
+            var result = new List<HideoutFortificationRecord>();
+            var multiplier = Multiplier(profile);
+            var read = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var spec in Specs())
+            {
+                var fixture = _fixtures.FirstOrDefault(f => f.Applied && f.Alive && f.Id == spec.FixtureId);
+                if (fixture == null)
+                    continue;
+                read.Add(spec.FixtureId);
+                var live = Read(fixture, spec, multiplier);
+                if (!SameState(live, HideoutFortificationCatalog.CreateBaseline(spec, multiplier)))
+                    result.Add(live);
+            }
+
+            var saved = profile != null && profile.Hideout != null ? profile.Hideout.Fortifications : null;
+            if (saved != null)
+                result.AddRange(saved.Where(r => r != null && !read.Contains(r.FixtureId ?? string.Empty)).Select(r => r.Clone()));
+            return result;
+        }
+
+        public void Cleanup()
+        {
+            _fixtures.Clear();
+        }
+
+        /// <summary>The object itself must stay: native code reads it without a null check.</summary>
+        internal static void NeutralizeConstruction()
+        {
+            var menu = ConstructionMenu.Instance;
+            var current = menu != null ? menu.currentConstruction : null;
+            if (current == null)
+                return;
+            current.type = "none";
+            // A new list, as the native copy shares this one with the menu icon.
+            current.requirements = new List<ConstructionRequirement>();
+        }
+
+        // ---- doors -----------------------------------------------------------------------
+
+        private static void ApplyDoor(Door door, HideoutFortificationRecord record, float multiplier, bool firstTime)
+        {
+            // Does nothing the second time. A later native call would reset the path tags set below.
+            door.init();
+            door.barricadeState = 0;
+            door.baseHealth = record.MaxDoorHealth > 0 ? record.MaxDoorHealth : HideoutFortificationCatalog.DefaultDoorHealth;
+            door.maxBarricadeHealth = HideoutFortificationCatalog.ComputeMaxBarricadeHealth(HideoutFortificationCatalog.KindDoor, multiplier);
+
+            if (record.DoorDestroyed)
+            {
+                Unbarricade(door);
+                if (!door.destroyed)
+                    door.destroyDoor(true);
+                door.opened = false; // the native method turns the door shut but keeps the flag
+                return;
+            }
+
+            if (door.destroyed)
+            {
+                door.opened = false;
+                door.unDestroy();
+            }
+
+            if (record.Barricaded && record.BarricadeHealth > 0)
+            {
+                if (door.opened)
+                    door.close(null);
+                if (firstTime || !door.barricaded)
+                    door.setToBarricaded();
+                door.barricadeHealth = Mathf.Clamp(record.BarricadeHealth, 1, door.maxBarricadeHealth);
+                door.playerBarricade = record.BarricadePlayerBuilt;
+            }
+            else
+            {
+                Unbarricade(door);
+            }
+            door.health = Mathf.Clamp(record.DoorHealth, 1, door.baseHealth);
+        }
+
+        private static void Unbarricade(Door door)
+        {
+            if (door.barricaded)
+            {
+                if (HasBarricadedSprite(door.sprite1) && HasBarricadedSprite(door.sprite2))
+                {
+                    door.destroyBarricade(true);
+                }
+                else
+                {
+                    door.barricaded = false;
+                    door.setName();
+                }
+                // The native method marks the doorway as a window that characters may jump through.
+                (door.opened || door.destroyed ? PathfindingOpen : PathfindingClosed).Invoke(door, null);
+            }
+            door.playerBarricade = false;
+            door.barricadeHealth = 0; // hits go to the barricade as long as this is above zero
+        }
+
+        private static bool HasBarricadedSprite(tk2dSprite sprite)
+        {
+            return sprite != null && sprite.CurrentSprite != null
+                && sprite.CurrentSprite.name.EndsWith(BarricadedSuffix, StringComparison.Ordinal);
+        }
+
+        // ---- windows ---------------------------------------------------------------------
+
+        private static void ApplyWindow(Window window, HideoutFortificationRecord record, float multiplier, bool firstTime)
+        {
+            window.barricadeState = 0;
+            window.barricadeMaxHealth = HideoutFortificationCatalog.ComputeMaxBarricadeHealth(HideoutFortificationCatalog.KindWindow, multiplier);
+
+            if (record.Barricaded && record.BarricadeHealth > 0)
+            {
+                // Never zero, which the native method reads as full health.
+                var health = Mathf.Clamp(record.BarricadeHealth, 1, window.barricadeMaxHealth);
+                if (firstTime || !window.barricaded)
+                {
+                    window.barricadeState = 2;
+                    window.barricade(health, false);
+                }
+                window.barricadeHealth = health;
+                window.playerBarricade = record.BarricadePlayerBuilt;
+                return;
+            }
+            if (window.barricaded)
+                window.destroyBarricade(true);
+            window.barricadeHealth = 0;
+            window.playerBarricade = false;
+        }
+
+        // ---- reading ---------------------------------------------------------------------
+
+        private static HideoutFortificationRecord Read(Fixture fixture, FixtureBaselineSpec spec, float multiplier)
+        {
+            var max = HideoutFortificationCatalog.ComputeMaxBarricadeHealth(spec.Kind, multiplier);
+            var record = new HideoutFortificationRecord { FixtureId = spec.FixtureId, Kind = spec.Kind, MaxBarricadeHealth = max };
+            if (fixture.Barricaded)
+            {
+                record.Barricaded = true;
+                record.BarricadeHealth = Mathf.Clamp(fixture.Door != null ? fixture.Door.barricadeHealth : fixture.Window.barricadeHealth, 1, max);
+                record.BarricadePlayerBuilt = fixture.Door != null ? fixture.Door.playerBarricade : fixture.Window.playerBarricade;
+            }
+            if (fixture.Door != null)
+            {
+                record.MaxDoorHealth = fixture.Door.baseHealth;
+                record.DoorDestroyed = fixture.Door.destroyed;
+                record.DoorHealth = fixture.Door.destroyed ? 0 : Mathf.Clamp(fixture.Door.health, 1, fixture.Door.baseHealth);
+            }
+            return record;
+        }
+
+        private static bool SameState(HideoutFortificationRecord a, HideoutFortificationRecord b)
+        {
+            return a.DoorDestroyed == b.DoorDestroyed && a.DoorHealth == b.DoorHealth && a.MaxDoorHealth == b.MaxDoorHealth
+                && a.Barricaded == b.Barricaded && a.BarricadeHealth == b.BarricadeHealth
+                && a.MaxBarricadeHealth == b.MaxBarricadeHealth && a.BarricadePlayerBuilt == b.BarricadePlayerBuilt;
+        }
+
+        // ---- lookup ----------------------------------------------------------------------
+
+        private Fixture Find(object target)
+        {
+            var transform = HideoutObjects.TransformOf(target);
+            if (transform == null)
+                return null;
+            var door = Door.getDoorScript(transform);
+            if (door == null)
+                door = transform.GetComponentInParent<Door>();
+            if (door != null)
+                return _fixtures.FirstOrDefault(f => f.Door == door);
+            var window = transform.GetComponentInParent<Window>();
+            return window != null ? _fixtures.FirstOrDefault(f => f.Window == window) : null;
+        }
+
+        private static IReadOnlyList<FixtureBaselineSpec> Specs()
+        {
+            return HideoutFortificationCatalog.GetSpecs(LayoutId, HideoutState.DefaultLayoutVersion);
+        }
+
+        private static bool IsPerimeter(string fixtureId)
+        {
+            var spec = HideoutFortificationCatalog.FindSpec(LayoutId, HideoutState.DefaultLayoutVersion, fixtureId);
+            return spec != null && spec.IsPerimeterDefense;
+        }
+
+        private static string BuildId(Component fixture)
+        {
+            var position = fixture.transform.position;
+            // Not fixture.name, which both native classes hide behind a display name.
+            return LayoutId + "/" + fixture.gameObject.name + "@" + Mathf.RoundToInt(position.x) + "," + Mathf.RoundToInt(position.z);
+        }
+
+        private static bool IsInLayout(Component component)
+        {
+            if (!component.gameObject.scene.IsValid())
+                return false;
+            if (component.gameObject.scene.name == LayoutId)
+                return true;
+            for (var transform = component.transform; transform != null; transform = transform.parent)
+            {
+                if (transform.name.IndexOf(LayoutId, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
+        }
+
+        private static float Multiplier(CampaignProfile profile)
+        {
+            var modifiers = profile != null ? PluginServices.OvenPerks?.ResolveModifiers(profile) : null;
+            return modifiers != null ? modifiers.BarricadeHpMultiplier : 1f;
+        }
+    }
+
+    internal static class HideoutObjects
+    {
+        internal static Transform TransformOf(object target)
+        {
+            // Unity's own null check, because the object may be destroyed already.
+            var component = target as Component;
+            if (component != null)
+                return component.transform;
+            var gameObject = target as GameObject;
+            return gameObject != null ? gameObject.transform : null;
+        }
+    }
+}
