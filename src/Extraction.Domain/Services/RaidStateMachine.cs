@@ -56,9 +56,8 @@ namespace DarkwoodExtraction.Domain.Services
                 case RunLedgerStatus.Prepared:
                     return outcome == RunOutcomeKind.Refunded;
                 case RunLedgerStatus.Active:
-                    // Refunded: deployment can still fail after activation, while the loadout is being applied.
-                    return outcome == RunOutcomeKind.Refunded
-                        || outcome == RunOutcomeKind.Extracted
+                    // Not Refunded: once a raid is active, refunding it would undo whatever was used up in it.
+                    return outcome == RunOutcomeKind.Extracted
                         || outcome == RunOutcomeKind.KilledInAction
                         || outcome == RunOutcomeKind.Abandoned;
                 default:

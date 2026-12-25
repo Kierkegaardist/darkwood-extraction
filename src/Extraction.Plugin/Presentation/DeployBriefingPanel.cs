@@ -39,6 +39,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Text _conditions;
         private readonly Text _exits;
         private readonly Text _description;
+        private readonly Text _vault;
+        private readonly Text _case;
         private readonly Text[] _contracts = new Text[ContractLines];
         private readonly Text _kitValue;
         private readonly Text _liquidity;
@@ -53,7 +55,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal DeployBriefingPanel(Transform parent, Action onClose)
         {
-            var card = SovietUiStyle.CreateDocumentCard("DeployBriefing", parent, new Vector2(Width, 900f), "DEPLOYMENT ORDER", "FORM 12\nSIGN BEFORE DEPARTURE");
+            var card = SovietUiStyle.CreateDocumentCard("DeployBriefing", parent, new Vector2(Width, 958f), "DEPLOYMENT ORDER", "FORM 12\nSIGN BEFORE DEPARTURE");
             _root = card.gameObject;
 
             _strip = SovietUiStyle.TopLeft(SovietUiStyle.NewRect("Sectors", card), 40f, 96f, StripWidth, 102f);
@@ -79,29 +81,32 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _description = SovietUiStyle.CreateText("Description", card, string.Empty, 16, SovietUiStyle.InkFaded, TextAnchor.UpperLeft, FontStyle.Normal);
             _description.verticalOverflow = VerticalWrapMode.Truncate;
             SovietUiStyle.TopLeft(_description.rectTransform, 40f, 500f, 502f, 66f);
+            _vault = SovietUiStyle.CreateText("Vault", card, string.Empty, 15, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
+            _vault.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.TopLeft(_vault.rectTransform, 40f, 572f, 502f, 56f);
 
             var contractHeading = SovietUiStyle.CreateText("ContractHeading", card, "ACTIVE CONTRACTS", 18, SovietUiStyle.Crimson, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.TopLeft(contractHeading.rectTransform, 40f, 574f, 502f, 24f);
+            SovietUiStyle.TopLeft(contractHeading.rectTransform, 40f, 632f, 502f, 24f);
             for (int i = 0; i < ContractLines; i++)
             {
                 _contracts[i] = SovietUiStyle.CreateText("Contract" + i, card, string.Empty, 16, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Normal);
                 _contracts[i].verticalOverflow = VerticalWrapMode.Truncate;
-                SovietUiStyle.TopLeft(_contracts[i].rectTransform, 40f, 600f + i * 24f, 502f, 23f);
+                SovietUiStyle.TopLeft(_contracts[i].rectTransform, 40f, 658f + i * 24f, 502f, 23f);
             }
 
             // Right column: what is carried in.
             var heading = SovietUiStyle.CreateText("KitHeading", card, "KIT CARRIED INTO SECTOR — LOST ON DEATH", 20, SovietUiStyle.Crimson, TextAnchor.UpperLeft, FontStyle.Bold);
             SovietUiStyle.TopLeft(heading.rectTransform, 566f, 212f, 714f, 28f);
-            _kit = SovietUiStyle.CreateScrollArea("Kit", card, 566f, 244f, 714f, 326f, 2f);
+            _kit = SovietUiStyle.CreateScrollArea("Kit", card, 566f, 244f, 714f, 384f, 2f);
 
             _kitValue = SovietUiStyle.CreateText("KitValue", card, string.Empty, 22, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.TopLeft(_kitValue.rectTransform, 566f, 580f, 714f, 28f);
+            SovietUiStyle.TopLeft(_kitValue.rectTransform, 566f, 638f, 714f, 28f);
             _liquidity = SovietUiStyle.CreateText("Liquidity", card, string.Empty, 17, SovietUiStyle.InkFaded, TextAnchor.UpperLeft, FontStyle.Normal);
             _liquidity.verticalOverflow = VerticalWrapMode.Truncate;
-            SovietUiStyle.TopLeft(_liquidity.rectTransform, 566f, 612f, 714f, 62f);
+            SovietUiStyle.TopLeft(_liquidity.rectTransform, 566f, 670f, 714f, 62f);
 
             var overflowBar = SovietUiStyle.CreatePanel("Overflow", card, SovietUiStyle.Amber, false);
-            SovietUiStyle.TopLeft(overflowBar.rectTransform, 40f, 682f, StripWidth, 50f);
+            SovietUiStyle.TopLeft(overflowBar.rectTransform, 40f, 740f, StripWidth, 50f);
             SovietUiStyle.CreateFrame("Rule", overflowBar.transform, SovietUiStyle.Ink);
             _overflowBar = overflowBar.gameObject;
             _overflowText = SovietUiStyle.CreateText("Text", overflowBar.transform, string.Empty, 18, SovietUiStyle.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
@@ -110,16 +115,21 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _overflow = SovietUiStyle.CreateButton("Claim", overflowBar.transform, string.Empty, 18, SovietUiStyle.CharcoalLight, SovietUiStyle.Manila, OnClaimOverflow);
             SovietUiStyle.TopLeft((RectTransform)_overflow.transform, 924f, 5f, 310f, 40f);
 
+            _case = SovietUiStyle.CreateText("SecureCase", card, string.Empty, 18, SovietUiStyle.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.TopLeft(_case.rectTransform, 40f, 802f, 270f, 58f);
+            var openCase = SovietUiStyle.CreateButton("OpenCase", card, "[OPEN SECURE CASE]", 17, SovietUiStyle.CharcoalLight, SovietUiStyle.Manila, OnOpenCase);
+            SovietUiStyle.TopLeft((RectTransform)openCase.transform, 318f, 802f, 230f, 58f);
+
             _recovery = SovietUiStyle.CreateButton("Recovery", card, "[ISSUE RECOVERY KIT]", 19, SovietUiStyle.Olive, SovietUiStyle.Manila, OnRecovery);
-            SovietUiStyle.TopLeft((RectTransform)_recovery.transform, 566f, 744f, 340f, 58f);
+            SovietUiStyle.TopLeft((RectTransform)_recovery.transform, 566f, 802f, 340f, 58f);
             _deploy = SovietUiStyle.CreateButton("Deploy", card, "[DEPLOY INTO SECTOR]", 22, SovietUiStyle.Crimson, SovietUiStyle.Manila, OnDeploy);
-            SovietUiStyle.TopLeft((RectTransform)_deploy.transform, 924f, 744f, 356f, 58f);
+            SovietUiStyle.TopLeft((RectTransform)_deploy.transform, 924f, 802f, 356f, 58f);
             var close = SovietUiStyle.CreateButton("Close", card, "[CLOSE]", 19, SovietUiStyle.Newsprint, SovietUiStyle.Ink, onClose);
-            SovietUiStyle.TopLeft((RectTransform)close.transform, 1090f, 818f, 190f, 48f);
+            SovietUiStyle.TopLeft((RectTransform)close.transform, 1090f, 876f, 190f, 48f);
 
             _status = SovietUiStyle.CreateText("Status", card, string.Empty, 18, SovietUiStyle.Crimson, TextAnchor.MiddleLeft, FontStyle.Bold);
             _status.verticalOverflow = VerticalWrapMode.Truncate;
-            SovietUiStyle.TopLeft(_status.rectTransform, 40f, 818f, 1030f, 48f);
+            SovietUiStyle.TopLeft(_status.rectTransform, 40f, 876f, 1030f, 48f);
             _root.SetActive(false);
         }
 
@@ -169,6 +179,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 + "AREA:     " + raid.ExpectedChunkCount + " BLOCKS";
             _exits.text = ExitText(raid);
             _description.text = raid.Description;
+            _vault.text = VaultText(raid);
+            _case.text = "SECURE CASE: " + SecurePouchPanel.UsedSlots(profile?.SecurePouch) + "/" + SecurePouchPanel.PlannedCapacity(profile) + " SLOTS";
             FillSectors(profile);
             FillContracts(profile);
 
@@ -212,6 +224,31 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (shortcut != null && shortcut.Enabled)
                 text += "\n1x FLARE/GAS SHORTCUT [" + Mathf.RoundToInt(shortcut.DurationSeconds) + "s, LOUDER!]";
             return text;
+        }
+
+        /// <summary>Never a promise: a raid may turn out to have no room for its vault.</summary>
+        private static string VaultText(RaidDefinition raid)
+        {
+            var vault = raid.Vault;
+            return vault == null || !vault.Enabled ? string.Empty
+                : vault.DisplayName + " — SIGNAL UNCONFIRMED\n" + ItemText.Name(vault.KeyTypeId) + " required. Vault presence varies by raid.";
+        }
+
+        private void OnOpenCase()
+        {
+            var coordinator = PluginServices.Coordinator;
+            if (coordinator == null)
+                return;
+            try
+            {
+                coordinator.RequestOpenSecurePouch();
+                if (IsVisible) // opening the case replaces this sheet
+                    SetStatus(Fallback(coordinator.LastError, "SECURE CASE UNAVAILABLE"), false);
+            }
+            catch (Exception ex)
+            {
+                ReportFailure("Secure case", ex);
+            }
         }
 
         private void FillSectors(CampaignProfile profile)
@@ -573,6 +610,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 case ContractObjectiveKind.EliminateMutants: return "ELIMINATE " + entry.Target + " MUTANTS" + where;
                 case ContractObjectiveKind.EliminateHvt: return "DEFEAT A SECTOR HVT" + where;
                 case ContractObjectiveKind.LootLastTransmission: return "OPEN A LAST TRANSMISSION CACHE" + where;
+                case ContractObjectiveKind.OpenVault: return (entry.Target > 1 ? "UNLOCK " + entry.Target + " VAULTS" : "UNLOCK A VAULT") + where;
                 case ContractObjectiveKind.ExtractNightfall: return "EXTRACT AFTER NIGHTFALL" + where;
                 default: return definition.Title;
             }

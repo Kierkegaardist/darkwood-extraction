@@ -26,7 +26,7 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
     {
         public const string PluginGuid = "com.darkwood.extraction";
         public const string PluginName = "Darkwood Extraction";
-        public const string PluginVersion = "0.2.0";
+        public const string PluginVersion = "0.3.0";
 
         private DiagnosticsService _diagnostics;
         private bool _databaseChecked;
@@ -111,6 +111,8 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
             PluginServices.Upgrades = new HideoutUpgradeService(PluginServices.CampaignStore, catalog);
             PluginServices.Contracts = new ContractService(PluginServices.CampaignStore, catalog);
             PluginServices.InventoryBridge = new DarkwoodInventoryBridge(_diagnostics, catalog);
+            PluginServices.SecurePouch = new RaidSecurePouch(
+                PluginServices.CampaignStore, PluginServices.InventoryBridge, catalog, _diagnostics);
             PluginServices.TradeService = new TradeService(
                 PluginServices.CampaignStore, PluginServices.InventoryBridge, catalog, _diagnostics);
             var sector = new BiomeRaidSector(_diagnostics);
@@ -119,6 +121,7 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
             PluginServices.LootService = new LootService(catalog, _diagnostics);
             PluginServices.Drops = new EncounterDropService(PluginServices.LootService, _diagnostics);
             PluginServices.Encounters = new EncounterDirector(PluginServices.Drops, _diagnostics);
+            PluginServices.Vaults = new VaultService(_diagnostics);
             PluginServices.LastTransmission = new LastTransmissionDirector(_diagnostics);
             PluginServices.Extracts = new ExtractionService(_diagnostics);
             PluginServices.RaidClock = new RaidClock(_diagnostics);

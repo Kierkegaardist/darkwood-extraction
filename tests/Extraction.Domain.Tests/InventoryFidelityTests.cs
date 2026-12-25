@@ -1,5 +1,8 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
@@ -111,6 +114,64 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.False(InventoryOperations.CanMerge(plain, Make.Item("bandages", durability: 10f)));
             Assert.False(InventoryOperations.CanMerge(plain, new SerializedItem { TypeId = "bandages", UpgradeIds = { "x" } }));
             Assert.False(InventoryOperations.CanMerge(plain, new SerializedItem { TypeId = "bandages", IsRecipe = true }));
+        }
+
+        [Fact]
+        public void OwnedItemsAreThoseAtHomeInThePouchAndInTheOverflow()
+        {
+            var profile = Make.WithRun(Make.Profile(0), RunOutcomeKind.None);
+            profile.ActiveRun.DeployedLoadout = new LoadoutSnapshot { Hotbar = Make.Pouch(Make.Item("axe")) };
+            InventoryOperations.SetSlot(profile.HomeInventory.Stash, 0, Make.Item("rag"));
+            InventoryOperations.SetSlot(profile.HomeInventory.Hotbar, 0, Make.Item("knife"));
+            profile.SecurePouch = Make.Pouch(Make.Item("pills"));
+            profile.OverflowItems.AddRange(new[] { Make.Item("tape"), null, Make.Item("nail", 0) });
+            Assert.Equal(new[] { "rag", "knife", "pills", "tape" }, InventoryOperations.EnumerateOwned(profile).Select(i => i.TypeId));
+            Assert.Empty(InventoryOperations.EnumerateOwned(null));
+        }
+
+        /// <summary>Fails for any property that is added to a persisted type but forgotten in its Clone method.</summary>
+        [Theory]
+        [InlineData(typeof(CampaignProfile))]
+        [InlineData(typeof(ActiveRunLedger))]
+        [InlineData(typeof(CompletedRunRecord))]
+        [InlineData(typeof(CapturedRaidFacts))]
+        [InlineData(typeof(HideoutUpgradeState))]
+        public void CloneKeepsEveryPropertyAndSharesNothing(Type type)
+        {
+            var seed = 1;
+            var original = Fill(type, ref seed);
+            var fresh = Activator.CreateInstance(type);
+            var clone = type.GetMethod("Clone").Invoke(original, null);
+            foreach (var property in type.GetProperties())
+            {
+                var value = property.GetValue(original);
+                var json = JsonConvert.SerializeObject(value);
+                Assert.True(json != JsonConvert.SerializeObject(property.GetValue(fresh)), property.Name + " was not filled with a distinct value");
+                Assert.True(json == JsonConvert.SerializeObject(property.GetValue(clone)), property.Name + " is lost by Clone");
+                if (!property.PropertyType.IsValueType && property.PropertyType != typeof(string))
+                    Assert.NotSame(value, property.GetValue(clone));
+            }
+        }
+
+        private static object Fill(Type type, ref int seed)
+        {
+            seed++;
+            if (type == typeof(string)) return "text" + seed;
+            if (type == typeof(bool)) return true;
+            if (type == typeof(DateTime)) return new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMinutes(seed);
+            if (type.IsEnum) return Enum.GetValues(type).Cast<object>().Last();
+            if (type.IsPrimitive) return Convert.ChangeType(1000 + seed, type);
+            var result = Activator.CreateInstance(type);
+            if (result is IDictionary map)
+                map.Add("key" + seed, Fill(type.GetGenericArguments()[1], ref seed));
+            else if (result is IList list)
+                list.Add(Fill(type.GetGenericArguments()[0], ref seed));
+            else
+            {
+                foreach (var property in type.GetProperties())
+                    property.SetValue(result, Fill(property.PropertyType, ref seed));
+            }
+            return result;
         }
     }
 }

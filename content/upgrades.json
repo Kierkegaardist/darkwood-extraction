@@ -194,6 +194,26 @@
           "stashSlots": 54
         }
       ]
+    },
+    {
+      "upgradeId": "secure_case",
+      "displayName": "SECURE CASE",
+      "summary": "Protects small valuables. Items inside survive death; abandoning returns only items never removed since deployment.",
+      "minLevel": 0,
+      "maxLevel": 1,
+      "levels": [
+        {
+          "level": 1,
+          "credits": 600,
+          "description": "Expands Secure Pouch to 2 protected slots",
+          "materials": [
+            { "typeId": "toolbox", "amount": 1 },
+            { "typeId": "fabric", "amount": 2 },
+            { "typeId": "tape", "amount": 2 }
+          ],
+          "securePouchSlots": 2
+        }
+      ]
     }
   ]
 }

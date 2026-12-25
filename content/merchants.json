@@ -52,7 +52,9 @@
         { "typeId": "molotov", "minStanding": 1, "bundleAmount": 1, "note": "Incendiary" },
         { "typeId": "bottle", "minStanding": 0, "bundleAmount": 1, "note": "Empty vessel" },
         { "typeId": "rag", "minStanding": 0, "bundleAmount": 1, "note": "Cloth scrap" },
-        { "typeId": "plank_nails", "minStanding": 0, "bundleAmount": 1, "note": "Basic defense" }
+        { "typeId": "plank_nails", "minStanding": 0, "bundleAmount": 1, "note": "Basic defense" },
+        { "typeId": "key_bunker_01_maskFamily", "minStanding": 3, "bundleAmount": 1, "note": "Opens a Dry Meadow granary locker" },
+        { "typeId": "key_treeVillage_granny_01", "minStanding": 5, "bundleAmount": 1, "note": "Opens a Silent Forest armory" }
       ]
     },
     {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
@@ -43,6 +44,16 @@ namespace DarkwoodExtraction.Domain.Services
             return home == null
                 ? Enumerable.Empty<SerializedItem>()
                 : EnumerateItems(home.Stash).Concat(EnumerateItems(home.PlayerInventory)).Concat(EnumerateItems(home.Hotbar));
+        }
+
+        /// <summary>Everything stored at home: stash, carried gear, secure pouch and overflow. A run's ledger is not included.</summary>
+        public static IEnumerable<SerializedItem> EnumerateOwned(CampaignProfile profile)
+        {
+            return profile == null
+                ? Enumerable.Empty<SerializedItem>()
+                : EnumerateItems(profile.HomeInventory)
+                    .Concat(EnumerateItems(profile.SecurePouch))
+                    .Concat((profile.OverflowItems ?? new List<SerializedItem>()).Where(i => !IsEmpty(i)));
         }
 
         public static int CountItems(IEnumerable<SerializedItem> items, string typeId = null)
@@ -233,8 +244,13 @@ namespace DarkwoodExtraction.Domain.Services
 
         public static HomeInventorySnapshot Sanitize(HomeInventorySnapshot source, BalanceConfig balance = null)
         {
+            return Sanitize(source, balance, new HashSet<string>(StringComparer.Ordinal));
+        }
+
+        /// <summary>As above; instance ids already in <paramref name="ids"/> belong to items stored elsewhere and are not reused.</summary>
+        public static HomeInventorySnapshot Sanitize(HomeInventorySnapshot source, BalanceConfig balance, ISet<string> ids)
+        {
             var limits = balance ?? new BalanceConfig();
-            var ids = new HashSet<string>(StringComparer.Ordinal);
             var home = new HomeInventorySnapshot
             {
                 Stash = Sanitize(source?.Stash, limits.StashCapacity, ids),
@@ -247,8 +263,13 @@ namespace DarkwoodExtraction.Domain.Services
 
         public static LoadoutSnapshot Sanitize(LoadoutSnapshot source, BalanceConfig balance = null)
         {
+            return Sanitize(source, balance, new HashSet<string>(StringComparer.Ordinal));
+        }
+
+        /// <summary>As above; instance ids already in <paramref name="ids"/> belong to items stored elsewhere and are not reused.</summary>
+        public static LoadoutSnapshot Sanitize(LoadoutSnapshot source, BalanceConfig balance, ISet<string> ids)
+        {
             var limits = balance ?? new BalanceConfig();
-            var ids = new HashSet<string>(StringComparer.Ordinal);
             var loadout = new LoadoutSnapshot
             {
                 PlayerInventory = Sanitize(source?.PlayerInventory, limits.PlayerInventoryCapacity, ids),

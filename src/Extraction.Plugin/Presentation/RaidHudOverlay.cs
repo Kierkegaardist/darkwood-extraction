@@ -48,6 +48,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Image _intelRule;
         private readonly Text _intelText;
         private readonly GameObject _intelStamp;
+        private readonly GameObject _case;
+        private readonly Text _caseText;
+        private readonly Image _vault;
+        private readonly Image _vaultRule;
+        private readonly Text _vaultText;
+        private readonly RectTransform _vaultBar;
         private readonly GameObject _toast;
         private readonly CanvasGroup _toastFade;
         private readonly Text _toastText;
@@ -58,6 +64,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private string _promptValue = string.Empty;
         private int _lastClockSecond = int.MinValue;
         private int _lastKills = -1;
+        private int _lastCaseUsed = -1;
+        private int _lastCaseCapacity = -1;
+        private bool _lastCasePad;
         private LightPhase _lastPhase;
 
         internal RaidHudOverlay(Transform parent)
@@ -77,6 +86,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.Stretch(_clockCaption.rectTransform, 4f, 40f, 4f, 27f);
             _kills = SovietUiStyle.CreateText("Kills", watch.transform, "KILLS: 0", 15, SovietUiStyle.Manila, TextAnchor.LowerCenter, FontStyle.Bold);
             SovietUiStyle.Stretch(_kills.rectTransform, 4f, 62f, 4f, 6f);
+
+            var secure = SovietUiStyle.CreatePanel("SecureCase", root, SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.72f), false);
+            SovietUiStyle.Anchor(secure.rectTransform, top, new Vector2(235f, -14f), new Vector2(184f, 34f));
+            SovietUiStyle.CreateFrame("Rule", secure.transform, SovietUiStyle.Alpha(SovietUiStyle.Manila, 0.6f));
+            _case = secure.gameObject;
+            _caseText = SovietUiStyle.CreateText("Text", secure.transform, string.Empty, 15, SovietUiStyle.Manila, TextAnchor.MiddleCenter, FontStyle.Bold);
+            SovietUiStyle.Stretch(_caseText.rectTransform, 4f, 2f, 4f, 2f);
+            _caseText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
             var compass = SovietUiStyle.CreatePanel("Compass", root, SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.6f), false);
             _compass = SovietUiStyle.Anchor(compass.rectTransform, top, new Vector2(0f, -108f), new Vector2(CompassWidth, 48f));
@@ -123,8 +140,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _intelStamp = defeated.transform.parent.gameObject;
             SovietUiStyle.Anchor((RectTransform)_intelStamp.transform, new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(140f, 38f));
 
+            _vault = SovietUiStyle.CreatePanel("VaultIntel", root, SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.72f), false);
+            SovietUiStyle.Anchor(_vault.rectTransform, corner, new Vector2(-26f, -92f), new Vector2(520f, 56f));
+            _vaultRule = SovietUiStyle.CreateFrame("Rule", _vault.transform, SovietUiStyle.Alpha(SovietUiStyle.Amber, 0.6f));
+            _vaultText = SovietUiStyle.CreateText("Text", _vault.transform, string.Empty, 16, SovietUiStyle.Amber, TextAnchor.MiddleLeft, FontStyle.Bold);
+            _vaultText.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.TopLeft(_vaultText.rectTransform, 12f, 4f, 496f, 48f);
+            _vaultBar = SovietUiStyle.CreateProgressBar("Bar", _vault.transform, SovietUiStyle.Charcoal, SovietUiStyle.Amber);
+            SovietUiStyle.TopLeft(_vaultBar, 12f, 54f, 496f, 24f);
+
             var toast = SovietUiStyle.CreatePanel("ContractToast", root, SovietUiStyle.Alpha(SovietUiStyle.Olive, 0.92f), false);
-            SovietUiStyle.Anchor(toast.rectTransform, corner, new Vector2(-26f, -92f), new Vector2(520f, 56f));
+            // Below the vault card, also while that shows its progress bar.
+            SovietUiStyle.Anchor(toast.rectTransform, corner, new Vector2(-26f, -188f), new Vector2(520f, 56f));
             _toast = toast.gameObject;
             _toastFade = _toast.AddComponent<CanvasGroup>();
             _toastFade.interactable = false;
@@ -157,6 +184,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             UpdateClock(snapshot);
             UpdateKills(snapshot);
             UpdateIntel(snapshot.HvtIntel);
+            UpdateCase(snapshot);
+            UpdateVault(snapshot.Vault);
             UpdateToast(snapshot);
             UpdateCompass(snapshot);
             UpdateSignal(snapshot);
@@ -238,6 +267,62 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _intelText.rectTransform.offsetMax = new Vector2(defeated ? -164f : -12f, -4f);
             _intelPaper.color = defeated ? SovietUiStyle.Alpha(SovietUiStyle.Olive, 0.88f) : SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.72f);
             _intelRule.color = SovietUiStyle.Alpha(defeated ? SovietUiStyle.Manila : SovietUiStyle.Amber, 0.6f);
+        }
+
+        private void UpdateCase(RaidHudSnapshot snapshot)
+        {
+            SetActive(_case, snapshot.SecurePouchCapacity > 0);
+            bool pad = UiInput.ControllerMode;
+            if (snapshot.SecurePouchUsedSlots == _lastCaseUsed && snapshot.SecurePouchCapacity == _lastCaseCapacity && pad == _lastCasePad)
+                return;
+            _lastCaseUsed = snapshot.SecurePouchUsedSlots;
+            _lastCaseCapacity = snapshot.SecurePouchCapacity;
+            _lastCasePad = pad;
+            _caseText.text = "CASE " + _lastCaseUsed + "/" + _lastCaseCapacity + " [" + (pad ? RaidPresentationController.SecureCasePadLabel : "V") + "]";
+        }
+
+        private void UpdateVault(VaultHudState vault)
+        {
+            SetActive(_vault.gameObject, vault != null);
+            if (vault == null)
+                return;
+            string name = string.IsNullOrEmpty(vault.DisplayName) ? "VAULT" : vault.DisplayName;
+            bool unlocking = false;
+            var color = SovietUiStyle.Amber;
+            string text;
+            switch (vault.Present ? vault.State : VaultLifecycleState.NotPresent)
+            {
+                case VaultLifecycleState.Locked:
+                    text = name + (string.IsNullOrEmpty(vault.CardinalHint) ? string.Empty : " — " + vault.CardinalHint)
+                        + (vault.KeyInSecurePouch ? " (IN POUCH)" : vault.PlayerHasKey ? " (KEY READY)" : " (KEY REQUIRED)");
+                    if (!vault.KeyInSecurePouch && !vault.PlayerHasKey)
+                        color = SovietUiStyle.Newsprint;
+                    break;
+                case VaultLifecycleState.Unlocking:
+                    unlocking = true;
+                    text = name + " — UNLOCKING " + Mathf.Max(0f, vault.UnlockRemainingSeconds).ToString("0.0") + "s";
+                    SovietUiStyle.SetProgress(_vaultBar, vault.UnlockProgress01);
+                    break;
+                case VaultLifecycleState.PaidPendingMaterialization:
+                    text = name + " — KEY ACCEPTED, OPENING";
+                    break;
+                case VaultLifecycleState.Unlocked:
+                    text = name + " — UNLOCKED";
+                    color = SovietUiStyle.Manila;
+                    break;
+                default:
+                    text = "NO VAULT SIGNAL";
+                    color = SovietUiStyle.Newsprint;
+                    break;
+            }
+            if (_vaultText.text != text)
+                _vaultText.text = text;
+            _vaultText.color = color;
+            _vaultRule.color = SovietUiStyle.Alpha(color, 0.6f);
+            bool open = vault.Present && vault.State == VaultLifecycleState.Unlocked;
+            _vault.color = open ? SovietUiStyle.Alpha(SovietUiStyle.Olive, 0.88f) : SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.72f);
+            SetActive(_vaultBar.gameObject, unlocking);
+            _vault.rectTransform.sizeDelta = new Vector2(520f, unlocking ? 88f : 56f);
         }
 
         private void UpdateToast(RaidHudSnapshot snapshot)
@@ -384,11 +469,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             bool grace = snapshot.SectorOccupancy == SectorOccupancy.BoundaryGrace;
             bool outside = snapshot.SectorOccupancy == SectorOccupancy.Outside;
-            SetActive(_warning, grace || outside);
-            if (grace)
+            // The player counts as outside until well past the line. Between the line and that re-entry inset the damage
+            // is only paused, hence outside without damage.
+            bool damage = snapshot.BoundaryDamageActive;
+            SetActive(_warning, damage || grace || outside);
+            if (damage)
+                _warningText.text = "OUTSIDE SECTOR \u2014 RETURN TO SECTOR";
+            else if (grace)
                 _warningText.text = "SIGNAL LOST — RETURN TO SECTOR (" + Mathf.Max(0f, snapshot.BoundaryGraceRemainingSeconds).ToString("0.0") + "s)";
             else if (outside)
-                _warningText.text = "SIGNAL LOST — RETURN TO SECTOR";
+                _warningText.text = "PERIMETER EDGE \u2014 STEP DEEPER INSIDE";
         }
 
         private static void SetActive(GameObject go, bool active)

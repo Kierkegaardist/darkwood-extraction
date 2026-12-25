@@ -43,7 +43,8 @@ namespace DarkwoodExtraction.Domain.Services
                 board.ActiveContracts = new List<ContractProgressEntry>();
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            board.ActiveContracts.RemoveAll(c => c == null || c.Claimed || _catalog.FindContract(c.ContractId) == null || !seen.Add(c.ContractId));
+            board.ActiveContracts.RemoveAll(c => c == null || c.Claimed || _catalog.FindContract(c.ContractId) == null
+                || IsFinished(profile, _catalog.FindContract(c.ContractId)) || !seen.Add(c.ContractId));
             while (board.ActiveContracts.Count < _catalog.Contracts.MaxActiveContracts)
             {
                 var next = Draw(profile, null);
@@ -99,6 +100,8 @@ namespace DarkwoodExtraction.Domain.Services
                     updated.OverflowItems.Add(bonus);
             }
 
+            GrantFlag(updated, definition.GrantsFlag); // before the next draw, which it may unlock a contract for
+
             var board = updated.Contracts;
             board.CompletedHistory.Add(definition.ContractId);
             if (board.CompletedHistory.Count > MaxHistory)
@@ -116,6 +119,8 @@ namespace DarkwoodExtraction.Domain.Services
                 return failure;
             if (updated.Contracts.ActiveContracts[index].Completed)
                 return ProfileTransaction.Fail(profile, "Completed contracts cannot be rerolled.");
+            if (_catalog.FindContract(updated.Contracts.ActiveContracts[index].ContractId).OneTime)
+                return ProfileTransaction.Fail(profile, "Priority contracts cannot be rerolled.");
             var cost = Math.Max(0, _catalog.Contracts.RerollCost);
             if (profile.Credits < cost)
                 return ProfileTransaction.Fail(profile, $"Not enough credits: {cost} needed, {profile.Credits} available.");
@@ -157,8 +162,8 @@ namespace DarkwoodExtraction.Domain.Services
         }
 
         /// <summary>
-        /// Picks an unlocked contract that is not on the board, or null. Only the least often completed ones are in
-        /// the draw: some deliveries pay more than a merchant charges for the goods, so if they could come straight
+        /// Picks an unlocked contract that is not on the board, or null. An unfinished one-time contract always comes
+        /// first, so progression never waits for luck. Otherwise only the least often completed ones are in the draw: some deliveries pay more than a merchant charges for the goods, so if they could come straight
         /// back they would be an endless source of credits that never needs a raid.
         /// </summary>
         private ContractProgressEntry Draw(CampaignProfile profile, string excludedId)
@@ -167,8 +172,11 @@ namespace DarkwoodExtraction.Domain.Services
             var taken = new HashSet<string>(board.ActiveContracts.Select(c => c.ContractId), StringComparer.OrdinalIgnoreCase);
             if (excludedId != null)
                 taken.Add(excludedId);
-            var candidates = (_catalog.Contracts?.Contracts ?? new List<ContractDefinition>())
+            var available = (_catalog.Contracts?.Contracts ?? new List<ContractDefinition>())
                 .Where(d => !string.IsNullOrEmpty(d?.ContractId) && IsUnlocked(profile, d) && !taken.Contains(d.ContractId))
+                .ToList();
+            var priority = available.FirstOrDefault(d => d.OneTime);
+            var candidates = priority != null ? new List<ContractDefinition> { priority } : available
                 .GroupBy(d => board.CompletedHistory.Count(id => string.Equals(id, d.ContractId, StringComparison.OrdinalIgnoreCase)))
                 .OrderBy(g => g.Key)
                 .FirstOrDefault()?.ToList();
@@ -199,9 +207,27 @@ namespace DarkwoodExtraction.Domain.Services
             }
         }
 
+        /// <summary>The campaign flag decides, because the completion history is trimmed.</summary>
+        private static bool IsFinished(CampaignProfile profile, ContractDefinition d)
+        {
+            return d.OneTime && ContractProgressEvaluator.IsFlagUnlocked(profile, d.GrantsFlag);
+        }
+
+        private static void GrantFlag(CampaignProfile profile, string flag)
+        {
+            if (string.IsNullOrEmpty(flag))
+                return;
+            profile.UnlockedFlags = (profile.UnlockedFlags ?? new List<string>()).Concat(new[] { flag })
+                .Where(f => !string.IsNullOrEmpty(f))
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(f => f, StringComparer.Ordinal)
+                .ToList();
+        }
+
         private bool IsUnlocked(CampaignProfile profile, ContractDefinition d)
         {
-            if (d == null || d.MinStanding > profile.Standing)
+            if (d == null || d.MinStanding > profile.Standing || IsFinished(profile, d)
+                || !ContractProgressEvaluator.AreRequiredFlagsMet(profile, d.RequiredFlags))
                 return false;
             return string.IsNullOrEmpty(d.SectorId) || SectorUnlockPolicy.IsUnlocked(profile, _catalog.FindRaid(d.SectorId));
         }

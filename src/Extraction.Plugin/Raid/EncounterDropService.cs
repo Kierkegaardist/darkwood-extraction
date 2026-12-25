@@ -29,6 +29,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private readonly List<GameObject> _spawnedPouches = new List<GameObject>();
         private readonly HashSet<string> _handledSpawns = new HashSet<string>(StringComparer.Ordinal);
         private GameObject _nursery;
+        private string _lastPouchSpawnId = string.Empty;
+        private Inventory _lastPouchInventory;
 
         public EncounterDropService(ILootService lootService, IDiagnosticsService diagnostics)
         {
@@ -93,6 +95,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 // Lets the world grid hide the pouch with the rest of its surroundings.
                 if (Singleton<WorldGrid>.Instance != null)
                     Singleton<WorldGrid>.Instance.registerToNode(pouch, WorldGrid.Cullable.Type.normal);
+                _lastPouchSpawnId = spawnId;
+                _lastPouchInventory = inventory;
                 _diagnostics?.LogInfo("Drops: salvage pouch (" + tierId + ") for " + spawnId + ".");
                 return true;
             }
@@ -109,8 +113,32 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
         }
 
+        /// <summary>
+        /// Adds one unit of an item to the pouch just spawned for this enemy, after its ordinary loot was rolled.
+        /// False when that pouch does not exist or the item could not be created.
+        /// </summary>
+        internal bool TryAddBonusItemToLastPouch(string spawnId, string typeId)
+        {
+            if (string.IsNullOrEmpty(spawnId) || string.IsNullOrEmpty(typeId) || _lastPouchInventory == null
+                || !string.Equals(spawnId, _lastPouchSpawnId, StringComparison.Ordinal))
+                return false;
+
+            try
+            {
+                // Pouches grow to fit their roll, so a full one gets one more slot.
+                return LootService.TryPlaceSingleItem(_lastPouchInventory, typeId, true);
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogError("Drops: adding '" + typeId + "' to the pouch of " + spawnId + " failed: " + ex.Message);
+                return false;
+            }
+        }
+
         public void Cleanup()
         {
+            _lastPouchSpawnId = string.Empty;
+            _lastPouchInventory = null;
             foreach (GameObject pouch in _spawnedPouches)
             {
                 if (pouch != null)

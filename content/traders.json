@@ -42,6 +42,9 @@
     { "typeId": "ammo_clip_smallCal", "minStanding": 4, "bundleAmount": 1, "note": "Pistol magazine" },
     { "typeId": "weapon_shotgun_02_pumpAction", "minStanding": 5, "bundleAmount": 1, "initialAmmo": 0, "note": "Trench sweeper" },
     { "typeId": "weapon_rifle_02_boltAction", "minStanding": 5, "bundleAmount": 1, "initialAmmo": 0, "note": "Scoped woodsman rifle" },
-    { "typeId": "ammo_single_mediumCal", "minStanding": 5, "bundleAmount": 1, "note": "Medium cal. round" }
+    { "typeId": "ammo_single_mediumCal", "minStanding": 5, "bundleAmount": 1, "note": "Medium cal. round" },
+
+    { "typeId": "key_bunker_01_maskFamily", "minStanding": 3, "bundleAmount": 1, "note": "Opens a Dry Meadow granary locker" },
+    { "typeId": "key_treeVillage_granny_01", "minStanding": 5, "bundleAmount": 1, "note": "Opens a Silent Forest armory" }
   ]
 }

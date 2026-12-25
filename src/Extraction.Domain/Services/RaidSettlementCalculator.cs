@@ -56,6 +56,8 @@ namespace DarkwoodExtraction.Domain.Services
                 MutantKills = facts.MutantKills,
                 HvtDefeated = facts.HvtDefeated,
                 HvtName = facts.HvtName,
+                VaultsUnlocked = facts.VaultsUnlocked,
+                VaultIdsUnlocked = facts.VaultIdsUnlocked,
                 Notes = run.FailureReason ?? string.Empty
             };
 
@@ -74,6 +76,10 @@ namespace DarkwoodExtraction.Domain.Services
                             item.Origin = ItemOrigin.Standard;
                     }
                     BringHome(updated, survivors, catalog);
+                    // The floor stands in for a pouch that was not captured. An item that is also among the
+                    // survivors was taken out of the pouch, so it must not come back twice.
+                    var brought = run.CapturedSecurePouch ?? Without(run.SecurePouchFloor, run.CapturedInventory);
+                    ReturnPouch(updated, brought, true, catalog, report);
                     updated.TotalExtractions++;
                     standing = catalog.Trader.StandingPerExtraction
                         + (facts.LastTransmissionIntercepted ? catalog.Trader.StandingBonusLastTransmission : 0)
@@ -85,7 +91,17 @@ namespace DarkwoodExtraction.Domain.Services
                 case RunOutcomeKind.Abandoned:
                     var lost = RecoveryKitPolicy.ReclaimIssuedItems(run.DeployedLoadout, out var reclaimedLost);
                     report.ReclaimedIssuedCount = reclaimedLost;
-                    report.LostItems = Lines(InventoryOperations.EnumerateItems(lost), catalog);
+                    // Abandoning keeps only what never left the pouch since deployment. Neither outcome may ever
+                    // fall back to the pouch as deployed: that would bring back keys already used.
+                    var kept = run.CapturedOutcome == RunOutcomeKind.KilledInAction
+                        ? run.CapturedSecurePouch ?? run.SecurePouchFloor
+                        : run.SecurePouchFloor;
+                    var returned = ReturnPouch(updated, kept, false, catalog, report);
+                    // What was deployed in the pouch and taken out is lost like the rest. Issued items are not the
+                    // player's to lose, and ReturnPouch counts those it reclaims.
+                    var deployed = InventoryOperations.EnumerateItems(lost)
+                        .Concat(InventoryOperations.EnumerateItems(run.DeployedSecurePouch).Where(i => !InventoryOperations.IsIssued(i)));
+                    report.LostItems = Lines(WithoutReturned(deployed, returned), catalog);
                     report.LostKitValue = report.LostItems.Sum(l => l.EstimatedValue);
                     if (run.CapturedOutcome == RunOutcomeKind.KilledInAction)
                     {
@@ -100,6 +116,7 @@ namespace DarkwoodExtraction.Domain.Services
 
                 case RunOutcomeKind.Refunded:
                     BringHome(updated, run.DeployedLoadout, catalog);
+                    RestoreDeployedPouch(updated, run.DeployedSecurePouch, catalog);
                     break;
 
                 default:
@@ -110,8 +127,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (run.CapturedOutcome != RunOutcomeKind.Refunded)
             {
                 // Issued items left at home are not touched, and keep their kit active so it cannot be claimed twice.
-                updated.ActiveRecoveryKitId = InventoryOperations.EnumerateItems(updated.HomeInventory)
-                    .Concat(updated.OverflowItems)
+                updated.ActiveRecoveryKitId = InventoryOperations.EnumerateOwned(updated)
                     .FirstOrDefault(InventoryOperations.IsIssued)?.IssuedKitId ?? string.Empty;
                 AdvanceContracts(updated, facts, run.CapturedOutcome, catalog, report.ContractUpdates);
                 // Abandoning must not double as a free way to swap the merchant.
@@ -143,6 +159,9 @@ namespace DarkwoodExtraction.Domain.Services
                 MutantKills = report.MutantKills,
                 HvtDefeated = report.HvtDefeated,
                 HvtName = report.HvtName,
+                VaultsUnlocked = report.VaultsUnlocked,
+                VaultIdsUnlocked = new List<string>(report.VaultIdsUnlocked),
+                SecuredItemCount = report.SecuredItemCount,
                 CompletedUtc = DateTime.UtcNow
             });
             // At least the latest run must stay: it is what makes a repeated settlement recognisable.
@@ -177,6 +196,9 @@ namespace DarkwoodExtraction.Domain.Services
                 MutantKills = record.MutantKills,
                 HvtDefeated = record.HvtDefeated,
                 HvtName = record.HvtName ?? string.Empty,
+                VaultsUnlocked = record.VaultsUnlocked,
+                VaultIdsUnlocked = new List<string>(record.VaultIdsUnlocked ?? new List<string>()),
+                SecuredItemCount = record.SecuredItemCount,
                 EstimatedHaulValue = record.EstimatedHaulValue,
                 LostKitValue = record.LostKitValue,
                 StandingDelta = record.StandingDelta
@@ -214,6 +236,121 @@ namespace DarkwoodExtraction.Domain.Services
             profile.HomeInventory = home;
         }
 
+        /// <summary>
+        /// Puts the pouch of a finished run back at home as ordinary property and reports it. Issued items are
+        /// reclaimed. Items the pouch may not hold go to the stash (<paramref name="keepIneligible"/>) or are lost;
+        /// what is beyond the pouch's capacity always goes to the stash. Returns what was kept, with the original
+        /// instance ids. Never throws because of the items: that would block the settlement for good.
+        /// </summary>
+        private static List<SerializedItem> ReturnPouch(CampaignProfile profile, SerializedInventory source, bool keepIneligible, ContentCatalog catalog, RaidSummaryReport report)
+        {
+            var kept = new List<SerializedItem>();
+            var secured = new List<SerializedItem>();
+            var diverted = new List<SerializedItem>();
+            var pouch = StartPouch(profile, catalog);
+            var slots = (source?.Slots ?? new List<SerializedSlot>()).Where(s => !InventoryOperations.IsEmpty(s?.Item)).OrderBy(s => s.Index);
+            foreach (var slot in slots)
+            {
+                if (InventoryOperations.IsIssued(slot.Item))
+                {
+                    report.ReclaimedIssuedCount += slot.Item.Amount;
+                    continue;
+                }
+                var eligible = SecurePouchEligibilityPolicy.CanStore(slot.Item, catalog, out _);
+                if (!eligible && !keepIneligible)
+                    continue;
+                kept.Add(slot.Item.Clone());
+
+                var item = slot.Item.Clone();
+                if (item.Origin == ItemOrigin.FoundInRaid)
+                    item.Origin = ItemOrigin.Standard;
+                RequireOwnId(profile, item);
+                var index = eligible ? InventoryOperations.FindFreeSlot(pouch, slot.Index) : -1;
+                if (index >= 0)
+                {
+                    InventoryOperations.SetSlot(pouch, index, item);
+                    secured.Add(slot.Item);
+                }
+                else
+                {
+                    StoreAtHome(profile, item);
+                    diverted.Add(slot.Item);
+                }
+            }
+
+            report.SecuredItems = Lines(secured, catalog);
+            report.SecuredItemCount = InventoryOperations.CountItems(secured);
+            if (diverted.Count > 0)
+            {
+                var lines = Lines(diverted, catalog);
+                report.RecoveredItems.AddRange(lines);
+                report.EstimatedHaulValue += lines.Sum(l => l.EstimatedValue);
+            }
+            return kept;
+        }
+
+        /// <summary>A refunded run never happened, so its pouch comes back exactly as it was deployed.</summary>
+        private static void RestoreDeployedPouch(CampaignProfile profile, SerializedInventory deployed, ContentCatalog catalog)
+        {
+            var capacity = StartPouch(profile, catalog).Capacity;
+            profile.SecurePouch = deployed?.Clone() ?? SerializedInventory.Empty(capacity);
+            profile.SecurePouch.Capacity = Math.Max(profile.SecurePouch.Capacity, capacity);
+        }
+
+        /// <summary>
+        /// Gives the profile an empty pouch of the size it is entitled to. The home pouch is empty during a run;
+        /// if something is in it all the same, it moves to the stash.
+        /// </summary>
+        private static SerializedInventory StartPouch(CampaignProfile profile, ContentCatalog catalog)
+        {
+            var plan = CapacityPlanResolver.Resolve(profile, catalog);
+            profile.HomeInventory.Stash.Capacity = Math.Max(profile.HomeInventory.Stash.Capacity, plan.StashSlots);
+            var unexpected = InventoryOperations.EnumerateItems(profile.SecurePouch).ToList();
+            profile.SecurePouch = SerializedInventory.Empty(plan.SecurePouchSlots);
+            foreach (var item in unexpected)
+                StoreAtHome(profile, item);
+            return profile.SecurePouch;
+        }
+
+        /// <summary>A free stash slot, or else the overflow. Stacks stay whole.</summary>
+        private static void StoreAtHome(CampaignProfile profile, SerializedItem item)
+        {
+            var index = InventoryOperations.FindFreeSlot(profile.HomeInventory.Stash);
+            if (index >= 0)
+                InventoryOperations.SetSlot(profile.HomeInventory.Stash, index, item);
+            else
+                profile.OverflowItems.Add(item);
+        }
+
+        private static void RequireOwnId(CampaignProfile profile, SerializedItem item)
+        {
+            if (string.IsNullOrEmpty(item.InstanceId)
+                || InventoryOperations.EnumerateOwned(profile).Any(i => string.Equals(i.InstanceId, item.InstanceId, StringComparison.Ordinal)))
+                item.InstanceId = Guid.NewGuid().ToString("N");
+        }
+
+        private static SerializedInventory Without(SerializedInventory pouch, LoadoutSnapshot carried)
+        {
+            var ids = new HashSet<string>(InventoryOperations.EnumerateItems(carried).Select(i => i.InstanceId), StringComparer.Ordinal);
+            var result = pouch?.Clone() ?? SerializedInventory.Empty(0);
+            result.Slots.RemoveAll(s => s.Item == null || ids.Contains(s.Item.InstanceId));
+            return result;
+        }
+
+        /// <summary>For the debrief only: whatever came back in the pouch was not lost.</summary>
+        private static IEnumerable<SerializedItem> WithoutReturned(IEnumerable<SerializedItem> lost, List<SerializedItem> returned)
+        {
+            foreach (var item in lost)
+            {
+                var saved = returned.Where(r => string.Equals(r.InstanceId, item.InstanceId, StringComparison.Ordinal)).Sum(r => r.Amount);
+                if (saved >= item.Amount)
+                    continue;
+                var rest = item.Clone();
+                rest.Amount -= saved;
+                yield return rest;
+            }
+        }
+
         private static void AdvanceContracts(CampaignProfile profile, CapturedRaidFacts facts, RunOutcomeKind outcome, ContentCatalog catalog, List<string> updates)
         {
             foreach (var entry in profile.Contracts.ActiveContracts)
@@ -221,7 +358,7 @@ namespace DarkwoodExtraction.Domain.Services
                 var definition = catalog.FindContract(entry.ContractId);
                 if (definition == null || entry.Completed || entry.Claimed)
                     continue;
-                var gain = ContractGain(definition, facts, outcome == RunOutcomeKind.Extracted);
+                var gain = ContractProgressEvaluator.ComputeRaidProgressDelta(definition, facts, outcome);
                 if (gain <= 0)
                     continue;
 
@@ -230,31 +367,6 @@ namespace DarkwoodExtraction.Domain.Services
                 entry.Progress = (int)Math.Min(target, (long)Math.Max(0, entry.Progress) + gain);
                 entry.Completed = entry.Progress >= target;
                 updates.Add($"{definition.Title}: {entry.Progress}/{target}" + (entry.Completed ? " - COMPLETE" : string.Empty));
-            }
-        }
-
-        private static int ContractGain(ContractDefinition definition, CapturedRaidFacts facts, bool extracted)
-        {
-            switch (definition.Kind)
-            {
-                case ContractObjectiveKind.ExtractSector:
-                    return extracted && (string.IsNullOrEmpty(definition.SectorId)
-                        || string.Equals(definition.SectorId, facts.SectorId, StringComparison.OrdinalIgnoreCase)) ? 1 : 0;
-                case ContractObjectiveKind.ExtractNightfall:
-                    return extracted && facts.NightfallReached ? 1 : 0;
-            }
-
-            // Deeds done during the raid count after a failed raid only if the contract says so.
-            if (!extracted && !definition.PersistProgressOnDeath)
-                return 0;
-            switch (definition.Kind)
-            {
-                case ContractObjectiveKind.EliminateAny: return facts.PlayerAttributedKills;
-                case ContractObjectiveKind.EliminateScavs: return facts.ScavKills;
-                case ContractObjectiveKind.EliminateMutants: return facts.MutantKills;
-                case ContractObjectiveKind.EliminateHvt: return facts.HvtDefeated ? 1 : 0;
-                case ContractObjectiveKind.LootLastTransmission: return facts.LastTransmissionIntercepted ? 1 : 0;
-                default: return 0; // deliveries are turned in at the hideout
             }
         }
 

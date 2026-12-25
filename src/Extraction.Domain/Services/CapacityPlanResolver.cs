@@ -9,6 +9,8 @@ namespace DarkwoodExtraction.Domain.Services
     /// <summary>Turns purchased upgrades and grandfathered entitlements into the capacities and bonuses in force.</summary>
     public static class CapacityPlanResolver
     {
+        private const int MaxSecurePouchSlots = 2;
+
         public static CapacityPlan Resolve(CampaignProfile profile, ContentCatalog catalog)
         {
             var balance = catalog?.Balance ?? new BalanceConfig();
@@ -17,6 +19,7 @@ namespace DarkwoodExtraction.Domain.Services
                 BackpackSlots = balance.PlayerInventoryCapacity,
                 HotbarSlots = balance.HotbarCapacity,
                 StashSlots = balance.StashCapacity,
+                SecurePouchSlots = balance.SecurePouchCapacity,
                 WorkbenchLevel = Math.Max(1, profile?.Upgrades?.WorkbenchLevel ?? 1)
             };
 
@@ -48,6 +51,8 @@ namespace DarkwoodExtraction.Domain.Services
             plan.BackpackSlots = Math.Max(plan.BackpackSlots, RequiredSlots(home?.PlayerInventory));
             plan.HotbarSlots = Math.Max(plan.HotbarSlots, RequiredSlots(home?.Hotbar));
             plan.StashSlots = Math.Max(plan.StashSlots, RequiredSlots(home?.Stash));
+            // The pouch is the exception: neither its contents nor old entitlements may ever widen it.
+            plan.SecurePouchSlots = Math.Max(1, Math.Min(MaxSecurePouchSlots, plan.SecurePouchSlots));
             return plan;
         }
 
@@ -70,6 +75,7 @@ namespace DarkwoodExtraction.Domain.Services
             plan.BackpackSlots = Math.Max(plan.BackpackSlots, level.BackpackSlots);
             plan.HotbarSlots = Math.Max(plan.HotbarSlots, level.HotbarSlots);
             plan.StashSlots = Math.Max(plan.StashSlots, level.StashSlots);
+            plan.SecurePouchSlots = Math.Max(plan.SecurePouchSlots, level.SecurePouchSlots);
             plan.BonusMaxHealth = Math.Max(plan.BonusMaxHealth, level.BonusHealth);
             plan.BonusMaxStamina = Math.Max(plan.BonusMaxStamina, level.BonusStamina);
             plan.WorkbenchLevel = Math.Max(plan.WorkbenchLevel, level.WorkbenchLevel);
@@ -90,6 +96,7 @@ namespace DarkwoodExtraction.Domain.Services
                 case "med_station": return upgrades.MedStationLevel;
                 case "workbench": return upgrades.WorkbenchLevel;
                 case "smuggler_stash": return upgrades.SmugglerStashLevel;
+                case "secure_case": return upgrades.SecureCaseLevel;
                 default: return 0;
             }
         }

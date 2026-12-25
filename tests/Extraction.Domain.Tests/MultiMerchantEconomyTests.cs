@@ -20,8 +20,8 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(9, Directory.GetFiles(Content.Directory, "*.json").Length);
             Assert.Equal(new[] { "wolfman", "trader", "piotrek", "the_three" }, _catalog.Merchants.RotationOrder);
             Assert.Equal(4, _catalog.Merchants.Merchants.Count);
-            Assert.Equal(5, _catalog.Upgrades.Upgrades.Count);
-            Assert.Equal(14, _catalog.Contracts.Contracts.Count);
+            Assert.Equal(6, _catalog.Upgrades.Upgrades.Count);
+            Assert.Equal(19, _catalog.Contracts.Contracts.Count);
             Assert.Equal(3, _catalog.Raids.Raids.Count);
             Assert.Equal(new[] { "firearm", "ammo", "melee" }, _catalog.FindMerchant("wolfman").SpecialtyCategories);
         }
@@ -60,7 +60,9 @@ namespace DarkwoodExtraction.Domain.Tests
             {
                 foreach (var id in raid.ShortcutExtract.AcceptedConsumables) Item(id, raid.SectorId);
                 var used = raid.DaytimePatrols.Select(p => p.DropTierId)
-                    .Concat(new[] { raid.StandardLootTierId, raid.HighValueLootTierId, raid.LastTransmissionLootTierId, raid.HvtBoss.DropTierId });
+                    .Concat(new[] { raid.StandardLootTierId, raid.HighValueLootTierId, raid.LastTransmissionLootTierId, raid.HvtBoss.DropTierId, raid.Vault.LootTierId });
+                Item(raid.Vault.KeyTypeId, raid.SectorId);
+                foreach (var g in raid.Vault.GuaranteedItems) Item(g.TypeId, raid.SectorId);
                 broken.AddRange(used.Except(tiers).Select(t => $"{raid.SectorId}: tier '{t}'"));
             }
             Assert.Equal(_catalog.Merchants.RotationOrder.OrderBy(i => i), _catalog.Merchants.Merchants.Select(m => m.MerchantId).OrderBy(i => i));
@@ -171,9 +173,9 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void RecipesOfEveryWorkbenchTierAreChecked()
         {
-            var molotov = _catalog.Recipes.Recipes.Single(r => r.OutputTypeId == "molotov");
-            Assert.Equal(3, molotov.WorkbenchLevel);
-            molotov.OutputAmount = 3; // 129 for 87
+            var molotovs = _catalog.Recipes.Recipes.Where(r => r.OutputTypeId == "molotov").ToList();
+            Assert.Equal(new[] { 3, 3 }, molotovs.Select(m => m.WorkbenchLevel));
+            molotovs[0].OutputAmount = 3; // 129 for 80
             Assert.Contains(EconomyCalculator.ValidateNoArbitrage(_catalog), i => i.Rule == "RecipeResale" && i.Detail.Contains("molotov"));
         }
 
@@ -206,7 +208,20 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.False(EconomyCalculator.ValidateNativeRecipeMarket("torch", 1, 0, new[] { In("wood") },
                 new[] { new RecipeOutputSpec { TypeId = "toolbox" } }, _catalog));
             Assert.False(Native("rag", 3, In("bandages")));                         // a bandage is made of two rags
-            Assert.Equal(6, _catalog.Recipes.Recipes.Count);                        // judging changes nothing
+            Assert.Equal(8, _catalog.Recipes.Recipes.Count);                        // judging changes nothing
+        }
+
+        [Fact]
+        public void EveryNativeTorchAndMolotovVariantLosesMoney()
+        {
+            var variants = _catalog.Recipes.Recipes.Where(r => r.OutputTypeId == "torch" || r.OutputTypeId == "molotov").ToList();
+            Assert.Equal(4, variants.Count);
+            foreach (var recipe in variants)
+            {
+                Assert.True(EconomyCalculator.GetRecipeProfit(recipe, _catalog) < 0, recipe.OutputTypeId);
+                Assert.True(EconomyCalculator.ValidateNativeRecipeMarket(recipe.OutputTypeId, recipe.OutputAmount, 0, recipe.Ingredients, recipe.SecondaryOutputs, _catalog));
+            }
+            Assert.Empty(EconomyCalculator.ValidateNoArbitrage(_catalog));
         }
 
         [Fact]

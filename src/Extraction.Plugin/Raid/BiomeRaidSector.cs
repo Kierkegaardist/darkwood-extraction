@@ -581,6 +581,21 @@ namespace DarkwoodExtraction.Plugin.Raid
         public int AcceptedChunkCount { get; private set; }
         public RaidDefinition ActiveRaid { get; private set; }
 
+        /// <summary>
+        /// True while being out of bounds actually hurts. Occupancy stays Outside until the player is well past the
+        /// line, but damage already pauses once they have stepped back across it.
+        /// </summary>
+        public bool IsBoundaryDamageActive
+        {
+            get
+            {
+                Vector3 position;
+                return IsInitialized && Occupancy == SectorOccupancy.Outside
+                    && RaidWorldUtil.TryGetPlayerPosition(out position)
+                    && !IsPointInSector(position.x, position.z, 0f);
+            }
+        }
+
         /// <summary>Most recent position comfortably inside the sector; the redirect target.</summary>
         public Vector3 LastSafePoint { get; private set; }
 
@@ -1051,6 +1066,13 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private void TickOutside(Vector3 position, float deltaTime)
         {
+            // Back across the line but not yet past the re-entry inset: damage and its escalation wait.
+            if (!IsBoundaryDamageActive)
+            {
+                _damageTimer = 0f;
+                return;
+            }
+
             _outsideElapsed += deltaTime;
             if (_layout.DistanceOutside(position.x, position.z) > FarOutsideDistance && _redirectCooldown <= 0f)
                 RedirectToSafety();

@@ -11,6 +11,8 @@ namespace DarkwoodExtraction.Domain.Services
         {
             if (raid == null)
                 return false;
+            if (!ContractProgressEvaluator.AreRequiredFlagsMet(profile, raid.UnlockRequiredFlags))
+                return false;
             if (raid.UnlockMinStanding <= 0 && raid.UnlockMinExtractions <= 0)
                 return true;
             return profile != null
@@ -18,7 +20,7 @@ namespace DarkwoodExtraction.Domain.Services
                 && profile.TotalExtractions >= raid.UnlockMinExtractions;
         }
 
-        /// <summary>For example "REQUIRES STANDING 3 AND 2 EXTRACTIONS". Empty for a sector that is always open.</summary>
+        /// <summary>For example "REQUIRES STANDING 3 AND 2 EXTRACTIONS AND CHAPTER2 SWAMP KEY". Empty for a sector that is always open.</summary>
         public static string FormatRequirement(RaidDefinition raid)
         {
             var parts = new List<string>();
@@ -26,6 +28,11 @@ namespace DarkwoodExtraction.Domain.Services
                 parts.Add("STANDING " + raid.UnlockMinStanding);
             if (raid != null && raid.UnlockMinExtractions > 0)
                 parts.Add(raid.UnlockMinExtractions + " EXTRACTIONS");
+            foreach (var flag in raid?.UnlockRequiredFlags ?? new List<string>())
+            {
+                if (!string.IsNullOrEmpty(flag))
+                    parts.Add(flag.Replace('_', ' ').ToUpperInvariant());
+            }
             return parts.Count == 0 ? string.Empty : "REQUIRES " + string.Join(" AND ", parts);
         }
     }

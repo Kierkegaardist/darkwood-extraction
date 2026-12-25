@@ -45,6 +45,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             public string FailureReason = string.Empty;
             public bool CapturedDurably;
             public CapturedRaidFacts Facts;
+            public SerializedInventory FrozenPouch;
         }
 
         private sealed class PendingExtraction
@@ -76,6 +77,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
         private string _contractToastText = string.Empty;
         private float _contractToastUntil;
         private readonly HashSet<string> _toastedContracts = new HashSet<string>(StringComparer.Ordinal);
+        private readonly List<string> _unlockedVaultIds = new List<string>();
+        private SerializedInventory _frozenPouch;
+        private float _nextMirrorRetryAt;
+        private bool _activationMirrorPending;
 
         public RaidCoordinator(IDiagnosticsService diagnostics)
         {
@@ -127,6 +132,11 @@ namespace DarkwoodExtraction.Plugin.Runtime
         internal bool IsMenuOverlayShown
         {
             get { return _menuOverlayShown; }
+        }
+
+        internal bool ActivationMirrorPending
+        {
+            get { return _activationMirrorPending; }
         }
 
         public CampaignProfile CurrentProfile
@@ -221,6 +231,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
         {
             _homeInventoryLive = false;
             CleanupHideout();
+            Guarded("cleanup.pouch", () => PluginServices.SecurePouch?.Cleanup());
             ResetRunState();
             NextGeneration();
             Present(p => p.HideAllSessionOverlays());
@@ -250,6 +261,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 WakePlayer(player);
                 player.invulnerable = true;
 
+                // Register pouch instance IDs before applying home inventory so tracking sees them as reserved.
+                PluginServices.SecurePouch?.InitializeForHideout(CurrentProfile);
                 // Binds the stash and applies the saved home inventory; it stays not-ready if either fails.
                 PluginServices.Hideout.InitializeHideout(gen);
                 if (!PluginServices.Hideout.IsHideoutReady)
@@ -452,6 +465,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 else
                 {
                     LastError = string.Empty;
+                    Guarded("pouch.sync", () => PluginServices.SecurePouch?.InitializeForHideout(CurrentProfile));
                     if (ReapplyHomeAfterMutation(true))
                         TellPlayer(result.Message);
                 }
@@ -664,14 +678,17 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     throw new InvalidOperationException("Extraction points could not be placed: " + error);
                 PluginServices.Encounters?.InitializeForSession(gen, raid, _worldSeed, sector, PluginServices.Reservations);
                 RequireMandatoryPlacements(raid);
+
+                var run = CurrentProfile.ActiveRun;
+                var capacityPlan = CapacityPlanResolver.Resolve(CurrentProfile, PluginServices.Catalog);
+                PluginServices.SecurePouch?.InitializeForRaid(gen, run.DeployedSecurePouch, capacityPlan.SecurePouchSlots);
+                PluginServices.InventoryBridge.ApplyRaidLoadout(run.DeployedLoadout);
+                PluginServices.InventoryBridge.EnsureLiveInventoryTracking();
+                PluginServices.Vaults?.InitializeForSession(gen, raid, _worldSeed, sector, PluginServices.Reservations, PluginServices.LootService);
                 PluginServices.RaidClock.StartRaidClock(gen, raid);
                 PluginServices.Threats.InitializeForSession(gen, raid, sector);
                 PluginServices.LastTransmission.InitializeForSession(
                     gen, raid, _worldSeed, sector, PluginServices.Extracts, PluginServices.LootService);
-
-                var run = CurrentProfile.ActiveRun;
-                PluginServices.InventoryBridge.ApplyRaidLoadout(run.DeployedLoadout);
-                PluginServices.InventoryBridge.EnsureLiveInventoryTracking();
                 PluginServices.Hideout?.ApplyHideoutStatsProjection();
                 player.setHealth(player.maxHealth);
                 player.stamina = player.maxStamina;
@@ -679,19 +696,80 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 RequireDeployablePlayer();
                 // Last fallible step: the store can refund a Prepared run but not an Active one.
                 PluginServices.CampaignStore.CommitRaidActive(run.RunId, CurrentProfile.CampaignRevision);
+                for (int attempt = 0; attempt < 2 && CurrentProfile?.ActiveRun?.CheckpointMirrorPending == true; attempt++)
+                {
+                    try
+                    {
+                        PluginServices.CampaignStore.RetryPendingCheckpointMirror();
+                    }
+                    catch (Exception retryEx)
+                    {
+                        _diagnostics.LogWarning("[Coordinator] Immediate activation mirror retry " + (attempt + 1) + " failed: " + retryEx.Message);
+                    }
+                }
+                if (CurrentProfile?.ActiveRun?.CheckpointMirrorPending == true)
+                {
+                    _activationMirrorPending = true;
+                    SettlementRetryPending = true;
+                    Time.timeScale = 0f;
+                    PendingSummary = BuildActivationMirrorReport(run);
+                    SetError("RAID ACTIVATED ON DISK \u2014 BACKUP CHECKPOINT FAILED. CLICK RETRY BEFORE ENTERING RAID, OR ABANDON.");
+                    ShowRetryDebrief();
+                    return;
+                }
             }
             catch (Exception ex)
             {
                 _diagnostics.LogError("[Coordinator] Deployment failed: " + ex);
+                if (CurrentProfile?.ActiveRun?.Status >= RunLedgerStatus.Active)
+                {
+                    BeginSettlement(RunOutcomeKind.Abandoned, string.Empty, "Deployment aborted after activation: " + ex.Message);
+                    ReleaseDeploymentHold(false);
+                    return;
+                }
                 RefundDeployment(ex.Message);
                 return;
             }
 
+            CompleteEntryIntoRaidAfterActivation();
+        }
+
+        private void CompleteEntryIntoRaidAfterActivation()
+        {
             _previousDaylight = PluginServices.RaidClock.RemainingDaylightSeconds;
             LightPhase = PluginServices.RaidClock.CurrentLightPhase;
             ReleaseInput();
             SetPhase(SessionPhase.InRaid);
             ReleaseDeploymentHold(true);
+        }
+
+        private RaidSummaryReport BuildActivationMirrorReport(ActiveRunLedger run)
+        {
+            return new RaidSummaryReport
+            {
+                RunId = run != null ? run.RunId : string.Empty,
+                SectorDisplayName = ActiveRaid != null ? ActiveRaid.DisplayName : string.Empty,
+                Outcome = RunOutcomeKind.None,
+                Notes = "Backup checkpoint could not be synced after raid activation. Retry once the file lock clears, or abandon this raid."
+            };
+        }
+
+        internal void AbandonActivationMirrorWait()
+        {
+            if (!_activationMirrorPending)
+                return;
+            _activationMirrorPending = false;
+            SettlementRetryPending = false;
+            PendingSummary = null;
+            Present(p => p.HideDebrief());
+            try
+            {
+                BeginSettlement(RunOutcomeKind.Abandoned, string.Empty, "Abandoned after backup checkpoint failure.");
+            }
+            finally
+            {
+                ReleaseDeploymentHold(false);
+            }
         }
 
         /// <summary>
@@ -813,6 +891,17 @@ namespace DarkwoodExtraction.Plugin.Runtime
             if (Phase == SessionPhase.GeneratingRaid)
             {
                 CancelWorldLoad();
+                if (_activationMirrorPending)
+                {
+                    AbandonActivationMirrorWait();
+                    return;
+                }
+                if (CurrentProfile?.ActiveRun?.Status >= RunLedgerStatus.Active)
+                {
+                    BeginSettlement(RunOutcomeKind.Abandoned, string.Empty, reason);
+                    ReleaseDeploymentHold(false);
+                    return;
+                }
                 RefundDeployment(reason);
                 return;
             }
@@ -880,6 +969,17 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         internal void LateTick()
         {
+            if (Phase == SessionPhase.InRaid && PlayerPhase == PlayerPhase.Alive && IsPlayerDyingOrDead())
+                NotifyPlayerDying(SessionGenerationId);
+
+            if (Phase == SessionPhase.InRaid && PlayerPhase == PlayerPhase.Alive && _settlement == null)
+            {
+                Guarded("pouch.resolve", () =>
+                    (PluginServices.SecurePouch as DarkwoodExtraction.Plugin.Raid.RaidSecurePouch)?.ResolvePendingCompletion(SessionGenerationId));
+                Guarded("vault.resolve", () =>
+                    (PluginServices.Vaults as DarkwoodExtraction.Plugin.Raid.VaultService)?.ResolvePendingCompletion(SessionGenerationId));
+            }
+
             if (_pendingExtraction != null)
                 ResolvePendingExtraction();
         }
@@ -910,6 +1010,13 @@ namespace DarkwoodExtraction.Plugin.Runtime
             _pendingExtraction = null;
             _dyingSince = Time.realtimeSinceStartup;
             Guarded("extraction.cancel", () => PluginServices.Extracts.CancelExtraction("Killed in action"));
+            Guarded("vault.cancel", () => PluginServices.Vaults?.CancelUnlockChannel("Killed in action"));
+            Guarded("pouch.hide", () => PluginServices.Presentation?.HideSecurePouch());
+            Guarded("pouch.freeze", () =>
+            {
+                if (_frozenPouch == null && PluginServices.SecurePouch != null)
+                    _frozenPouch = PluginServices.SecurePouch.FreezeForSettlement(sessionGenerationId);
+            });
             ExtractionPhase = ExtractionPhase.Idle;
             _diagnostics.LogInfo("[Coordinator] Player is dying.");
         }
@@ -972,22 +1079,136 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         public void NotifyVaultUnlocked(long sessionGenerationId, string vaultId, string vaultName)
         {
-            // Implemented during M3 integration.
+            if (!IsSessionCurrent(sessionGenerationId) || Phase != SessionPhase.InRaid)
+                return;
+            if (!string.IsNullOrEmpty(vaultId) && !_unlockedVaultIds.Contains(vaultId, StringComparer.Ordinal))
+                _unlockedVaultIds.Add(vaultId);
+            ShowBanner("VAULT UNLOCKED: " + (string.IsNullOrEmpty(vaultName) ? "VAULT" : vaultName.ToUpperInvariant()));
+            ToastCompletedContracts(ContractObjectiveKind.OpenVault, _unlockedVaultIds.Count);
         }
 
         public void RequestOpenSecurePouch()
         {
-            // Implemented during M3 integration.
+            if (SettlementRetryPending)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            if (Phase == SessionPhase.Hideout)
+            {
+                if (!_homeInventoryLive)
+                {
+                    ExplainHideoutRefusal();
+                    return;
+                }
+                if (!CanOpenSecurePouchNow())
+                    return;
+                CommitBeforePanel();
+                Guarded("pouch.sync", () => PluginServices.SecurePouch?.InitializeForHideout(CurrentProfile));
+                LastError = string.Empty;
+                Present(p => p.ShowSecurePouch());
+                return;
+            }
+            if (Phase == SessionPhase.InRaid && PlayerPhase == PlayerPhase.Alive && _settlement == null)
+            {
+                if (PluginServices.Vaults != null && PluginServices.Vaults.IsUnlockChannelActive)
+                {
+                    SetError("Finish or cancel unlocking the vault first.");
+                    return;
+                }
+                if (!CanOpenSecurePouchNow())
+                    return;
+                LastError = string.Empty;
+                Present(p => p.ShowSecurePouch());
+                return;
+            }
+            SetError("The secure case is not available right now.");
+        }
+
+        private bool CanOpenSecurePouchNow()
+        {
+            var player = Player.Instance;
+            if (player == null || !player.alive || player.dying
+                || (player.Inventory != null && player.Inventory.open)
+                || player.openedItemInventory != null
+                || player.crafting || player.repairingItem || player.upgradingItem)
+            {
+                SetError("Close your inventory first.");
+                return false;
+            }
+            if (Phase == SessionPhase.InRaid && PluginServices.InventoryBridge != null
+                && !PluginServices.InventoryBridge.IsInventoryStateStable(out var unstable))
+            {
+                SetError("The inventory is busy: " + unstable + ".");
+                return false;
+            }
+            return true;
         }
 
         public void RequestHideoutPouchDeposit(NativeItemReference source)
         {
-            // Implemented during M3 integration.
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            if (!SyncHideoutBeforeMutation("secure pouch deposit"))
+            {
+                RefreshOpenPanels();
+                return;
+            }
+            try
+            {
+                var result = PluginServices.SecurePouch?.HideoutDeposit(source);
+                if (result == null || !result.Success)
+                {
+                    SetError(result != null ? result.Message : "Secure case deposit refused.");
+                }
+                else
+                {
+                    LastError = string.Empty;
+                    if (ReapplyHomeAfterMutation(false))
+                        TellPlayer(result.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Secure case deposit failed: " + ex.Message);
+            }
+            RefreshOpenPanels();
         }
 
         public void RequestHideoutPouchWithdraw(int pouchSlotIndex)
         {
-            // Implemented during M3 integration.
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            if (!SyncHideoutBeforeMutation("secure pouch withdrawal"))
+            {
+                RefreshOpenPanels();
+                return;
+            }
+            try
+            {
+                var result = PluginServices.SecurePouch?.HideoutWithdraw(pouchSlotIndex);
+                if (result == null || !result.Success)
+                {
+                    SetError(result != null ? result.Message : "Secure case withdrawal refused.");
+                }
+                else
+                {
+                    LastError = string.Empty;
+                    if (ReapplyHomeAfterMutation(false))
+                        TellPlayer(result.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Secure case withdrawal failed: " + ex.Message);
+            }
+            RefreshOpenPanels();
         }
 
         public void HandleInteraction(InteractionKind kind, string targetId, long sessionGenerationId)
@@ -1004,7 +1225,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     if (kind == InteractionKind.DeployMap)
                         ShowDeployBriefing();
                     else if (kind == InteractionKind.StashTrunk)
-                        PluginServices.InventoryBridge.OpenHideoutStash();
+                    {
+                        if (!PluginServices.InventoryBridge.OpenHideoutStash())
+                            TellPlayer("Stash could not open \u2014 inventory is busy or unsynced.");
+                    }
                     else if (kind == InteractionKind.QuartermasterHatch)
                         PluginServices.Presentation.ShowQuartermaster();
                 }
@@ -1014,6 +1238,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                         PluginServices.Extracts.TryStartExtraction(sessionGenerationId, targetId);
                     else if (kind == InteractionKind.LastTransmissionCache)
                         PluginServices.LastTransmission.OnCacheInteracted(sessionGenerationId, targetId);
+                    else if (kind == InteractionKind.LockedVault)
+                        PluginServices.Vaults?.OnVaultInteracted(sessionGenerationId, targetId);
                 }
             });
         }
@@ -1025,6 +1251,16 @@ namespace DarkwoodExtraction.Plugin.Runtime
             if (_settlement != null)
                 return;
 
+            Guarded("vault.cancel", () => PluginServices.Vaults?.CancelUnlockChannel("Raid ended"));
+            Guarded("pouch.hide", () => PluginServices.Presentation?.HideSecurePouch());
+            var frozenPouch = _frozenPouch;
+            Guarded("pouch.freeze", () =>
+            {
+                if (frozenPouch == null && PluginServices.SecurePouch != null)
+                    frozenPouch = PluginServices.SecurePouch.FreezeForSettlement(SessionGenerationId);
+            });
+            _frozenPouch = frozenPouch;
+
             var run = CurrentProfile?.ActiveRun;
             var reachedNightfall = LightPhase == LightPhase.Night;
             var lootedTransmission = _lootedLastTransmission || LastTransmissionLooted();
@@ -1032,6 +1268,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
             facts.SectorId = ActiveRaid != null ? ActiveRaid.SectorId : (run != null ? run.SectorId : string.Empty);
             facts.NightfallReached |= reachedNightfall;
             facts.LastTransmissionIntercepted |= lootedTransmission;
+            facts.VaultIdsUnlocked = new List<string>(_unlockedVaultIds);
+            facts.VaultsUnlocked = _unlockedVaultIds.Count;
             facts.ExtractionKind = outcome == RunOutcomeKind.Extracted
                 ? (PluginServices.Extracts != null && PluginServices.Extracts.ActivePointKind == ExtractionPointKind.ConditionalShortcut
                     ? "shortcut"
@@ -1047,7 +1285,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 LootedLastTransmission = lootedTransmission,
                 ExtractionPointName = extractPointName ?? string.Empty,
                 FailureReason = reason ?? string.Empty,
-                Facts = facts
+                Facts = facts,
+                FrozenPouch = frozenPouch
             };
 
             SetPhase(SessionPhase.SettlingRaid);
@@ -1067,6 +1306,41 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         public void RetryPendingSettlement()
         {
+            if (_activationMirrorPending)
+            {
+                try
+                {
+                    PluginServices.CampaignStore.RetryPendingCheckpointMirror();
+                    if (CurrentProfile?.ActiveRun?.CheckpointMirrorPending == true)
+                        throw new InvalidOperationException("The backup checkpoint is still pending.");
+                    _activationMirrorPending = false;
+                    SettlementRetryPending = false;
+                    PendingSummary = null;
+                    LastError = string.Empty;
+                    Present(p => p.HideDebrief());
+                    Time.timeScale = 1f;
+                    RequireSaveIsolation();
+                    RequireDeployablePlayer();
+                    CompleteEntryIntoRaidAfterActivation();
+                }
+                catch (Exception ex)
+                {
+                    if (CurrentProfile?.ActiveRun?.CheckpointMirrorPending != true)
+                    {
+                        // Mirror succeeded, but save isolation or player state failed afterward: abandon, never refund.
+                        _activationMirrorPending = false;
+                        SettlementRetryPending = false;
+                        PendingSummary = null;
+                        Present(p => p.HideDebrief());
+                        BeginSettlement(RunOutcomeKind.Abandoned, string.Empty, "Could not enter raid after activation: " + ex.Message);
+                        ReleaseDeploymentHold(false);
+                        return;
+                    }
+                    SetError("RAID ACTIVATED ON DISK \u2014 BACKUP CHECKPOINT STILL FAILED (" + ex.Message + "). RETRY OR ABANDON.");
+                    ShowRetryDebrief();
+                }
+                return;
+            }
             if (!SettlementRetryPending || _settlement == null)
                 return;
             if (TryCompleteSettlement())
@@ -1096,19 +1370,21 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 var run = store.Current.ActiveRun;
                 if (run != null && run.RunId == pending.RunId && run.Status < RunLedgerStatus.OutcomeCaptured)
                 {
-                    // Facts and outcome go to disk in one write; a refunded deployment passes no facts.
-                    if (store is DarkwoodExtraction.Persistence.JsonCampaignStore jsonStore)
+                    store.CaptureOutcome(new RunOutcomeCapture
                     {
-                        jsonStore.CaptureOutcomeWithFacts(pending.RunId, pending.Outcome, pending.Survivors, pending.Facts,
-                            pending.SurvivalSeconds, pending.ReachedNightfall, pending.LootedLastTransmission,
-                            pending.ExtractionPointName, pending.FailureReason, store.Current.CampaignRevision);
-                    }
-                    else
-                    {
-                        store.CaptureOutcome(pending.RunId, pending.Outcome, pending.Survivors,
-                            pending.SurvivalSeconds, pending.ReachedNightfall, pending.LootedLastTransmission,
-                            pending.ExtractionPointName, pending.FailureReason, store.Current.CampaignRevision);
-                    }
+                        RunId = pending.RunId,
+                        Outcome = pending.Outcome,
+                        SurvivingInventory = pending.Survivors,
+                        SecurePouch = pending.Outcome == RunOutcomeKind.Refunded ? null : pending.FrozenPouch,
+                        Facts = pending.Facts,
+                        SurvivalSeconds = pending.SurvivalSeconds,
+                        ReachedNightfall = pending.ReachedNightfall,
+                        LootedLastTransmission = pending.LootedLastTransmission,
+                        ExtractionPointName = pending.ExtractionPointName,
+                        FailureReason = pending.FailureReason
+                    }, store.Current.CampaignRevision);
+                    if (store.Current?.ActiveRun?.CheckpointMirrorPending == true)
+                        Guarded("mirror.retry", () => store.RetryPendingCheckpointMirror());
                 }
                 pending.CapturedDurably = true;
                 // Returns the original report if this run was already settled, and throws if it is unknown.
@@ -1218,6 +1494,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     NotifyPlayerDying(gen);
                 if (PlayerPhase == PlayerPhase.Alive)
                 {
+                    TickWhileInRaid(gen, "pouch", () => PluginServices.SecurePouch?.Tick(gen, delta));
+                    TickWhileInRaid(gen, "vault", () => PluginServices.Vaults?.Tick(gen, delta));
                     TickWhileInRaid(gen, "extracts", () => PluginServices.Extracts.Tick(gen, delta));
                     if (Phase == SessionPhase.InRaid && IsSessionCurrent(gen))
                     {
@@ -1231,6 +1509,13 @@ namespace DarkwoodExtraction.Plugin.Runtime
             {
                 NotifyPlayerDeathReadyToSettle(gen);
                 return;
+            }
+
+            if (Phase == SessionPhase.InRaid && CurrentProfile?.ActiveRun?.CheckpointMirrorPending == true
+                && Time.realtimeSinceStartup >= _nextMirrorRetryAt)
+            {
+                _nextMirrorRetryAt = Time.realtimeSinceStartup + 5f;
+                Guarded("mirror.retry", () => PluginServices.CampaignStore.RetryPendingCheckpointMirror());
             }
 
             TickWhileInRaid(gen, "encounters", () => PluginServices.Encounters?.Tick(gen, LightPhase, delta));
@@ -1295,6 +1580,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 SessionKills = encounters?.CapturedFacts != null ? encounters.CapturedFacts.PlayerAttributedKills : 0,
                 ShortcutAvailable = points.Any(p => p.Kind == ExtractionPointKind.ConditionalShortcut),
                 HvtIntel = encounters?.HvtIntel ?? new HvtIntelState(),
+                Vault = PluginServices.Vaults?.HudState ?? new VaultHudState(),
+                SecurePouchCapacity = PluginServices.SecurePouch != null ? PluginServices.SecurePouch.Capacity : 0,
+                SecurePouchUsedSlots = InventoryOperations.EnumerateItems(PluginServices.SecurePouch?.CurrentSnapshot).Count(),
+                BoundaryDamageActive = (PluginServices.SectorContainment as DarkwoodExtraction.Plugin.Raid.BiomeRaidSector)?.IsBoundaryDamageActive ?? false,
                 Extracts = points,
                 LastTransmission = transmission
             };
@@ -1379,7 +1668,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
             if (Phase == SessionPhase.Hideout)
                 Guarded("cursor", () => PluginServices.InventoryBridge.ResolveCursorHeldItem());
             CommitHideoutInventoryIfStable();
-            if (_settlement != null && (SettlementRetryPending || Phase == SessionPhase.SettlingRaid))
+            if (_activationMirrorPending)
+                Guarded("mirror.retry", () => PluginServices.CampaignStore.RetryPendingCheckpointMirror());
+            else if (_settlement != null && (SettlementRetryPending || Phase == SessionPhase.SettlingRaid))
                 TryCompleteSettlement();
         }
 
@@ -1610,6 +1901,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 var def = catalog.FindContract(entry.ContractId);
                 if (def == null || def.Kind != kind)
                     continue;
+                if (!string.IsNullOrEmpty(def.SectorId)
+                    && (ActiveRaid == null || !string.Equals(def.SectorId, ActiveRaid.SectorId, StringComparison.OrdinalIgnoreCase)))
+                    continue;
                 var target = Math.Max(1, entry.Target);
                 if (entry.Progress + delta >= target && _toastedContracts.Add(entry.InstanceId))
                     NotifyContractToast("CONTRACT OBJECTIVE MET: " + def.Title);
@@ -1638,6 +1932,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
             _contractToastText = string.Empty;
             _contractToastUntil = 0f;
             _toastedContracts.Clear();
+            _unlockedVaultIds.Clear();
+            _frozenPouch = null;
+            _nextMirrorRetryAt = 0f;
+            _activationMirrorPending = false;
             _previousDaylight = 0f;
             ActiveRaid = null;
             LightPhase = LightPhase.Day;
@@ -1659,6 +1957,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Guarded("cleanup.drops", () => PluginServices.Drops?.Cleanup());
             Guarded("cleanup.threats", () => PluginServices.Threats?.Cleanup());
             Guarded("cleanup.loot", () => PluginServices.LootService?.Cleanup());
+            Guarded("cleanup.vault", () => PluginServices.Vaults?.Cleanup());
+            Guarded("cleanup.pouch", () => PluginServices.SecurePouch?.Cleanup());
             Guarded("cleanup.reservations", () => PluginServices.Reservations?.Clear());
             Guarded("cleanup.sector", () => PluginServices.SectorContainment?.Cleanup());
             Present(p =>

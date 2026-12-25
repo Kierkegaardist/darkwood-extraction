@@ -270,6 +270,42 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         }
     }
 
+    // ---- keys stay items -------------------------------------------------------------------
+
+    /// <summary>
+    /// Activating a key natively files it in the journal and destroys the item. Catalog keys are ordinary loot, so
+    /// they get the branch the native method uses for every other item.
+    /// </summary>
+    [HarmonyPatch(typeof(InvSlot), "defaultActivateItem", new Type[0])]
+    internal static class KeyActivatePatch
+    {
+        private static bool Prefix(InvSlot __instance, ref bool __result)
+        {
+            if (!PluginServices.IsInExtractionMode || PluginServices.Catalog == null || InvItemClass.isNull(__instance.invItem))
+                return true;
+            var entry = PluginServices.Catalog.FindItem(__instance.invItem.type);
+            if (entry == null || !string.Equals(entry.Category, "key", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            // False means "not used up". On a pad the native caller then moves the item itself, so moving it here
+            // as well would do it twice. With the mouse the native method does the moving.
+            __result = false;
+            if (!Globals.Instance.controllerMode)
+            {
+                var input = InputScript.Instance.rewiredPlayer;
+                if (input.GetButton("Run"))
+                    __instance.transferItemAll();
+                else if (input.GetButton("Dodge"))
+                    __instance.transferItem();
+                else
+                    __instance.grabItem();
+            }
+            if (InvItemClass.isNull(__instance.invItem))
+                InventoryController.Instance.itemPopup.hide();
+            return false;
+        }
+    }
+
     // ---- keeping issued stacks separate ----------------------------------------------------
 
     [HarmonyPatch(typeof(InventoryController), "stackOrSwampItems", new[] { typeof(InvItemClass), typeof(InvItemClass) })]

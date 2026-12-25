@@ -4,6 +4,7 @@ using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Plugin.Darkwood.Inventory;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 
@@ -29,6 +30,11 @@ namespace DarkwoodExtraction.Plugin.Raid
     public sealed class LootService : ILootService
     {
         private const int SeedSalt = 0x51F07E57;
+        private const int KeyDropSeedSalt = 0x4B455953;
+        private const int ManifestSeedSalt = 0x5641554C;
+
+        /// <summary>A vault holds at most this many stacks.</summary>
+        private const int ManifestCapacity = 8;
 
         /// <summary>Also covers containers a player can reach during the boundary grace period.</summary>
         private const float SweepMargin = 1500f;
@@ -41,6 +47,10 @@ namespace DarkwoodExtraction.Plugin.Raid
         private readonly HashSet<string> _reportedUnknownItems = new HashSet<string>(StringComparer.Ordinal);
 
         private System.Random _rng;
+
+        /// <summary>Separate from _rng, so key rolls never change what else a container holds.</summary>
+        private System.Random _keyDropRng;
+        private int _containerKeysDroppedThisRaid;
         private long _sessionId;
         private int _worldSeed;
         private int _populatedCount;
@@ -58,6 +68,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             _sessionId = sessionGenerationId;
             _worldSeed = worldSeed;
             _rng = new System.Random(worldSeed ^ SeedSalt);
+            _keyDropRng = new System.Random(worldSeed ^ KeyDropSeedSalt);
+            _containerKeysDroppedThisRaid = 0;
             _populatedCount = 0;
             _reportedUnknownItems.Clear();
 
@@ -115,8 +127,11 @@ namespace DarkwoodExtraction.Plugin.Raid
                     return;
                 if (IsInsidePlayerBase(source.transform))
                     return;
+                if (PluginServices.Vaults != null && PluginServices.Vaults.IsVaultInventory(inventory))
+                    return;
 
-                LootTierConfig tier = PickContainerTier();
+                bool highValue;
+                LootTierConfig tier = PickContainerTier(out highValue);
                 if (tier == null)
                     return;
 
@@ -129,6 +144,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 inventory.clear();
                 Fill(inventory, tier, pool, _rng, false);
                 _populatedCount++;
+                if (highValue && inventory.invType == Inventory.InvType.itemInv)
+                    TryDropContainerKey(inventory);
             }
             catch (Exception ex)
             {
@@ -181,6 +198,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (_rng != null)
                 _diagnostics?.LogInfo("Loot: filled " + _populatedCount + " containers this session.");
             _rng = null;
+            _keyDropRng = null;
+            _containerKeysDroppedThisRaid = 0;
             _sessionId = 0;
             _worldSeed = 0;
             _populatedCount = 0;
@@ -251,8 +270,10 @@ namespace DarkwoodExtraction.Plugin.Raid
             return false;
         }
 
-        private LootTierConfig PickContainerTier()
+        /// <param name="highValue">True when the high-value tier was drawn and exists.</param>
+        private LootTierConfig PickContainerTier(out bool highValue)
         {
+            highValue = false;
             LootTableConfig table = _catalog != null ? _catalog.Loot : null;
             if (table == null)
                 return null;
@@ -260,7 +281,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             int standard = Math.Max(0, table.StandardContainerWeight);
             int high = Math.Max(0, table.HighValueContainerWeight);
             bool pickHigh = standard + high > 0 && _rng.Next(standard + high) >= standard;
-            return FindTier(pickHigh ? _highValueTierId : _standardTierId) ?? FindTier(_standardTierId);
+            LootTierConfig tier = pickHigh ? FindTier(_highValueTierId) : null;
+            highValue = tier != null;
+            return tier ?? FindTier(_standardTierId);
         }
 
         private LootTierConfig FindTier(string tierId)
@@ -375,18 +398,216 @@ namespace DarkwoodExtraction.Plugin.Raid
             return true;
         }
 
-        // ---- M3.0 stubs (implemented in M3-C) --------------------------------------------
+        // ---- Vault keys ----
 
+        /// <summary>A small extra chance for this sector's key in a high-value container that still has room.</summary>
+        private void TryDropContainerKey(Inventory inventory)
+        {
+            ISectorContainment sector = PluginServices.SectorContainment;
+            KeyDropConfig keys = sector != null && sector.ActiveRaid != null ? sector.ActiveRaid.KeyDrops : null;
+            if (keys == null || _keyDropRng == null || string.IsNullOrEmpty(keys.OwnSectorKeyTypeId)
+                || keys.HighValueContainerOwnKeyChance <= 0f || _containerKeysDroppedThisRaid >= keys.MaxContainerKeysPerRaid)
+                return;
+
+            if (_keyDropRng.NextDouble() < keys.HighValueContainerOwnKeyChance
+                && TryPlaceSingleItem(inventory, keys.OwnSectorKeyTypeId, false))
+            {
+                _containerKeysDroppedThisRaid++;
+                _diagnostics?.LogInfo("Loot: '" + keys.OwnSectorKeyTypeId + "' placed in container '" + inventory.name + "'.");
+            }
+        }
+
+        /// <summary>Puts one unit of an item into a free slot, as a raid find.</summary>
+        /// <param name="growIfFull">Adds a slot when there is no free one.</param>
+        internal static bool TryPlaceSingleItem(Inventory inventory, string typeId, bool growIfFull)
+        {
+            ItemsDatabase database = ItemsDatabase.Instance;
+            if (inventory == null || inventory.slots == null || database == null || string.IsNullOrEmpty(typeId) || !database.hasItem(typeId))
+                return false;
+
+            InvSlot slot = inventory.getNextFreeSlot();
+            if (slot == null)
+            {
+                if (!growIfFull)
+                    return false;
+                slot = inventory.addSlot();
+            }
+
+            return PlaceSerialized(slot, new SerializedItem { TypeId = typeId, Amount = 1, Origin = ItemOrigin.FoundInRaid }, database);
+        }
+
+        // ---- Reward manifests ----
+
+        /// <summary>
+        /// Rolls a vault's contents without touching the world. Everything except the instance ids follows from the
+        /// world seed and <paramref name="seedOffset"/>. The seed is already mixed in here, so an offset that contains
+        /// it as well would cancel it out.
+        /// </summary>
         public List<SerializedItem> RollRewardManifest(
             string tierId, IReadOnlyList<VaultGuaranteedDropSpec> guaranteedItems, int seedOffset)
         {
-            return new List<SerializedItem>();
+            List<SerializedItem> manifest = new List<SerializedItem>();
+            ItemsDatabase database = ItemsDatabase.Instance;
+            if (database == null || database.itemsDict == null || database.itemsDict.Count == 0)
+            {
+                _diagnostics?.LogWarning("Loot: ItemsDatabase is not ready; no reward manifest.");
+                return manifest;
+            }
+
+            System.Random rng = new System.Random(_worldSeed ^ ManifestSeedSalt ^ seedOffset);
+            if (guaranteedItems != null)
+            {
+                foreach (VaultGuaranteedDropSpec spec in guaranteedItems)
+                {
+                    if (spec == null || string.IsNullOrEmpty(spec.TypeId))
+                        continue;
+                    if (!database.hasItem(spec.TypeId) || _catalog == null || _catalog.FindItem(spec.TypeId) == null)
+                    {
+                        _diagnostics?.LogWarning("Loot: guaranteed vault item '" + spec.TypeId + "' is unknown and was skipped.");
+                        continue;
+                    }
+
+                    AddToManifest(manifest, database, rng, spec.TypeId, spec.MinAmount, spec.MaxAmount, spec.MinAmmo, spec.MaxAmmo,
+                        spec.MinDurabilityFraction, spec.MaxDurabilityFraction, true);
+                }
+            }
+
+            LootTierConfig tier = FindTier(tierId);
+            List<LootEntryConfig> pool;
+            if (tier == null)
+            {
+                _diagnostics?.LogWarning("Loot: unknown vault tier '" + tierId + "'.");
+            }
+            else if (TryBuildPool(tier, out pool))
+            {
+                int minRolls = Math.Max(0, tier.MinRolls);
+                int rolls = rng.Next(minRolls, Math.Max(minRolls, tier.MaxRolls) + 1);
+                for (int i = 0; i < rolls && pool.Count > 0 && manifest.Count < ManifestCapacity; i++)
+                {
+                    LootEntryConfig entry = DrawWeighted(pool, rng);
+                    pool.Remove(entry);
+                    AddToManifest(manifest, database, rng, entry.TypeId, entry.MinAmount, entry.MaxAmount, entry.MinAmmo, entry.MaxAmmo,
+                        entry.MinDurabilityFraction, entry.MaxDurabilityFraction, false);
+                }
+            }
+
+            return manifest;
         }
 
+        /// <param name="split">Spreads an amount above the native stack limit over several stacks instead of cutting it.</param>
+        private void AddToManifest(
+            List<SerializedItem> manifest, ItemsDatabase database, System.Random rng, string typeId, int minAmount, int maxAmount,
+            int minAmmo, int maxAmmo, float minDurability, float maxDurability, bool split)
+        {
+            // Drawn before any check, so the random stream does not depend on item definitions.
+            int amount = Math.Max(1, rng.Next(minAmount, Math.Max(minAmount, maxAmount) + 1));
+            int ammo = rng.Next(minAmmo, Math.Max(minAmmo, maxAmmo) + 1);
+            float fraction = Mathf.Clamp01(RaidWorldUtil.Range(rng, minDurability, maxDurability));
+
+            InvItem definition = database.getItem(typeId, false);
+            if (definition == null)
+                return;
+
+            int stackLimit = definition.stackable ? Math.Max(1, definition.maxAmount) : 1;
+            do
+            {
+                if (manifest.Count >= ManifestCapacity)
+                {
+                    _diagnostics?.LogWarning("Loot: the vault is full; " + amount + "x '" + typeId + "' left out.");
+                    return;
+                }
+
+                int stack = Math.Min(amount, stackLimit);
+                manifest.Add(new SerializedItem
+                {
+                    InstanceId = Guid.NewGuid().ToString("N"),
+                    TypeId = typeId,
+                    Amount = stack,
+                    Ammo = definition.hasAmmo ? Mathf.Clamp(ammo, 0, definition.clipSize) : 0,
+                    Durability = definition.hasDurability ? definition.maxDurability * fraction : -1f,
+                    Origin = ItemOrigin.FoundInRaid
+                });
+                amount -= stack;
+            }
+            while (split && amount > 0);
+        }
+
+        /// <summary>
+        /// Replaces the inventory's contents with the manifest. Safe to repeat: every attempt starts from an empty
+        /// inventory, so a retry after a partial failure never duplicates anything.
+        /// </summary>
         public LootPopulationResult MaterializeManifest(
             object inventoryComponent, IReadOnlyList<SerializedItem> manifest)
         {
-            return new LootPopulationResult { Error = "Not implemented yet." };
+            Inventory inventory = inventoryComponent as Inventory;
+            if (inventory == null)
+                return new LootPopulationResult { Error = "No Inventory component." };
+            if (manifest == null || manifest.Count == 0)
+                return new LootPopulationResult { Error = "The reward manifest is empty." };
+
+            LootPopulationResult result = new LootPopulationResult();
+            try
+            {
+                ItemsDatabase database = ItemsDatabase.Instance;
+                if (database == null)
+                    return new LootPopulationResult { Error = "ItemsDatabase is not ready." };
+
+                inventory.init();
+                foreach (InvSlot slot in inventory.slots)
+                    slot.inventory = inventory;
+                inventory.clear();
+                Mark(inventory.gameObject);
+
+                foreach (SerializedItem item in manifest)
+                {
+                    try
+                    {
+                        if (item == null || string.IsNullOrEmpty(item.TypeId) || !database.hasItem(item.TypeId))
+                            throw new InvalidOperationException("unknown item");
+                        if (!PlaceSerialized(inventory.getNextFreeSlot() ?? inventory.addSlot(), item, database))
+                            throw new InvalidOperationException("the game refused to create it");
+                        result.PlacedCount++;
+                    }
+                    catch (Exception ex)
+                    {
+                        result.RejectedCount++;
+                        result.Error = "'" + (item != null ? item.TypeId : "null") + "': " + ex.Message;
+                        _diagnostics?.LogError("Loot: could not place vault item " + result.Error);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                // Counts as rejected, so a half-filled inventory is never reported as a success.
+                result.RejectedCount++;
+                result.Error = ex.Message;
+                _diagnostics?.LogError("Loot: filling the vault failed: " + ex);
+            }
+
+            return result;
+        }
+
+        private static bool PlaceSerialized(InvSlot slot, SerializedItem saved, ItemsDatabase database)
+        {
+            InvItem definition = database.getItem(saved.TypeId, false);
+            if (slot == null || definition == null)
+                return false;
+
+            slot.itemIsRecipe = false;
+            InvItemClass item = slot.createItem(saved.TypeId, saved.Amount, 1f);
+            if (item == null || item.baseClass == null)
+                return false;
+
+            // createItem reads "amount" as ammo for firearms, so set every value explicitly.
+            item.amount = definition.stackable ? Math.Max(1, saved.Amount) : 1;
+            if (definition.hasAmmo)
+                item.ammo = Mathf.Clamp(saved.Ammo, 0, definition.clipSize);
+            item.durability = saved.Durability < 0f ? definition.maxDurability : saved.Durability;
+            ProvenanceTracker.Set(item, saved.InstanceId, saved.Origin, saved.IssuedKitId);
+            // Containers can be rolled before Inventory.Start has linked their slots.
+            if (slot.inventory != null)
+                item.refresh();
+            return true;
         }
     }
 }

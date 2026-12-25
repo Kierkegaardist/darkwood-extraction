@@ -21,6 +21,22 @@
       "ingredients": [
         { "typeId": "wood", "amount": 1, "durabilityFraction": 1.0 },
         { "typeId": "rag", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "alcohol", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "matchstick", "amount": 1, "durabilityFraction": 1.0 }
+      ],
+      "secondaryOutputs": [
+        { "typeId": "bottle", "amount": 1 }
+      ]
+    },
+    {
+      "outputTypeId": "torch",
+      "outputAmount": 1,
+      "requiresWorkbench": false,
+      "workbenchLevel": 0,
+      "ingredients": [
+        { "typeId": "wood", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "rag", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "gasoline", "amount": 1, "durabilityFraction": 0.3 },
         { "typeId": "matchstick", "amount": 1, "durabilityFraction": 1.0 }
       ],
       "secondaryOutputs": []
@@ -65,8 +81,20 @@
       "requiresWorkbench": true,
       "workbenchLevel": 3,
       "ingredients": [
+        { "typeId": "alcohol", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "rag", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "matchstick", "amount": 1, "durabilityFraction": 1.0 }
+      ],
+      "secondaryOutputs": []
+    },
+    {
+      "outputTypeId": "molotov",
+      "outputAmount": 1,
+      "requiresWorkbench": true,
+      "workbenchLevel": 3,
+      "ingredients": [
         { "typeId": "bottle", "amount": 1, "durabilityFraction": 1.0 },
-        { "typeId": "gasoline", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "gasoline", "amount": 1, "durabilityFraction": 0.5 },
         { "typeId": "rag", "amount": 1, "durabilityFraction": 1.0 },
         { "typeId": "matchstick", "amount": 1, "durabilityFraction": 1.0 }
       ],

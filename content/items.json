@@ -1,11 +1,11 @@
 {
   "version": 2,
   "items": [
-    { "typeId": "stick", "displayName": "Wooden Stick", "category": "melee", "baseBuyPrice": 12, "baseSellPrice": 5, "nominalDurability": 100, "maxStack": 1, "sellable": true },
-    { "typeId": "plank_nails", "displayName": "Board with Nails", "category": "melee", "baseBuyPrice": 45, "baseSellPrice": 20, "nominalDurability": 100, "maxStack": 1, "sellable": true },
-    { "typeId": "knife", "displayName": "Knife", "category": "melee", "baseBuyPrice": 90, "baseSellPrice": 42, "nominalDurability": 100, "maxStack": 1, "sellable": true },
-    { "typeId": "shovel", "displayName": "Shovel", "category": "melee", "baseBuyPrice": 150, "baseSellPrice": 70, "nominalDurability": 100, "maxStack": 1, "sellable": true },
-    { "typeId": "axe", "displayName": "Axe", "category": "melee", "baseBuyPrice": 260, "baseSellPrice": 120, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "stick", "displayName": "Wooden Stick", "category": "melee", "baseBuyPrice": 12, "baseSellPrice": 5, "nominalDurability": 100, "isMeleeWeapon": true, "maxStack": 1, "sellable": true },
+    { "typeId": "plank_nails", "displayName": "Board with Nails", "category": "melee", "baseBuyPrice": 45, "baseSellPrice": 20, "nominalDurability": 100, "isMeleeWeapon": true, "maxStack": 1, "sellable": true },
+    { "typeId": "knife", "displayName": "Knife", "category": "melee", "baseBuyPrice": 90, "baseSellPrice": 42, "nominalDurability": 100, "isMeleeWeapon": true, "maxStack": 1, "sellable": true },
+    { "typeId": "shovel", "displayName": "Shovel", "category": "melee", "baseBuyPrice": 150, "baseSellPrice": 70, "nominalDurability": 100, "isMeleeWeapon": true, "maxStack": 1, "sellable": true },
+    { "typeId": "axe", "displayName": "Axe", "category": "melee", "baseBuyPrice": 260, "baseSellPrice": 120, "nominalDurability": 100, "isMeleeWeapon": true, "maxStack": 1, "sellable": true },
 
     { "typeId": "weapon_pistol_03_oneShot", "displayName": "Single Shot Pistol", "category": "firearm", "baseBuyPrice": 210, "baseSellPrice": 95, "hasAmmo": true, "maxAmmo": 1, "ammoValueEach": 28, "nominalDurability": 100, "maxStack": 1, "sellable": true },
     { "typeId": "weapon_pistol_01_pellet", "displayName": "Homemade Pellet Pistol", "category": "firearm", "baseBuyPrice": 180, "baseSellPrice": 80, "hasAmmo": true, "maxAmmo": 1, "ammoValueEach": 18, "nominalDurability": 100, "maxStack": 1, "sellable": true },
@@ -43,7 +43,7 @@
     { "typeId": "shovel_edge", "displayName": "Shovel Blade", "category": "valuable", "baseBuyPrice": 115, "baseSellPrice": 56, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
     { "typeId": "toolbox", "displayName": "Toolbox", "category": "valuable", "baseBuyPrice": 220, "baseSellPrice": 108, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
 
-    { "typeId": "torch", "displayName": "Torch", "category": "light", "baseBuyPrice": 30, "baseSellPrice": 14, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "torch", "displayName": "Torch", "category": "light", "baseBuyPrice": 30, "baseSellPrice": 14, "nominalDurability": 100, "isMeleeWeapon": true, "maxStack": 1, "sellable": true },
     { "typeId": "flashlight", "displayName": "Flashlight", "category": "light", "baseBuyPrice": 110, "baseSellPrice": 50, "nominalDurability": 100, "maxStack": 1, "sellable": true },
     { "typeId": "flashlight_02", "displayName": "Military Flashlight", "category": "light", "baseBuyPrice": 230, "baseSellPrice": 108, "nominalDurability": 100, "maxStack": 1, "sellable": true },
     { "typeId": "battery9v", "displayName": "9V Battery", "category": "light", "baseBuyPrice": 55, "baseSellPrice": 25, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
@@ -54,6 +54,10 @@
     { "typeId": "molotov", "displayName": "Molotov Cocktail", "category": "utility", "baseBuyPrice": 85, "baseSellPrice": 38, "ignoreDurabilityInValue": true, "maxStack": 3, "sellable": true },
     { "typeId": "bottle", "displayName": "Empty Bottle", "category": "utility", "baseBuyPrice": 12, "baseSellPrice": 5, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
     { "typeId": "matchstick", "displayName": "Matchstick", "category": "utility", "baseBuyPrice": 6, "baseSellPrice": 2, "ignoreDurabilityInValue": true, "maxStack": 50, "sellable": true },
-    { "typeId": "stone", "displayName": "Stone", "category": "utility", "baseBuyPrice": 6, "baseSellPrice": 2, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true }
+    { "typeId": "stone", "displayName": "Stone", "category": "utility", "baseBuyPrice": 6, "baseSellPrice": 2, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
+
+    { "typeId": "key_bunker_01_maskFamily", "displayName": "Granary Locker Key", "category": "key", "baseBuyPrice": 350, "baseSellPrice": 60, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "key_treeVillage_granny_01", "displayName": "Poacher Armory Key", "category": "key", "baseBuyPrice": 700, "baseSellPrice": 110, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "key_outside_doctor_01_rozwalonyDom", "displayName": "Reliquary Strongbox Key", "category": "key", "baseBuyPrice": 1200, "baseSellPrice": 180, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true }
   ]
 }

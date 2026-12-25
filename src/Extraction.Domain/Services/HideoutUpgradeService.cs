@@ -67,6 +67,7 @@ namespace DarkwoodExtraction.Domain.Services
             home.Stash.Capacity = Math.Max(home.Stash.Capacity, plan.StashSlots);
             home.PlayerInventory.Capacity = Math.Max(home.PlayerInventory.Capacity, plan.BackpackSlots);
             home.Hotbar.Capacity = Math.Max(home.Hotbar.Capacity, plan.HotbarSlots);
+            updated.SecurePouch.Capacity = Math.Max(updated.SecurePouch.Capacity, plan.SecurePouchSlots);
 
             return ProfileTransaction.Commit(_store, profile, updated,
                 $"{_catalog.FindUpgrade(upgradeId).DisplayName} upgraded to level {cost.Level}.");
@@ -173,6 +174,9 @@ namespace DarkwoodExtraction.Domain.Services
                     return true;
                 case "smuggler_stash":
                     level = state.SmugglerStashLevel = newLevel ?? state.SmugglerStashLevel;
+                    return true;
+                case "secure_case":
+                    level = state.SecureCaseLevel = newLevel ?? state.SecureCaseLevel;
                     return true;
                 default:
                     level = 0;

@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Plugin.Presentation;
 using DarkwoodExtraction.Plugin.Runtime;
 using HarmonyLib;
@@ -188,14 +189,16 @@ namespace DarkwoodExtraction.Plugin.Hideout
     {
         private static bool Prefix(Item __instance)
         {
-            if (!HideoutRules.Active)
-                return true;
             var interactable = InteractionSupport.Find(__instance);
-            if (interactable != null)
+            if (interactable != null && (HideoutRules.Active
+                || interactable.Kind == InteractionKind.LockedVault
+                || interactable.Kind == InteractionKind.LastTransmissionCache))
             {
                 InteractionSupport.Dispatch(interactable);
                 return false;
             }
+            if (!HideoutRules.Active)
+                return true;
             if (HideoutRules.IsBoundStash(__instance.GetComponent<Inventory>()))
                 return true;
             HideoutRules.Say(HideoutRules.UseStations);

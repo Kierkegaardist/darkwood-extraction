@@ -13,6 +13,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
     /// <summary>Owns the persistent overlay canvases and the single modal lease they share.</summary>
     public sealed class RaidPresentationController : IRaidPresentation
     {
+        /// <summary>
+        /// LB + D-pad Up chord, intercepted before InputScript.getDpadControls so it never scrolls the hotbar.
+        /// Plain D-pad Up/Down continues to scroll the hotbar, and LB + D-pad inside native menus stays native.
+        /// </summary>
+        private const string SecureCasePadAction = "Dpad Vertical";
+        internal const string SecureCasePadLabel = "LB+UP";
+        internal static RaidPresentationController Current { get; private set; }
+
         private readonly IRaidCoordinator _coordinator;
         private readonly IInputGate _inputGate;
         private readonly IDiagnosticsService _diagnostics;
@@ -24,6 +32,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private ExtractionMainMenuOverlay _mainMenu;
         private DeployBriefingPanel _deploy;
         private QuartermasterPanel _quartermaster;
+        private SecurePouchPanel _pouch;
+        private SessionPhase _pouchPhase;
+        private int _pouchClosedFrame = -1;
+        private bool _dpadUpWasHeld;
         private RaidDebriefPanel _debrief;
         private EmergencyDebrief _emergencyDebrief;
         private IDisposable _lease;
@@ -51,11 +63,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
             _inputGate = inputGate ?? throw new ArgumentNullException(nameof(inputGate));
             _diagnostics = diagnostics;
+            Current = this;
         }
 
         private bool AnyModalVisible
         {
-            get { return _deploy.IsVisible || _quartermaster.IsVisible || _debrief.IsVisible; }
+            get { return _deploy.IsVisible || _quartermaster.IsVisible || _pouch.IsVisible || _debrief.IsVisible; }
+        }
+
+        /// <summary>The only surface that leaves the raid running around the player.</summary>
+        private bool PouchOpenInRaid
+        {
+            get { return _pouch.IsVisible && _pouchPhase == SessionPhase.InRaid; }
         }
 
         public void ShowMainMenuOverlay(bool saveIsolationOk, string statusNote)
@@ -75,6 +94,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!Build())
                 return;
             _quartermaster.Hide();
+            _pouch.Hide();
             ShowModal("DeployBriefing", () =>
             {
                 _deploy.Show(profile, raid, recovery);
@@ -95,6 +115,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!Build())
                 return;
             _deploy.Hide();
+            _pouch.Hide();
             ShowModal("Quartermaster", () =>
             {
                 _quartermaster.Show();
@@ -112,12 +133,33 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         public void ShowSecurePouch()
         {
-            // Implemented in M3-D.
+            var phase = _coordinator.Phase;
+            if ((phase != SessionPhase.Hideout && phase != SessionPhase.InRaid) || !Build() || _debrief.IsVisible)
+                return;
+            if (_pouch.IsVisible && _pouchPhase == phase)
+            {
+                _pouch.RefreshIfOpen();
+                return;
+            }
+            _deploy.Hide();
+            _quartermaster.Hide();
+            _pouchPhase = phase;
+            bool inRaid = phase == SessionPhase.InRaid;
+            ShowModal("SecurePouch", () =>
+            {
+                _pouch.Show(inRaid);
+                SelectForPad(_pouch.FirstSelected);
+            }, _pouch.Hide, inRaid ? ModalInputPolicy.CombatVulnerable : ModalInputPolicy.Exclusive);
         }
 
         public void HideSecurePouch()
         {
-            // Implemented in M3-D.
+            if (_root == null)
+                return;
+            if (_pouch.IsVisible)
+                _pouchClosedFrame = Time.frameCount;
+            _pouch.Hide();
+            SyncModal();
         }
 
         /// <summary>
@@ -132,6 +174,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 _quartermaster.RefreshIfOpen();
                 _deploy.RefreshIfOpen();
+                _pouch.RefreshIfOpen();
             }
             catch (Exception ex)
             {
@@ -161,6 +204,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 {
                     _deploy.Hide();
                     _quartermaster.Hide();
+                    _pouch.Hide();
                     _hud.Hide();
                     shown = ShowModal("Debrief", () =>
                     {
@@ -205,6 +249,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             _deploy.Hide();
             _quartermaster.Hide();
+            _pouch.Hide();
             _debrief.Hide();
             _hud.Hide();
             _hud.SetPrompt(null);
@@ -238,6 +283,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _backdrop.SetActive(false);
                 _deploy = new DeployBriefingPanel(_modalCanvas, HideDeployBriefing);
                 _quartermaster = new QuartermasterPanel(_modalCanvas, HideQuartermaster);
+                _pouch = new SecurePouchPanel(_modalCanvas, HideSecurePouch);
                 _debrief = new RaidDebriefPanel(_modalCanvas);
 
                 root.AddComponent<PresentationDriver>().Owner = this;
@@ -264,12 +310,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
         /// Opens a surface together with its input lease, or neither: a failure hides the surface
         /// and gives input back to the game.
         /// </summary>
-        private bool ShowModal(string owner, Action show, Action hide)
+        private bool ShowModal(string owner, Action show, Action hide, ModalInputPolicy policy = ModalInputPolicy.Exclusive)
         {
             try
             {
                 // Lease first: it returns any item held on the cursor before the kit is on screen.
-                OpenModal(owner);
+                OpenModal(owner, policy);
                 show();
                 return true;
             }
@@ -295,20 +341,21 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
         }
 
-        private void OpenModal(string owner)
+        private void OpenModal(string owner, ModalInputPolicy policy)
         {
             SovietUiStyle.EnsureEventSystem();
             // Each surface names itself as owner; overlap keeps the native lock continuous.
             var previous = _lease;
-            _lease = _inputGate.AcquireModalLease(owner);
+            _lease = _inputGate.AcquireModalLease(owner, policy);
             previous?.Dispose();
         }
 
         private void SyncModal()
         {
             bool visible = AnyModalVisible;
-            if (_backdrop.activeSelf != visible)
-                _backdrop.SetActive(visible);
+            bool dimmed = visible && !PouchOpenInRaid;
+            if (_backdrop.activeSelf != dimmed)
+                _backdrop.SetActive(dimmed);
             if (visible)
                 return;
             _lease?.Dispose();
@@ -330,25 +377,62 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 OnPhaseChanged(phase);
             }
 
+            if (_pouch.IsVisible && (phase != _pouchPhase || (PouchOpenInRaid && _coordinator.PlayerPhase != PlayerPhase.Alive)))
+                HideSecurePouch();
+            if (Input.GetKeyDown(KeyCode.V))
+                ToggleSecurePouch(phase);
+
             if (AnyModalVisible)
             {
                 // A scene change voids every lease; a surface that outlived it needs a new one.
                 if (!_inputGate.IsModalActive)
-                    OpenModal("Restored");
+                    OpenModal(_pouch.IsVisible ? "SecurePouch" : "Restored", PouchOpenInRaid ? ModalInputPolicy.CombatVulnerable : ModalInputPolicy.Exclusive);
                 if (Input.GetKeyDown(KeyCode.Escape) || UiInput.PadDown("B"))
                 {
                     // The debrief has to be answered, so it does not close this way.
-                    if (_quartermaster.IsVisible)
+                    if (_pouch.IsVisible)
+                        HideSecurePouch();
+                    else if (_quartermaster.IsVisible)
                         HideQuartermaster();
                     else if (_deploy.IsVisible)
                         HideDeployBriefing();
                 }
             }
 
+            _pouch.Tick();
             _debrief.Tick();
             _mainMenu.Tick(AnyModalVisible);
-            _hud.Tick(Core.mainMenu || AnyModalVisible);
+            // The clock and warnings keep counting while the case is open in a raid.
+            _hud.Tick(Core.mainMenu || (AnyModalVisible && !PouchOpenInRaid));
             InputGate.Current?.Tick();
+        }
+
+        private void ToggleSecurePouch(SessionPhase phase)
+        {
+            if (_pouch.IsVisible)
+            {
+                HideSecurePouch();
+                return;
+            }
+            // The pouch service may have closed it on this same key press.
+            if (_pouchClosedFrame == Time.frameCount)
+                return;
+            bool playable = phase == SessionPhase.Hideout || (phase == SessionPhase.InRaid && _coordinator.PlayerPhase == PlayerPhase.Alive);
+            if (!playable || AnyModalVisible || _inputGate.IsModalActive || Core.mainMenu || Core.loadingGame || Core.ForbidInputs)
+                return;
+            var player = Player.Instance;
+            if (player == null || !player.alive || player.dying || player.inMenu()
+                || (player.Inventory != null && player.Inventory.open) || player.openedItemInventory != null
+                || (PluginServices.InventoryBridge != null && !PluginServices.InventoryBridge.IsInventoryStateStable(out _)))
+                return;
+            try
+            {
+                _coordinator.RequestOpenSecurePouch();
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogError("[Presentation] Opening the secure case failed: " + ex);
+            }
         }
 
         private void OnPhaseChanged(SessionPhase phase)
@@ -368,8 +452,37 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SyncModal();
         }
 
+        internal bool TryHandleSecureCasePadChord()
+        {
+            var pad = InputScript.Instance != null ? InputScript.Instance.rewiredPlayer : null;
+            if (pad == null)
+            {
+                _dpadUpWasHeld = false;
+                return false;
+            }
+            bool upHeld = pad.GetAxisRaw(SecureCasePadAction) > 0.5f;
+            bool upPressed = upHeld && !_dpadUpWasHeld;
+            _dpadUpWasHeld = upHeld;
+
+            if (!upPressed || !UiInput.ControllerMode || !pad.GetButton("LB") || (_root != null && _pouch.IsVisible))
+                return false;
+            var phase = _coordinator.Phase;
+            bool playable = phase == SessionPhase.Hideout || (phase == SessionPhase.InRaid && _coordinator.PlayerPhase == PlayerPhase.Alive);
+            if (!playable || (_root != null && AnyModalVisible) || _inputGate.IsModalActive || Core.mainMenu || Core.loadingGame || Core.ForbidInputs)
+                return false;
+            var player = Player.Instance;
+            if (player == null || !player.alive || player.dying || player.inMenu()
+                || (player.Inventory != null && player.Inventory.open) || player.openedItemInventory != null)
+                return false;
+
+            ToggleSecurePouch(phase);
+            return true;
+        }
+
         internal void OnDriverDestroyed()
         {
+            if (ReferenceEquals(Current, this))
+                Current = null;
             _root = null;
             _lease?.Dispose();
             _lease = null;

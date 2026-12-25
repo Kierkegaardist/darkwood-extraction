@@ -45,7 +45,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             Assert.Equal(bytes, File.ReadAllBytes(Assert.Single(Backups)));
             Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
             Assert.Empty(Directory.GetFiles(_dir, "campaign.unsupported.*"));
-            Assert.Equal(2, profile.SchemaVersion);
+            AssertMigrated(profile);
             Assert.Equal(8, profile.CampaignRevision);
             Assert.Equal(before, Tally(Owned(profile)));
             Assert.NotEmpty(profile.OverflowItems);
@@ -166,7 +166,7 @@ namespace DarkwoodExtraction.Persistence.Tests
 
             var store = Open();
             Assert.True(store.RecoveredFromBackup);
-            Assert.Equal(2, store.Current.SchemaVersion);
+            AssertMigrated(store.Current);
             Assert.Equal(Tally(Owned(v1)), Tally(Owned(store.Current)));
             Assert.Equal(bytes, File.ReadAllBytes(Assert.Single(Backups)));
             Assert.Equal("damaged", File.ReadAllText(Assert.Single(Directory.GetFiles(_dir, "campaign.corrupt-*.json"))));
@@ -180,6 +180,72 @@ namespace DarkwoodExtraction.Persistence.Tests
             Assert.Contains(store.Current.OverflowItems, InventoryOperations.IsIssued);
             store.SaveHomeInventory(new HomeInventorySnapshot(), store.Current.CampaignRevision);
             Assert.Equal(Kit, store.Current.ActiveRecoveryKitId);
+        }
+
+        // ---- migration from version 2 ----
+
+        private static readonly RunLedgerStatus[] Statuses = { RunLedgerStatus.Prepared, RunLedgerStatus.Active, RunLedgerStatus.OutcomeCaptured, RunLedgerStatus.Committed };
+
+        public static IEnumerable<object[]> V2Crashes()
+        {
+            return from status in Statuses from boundary in new[] { "" }.Concat(WriteBoundary.All) select new object[] { status, boundary };
+        }
+
+        [Theory]
+        [MemberData(nameof(V2Crashes))]
+        public void AV2CampaignGainsAnEmptyPouchAndKeepsEveryItemWhereverItCrashes(RunLedgerStatus status, string boundary)
+        {
+            var v2 = V2(status);
+            var bytes = WriteV2(v2);
+            File.Copy(Main, Previous);
+            if (boundary.Length > 0)
+            {
+                using (var crashing = new JsonCampaignStore(_dir) { FaultInjector = b => b == boundary })
+                    Assert.Throws<SimulatedCrashException>(() => crashing.LoadOrCreate(_catalog));
+            }
+
+            var profile = Open().Current;
+            AssertMigrated(profile);
+            Assert.Equal(8, profile.CampaignRevision);
+            Assert.Equal(bytes, File.ReadAllBytes(Assert.Single(Directory.GetFiles(_dir, "campaign.v2.migrated.*.bak"))));
+            Assert.Empty(Backups);
+            Assert.Equal(Json(v2.HomeInventory), Json(profile.HomeInventory));
+            Assert.Equal(Json(v2.OverflowItems), Json(profile.OverflowItems));
+            Assert.Equal(Json(v2.ActiveRun.DeployedLoadout), Json(profile.ActiveRun.DeployedLoadout));
+            Assert.Equal(Json(v2.ActiveRun.CapturedInventory), Json(profile.ActiveRun.CapturedInventory));
+            Assert.Equal(Json(v2.LegacyEntitlements), Json(profile.LegacyEntitlements));
+            Assert.Equal(Json(v2.MerchantState), Json(profile.MerchantState));
+            Assert.Equal(status == RunLedgerStatus.OutcomeCaptured, profile.ActiveRun.CapturedSecurePouch != null);
+            Assert.Empty(profile.ActiveRun.DeployedSecurePouch.Slots);
+
+            Assert.Equal(8, Open().Current.CampaignRevision); // only once
+            Assert.Null(_open.RecoverInterruptedRun(_catalog, out var report).ActiveRun);
+            Assert.NotNull(report);
+        }
+
+        [Fact]
+        public void ADamagedCampaignFallsBackToAV2Backup()
+        {
+            var bytes = WriteV2(V2(RunLedgerStatus.Active));
+            File.Move(Main, Previous);
+            File.WriteAllText(Main, "damaged");
+            var store = Open();
+            Assert.True(store.RecoveredFromBackup);
+            AssertMigrated(store.Current);
+            Assert.Equal(8, store.Current.CampaignRevision);
+            Assert.Equal(bytes, File.ReadAllBytes(Assert.Single(Directory.GetFiles(_dir, "campaign.v2.migrated.*.bak"))));
+        }
+
+        [Fact]
+        public void EachMigrationStepAcceptsOnlyItsOwnVersion()
+        {
+            var v2 = JsonCampaignStore.MigrateV1ToV2(FullV1(), _catalog);
+            Assert.Equal(2, v2.SchemaVersion);
+            var before = Json(v2);
+            Assert.Equal(3, JsonCampaignStore.MigrateV2ToV3(v2, _catalog).SchemaVersion);
+            Assert.Equal(before, Json(v2)); // the argument is not modified
+            Assert.Throws<ArgumentException>(() => JsonCampaignStore.MigrateV1ToV2(v2, _catalog));
+            Assert.Throws<ArgumentException>(() => JsonCampaignStore.MigrateV2ToV3(FullV1(), _catalog));
         }
 
         // ---- migration of a run ----
@@ -345,8 +411,28 @@ namespace DarkwoodExtraction.Persistence.Tests
         {
             var store = Open();
             AddAllContracts(store);
+            // One item stays in the pouch throughout, one is taken out and used, and one is found in the raid.
+            store.ApplyProfileMutation(p =>
+            {
+                p.Upgrades.SecureCaseLevel = 1;
+                p.SecurePouch = SerializedInventory.Empty(2);
+                Put(p.SecurePouch, 0, Item("pills", 2));
+                Put(p.SecurePouch, 1, Item("key_treeVillage_granny_01"));
+                return p;
+            }, store.Current.CampaignRevision);
             var before = store.Current;
-            var runId = Start(store);
+            // Only a raid that has not started can be refunded.
+            var runId = outcome == RunOutcomeKind.Refunded ? Prepare(store) : Start(store);
+            var initial = store.Current.ActiveRun.Status;
+            var deployedPouch = store.Current.ActiveRun.DeployedSecurePouch;
+            var pouch = deployedPouch.Clone();
+            if (outcome != RunOutcomeKind.Refunded)
+            {
+                Assert.True(store.BurnSecurePouchFloor(runId, pouch.Slots[1].Item.InstanceId, store.Current.CampaignRevision).Success);
+                Put(pouch, 1, Item("battery9v", 3, ItemOrigin.FoundInRaid));
+            }
+            var expectedPouch = Amounts(InventoryOperations.EnumerateItems(outcome == RunOutcomeKind.Refunded ? deployedPouch
+                : outcome == RunOutcomeKind.Abandoned ? store.Current.ActiveRun.SecurePouchFloor : pouch));
             var survivors = store.Current.ActiveRun.DeployedLoadout.Clone();
             Assert.Equal(0, InventoryOperations.AddItem(survivors.PlayerInventory, Item("toolbox", 1, ItemOrigin.FoundInRaid), _catalog));
             var facts = JsonConvert.SerializeObject(BusyRaid());
@@ -354,16 +440,20 @@ namespace DarkwoodExtraction.Persistence.Tests
                 : outcome == RunOutcomeKind.Extracted ? InventoryOperations.EnumerateItems(before.HomeInventory.Stash).Concat(InventoryOperations.EnumerateItems(survivors))
                 : InventoryOperations.EnumerateItems(before.HomeInventory.Stash));
 
-            void Capture() => store.CaptureOutcomeWithFacts(runId, outcome, outcome == RunOutcomeKind.Extracted ? survivors : null,
-                BusyRaid(), 60f, true, true, "North radio", "", store.Current.CampaignRevision);
+            void Capture() => store.CaptureOutcome(new RunOutcomeCapture
+            {
+                RunId = runId, Outcome = outcome, SurvivingInventory = outcome == RunOutcomeKind.Extracted ? survivors : null, SecurePouch = pouch,
+                Facts = BusyRaid(), SurvivalSeconds = 60f, ReachedNightfall = true, LootedLastTransmission = true, ExtractionPointName = "North radio"
+            }, store.Current.CampaignRevision);
 
             store.FaultInjector = b => b == boundary;
             Assert.Throws<SimulatedCrashException>(Capture);
             store = Open();
             // Either the whole capture is on disk or none of it.
             var written = boundary == WriteBoundary.AfterCommit;
-            Assert.Equal(written ? RunLedgerStatus.OutcomeCaptured : RunLedgerStatus.Active, store.Current.ActiveRun.Status);
+            Assert.Equal(written ? RunLedgerStatus.OutcomeCaptured : initial, store.Current.ActiveRun.Status);
             Assert.Equal(written ? outcome : RunOutcomeKind.None, store.Current.ActiveRun.CapturedOutcome);
+            Assert.Equal(written, store.Current.ActiveRun.CapturedSecurePouch != null);
             Assert.Equal(written ? 2 : 0, store.Current.ActiveRun.CapturedFacts.PlayerAttributedKills);
             Capture();
             Assert.Equal(facts, JsonConvert.SerializeObject(store.Current.ActiveRun.CapturedFacts));
@@ -384,17 +474,49 @@ namespace DarkwoodExtraction.Persistence.Tests
             var refunded = outcome == RunOutcomeKind.Refunded;
             Assert.Null(after.ActiveRun);
             Assert.Equal(expectedItems, OwnedAmounts(after));
+            Assert.Equal(expectedPouch, Amounts(InventoryOperations.EnumerateItems(after.SecurePouch)));
+            Assert.All(InventoryOperations.EnumerateItems(after.SecurePouch), i => Assert.Equal(ItemOrigin.Standard, i.Origin));
             Assert.Equal((before.Credits, before.Standing + (extracted ? 4 : 0)), (after.Credits, after.Standing));
             Assert.Equal((extracted ? 1 : 0, outcome == RunOutcomeKind.KilledInAction ? 1 : 0, outcome == RunOutcomeKind.Abandoned ? 1 : 0),
                 (after.TotalExtractions, after.TotalDeaths, after.TotalAbandons));
             Assert.Equal((refunded ? 0 : 2, refunded ? 0 : 1, extracted ? 1 : 0),
                 (Progress(after, "kill_any_3").Progress, Progress(after, "kill_scavs_2").Progress, Progress(after, "extract_forest_1").Progress));
             var record = Assert.Single(after.CompletedRuns);
+            Assert.Equal(refunded ? 0 : expectedPouch.Values.Sum(), record.SecuredItemCount);
             Assert.Equal((runId, outcome, 2, "THE BUTCHER", "StandardRadio"), (record.RunId, record.Outcome, record.PlayerKills, record.HvtName, record.ExtractionKind));
 
             var advanced = extracted || outcome == RunOutcomeKind.KilledInAction ? 1 : 0;
             Assert.Equal((advanced, _catalog.Merchants.RotationOrder[advanced], 1L + advanced),
                 (after.MerchantState.RotationIndex, after.MerchantState.ActiveMerchantId, after.MerchantState.VisitSequence));
+        }
+
+        [Theory]
+        [InlineData(RunOutcomeKind.KilledInAction)]
+        [InlineData(RunOutcomeKind.Abandoned)]
+        public void APouchedItemTakenOutAndLostIsPartOfTheReport(RunOutcomeKind outcome)
+        {
+            var store = Open();
+            store.ApplyProfileMutation(p =>
+            {
+                p.Upgrades.SecureCaseLevel = 1;
+                p.HomeInventory.PlayerInventory.Slots.Clear();
+                p.HomeInventory.Hotbar.Slots.Clear();
+                p.SecurePouch = SerializedInventory.Empty(2);
+                Put(p.SecurePouch, 0, Item("pills", 2));
+                Put(p.SecurePouch, 1, Item("rag", 3));
+                return p;
+            }, store.Current.CampaignRevision);
+            var runId = Start(store);
+            var pouch = store.Current.ActiveRun.DeployedSecurePouch.Clone();
+            Assert.True(store.BurnSecurePouchFloor(runId, pouch.Slots[1].Item.InstanceId, store.Current.CampaignRevision).Success);
+            Put(pouch, 1, null);
+            store.CaptureOutcome(new RunOutcomeCapture { RunId = runId, Outcome = outcome, SecurePouch = pouch }, store.Current.CampaignRevision);
+
+            var profile = store.CommitSettlement(runId, _catalog, store.Current.CampaignRevision, out var report);
+            var lost = Assert.Single(report.LostItems);
+            Assert.Equal(("rag", 3, 27, 27), (lost.TypeId, lost.Amount, lost.EstimatedValue, report.LostKitValue));
+            Assert.Equal((27, 3, 2), (profile.CompletedRuns[0].LostKitValue, profile.CompletedRuns[0].LostItemCount, profile.CompletedRuns[0].SecuredItemCount));
+            Assert.Equal("pills", Assert.Single(profile.SecurePouch.Slots).Item.TypeId);
         }
 
         [Theory]
@@ -540,6 +662,7 @@ namespace DarkwoodExtraction.Persistence.Tests
         {
             var json = JObject.FromObject(profile);
             json["SchemaVersion"] = 1;
+            RemoveVersion3(json);
             foreach (var added in new[] { "MerchantState", "Upgrades", "Contracts", "LegacyEntitlements", "OverflowItems" })
                 json.Remove(added);
             (json["ActiveRun"] as JObject)?.Remove("CapturedFacts");
@@ -552,6 +675,61 @@ namespace DarkwoodExtraction.Persistence.Tests
             File.WriteAllText(Main, json.ToString());
             return File.ReadAllBytes(Main);
         }
+
+        private byte[] WriteV2(CampaignProfile profile)
+        {
+            var json = JObject.FromObject(profile);
+            json["SchemaVersion"] = 2;
+            RemoveVersion3(json);
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(Main, json.ToString());
+            return File.ReadAllBytes(Main);
+        }
+
+        private static void RemoveVersion3(JObject json)
+        {
+            json.Remove("SecurePouch");
+            json.Remove("UnlockedFlags");
+            (json["Upgrades"] as JObject)?.Remove("SecureCaseLevel");
+            var run = json["ActiveRun"] as JObject;
+            foreach (var added in new[] { "DeployedSecurePouch", "SecurePouchFloor", "CapturedSecurePouch", "CheckpointMirrorPending" })
+                run?.Remove(added);
+            foreach (var holder in json["CompletedRuns"].Cast<JObject>().Concat(new[] { run?["CapturedFacts"] as JObject }))
+            {
+                foreach (var added in new[] { "VaultsUnlocked", "VaultIdsUnlocked", "SecuredItemCount" })
+                    holder?.Remove(added);
+            }
+        }
+
+        /// <summary>The full version 1 campaign as version 2 stored it, with items in the overflow and a run.</summary>
+        private CampaignProfile V2(RunLedgerStatus status)
+        {
+            var v2 = JsonCampaignStore.MigrateV1ToV2(FullV1(), _catalog);
+            v2.CampaignRevision = 7;
+            var captured = status >= RunLedgerStatus.OutcomeCaptured;
+            var loadout = v2.HomeInventory.ToLoadout();
+            foreach (var slot in loadout.PlayerInventory.Slots.Concat(loadout.Hotbar.Slots))
+                slot.Item.InstanceId = Guid.NewGuid().ToString("N");
+            v2.ActiveRun = new ActiveRunLedger
+            {
+                RunId = "run-2", Status = status, DeployedLoadout = loadout,
+                CapturedOutcome = captured ? RunOutcomeKind.Extracted : RunOutcomeKind.None,
+                CapturedInventory = captured ? loadout.Clone() : null
+            };
+            if (status == RunLedgerStatus.Committed)
+                v2.CompletedRuns.Add(new CompletedRunRecord { RunId = "run-2", Outcome = RunOutcomeKind.Extracted });
+            Assert.NotEmpty(v2.OverflowItems);
+            return v2;
+        }
+
+        private static void AssertMigrated(CampaignProfile profile)
+        {
+            Assert.Equal((3, 1, 0), (profile.SchemaVersion, profile.SecurePouch.Capacity, profile.Upgrades.SecureCaseLevel));
+            Assert.Empty(profile.SecurePouch.Slots);
+            Assert.Empty(profile.UnlockedFlags);
+        }
+
+        private static string Json(object value) => JsonConvert.SerializeObject(value);
 
         private static CampaignProfile V1()
         {
@@ -632,16 +810,21 @@ namespace DarkwoodExtraction.Persistence.Tests
             return profile.Contracts.ActiveContracts.Single(c => c.ContractId == contractId);
         }
 
+        private static string Prepare(JsonCampaignStore store)
+        {
+            return store.PrepareDeployment(store.Current.HomeInventory, "silent_forest", 1, store.Current.CampaignRevision).ActiveRun.RunId;
+        }
+
         private static string Start(JsonCampaignStore store)
         {
-            var runId = store.PrepareDeployment(store.Current.HomeInventory, "silent_forest", 1, store.Current.CampaignRevision).ActiveRun.RunId;
+            var runId = Prepare(store);
             store.CommitRaidActive(runId, store.Current.CampaignRevision);
             return runId;
         }
 
         private CampaignProfile Raid(JsonCampaignStore store, RunOutcomeKind outcome, CapturedRaidFacts facts, out RaidSummaryReport report)
         {
-            var runId = Start(store);
+            var runId = outcome == RunOutcomeKind.Refunded ? Prepare(store) : Start(store);
             store.SetActiveRunFacts(runId, facts);
             var survivors = outcome == RunOutcomeKind.Extracted ? store.Current.ActiveRun.DeployedLoadout : null;
             store.CaptureOutcome(runId, outcome, survivors, 60f, false, false, "North radio", "", store.Current.CampaignRevision);

@@ -326,6 +326,264 @@ namespace DarkwoodExtraction.Domain.Tests
         }
     }
 
+    public class SecurePouchRuleTests
+    {
+        private const string Key = "key_treeVillage_granny_01";
+        private readonly ContentCatalog _catalog = Content.Load();
+
+        // ---- eligibility and capacity ----
+
+        [Theory]
+        [InlineData("torch", false)]
+        [InlineData("weapon_pistol_02_semi", false)]
+        [InlineData("weapon_shotgun_02_pumpAction", false)]
+        [InlineData("knife", false)]
+        [InlineData("axe", false)]
+        [InlineData("not_in_the_catalog", false)]
+        [InlineData(Key, true)]
+        [InlineData("ammo_single_shotgun", true)]
+        [InlineData("bandages", true)]
+        [InlineData("toolbox", true)]
+        [InlineData("flashlight", true)]
+        [InlineData("gasoline", true)]
+        [InlineData("molotov", true)]
+        public void ThePouchHoldsNoWeaponsAndNothingUnknown(string typeId, bool allowed)
+        {
+            Assert.Equal(allowed, SecurePouchEligibilityPolicy.CanStore(Make.Item(typeId), _catalog, out var reason));
+            Assert.Equal(allowed, reason.Length == 0);
+            Assert.False(SecurePouchEligibilityPolicy.CanStore(Make.Item(typeId, origin: ItemOrigin.IssuedRecovery), _catalog, out _));
+        }
+
+        [Fact]
+        public void OnlyTheSecureCaseWidensThePouch()
+        {
+            var profile = Make.NewCampaign(0);
+            profile.SecurePouch = Make.Pouch(Make.Item("rag"), Make.Item("rag"), Make.Item("rag"));
+            profile.LegacyEntitlements = new LegacyCapacityEntitlements { MinBackpackSlots = 30, MinHotbarSlots = 30, MinStashSlots = 99 };
+            Assert.Equal(1, Slots());
+            profile.Upgrades.SecureCaseLevel = 1;
+            Assert.Equal(2, Slots());
+            _catalog.Balance.SecurePouchCapacity = 9;
+            Assert.Equal(2, Slots());
+            _catalog.Balance.SecurePouchCapacity = 0;
+            profile.Upgrades.SecureCaseLevel = 0;
+            Assert.Equal(1, Slots());
+
+            int Slots() => CapacityPlanResolver.Resolve(profile, _catalog).SecurePouchSlots;
+        }
+
+        [Fact]
+        public void BuyingTheSecureCaseGrowsThePouchAndKeepsItsContent()
+        {
+            var definition = _catalog.FindUpgrade("secure_case");
+            var profile = Make.NewCampaign(definition.Levels[0].Credits);
+            foreach (var material in definition.Levels[0].Materials)
+                Assert.Equal(0, InventoryOperations.AddItem(profile.HomeInventory.Stash, Make.Item(material.TypeId, material.Amount), _catalog));
+            var key = Make.Item(Key);
+            profile.SecurePouch = Make.Pouch(key);
+
+            var store = new MemoryStore(profile);
+            var service = new HideoutUpgradeService(store, _catalog);
+            Assert.Equal(0, service.GetCurrentLevel(profile, "secure_case"));
+            var result = service.PurchaseUpgrade("secure_case");
+            Assert.True(result.Success, result.Message);
+            Assert.Equal(1, store.Current.Upgrades.SecureCaseLevel);
+            Assert.Equal(2, store.Current.SecurePouch.Capacity);
+            Assert.Equal(key.InstanceId, Assert.Single(store.Current.SecurePouch.Slots).Item.InstanceId);
+        }
+
+        // ---- recovery kit ----
+
+        [Fact]
+        public void ThePouchCountsForTheRecoveryKit()
+        {
+            var profile = Make.Profile(50);
+            profile.SecurePouch = Make.Pouch(Make.Item("toolbox")); // sells for 108
+            var result = RecoveryKitPolicy.Evaluate(profile, _catalog);
+            Assert.Equal((108, false), (result.LiquidatableValue, result.Eligible));
+
+            var issued = RecoveryKitPolicy.IssueKit(Make.Profile(0), _catalog);
+            issued.SecurePouch = Make.Pouch(issued.HomeInventory.Hotbar.Slots[2].Item);
+            issued.HomeInventory = new HomeInventorySnapshot();
+            Assert.True(RecoveryKitPolicy.Evaluate(issued, _catalog).HasActiveRecoveryKit);
+            RecoveryKitPolicy.ClearConsumedKit(issued);
+            Assert.NotEmpty(issued.ActiveRecoveryKitId);
+            Assert.Throws<InvalidOperationException>(() => RecoveryKitPolicy.IssueKit(issued, _catalog));
+        }
+
+        // ---- settlement ----
+
+        /// <summary>Every outcome with different items deployed (D), never moved (F) and captured (C).</summary>
+        [Theory]
+        [InlineData(RunOutcomeKind.Extracted, true, "C")]
+        [InlineData(RunOutcomeKind.Extracted, false, "F")]
+        [InlineData(RunOutcomeKind.KilledInAction, true, "C")]
+        [InlineData(RunOutcomeKind.KilledInAction, false, "F")]
+        [InlineData(RunOutcomeKind.Abandoned, true, "F")]
+        [InlineData(RunOutcomeKind.Abandoned, false, "F")]
+        [InlineData(RunOutcomeKind.Refunded, true, "D")]
+        [InlineData(RunOutcomeKind.Refunded, false, "D")]
+        public void EachOutcomeReturnsItsOwnVersionOfThePouch(RunOutcomeKind outcome, bool captured, string expected)
+        {
+            var profile = Raid(outcome, captured ? Make.Pouch(Named("C")) : null, Make.Pouch(Named("F")), Make.Pouch(Named("D")));
+            var after = Settle(profile, out var report);
+            var item = Assert.Single(after.SecurePouch.Slots).Item;
+            Assert.Equal(expected, item.InstanceId);
+            Assert.Equal(outcome == RunOutcomeKind.Refunded ? ItemOrigin.FoundInRaid : ItemOrigin.Standard, item.Origin);
+            Assert.Equal(1, after.SecurePouch.Capacity);
+            if (outcome != RunOutcomeKind.Refunded)
+            {
+                Assert.Equal(2, report.SecuredItemCount);
+                Assert.Equal(2, Assert.Single(report.SecuredItems).Amount);
+            }
+
+            SerializedItem Named(string id) => new SerializedItem { InstanceId = id, TypeId = "rag", Amount = 2, Origin = ItemOrigin.FoundInRaid };
+        }
+
+        [Theory]
+        [InlineData(RunOutcomeKind.KilledInAction)]
+        [InlineData(RunOutcomeKind.Extracted)]
+        public void AnEmptyCapturedPouchBringsNothingBack(RunOutcomeKind outcome)
+        {
+            var after = Settle(Raid(outcome, Make.Pouch(), Make.Pouch(), Make.Pouch(Make.Item(Key))), out var report);
+            Assert.Empty(InventoryOperations.EnumerateOwned(after));
+            Assert.Equal(0, report.SecuredItemCount);
+        }
+
+        [Fact]
+        public void AnExtractionRoutesWhatThePouchMayNotHoldToTheStashThenTheOverflow()
+        {
+            var issued = Make.Item("bandages", origin: ItemOrigin.IssuedRecovery);
+            var captured = Make.Pouch(Make.Item("axe", origin: ItemOrigin.FoundInRaid), issued, Make.Item("pills"), Make.Item("tape", 2), Make.Item("nail", 3));
+            var profile = Raid(RunOutcomeKind.Extracted, captured, Make.Pouch(), Make.Pouch());
+            profile.HomeInventory.Stash = SerializedInventory.Empty(24);
+            for (var i = 0; i < 22; i++)
+                InventoryOperations.SetSlot(profile.HomeInventory.Stash, i, Make.Item("knife"));
+
+            var after = Settle(profile, out var report);
+            Assert.Equal("pills", Assert.Single(after.SecurePouch.Slots).Item.TypeId);
+            Assert.Equal(new[] { "axe", "tape" }, after.HomeInventory.Stash.Slots.Skip(22).Select(s => s.Item.TypeId));
+            Assert.Equal(ItemOrigin.Standard, after.HomeInventory.Stash.Slots[22].Item.Origin);
+            Assert.Equal(24, after.HomeInventory.Stash.Capacity);
+            Assert.Equal("nail", Assert.Single(after.OverflowItems).TypeId);
+            Assert.Equal((1, 1), (report.ReclaimedIssuedCount, report.SecuredItemCount));
+            Assert.Equal(new[] { "axe", "tape", "nail" }, report.RecoveredItems.Select(l => l.TypeId));
+        }
+
+        [Theory]
+        [InlineData(RunOutcomeKind.KilledInAction)]
+        [InlineData(RunOutcomeKind.Abandoned)]
+        public void AFailedRaidDropsWhatThePouchMayNotHoldWithoutBlockingSettlement(RunOutcomeKind outcome)
+        {
+            var pouch = Make.Pouch(Make.Item("axe"), Make.Item("no_such_item"), Make.Item("torch", origin: ItemOrigin.IssuedRecovery), Make.Item("pills"));
+            var after = Settle(Raid(outcome, pouch, pouch.Clone(), pouch.Clone()), out var report);
+            Assert.Equal("pills", Assert.Single(InventoryOperations.EnumerateOwned(after)).TypeId);
+            Assert.Equal((1, 1), (report.ReclaimedIssuedCount, report.SecuredItemCount));
+        }
+
+        [Fact]
+        public void GearMovedIntoThePouchIsNotReportedLost()
+        {
+            var pills = Make.Item("pills", 3);
+            var rags = Make.Item("rag", 5);
+            var profile = Make.NewCampaign(0);
+            profile.Upgrades.SecureCaseLevel = 1;
+            InventoryOperations.SetSlot(profile.HomeInventory.Hotbar, 0, pills);
+            InventoryOperations.SetSlot(profile.HomeInventory.Hotbar, 1, rags);
+            InventoryOperations.SetSlot(profile.HomeInventory.Hotbar, 2, Make.Item("knife"));
+            profile = Make.WithRun(profile, RunOutcomeKind.KilledInAction);
+            var fewer = rags.Clone();
+            fewer.Amount = 2;
+            profile.ActiveRun.CapturedSecurePouch = Make.Pouch(pills.Clone(), fewer);
+
+            var after = Settle(profile, out var report);
+            Assert.Equal(new[] { ("rag", 3), ("knife", 1) }, report.LostItems.Select(l => (l.TypeId, l.Amount)));
+            Assert.Equal(new[] { pills.InstanceId, rags.InstanceId }, after.SecurePouch.Slots.Select(s => s.Item.InstanceId));
+        }
+
+        [Theory]
+        [InlineData(RunOutcomeKind.KilledInAction)]
+        [InlineData(RunOutcomeKind.Abandoned)]
+        public void WhatWasTakenOutOfTheDeployedPouchIsReportedLost(RunOutcomeKind outcome)
+        {
+            var kept = Make.Item("pills", 2);
+            var used = Make.Item("rag", 3);
+            var issued = Make.Item("bandages", origin: ItemOrigin.IssuedRecovery);
+            var profile = Raid(outcome, Make.Pouch(kept.Clone()), Make.Pouch(kept.Clone()), Make.Pouch(kept, used, issued));
+            InventoryOperations.SetSlot(profile.ActiveRun.DeployedLoadout.Hotbar, 0, Make.Item("knife"));
+
+            var after = Settle(profile, out var report);
+            Assert.Equal(new[] { ("knife", 1), ("rag", 3) }, report.LostItems.Select(l => (l.TypeId, l.Amount)));
+            Assert.Equal(42 + 3 * 9, report.LostKitValue);
+            Assert.Equal((69, 4), (after.CompletedRuns[0].LostKitValue, after.CompletedRuns[0].LostItemCount));
+            Assert.Equal(kept.InstanceId, Assert.Single(after.SecurePouch.Slots).Item.InstanceId);
+            Assert.Equal(0, report.ReclaimedIssuedCount); // it was not in the pouch that came back
+        }
+
+        /// <summary>Taken out and put back: it survives death, but abandoning only returns what never left.</summary>
+        [Theory]
+        [InlineData(RunOutcomeKind.KilledInAction, 0)]
+        [InlineData(RunOutcomeKind.Abandoned, 3)]
+        public void ARedepositedItemIsLostOnlyByAbandoning(RunOutcomeKind outcome, int lost)
+        {
+            var rags = Make.Item("rag", 3);
+            Settle(Raid(outcome, Make.Pouch(rags.Clone()), Make.Pouch(), Make.Pouch(rags)), out var report);
+            Assert.Equal((lost, lost * 9, 3 - lost), (report.LostItems.Sum(l => l.Amount), report.LostKitValue, report.SecuredItemCount));
+        }
+
+        [Fact]
+        public void AnItemTakenOutOfAnUncapturedPouchComesBackOnce()
+        {
+            var key = Make.Item(Key);
+            var profile = Raid(RunOutcomeKind.Extracted, null, Make.Pouch(key), Make.Pouch(key.Clone()));
+            InventoryOperations.SetSlot(profile.ActiveRun.CapturedInventory.PlayerInventory, 0, key.Clone());
+            Assert.Single(InventoryOperations.EnumerateOwned(Settle(profile, out _)));
+        }
+
+        [Fact]
+        public void AReturnedPouchNeverSharesAnIdWithTheHome()
+        {
+            var profile = Raid(RunOutcomeKind.KilledInAction, Make.Pouch(new SerializedItem { InstanceId = "same", TypeId = "rag" }), Make.Pouch(), Make.Pouch());
+            InventoryOperations.SetSlot(profile.HomeInventory.Stash, 0, new SerializedItem { InstanceId = "same", TypeId = "nail" });
+            var owned = InventoryOperations.EnumerateOwned(Settle(profile, out _)).ToList();
+            Assert.Equal(2, owned.Select(i => i.InstanceId).Distinct().Count());
+        }
+
+        [Fact]
+        public void VaultsAreReportedRecordedAndAdvanceTheirContracts()
+        {
+            var profile = Raid(RunOutcomeKind.Extracted, Make.Pouch(Make.Item("rag", 2)), Make.Pouch(), Make.Pouch());
+            profile.ActiveRun.SectorId = "silent_forest";
+            profile.ActiveRun.CapturedFacts = new CapturedRaidFacts { SectorId = "silent_forest", VaultsUnlocked = 1, VaultIdsUnlocked = { "vault_silent_forest" }, HvtDefeated = true };
+            foreach (var id in new[] { "vault_any_1", "vault_forest_1", "gate_woods_vault", "gate_woods_hvt" })
+                profile.Contracts.ActiveContracts.Add(new ContractProgressEntry { ContractId = id });
+
+            var runId = profile.ActiveRun.RunId;
+            var after = Settle(profile, out var first);
+            Assert.Equal(new[] { true, true, false, false }, after.Contracts.ActiveContracts.Select(c => c.Completed)); // the last two are for another sector
+            RaidSettlementCalculator.Settle(after, runId, _catalog, out var repeated);
+            foreach (var report in new[] { first, repeated })
+            {
+                Assert.Equal((1, 2), (report.VaultsUnlocked, report.SecuredItemCount));
+                Assert.Equal("vault_silent_forest", Assert.Single(report.VaultIdsUnlocked));
+            }
+        }
+
+        private CampaignProfile Raid(RunOutcomeKind outcome, SerializedInventory captured, SerializedInventory floor, SerializedInventory deployed)
+        {
+            var profile = Make.WithRun(Make.NewCampaign(0), outcome, outcome == RunOutcomeKind.Extracted ? new LoadoutSnapshot() : null);
+            profile.ActiveRun.CapturedSecurePouch = captured;
+            profile.ActiveRun.SecurePouchFloor = floor;
+            profile.ActiveRun.DeployedSecurePouch = deployed;
+            return profile;
+        }
+
+        private CampaignProfile Settle(CampaignProfile profile, out RaidSummaryReport report)
+        {
+            return RaidSettlementCalculator.Settle(profile, profile.ActiveRun.RunId, _catalog, out report);
+        }
+    }
+
     public class TradeTests
     {
         private readonly ContentCatalog _catalog = Content.Load();

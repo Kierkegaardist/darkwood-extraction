@@ -266,12 +266,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 var definition = ContractText.Definition(entry);
                 string title = (definition != null ? definition.Title : entry.ContractId).ToUpperInvariant();
+                bool priority = definition != null && definition.OneTime;
                 string reason;
                 bool ready = ContractText.CanTurnIn(profile, entry, out reason);
                 int progress = ContractText.Progress(profile, entry, ready);
 
                 var row = SovietUiStyle.CreateRow(_rows, 190f, SovietUiStyle.Alpha(SovietUiStyle.Ink, 0.06f));
-                AddText(row, title, 22, SovietUiStyle.Ink, FontStyle.Bold, 16f, 10f, 880f, 30f);
+                AddText(row, title, 22, SovietUiStyle.Ink, FontStyle.Bold, 16f, 10f, priority ? 640f : 880f, 30f);
+                if (priority)
+                    AddText(row, "[PRIORITY / GATE]", 20, SovietUiStyle.Crimson, FontStyle.Bold, 676f, 11f, 240f, 28f);
                 AddText(row, definition != null ? definition.Description : ContractText.Objective(entry), 17, SovietUiStyle.InkFaded, FontStyle.Normal, 16f, 42f, 880f, 24f);
 
                 var bar = SovietUiStyle.CreateProgressBar("Progress", row, SovietUiStyle.Charcoal, ready ? SovietUiStyle.Olive : SovietUiStyle.Amber);
@@ -287,7 +290,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 AddButton(row, "[TURN IN]", SovietUiStyle.Olive, SovietUiStyle.Manila, ready, 940f, 24f, 250f, 62f,
                     () => Request(c => c.RequestTurnInContract(instanceId), p => HasContract(p, instanceId), "CONTRACT CLOSED: " + title, "TURN-IN REFUSED"));
                 // A finished contract is a reward waiting to be collected, so it cannot be thrown away.
-                AddButton(row, "[REROLL (" + rerollCost + " CR)]", SovietUiStyle.Newsprint, SovietUiStyle.Ink, !entry.Completed && profile.Credits >= rerollCost, 940f, 106f, 250f, 50f,
+                // Priority contracts gate the campaign and come straight back, so they cannot be either.
+                AddButton(row, "[REROLL (" + rerollCost + " CR)]", SovietUiStyle.Newsprint, SovietUiStyle.Ink, !priority && !entry.Completed && profile.Credits >= rerollCost, 940f, 106f, 250f, 50f,
                     () => Request(c => c.RequestRerollContract(instanceId), p => HasContract(p, instanceId), "CONTRACT REPLACED (-" + rerollCost + " CR)", "REROLL REFUSED"));
             }
         }
@@ -336,7 +340,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var next = level >= definition.MaxLevel ? null : FindLevel(definition, level + 1);
             string name = definition.DisplayName.ToUpperInvariant();
 
-            // Five stations fill the list exactly, without scrolling.
+            // Five stations fill the list; the sixth is reached by scrolling.
             var row = SovietUiStyle.CreateRow(_rows, 116f, SovietUiStyle.Alpha(SovietUiStyle.Ink, 0.06f));
             AddText(row, name, 20, SovietUiStyle.Ink, FontStyle.Bold, 14f, 8f, 440f, 26f);
             AddText(row, "LV " + level + " / " + definition.MaxLevel, 18, SovietUiStyle.Olive, FontStyle.Bold, 470f, 9f, 180f, 24f);

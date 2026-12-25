@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
+using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
@@ -24,7 +25,8 @@ namespace DarkwoodExtraction.Plugin.Raid
     public sealed class EncounterDirector : IEncounterDirector
     {
         private const int SeedSalt = 0x454E4354;
-        private const string HvtOwner = "hvt";
+        private const int HvtKeySeedSalt = 0x4856544B;
+        internal const string HvtOwner = "hvt";
         private const float SectorInset = -150f;
         private const float MinPatrolDistanceFromSpawn = 1300f;
         private const float MinGroupSeparation = 1300f;
@@ -40,7 +42,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float MinHvtDistanceFromExtracts = 500f;
         private const int HvtPostsPerLandmark = 3;
         private const int DeepSectorTriesPerRing = 6;
-        private const string DeepSectorName = "DEEP SECTOR";
+        internal const string DeepSectorName = "DEEP SECTOR";
 
         /// <summary>Outer radii for the last-resort search, near to far, so small sectors do not waste their attempts.</summary>
         private static readonly float[] DeepSectorRings = { 3000f, 6000f, 14000f };
@@ -51,7 +53,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Character.init runs a frame after spawning and has to finish before the world grid may hide it.</summary>
         private const float CullingDelaySeconds = 1f;
 
-        private static readonly string[] CompassNames =
+        internal static readonly string[] CompassNames =
         {
             "NORTH", "NORTH-EAST", "EAST", "SOUTH-EAST", "SOUTH", "SOUTH-WEST", "WEST", "NORTH-WEST"
         };
@@ -74,6 +76,11 @@ namespace DarkwoodExtraction.Plugin.Raid
         private long _sessionId;
         private int _nextSpawnNumber;
         private float _cullingTimer;
+        private bool _hasHvtPosition;
+        private Vector3 _hvtPosition;
+
+        /// <summary>Separate from _rng, so the key roll never shifts an encounter. Null once the roll was made.</summary>
+        private System.Random _hvtKeyRng;
 
         public EncounterDirector(IRaidDropService dropService, IDiagnosticsService diagnostics)
         {
@@ -94,12 +101,13 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// </summary>
         internal string HvtLandmarkId { get; private set; } = string.Empty;
 
+        /// <summary>The boss's actual post, not its landmark. For placement only; the player is never told.</summary>
         public bool TryGetHvtPosition(out float x, out float y, out float z)
         {
-            x = 0f;
-            y = 0f;
-            z = 0f;
-            return false;
+            x = _hvtPosition.x;
+            y = _hvtPosition.y;
+            z = _hvtPosition.z;
+            return _hasHvtPosition;
         }
 
         public int ActiveDaytimeCount
@@ -128,6 +136,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _raid = raid;
             _sector = sector;
             _rng = new System.Random(worldSeed ^ SeedSalt);
+            _hvtKeyRng = new System.Random(worldSeed ^ HvtKeySeedSalt);
             CapturedFacts.SectorId = raid.SectorId ?? string.Empty;
             HvtPlaced = raid.HvtBoss == null || !raid.HvtBoss.Enabled;
 
@@ -197,6 +206,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             _raid = null;
             _sector = null;
             _rng = null;
+            _hvtKeyRng = null;
+            _hasHvtPosition = false;
+            _hvtPosition = Vector3.zero;
             _sessionId = 0;
             _nextSpawnNumber = 0;
             _cullingTimer = 0f;
@@ -229,6 +241,35 @@ namespace DarkwoodExtraction.Plugin.Raid
                 CapturedFacts.HvtDefeated = true;
                 CapturedFacts.HvtName = identity.HvtName;
             }
+        }
+
+        /// <summary>
+        /// Rolls once per raid whether the dead boss carried a vault key, and puts it into its salvage pouch. One draw
+        /// decides between this sector's key, the next sector's and none, so there is never more than one.
+        /// </summary>
+        internal void TryDropHvtKey(RaidEncounterIdentity identity)
+        {
+            if (identity == null || !identity.IsHvt || _raid == null || identity.SessionGenerationId != _sessionId || _hvtKeyRng == null)
+                return;
+
+            double roll = _hvtKeyRng.NextDouble();
+            _hvtKeyRng = null;
+            KeyDropConfig keys = _raid.KeyDrops;
+            if (keys == null)
+                return;
+
+            float ownChance = Mathf.Max(0f, keys.HvtOwnKeyChance);
+            string typeId = roll < ownChance ? keys.OwnSectorKeyTypeId
+                : roll < ownChance + Mathf.Max(0f, keys.HvtNextKeyChance) ? keys.NextSectorKeyTypeId
+                : string.Empty;
+            if (string.IsNullOrEmpty(typeId))
+                return;
+
+            EncounterDropService drops = _drops as EncounterDropService;
+            if (drops != null && drops.TryAddBonusItemToLastPouch(identity.SpawnId, typeId))
+                _diagnostics?.LogInfo("Encounters: " + identity.HvtName + " dropped '" + typeId + "'.");
+            else
+                _diagnostics?.LogWarning("Encounters: key '" + typeId + "' of " + identity.HvtName + " could not be placed.");
         }
 
         /// <summary>Credits a native enemy, one without an identity, that the player killed. Counts each only once.</summary>
@@ -282,7 +323,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     HvtLandmarkId = landmark;
                     if (!shared && reservations != null && !reservations.TryReserve(landmark, HvtOwner))
                         _diagnostics?.LogWarning("Encounters: landmark " + landmark + " could not be reserved for the boss.");
-                    FinishHvt(config, boss, post, DescribeLandmark(landmark, landmarkPosition), landmarkPosition, spawn, sites,
+                    FinishHvt(config, boss, post, DescribeLandmark(_sector, landmark, landmarkPosition), landmarkPosition, spawn, sites,
                         landmark + (shared ? " (shared)" : string.Empty));
                     return;
                 }
@@ -330,6 +371,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private void FinishHvt(
             HvtBossConfig config, Character boss, Vector3 post, string area, Vector3 areaPosition, Vector3 spawn, List<GroupSite> sites, string placement)
         {
+            _hasHvtPosition = true;
+            _hvtPosition = post;
             ArmedScavConfigurator.ApplyStatMultipliers(boss, config.HealthMultiplier, config.DamageMultiplier);
             RaidEncounterIdentity identity = boss.GetComponent<RaidEncounterIdentity>();
             identity.IsHvt = true;
@@ -407,11 +450,11 @@ namespace DarkwoodExtraction.Plugin.Raid
             HvtIntel.CardinalHint = CompassNames[octant];
         }
 
-        private string DescribeLandmark(string landmark, Vector3 landmarkPosition)
+        internal static string DescribeLandmark(ISectorContainment sector, string landmark, Vector3 landmarkPosition)
         {
             // The sector lists landmarks under their localised names, so match by position to translate the id.
             List<(string Name, float X, float Y, float Z)> named;
-            if (_sector.TryGetDistantLandmarkPositions(landmarkPosition.x, landmarkPosition.z, 0f, out named))
+            if (sector.TryGetDistantLandmarkPositions(landmarkPosition.x, landmarkPosition.z, 0f, out named))
             {
                 foreach ((string Name, float X, float Y, float Z) entry in named)
                 {

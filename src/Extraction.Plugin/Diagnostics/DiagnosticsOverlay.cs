@@ -1,5 +1,8 @@
 using System;
+using System.Linq;
 using System.Text;
+using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 
@@ -92,7 +95,9 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
                     .Append("   Revision ").Append(profile != null ? profile.CampaignRevision.ToString() : "-")
                     .AppendLine();
                 sb.Append("Phase ").Append(c.Phase).Append("   Ledger ")
-                    .AppendLine(run != null ? run.Status.ToString() : "-");
+                    .Append(run != null ? run.Status.ToString() : "-")
+                    .Append(run != null && run.CheckpointMirrorPending ? "  [MIRROR PENDING]" : string.Empty)
+                    .AppendLine();
                 sb.Append("Light ").Append(c.LightPhase).Append("   Extraction ").Append(c.ExtractionPhase)
                     .Append("   Player ").Append(c.PlayerPhase).AppendLine();
 
@@ -111,7 +116,22 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
                         .Append("/M").Append(u.MedStationLevel)
                         .Append("/W").Append(u.WorkbenchLevel)
                         .Append("/S").Append(u.SmugglerStashLevel)
-                        .Append("   Overflow ").AppendLine(profile.OverflowItems != null ? profile.OverflowItems.Count.ToString() : "0");
+                        .Append("/C").Append(u.SecureCaseLevel)
+                        .Append("   Overflow ").Append(profile.OverflowItems != null ? profile.OverflowItems.Count.ToString() : "0")
+                        .Append("   Flags ").AppendLine(profile.UnlockedFlags != null ? profile.UnlockedFlags.Count.ToString() : "0");
+                }
+
+                var pouch = PluginServices.SecurePouch;
+                if (pouch != null)
+                {
+                    var used = InventoryOperations.EnumerateItems(pouch.CurrentSnapshot).Count();
+                    sb.Append("Pouch ").Append(used).Append('/').Append(pouch.Capacity);
+                    if (pouch.IsFrozen)
+                        sb.Append(" [FROZEN]");
+                    else if (pouch.IsChannelActive)
+                        sb.Append(" [").Append(pouch.ActiveChannelKind).Append(' ')
+                            .Append((pouch.ChannelProgress01 * 100f).ToString("0")).Append("%]");
+                    sb.AppendLine();
                 }
 
                 if (c.Phase == DarkwoodExtraction.Domain.Raids.SessionPhase.InRaid)
@@ -125,6 +145,24 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
                         sb.Append(hvt.BossName).Append(hvt.Defeated ? " [DOWN]" : " [" + hvt.CardinalHint + "]");
                     else
                         sb.Append("-");
+                    sb.AppendLine();
+
+                    var vault = PluginServices.Vaults?.HudState;
+                    sb.Append("Vault ");
+                    if (vault != null && vault.Present)
+                    {
+                        sb.Append(vault.DisplayName).Append(" [").Append(vault.State).Append("]");
+                        if (vault.KeyInSecurePouch)
+                            sb.Append(" (key in pouch)");
+                        else if (vault.PlayerHasKey)
+                            sb.Append(" (key carried)");
+                        else
+                            sb.Append(" (no key)");
+                    }
+                    else
+                    {
+                        sb.Append(VaultLifecycleState.NotPresent);
+                    }
                     sb.AppendLine();
                 }
 
@@ -165,9 +203,11 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
             sb.Append("Save isolation ").Append(PluginServices.SaveIsolationVerified ? "OK" : "NOT VERIFIED")
                 .Append("   Fallback hideout ").Append(world != null && world.UsingFallbackHideout ? "yes" : "no")
                 .AppendLine();
-            sb.Append("Input owner ").AppendLine(string.IsNullOrEmpty(PluginServices.InputGate?.CurrentOwner)
-                ? "-"
-                : PluginServices.InputGate.CurrentOwner);
+            var gate = PluginServices.InputGate;
+            sb.Append("Input owner ").Append(string.IsNullOrEmpty(gate?.CurrentOwner) ? "-" : gate.CurrentOwner);
+            if (gate != null && gate.IsModalActive)
+                sb.Append("   Policy ").Append(gate.ActivePolicy);
+            sb.AppendLine();
 
             var diagnostics = PluginServices.Diagnostics;
             if (diagnostics == null)

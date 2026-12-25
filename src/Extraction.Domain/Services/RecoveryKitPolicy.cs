@@ -15,9 +15,8 @@ namespace DarkwoodExtraction.Domain.Services
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             if (catalog == null) throw new ArgumentNullException(nameof(catalog));
 
-            var overflowValue = (profile.OverflowItems ?? new List<SerializedItem>())
+            var totalLiquidatable = InventoryOperations.EnumerateOwned(profile)
                 .Sum(i => (long)EconomyCalculator.GetStackSellValue(i, catalog));
-            var totalLiquidatable = (long)EconomyCalculator.ComputeLiquidatableValue(profile.HomeInventory, catalog) + overflowValue;
 
             var result = new RecoveryEligibilityResult
             {
@@ -50,10 +49,8 @@ namespace DarkwoodExtraction.Domain.Services
             var kitId = profile.ActiveRecoveryKitId;
             if (profile.ActiveRun != null && !string.IsNullOrEmpty(kitId))
                 return true;
-            var allItems = InventoryOperations.EnumerateItems(profile.HomeInventory)
-                .Concat(profile.OverflowItems ?? Enumerable.Empty<SerializedItem>());
-            return allItems.Any(i => i != null && (InventoryOperations.IsIssued(i)
-                || (!string.IsNullOrEmpty(kitId) && string.Equals(i.IssuedKitId, kitId, StringComparison.Ordinal))));
+            return InventoryOperations.EnumerateOwned(profile).Any(i => InventoryOperations.IsIssued(i)
+                || (!string.IsNullOrEmpty(kitId) && string.Equals(i.IssuedKitId, kitId, StringComparison.Ordinal)));
         }
 
         /// <summary>Forgets a kit that has no items left. Changes the given profile.</summary>

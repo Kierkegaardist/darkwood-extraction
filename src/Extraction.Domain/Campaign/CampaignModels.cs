@@ -379,7 +379,7 @@ namespace DarkwoodExtraction.Domain.Campaign
 
     public sealed class CampaignProfile
     {
-        public const int CurrentSchemaVersion = 2;
+        public const int CurrentSchemaVersion = 3;
         public const int TargetMilestone3SchemaVersion = 3;
 
         public int SchemaVersion { get; set; } = CurrentSchemaVersion;

@@ -22,6 +22,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private SessionPhase _shownPhase;
         private bool _retry;
         private bool _actionRequested;
+        private bool _abandonRequested;
         private float _nextActionAt;
         private float _nextHoldAt;
         private string _text = string.Empty;
@@ -85,13 +86,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || UiInput.PadDown("A"))
                 _actionRequested = true;
-            if (!_actionRequested)
+            if (!_actionRequested && !_abandonRequested)
                 return;
+            bool abandon = _abandonRequested;
             _actionRequested = false;
+            _abandonRequested = false;
             if (Time.unscaledTime < _nextActionAt)
                 return;
             _nextActionAt = Time.unscaledTime + ClickCooldown;
-            Act();
+            if (abandon)
+                AbandonActivation();
+            else
+                Act();
         }
 
         private void OnGUI()
@@ -108,8 +114,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 GUI.Box(area, GUIContent.none);
                 GUI.Box(area, GUIContent.none);
                 GUI.Label(new Rect(area.x + 30f, area.y + 24f, area.width - 60f, 250f), _text);
-                if (GUI.Button(new Rect(area.x + 170f, area.yMax - 80f, 300f, 50f), _retry ? "[RETRY SAVE]" : "[RETURN TO HIDEOUT]"))
+                bool canAbandon = _retry && (PluginServices.Coordinator as RaidCoordinator)?.ActivationMirrorPending == true;
+                if (canAbandon)
+                {
+                    if (GUI.Button(new Rect(area.x + 40f, area.yMax - 80f, 260f, 50f), "[RETRY SAVE]"))
+                        _actionRequested = true;
+                    if (GUI.Button(new Rect(area.x + 340f, area.yMax - 80f, 260f, 50f), "[ABANDON RAID]"))
+                        _abandonRequested = true;
+                }
+                else if (GUI.Button(new Rect(area.x + 170f, area.yMax - 80f, 300f, 50f), _retry ? "[RETRY SAVE]" : "[RETURN TO HIDEOUT]"))
+                {
                     _actionRequested = true;
+                }
             }
             finally
             {
@@ -134,6 +150,22 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 _text += "\n" + ex.Message;
                 _diagnostics?.LogError("[EmergencyDebrief] Action failed: " + ex);
+            }
+        }
+
+        private void AbandonActivation()
+        {
+            var coordinator = PluginServices.Coordinator as RaidCoordinator;
+            if (coordinator == null)
+                return;
+            try
+            {
+                coordinator.AbandonActivationMirrorWait();
+            }
+            catch (Exception ex)
+            {
+                _text += "\n" + ex.Message;
+                _diagnostics?.LogError("[EmergencyDebrief] Abandon failed: " + ex);
             }
         }
 

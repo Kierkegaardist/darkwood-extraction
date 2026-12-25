@@ -110,6 +110,8 @@ namespace DarkwoodExtraction.Domain.Services
             CheckOtherIds(catalog, issues);
             CheckOffers(catalog, issues);
             CheckRecipes(catalog, issues);
+            CheckVaultsAndKeys(catalog, issues);
+            CheckFlagGraph(catalog, issues);
             return issues;
         }
 
@@ -208,6 +210,157 @@ namespace DarkwoodExtraction.Domain.Services
 
             if (!model.Converged)
                 Add(issues, "RecipeCycle", "Whitelisted recipes form a loop that keeps creating value.", 0);
+        }
+
+        /// <summary>
+        /// Vaults and their keys. A key that is for sale must cost more than the best vault it can open, taken as a
+        /// hard upper bound rather than an average: every guaranteed item plus the most valuable rolls, all at their
+        /// largest amount, fully loaded and undamaged.
+        /// </summary>
+        private static void CheckVaultsAndKeys(ContentCatalog catalog, List<EconomyValidationIssue> issues)
+        {
+            var model = new ValueModel(catalog);
+            var vaultByKey = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var raid in Raids(catalog))
+            {
+                CheckKeyDrops(raid, catalog, issues);
+                var vault = raid.Vault;
+                if (vault == null || !vault.Enabled)
+                    continue;
+
+                var where = $"raids.json '{raid.SectorId}' vault";
+                var key = catalog.FindItem(vault.KeyTypeId);
+                if (key == null || !IsKey(catalog, vault.KeyTypeId))
+                    Add(issues, "VaultKeyId", $"{where} needs '{vault.KeyTypeId}', which is not a known key.", 0);
+                else if (key.MaxStack != 1)
+                    Add(issues, "VaultKeyId", $"{where} key '{vault.KeyTypeId}' must not stack.", 0);
+                if (!string.IsNullOrEmpty(vault.KeyTypeId))
+                {
+                    if (vaultByKey.TryGetValue(vault.KeyTypeId, out var other))
+                        Add(issues, "VaultKeyId", $"{where} shares key '{vault.KeyTypeId}' with '{other}'.", 0);
+                    else
+                        vaultByKey[vault.KeyTypeId] = raid.SectorId;
+                }
+
+                var tier = (catalog.Loot?.Tiers ?? new List<LootTierConfig>())
+                    .FirstOrDefault(t => t != null && string.Equals(t.TierId, vault.LootTierId, StringComparison.Ordinal));
+                var entries = (tier?.Entries ?? new List<LootEntryConfig>()).Where(e => e != null).ToList();
+                if (entries.Count == 0)
+                    Add(issues, "VaultLootTier", $"{where} loot tier '{vault.LootTierId}' is missing or empty.", 0);
+
+                var guaranteed = (vault.GuaranteedItems ?? new List<VaultGuaranteedDropSpec>()).Where(g => g != null).ToList();
+                foreach (var spec in guaranteed.Where(g => catalog.FindItem(g.TypeId) == null))
+                    Add(issues, "ItemId", $"{where} guarantees unknown item '{spec.TypeId}'.", 0);
+                foreach (var typeId in entries.Select(e => e.TypeId).Concat(guaranteed.Select(g => g.TypeId)).Where(id => IsKey(catalog, id)).Distinct())
+                    Add(issues, "VaultYieldsKey", $"{where} can contain key '{typeId}'.", 0);
+
+                var price = model.CheapestOffer(vault.KeyTypeId);
+                if (double.IsInfinity(price))
+                    continue; // only found, never bought
+                var worth = guaranteed.Sum(g => model.BestWorth(g.TypeId, g.MaxAmmo) * Math.Max(g.MinAmount, g.MaxAmount))
+                    + entries.Select(e => model.BestWorth(e.TypeId, e.MaxAmmo) * Math.Max(e.MinAmount, e.MaxAmount))
+                        .OrderByDescending(v => v)
+                        .Take(Math.Max(0, Math.Max(tier?.MinRolls ?? 0, tier?.MaxRolls ?? 0)))
+                        .Sum();
+                if (worth >= price - Epsilon)
+                    Add(issues, "VaultKeyResale", $"Key '{vault.KeyTypeId}' costs {price:0.##}, but its vault can hold {worth:0.##} credits of goods.", worth - price);
+            }
+
+            foreach (var recipe in Recipes(catalog))
+            {
+                var used = new[] { recipe.OutputTypeId }.Concat(Ingredients(recipe).Select(i => i.TypeId)).Concat(Secondary(recipe).Select(o => o.TypeId));
+                foreach (var typeId in used.Where(id => IsKey(catalog, id)).Distinct())
+                    Add(issues, "KeyRecipe", $"Recipe '{recipe.OutputTypeId}' uses or makes key '{typeId}'.", 0);
+            }
+
+            foreach (var contract in Contracts(catalog))
+            {
+                var hasBonus = contract.BonusItemAmount > 0 && !string.IsNullOrEmpty(contract.BonusItemTypeId);
+                if (hasBonus && !contract.OneTime && IsKey(catalog, contract.BonusItemTypeId))
+                    Add(issues, "KeyBonusRepeatable", $"Repeatable contract '{contract.ContractId}' hands out key '{contract.BonusItemTypeId}'.", 0);
+
+                if (contract.Kind != ContractObjectiveKind.DeliverItems || !IsKey(catalog, contract.TargetItemTypeId))
+                    continue;
+                var cost = model.CheapestOffer(contract.TargetItemTypeId) * Math.Max(1, contract.TargetCount);
+                var reward = Math.Max(0, contract.RewardCredits)
+                    + (hasBonus ? model.BestWorth(contract.BonusItemTypeId, 0) * contract.BonusItemAmount : 0);
+                if (!double.IsInfinity(cost) && reward >= cost - Epsilon)
+                    Add(issues, "KeyContractResale", $"Contract '{contract.ContractId}' pays {reward:0.##} for a key that costs {cost:0.##}.", reward - cost);
+            }
+        }
+
+        private static void CheckKeyDrops(RaidDefinition raid, ContentCatalog catalog, List<EconomyValidationIssue> issues)
+        {
+            var drops = raid.KeyDrops;
+            if (drops == null)
+                return;
+            var where = $"raids.json '{raid.SectorId}' keyDrops";
+            foreach (var chance in new Dictionary<string, float>
+            {
+                ["hvtOwnKeyChance"] = drops.HvtOwnKeyChance,
+                ["hvtNextKeyChance"] = drops.HvtNextKeyChance,
+                ["lastTransmissionOwnKeyChance"] = drops.LastTransmissionOwnKeyChance,
+                ["highValueContainerOwnKeyChance"] = drops.HighValueContainerOwnKeyChance
+            })
+            {
+                if (!(chance.Value >= 0f && chance.Value <= 1f)) // also true for NaN
+                    Add(issues, "KeyDropChance", $"{where} {chance.Key} is {chance.Value}, not between 0 and 1.", 0);
+            }
+            // The HVT makes a single roll for both keys.
+            if ((double)drops.HvtOwnKeyChance + drops.HvtNextKeyChance > 1.0 + Epsilon)
+                Add(issues, "KeyDropChance", $"{where} HVT chances add up to more than 1.", 0);
+            foreach (var typeId in new[] { drops.OwnSectorKeyTypeId, drops.NextSectorKeyTypeId })
+            {
+                // Empty means that the sector drops no such key.
+                if (!string.IsNullOrEmpty(typeId) && !IsKey(catalog, typeId))
+                    Add(issues, "KeyDropChance", $"{where} references '{typeId}', which is not a known key.", 0);
+            }
+        }
+
+        /// <summary>Every campaign flag that something waits for must be obtainable, in some order.</summary>
+        private static void CheckFlagGraph(ContentCatalog catalog, List<EconomyValidationIssue> issues)
+        {
+            var contracts = Contracts(catalog).ToList();
+            foreach (var contract in contracts.Where(c => c.OneTime && string.IsNullOrEmpty(c.GrantsFlag)))
+                Add(issues, "FlagGraph", $"One-time contract '{contract.ContractId}' grants no flag, so it would never end.", 0);
+
+            var granted = new HashSet<string>(contracts.Select(c => c.GrantsFlag).Where(f => !string.IsNullOrEmpty(f)), StringComparer.Ordinal);
+            foreach (var contract in contracts)
+            {
+                foreach (var flag in Flags(contract.RequiredFlags).Where(f => !granted.Contains(f)))
+                    Add(issues, "FlagGraph", $"Contract '{contract.ContractId}' requires flag '{flag}', which nothing grants.", 0);
+            }
+            foreach (var raid in Raids(catalog))
+            {
+                foreach (var flag in Flags(raid.UnlockRequiredFlags).Where(f => !granted.Contains(f)))
+                    Add(issues, "FlagGraph", $"Sector '{raid.SectorId}' requires flag '{flag}', which nothing grants.", 0);
+            }
+
+            // Settle contracts whose flags come only from settled ones. Whatever is left waits for itself.
+            var open = contracts.ToList();
+            while (true)
+            {
+                var pending = new HashSet<string>(open.Select(c => c.GrantsFlag ?? string.Empty), StringComparer.Ordinal);
+                if (open.RemoveAll(c => !Needs(c).Any(pending.Contains)) == 0)
+                    break;
+            }
+            if (open.Count > 0)
+                Add(issues, "FlagGraph", $"Contracts wait for each other's flags: {string.Join(", ", open.Select(c => c.ContractId))}.", 0);
+
+            // A contract tied to a sector also needs whatever opens that sector.
+            IEnumerable<string> Needs(ContractDefinition contract)
+            {
+                var sector = string.IsNullOrEmpty(contract.SectorId) ? null
+                    : Raids(catalog).FirstOrDefault(r => string.Equals(r.SectorId, contract.SectorId, StringComparison.OrdinalIgnoreCase));
+                return Flags(contract.RequiredFlags).Concat(Flags(sector?.UnlockRequiredFlags));
+            }
+
+            IEnumerable<string> Flags(List<string> flags) => (flags ?? new List<string>()).Where(f => !string.IsNullOrEmpty(f));
+        }
+
+        private static bool IsKey(ContentCatalog catalog, string typeId)
+        {
+            return string.Equals(catalog.FindItem(typeId)?.Category, "key", StringComparison.OrdinalIgnoreCase);
         }
 
         private static void CheckItemIds(ContentCatalog catalog, List<EconomyValidationIssue> issues)
@@ -416,6 +569,18 @@ namespace DarkwoodExtraction.Domain.Services
                 var income = CraftedSellValue(recipe.OutputTypeId, recipe.InitialAmmo) * recipe.OutputAmount
                     + Secondary(recipe).Sum(o => CraftedSellValue(o.TypeId, o.InitialAmmo) * o.Amount);
                 return income - Ingredients(recipe).Sum(i => Expense(BuyCost(i.TypeId), i));
+            }
+
+            /// <summary>Lowest price per unit over all offers; infinity when nobody sells the item.</summary>
+            public double CheapestOffer(string typeId)
+            {
+                return BuyCost(typeId);
+            }
+
+            /// <summary>The most one undamaged, fully loaded unit brings in, sold directly or crafted onward.</summary>
+            public double BestWorth(string typeId, int ammo)
+            {
+                return Worth(typeId, ammo);
             }
 
             private bool Relax(RecipeWhitelistEntry recipe)

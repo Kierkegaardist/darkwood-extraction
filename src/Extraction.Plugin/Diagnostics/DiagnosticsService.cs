@@ -112,6 +112,17 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
             CheckItems(database, "raids.json shortcut consumables", (catalog.Raids?.Raids).OrEmpty()
                 .Where(r => r.ShortcutExtract != null)
                 .SelectMany(r => r.ShortcutExtract.AcceptedConsumables.OrEmpty()));
+            CheckItems(database, "raids.json vault keys", (catalog.Raids?.Raids).OrEmpty()
+                .Where(r => r.Vault != null && r.Vault.Enabled)
+                .Select(r => r.Vault.KeyTypeId));
+            CheckItems(database, "raids.json vault guaranteed items", (catalog.Raids?.Raids).OrEmpty()
+                .Where(r => r.Vault != null && r.Vault.Enabled)
+                .SelectMany(r => r.Vault.GuaranteedItems.OrEmpty())
+                .Select(g => g.TypeId));
+            CheckItems(database, "raids.json key drops", (catalog.Raids?.Raids).OrEmpty()
+                .Where(r => r.KeyDrops != null)
+                .SelectMany(r => new[] { r.KeyDrops.OwnSectorKeyTypeId, r.KeyDrops.NextSectorKeyTypeId })
+                .Where(id => !string.IsNullOrEmpty(id)));
             CheckItems(database, "loot.json", (catalog.Loot?.Tiers).OrEmpty()
                 .SelectMany(t => t.Entries.OrEmpty()).Select(e => e.TypeId));
             CheckItems(database, "recipes_whitelist.json", (catalog.Recipes?.Recipes).OrEmpty().SelectMany(RecipeIds));
@@ -128,7 +139,8 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
             Report("runtime prefabs", new[]
             {
                 "Prefabs/FX/BulletPistol",
-                "Prefabs/Additional_Items/Cottage/backpack_01"
+                "Prefabs/Additional_Items/Cottage/backpack_01",
+                "Prefabs/Objects/safeFloor_01"
             }, PrefabPathExists);
             return true;
         }

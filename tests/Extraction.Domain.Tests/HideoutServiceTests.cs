@@ -123,6 +123,25 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(string.Empty, SectorUnlockPolicy.FormatRequirement(_catalog.FindRaid("dry_meadow")));
             Assert.Equal(string.Empty, SectorUnlockPolicy.FormatRequirement(null));
         }
+
+        [Fact]
+        public void AChapterTwoSectorAlsoNeedsItsCampaignFlag()
+        {
+            var swamp = new RaidDefinition { SectorId = "swamp", UnlockMinStanding = 8, UnlockRequiredFlags = { "chapter2_swamp_key" } };
+            var profile = new CampaignProfile { Standing = 8 };
+            Assert.False(SectorUnlockPolicy.IsUnlocked(profile, swamp));
+            profile.UnlockedFlags.Add("chapter2_swamp_key");
+            Assert.True(SectorUnlockPolicy.IsUnlocked(profile, swamp));
+            profile.Standing = 7;
+            Assert.False(SectorUnlockPolicy.IsUnlocked(profile, swamp));
+            Assert.Equal("REQUIRES STANDING 8 AND CHAPTER2 SWAMP KEY", SectorUnlockPolicy.FormatRequirement(swamp));
+
+            swamp.UnlockMinStanding = 0; // the flag alone still locks it
+            Assert.True(SectorUnlockPolicy.IsUnlocked(profile, swamp));
+            Assert.False(SectorUnlockPolicy.IsUnlocked(new CampaignProfile(), swamp));
+            Assert.False(SectorUnlockPolicy.IsUnlocked(null, swamp));
+            Assert.Equal("REQUIRES CHAPTER2 SWAMP KEY", SectorUnlockPolicy.FormatRequirement(swamp));
+        }
     }
 
     public class HideoutUpgradeTests
@@ -135,7 +154,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var profile = Make.NewCampaign(1000);
             profile.Upgrades.WorkbenchLevel = 0;
             var service = Service(profile, out _);
-            Assert.Equal(5, service.GetDefinitions().Count);
+            Assert.Equal(6, service.GetDefinitions().Count);
             Assert.Equal(1, service.GetCurrentLevel(profile, "workbench"));
             Assert.Equal(0, service.GetCurrentLevel(profile, "pack_rig"));
             Assert.False(service.CanUpgrade(profile, "nothing", out _));
@@ -165,6 +184,27 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal((54, 18, 6), (home.Stash.Capacity, home.PlayerInventory.Capacity, home.Hotbar.Capacity));
             var spent = _catalog.Upgrades.Upgrades.SelectMany(u => u.Levels).Sum(l => l.Credits);
             Assert.Equal(100000 - spent, profile.Credits);
+        }
+
+        [Fact]
+        public void TheSecureCaseAddsASecondProtectedSlot()
+        {
+            var profile = Make.NewCampaign(600);
+            Give(profile.HomeInventory.Stash, "toolbox", 1);
+            Give(profile.HomeInventory.Stash, "fabric", 1);
+            Give(profile.HomeInventory.Stash, "fabric", 1);
+            Give(profile.HomeInventory.Stash, "tape", 1);
+            var service = Service(profile, out var store);
+            Assert.Equal(1, service.ResolveCapacityPlan(profile).SecurePouchSlots);
+            Assert.False(service.CanUpgrade(profile, "secure_case", out var reason));
+            Assert.Contains("1/2", reason);
+
+            Give(store.Current.HomeInventory.Stash, "tape", 1);
+            var result = service.PurchaseUpgrade("secure_case");
+            Assert.True(result.Success, result.Message);
+            Assert.Equal((0, 1), (store.Current.Credits, store.Current.Upgrades.SecureCaseLevel));
+            Assert.Equal(2, service.ResolveCapacityPlan(store.Current).SecurePouchSlots);
+            Assert.False(service.CanUpgrade(store.Current, "secure_case", out _));
         }
 
         [Fact]
@@ -548,6 +588,95 @@ namespace DarkwoodExtraction.Domain.Tests
                 unlockedOffered.UnionWith(unlocked.Contracts.ActiveContracts.Select(c => c.ContractId));
             }
             Assert.Contains("extract_woods_1", unlockedOffered);
+        }
+
+        [Fact]
+        public void ThePriorityContractAlwaysGetsTheNextFreeSlot()
+        {
+            for (var seed = 0; seed < 50; seed++)
+            {
+                var profile = WoodsVeteran();
+                profile.Contracts.RerollSeed = seed;
+                Service(profile, out _).EnsureContractsPopulated(profile);
+                Assert.Equal("gate_woods_hvt", profile.Contracts.ActiveContracts[0].ContractId);
+                Assert.DoesNotContain(profile.Contracts.ActiveContracts, c => c.ContractId == "gate_woods_vault");
+            }
+
+            // On a full board it waits for the next slot, whether that opens by a turn-in or a reroll.
+            foreach (var reroll in new[] { false, true })
+            {
+                var profile = WoodsVeteran("kill_any_3", "kill_hvt_1", "transmission_1");
+                profile.Credits = 25;
+                profile.Contracts.ActiveContracts[1].Progress = reroll ? 0 : 1;
+                var service = Service(profile, out var store);
+                service.EnsureContractsPopulated(profile);
+                Assert.DoesNotContain(profile.Contracts.ActiveContracts, c => c.ContractId == "gate_woods_hvt");
+                var id = profile.Contracts.ActiveContracts[1].InstanceId;
+                Assert.True((reroll ? service.RerollContract(id) : service.TurnInContract(id)).Success);
+                Assert.Equal("gate_woods_hvt", store.Current.Contracts.ActiveContracts[1].ContractId);
+            }
+        }
+
+        [Theory]
+        [InlineData(4, 2)]
+        [InlineData(5, 1)] // Old Woods itself is still closed
+        public void PriorityContractsStillHaveRequirements(int standing, int extractions)
+        {
+            var profile = WoodsVeteran();
+            profile.Standing = standing;
+            profile.TotalExtractions = extractions;
+            Service(profile, out _).EnsureContractsPopulated(profile);
+            Assert.DoesNotContain(profile.Contracts.ActiveContracts, c => _catalog.FindContract(c.ContractId).OneTime);
+        }
+
+        [Fact]
+        public void PriorityContractsCannotBeRerolled()
+        {
+            var profile = WoodsVeteran("gate_woods_hvt", "kill_any_3", "kill_hvt_1");
+            profile.Credits = 100;
+            var result = Service(profile, out var store).RerollContract(profile.Contracts.ActiveContracts[0].InstanceId);
+            Assert.False(result.Success);
+            Assert.Equal("Priority contracts cannot be rerolled.", result.Message);
+            Assert.Equal((100, 1L), (store.Current.Credits, store.Current.CampaignRevision));
+        }
+
+        [Fact]
+        public void TheGateContractsLeadToChapterTwoOnceEach()
+        {
+            var profile = WoodsVeteran("gate_woods_hvt", "kill_any_3", "transmission_1");
+            profile.UnlockedFlags.Add("zz_other");
+            profile.Contracts.ActiveContracts[0].Progress = 1;
+            var service = Service(profile, out var store);
+
+            // Reward, key, flag and follow-up contract arrive in one write.
+            Assert.True(service.TurnInContract(profile.Contracts.ActiveContracts[0].InstanceId).Success);
+            var after = store.Current;
+            Assert.Equal((2L, 400, 7), (after.CampaignRevision, after.Credits, after.Standing));
+            Assert.Equal(1, InventoryOperations.CountItems(InventoryOperations.EnumerateItems(after.HomeInventory.Stash), "key_outside_doctor_01_rozwalonyDom"));
+            Assert.Equal(new[] { "old_woods_alpha_defeated", "zz_other" }, after.UnlockedFlags);
+            Assert.Equal("gate_woods_vault", after.Contracts.ActiveContracts[0].ContractId);
+
+            after.Contracts.ActiveContracts[0].Completed = true;
+            Assert.True(service.TurnInContract(after.Contracts.ActiveContracts[0].InstanceId).Success);
+            after = store.Current;
+            Assert.Equal((3L, 1000, 10), (after.CampaignRevision, after.Credits, after.Standing));
+            Assert.Equal(new[] { "chapter2_swamp_key", "old_woods_alpha_defeated", "zz_other" }, after.UnlockedFlags);
+            Assert.True(SectorUnlockPolicy.IsUnlocked(after, new RaidDefinition { SectorId = "swamp", UnlockRequiredFlags = { "chapter2_swamp_key" } }));
+
+            // The flags decide, not the history, which is trimmed; a leftover copy goes too.
+            after.Contracts.CompletedHistory.Clear();
+            after.Contracts.ActiveContracts[0] = new ContractProgressEntry { ContractId = "gate_woods_hvt", Completed = true };
+            service.EnsureContractsPopulated(after);
+            Assert.Equal(3, after.Contracts.ActiveContracts.Count);
+            Assert.DoesNotContain(after.Contracts.ActiveContracts, c => _catalog.FindContract(c.ContractId).OneTime);
+        }
+
+        private CampaignProfile WoodsVeteran(params string[] contractIds)
+        {
+            var profile = With(contractIds);
+            profile.Standing = 5;
+            profile.TotalExtractions = 2;
+            return profile;
         }
 
         private CampaignProfile With(params string[] contractIds)

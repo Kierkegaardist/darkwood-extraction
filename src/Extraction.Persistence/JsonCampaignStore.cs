@@ -34,17 +34,26 @@ namespace DarkwoodExtraction.Persistence
         {
             BeforeTempWrite, DuringTempWrite, AfterTempWrite, AfterBackupDeleted, AfterRotate, AfterCommit
         };
+
+        // After AfterCommit, and only for writes that must not be rolled back: the new revision is in campaign.json,
+        // and is now being copied over campaign.previous.json as well.
+        public const string BeforeBackupMirror = "before-backup-mirror";
+        public const string AfterBackupMirror = "after-backup-mirror";
+
+        /// <summary>The points of a checkpoint mirror. Kept apart from <see cref="All"/>, which every write passes.</summary>
+        public static readonly string[] Mirror = { BeforeBackupMirror, AfterBackupMirror };
     }
 
     /// <summary>
     /// Stores the campaign as campaign.json plus the revision before it. At every instant at least one of the two
     /// is a complete revision, and in-memory state only advances once the new file is in place.
+    /// Steps of a raid that must never be undone (activation, using up a pouched item, the outcome) are written to
+    /// both files, so that losing campaign.json cannot bring back the state before them.
     /// From the first load until <see cref="Dispose"/> the store holds campaign.lock, so that a second copy of the
     /// game cannot write to the same campaign. The operating system releases it if the process dies.
     /// </summary>
     public sealed class JsonCampaignStore : ICampaignStore, IDisposable
     {
-        private const int LegacySchemaVersion = 1;
         private const int LegacyStashSlots = 54;
         private const int MaxStashUpgradeLevel = 3;
 
@@ -62,6 +71,9 @@ namespace DarkwoodExtraction.Persistence
         private bool _disposed;
         private CampaignProfile _current;
         private CampaignProfile _published;
+        private ContentCatalog _catalog;
+        private byte[] _committed; // the exact content of campaign.json at _current's revision
+        private bool _mirrorPending;
 
         public JsonCampaignStore(string campaignDirectory)
         {
@@ -107,6 +119,7 @@ namespace DarkwoodExtraction.Persistence
                 return Track(() =>
                 {
                     RequireNotDisposed();
+                    _catalog = catalog;
                     RecoveredFromBackup = false;
                     BackupRecoveryDetail = string.Empty;
                     Directory.CreateDirectory(CampaignDirectory);
@@ -124,8 +137,8 @@ namespace DarkwoodExtraction.Persistence
                     var mainError = "file is missing";
                     if (mainExists && TryRead(_main, out var profile, out mainError))
                     {
-                        if (profile.SchemaVersion != LegacySchemaVersion)
-                            return Publish(profile);
+                        if (profile.SchemaVersion == CampaignProfile.CurrentSchemaVersion)
+                            return PublishLoaded(profile);
                         return Write(UpgradeFile(_main, profile, catalog));
                     }
 
@@ -135,16 +148,16 @@ namespace DarkwoodExtraction.Persistence
                             $"campaign.json: {mainError}. campaign.previous.json: {backupError}.");
 
                     var detail = DescribeRecovery(backup, mainError);
-                    if (backup.SchemaVersion == LegacySchemaVersion)
+                    if (backup.SchemaVersion < CampaignProfile.CurrentSchemaVersion)
                         backup = UpgradeFile(_previous, backup, catalog);
                     // Move the damaged file aside so that the next write cannot rotate it over the good backup.
                     if (mainExists)
                         File.Move(_main, Path.Combine(CampaignDirectory, $"campaign.corrupt-{DateTime.UtcNow:yyyyMMddHHmmssfff}.json"));
-                    WriteFiles(backup);
+                    Write(backup);
                     RecoveredFromBackup = true;
                     BackupRecoveryDetail = detail;
                     Trace.TraceWarning("[Campaign] " + detail); // BepInEx copies trace output to its log
-                    return Publish(backup);
+                    return _published;
                 });
             }
         }
@@ -155,11 +168,8 @@ namespace DarkwoodExtraction.Persistence
             return Mutate(expectedRevision, profile =>
             {
                 RequireNoRun(profile);
-                profile.HomeInventory = InventoryOperations.Sanitize(snapshot);
-                var kitId = profile.ActiveRecoveryKitId;
+                profile.HomeInventory = InventoryOperations.Sanitize(snapshot, null, StoredIds(profile));
                 RecoveryKitPolicy.ClearConsumedKit(profile);
-                if (profile.OverflowItems.Any(InventoryOperations.IsIssued))
-                    profile.ActiveRecoveryKitId = kitId; // part of the kit is waiting in the overflow
                 return profile;
             });
         }
@@ -171,7 +181,10 @@ namespace DarkwoodExtraction.Persistence
             return Mutate(expectedRevision, profile =>
             {
                 RequireNoRun(profile);
-                var home = InventoryOperations.Sanitize(currentHome);
+                var home = InventoryOperations.Sanitize(currentHome, null, StoredIds(profile));
+                var pouchSlots = CapacityPlanResolver.Resolve(profile, _catalog).SecurePouchSlots;
+                var pouch = profile.SecurePouch;
+                pouch.Capacity = Math.Max(pouch.Capacity, pouchSlots);
                 var now = DateTime.UtcNow;
                 profile.ActiveRun = new ActiveRunLedger
                 {
@@ -180,6 +193,8 @@ namespace DarkwoodExtraction.Persistence
                     WorldSeed = worldSeed,
                     Status = RunLedgerStatus.Prepared,
                     DeployedLoadout = home.ToLoadout(),
+                    DeployedSecurePouch = pouch,
+                    SecurePouchFloor = pouch.Clone(),
                     StartedUtc = now,
                     UpdatedUtc = now
                 };
@@ -187,18 +202,24 @@ namespace DarkwoodExtraction.Persistence
                 home.PlayerInventory = SerializedInventory.Empty(home.PlayerInventory.Capacity);
                 home.Hotbar = SerializedInventory.Empty(home.Hotbar.Capacity);
                 profile.HomeInventory = home;
+                profile.SecurePouch = SerializedInventory.Empty(pouchSlots);
                 return profile;
             });
         }
 
+        /// <summary>
+        /// Marks the raid as started, which rules out a refund. If only the copy to the backup fails, the raid is
+        /// active all the same: this returns normally with <see cref="ActiveRunLedger.CheckpointMirrorPending"/> set
+        /// (see <see cref="RetryPendingCheckpointMirror"/>), because an exception would suggest a refund to the caller.
+        /// </summary>
         public CampaignProfile CommitRaidActive(string runId, long expectedRevision)
         {
             lock (_gate)
             {
                 RequireLoaded();
                 if (_current.ActiveRun?.RunId == runId && _current.ActiveRun?.Status == RunLedgerStatus.Active)
-                    return _published;
-                return Mutate(expectedRevision, profile =>
+                    return MirrorIfPending();
+                Mutate(expectedRevision, profile =>
                 {
                     var run = RequireRun(profile, runId);
                     if (run.Status != RunLedgerStatus.Prepared)
@@ -207,6 +228,8 @@ namespace DarkwoodExtraction.Persistence
                     run.UpdatedUtc = DateTime.UtcNow;
                     return profile;
                 });
+                _mirrorPending = true;
+                return MirrorIfPending();
             }
         }
 
@@ -235,45 +258,13 @@ namespace DarkwoodExtraction.Persistence
             }
         }
 
+        /// <summary>Without a pouch: settlement then returns what never left it (<see cref="ActiveRunLedger.SecurePouchFloor"/>).</summary>
         public CampaignProfile CaptureOutcome(string runId, RunOutcomeKind outcome, LoadoutSnapshot survivingInventory, float survivalSeconds, bool reachedNightfall, bool lootedLastTransmission, string extractionPointName, string failureReason, long expectedRevision)
         {
-            if (outcome == RunOutcomeKind.Extracted && survivingInventory == null)
-                throw new ArgumentNullException(nameof(survivingInventory), "An extraction needs the surviving inventory.");
-            lock (_gate)
-            {
-                RequireLoaded();
-                var existing = _current.ActiveRun;
-                if (existing?.RunId == runId && existing?.Status == RunLedgerStatus.OutcomeCaptured && existing.CapturedOutcome == outcome)
-                    return _published;
-                return Mutate(expectedRevision, profile =>
-                {
-                    var run = RequireRun(profile, runId);
-                    if (!RaidStateMachine.CanCaptureOutcome(run.Status, outcome))
-                        throw new InvalidRunTransitionException($"Run '{runId}' is {run.Status} ({run.CapturedOutcome}) and cannot end as {outcome}.");
-                    run.Status = RunLedgerStatus.OutcomeCaptured;
-                    run.CapturedOutcome = outcome;
-                    run.CapturedInventory = survivingInventory == null ? null : InventoryOperations.Sanitize(survivingInventory);
-                    run.SurvivalSeconds = survivalSeconds;
-                    run.ReachedNightfall = reachedNightfall;
-                    run.LootedLastTransmission = lootedLastTransmission;
-                    run.ExtractionPointName = extractionPointName ?? string.Empty;
-                    run.FailureReason = failureReason ?? string.Empty;
-                    // Facts recorded earlier stay; the arguments only complete them.
-                    if (string.IsNullOrEmpty(run.CapturedFacts.SectorId))
-                        run.CapturedFacts.SectorId = run.SectorId ?? string.Empty;
-                    run.CapturedFacts.NightfallReached |= reachedNightfall;
-                    run.CapturedFacts.LastTransmissionIntercepted |= lootedLastTransmission;
-                    run.UpdatedUtc = DateTime.UtcNow;
-                    return profile;
-                });
-            }
+            return CaptureOutcomeWithFacts(runId, outcome, survivingInventory, null, survivalSeconds, reachedNightfall, lootedLastTransmission, extractionPointName, failureReason, expectedRevision);
         }
 
-        /// <summary>
-        /// <see cref="SetActiveRunFacts"/> and <see cref="CaptureOutcome"/> in one write, so that a crash can never
-        /// leave the final facts without their outcome. Without facts the ones recorded earlier are kept.
-        /// Repeating the call for the outcome already captured changes nothing.
-        /// </summary>
+        /// <summary>As <see cref="CaptureOutcome(RunOutcomeCapture, long)"/>, without a pouch.</summary>
         public CampaignProfile CaptureOutcomeWithFacts(
             string runId,
             RunOutcomeKind outcome,
@@ -286,36 +277,68 @@ namespace DarkwoodExtraction.Persistence
             string failureReason,
             long expectedRevision)
         {
-            if (outcome == RunOutcomeKind.Extracted && survivingInventory == null)
-                throw new ArgumentNullException(nameof(survivingInventory), "An extraction needs the surviving inventory.");
+            return CaptureOutcome(new RunOutcomeCapture
+            {
+                RunId = runId,
+                Outcome = outcome,
+                SurvivingInventory = survivingInventory,
+                Facts = facts,
+                SurvivalSeconds = survivalSeconds,
+                ReachedNightfall = reachedNightfall,
+                LootedLastTransmission = lootedLastTransmission,
+                ExtractionPointName = extractionPointName,
+                FailureReason = failureReason
+            }, expectedRevision);
+        }
+
+        /// <summary>
+        /// Records how the raid ended, with everything settlement needs, in one write that also reaches the backup.
+        /// Without facts the ones recorded earlier are kept. Repeating the call for the outcome already captured
+        /// changes nothing. If only the copy to the backup fails, this returns normally with
+        /// <see cref="ActiveRunLedger.CheckpointMirrorPending"/> set. An item that is in the pouch twice, or both in the
+        /// pouch and among the survivors, is rejected: giving one of them a new id would duplicate it for good.
+        /// </summary>
+        public CampaignProfile CaptureOutcome(RunOutcomeCapture capture, long expectedRevision)
+        {
+            if (capture == null) throw new ArgumentNullException(nameof(capture));
+            if (capture.Outcome == RunOutcomeKind.Extracted && capture.SurvivingInventory == null)
+                throw new ArgumentNullException(nameof(capture), "An extraction needs the surviving inventory.");
             lock (_gate)
             {
                 RequireLoaded();
                 var existing = _current.ActiveRun;
-                if (existing?.RunId == runId && existing?.Status == RunLedgerStatus.OutcomeCaptured && existing.CapturedOutcome == outcome)
-                    return _published;
-                return Mutate(expectedRevision, profile =>
+                if (existing?.RunId == capture.RunId && existing?.Status == RunLedgerStatus.OutcomeCaptured && existing.CapturedOutcome == capture.Outcome)
+                    return MirrorIfPending();
+                RequireSeparateItems(capture.SecurePouch, capture.SurvivingInventory);
+                Mutate(expectedRevision, profile =>
                 {
-                    var run = RequireRun(profile, runId);
-                    if (!RaidStateMachine.CanCaptureOutcome(run.Status, outcome))
-                        throw new InvalidRunTransitionException($"Run '{runId}' is {run.Status} ({run.CapturedOutcome}) and cannot end as {outcome}.");
+                    var run = RequireRun(profile, capture.RunId);
+                    if (!RaidStateMachine.CanCaptureOutcome(run.Status, capture.Outcome))
+                        throw new InvalidRunTransitionException($"Run '{run.RunId}' is {run.Status} ({run.CapturedOutcome}) and cannot end as {capture.Outcome}.");
                     run.Status = RunLedgerStatus.OutcomeCaptured;
-                    run.CapturedOutcome = outcome;
-                    run.CapturedInventory = survivingInventory == null ? null : InventoryOperations.Sanitize(survivingInventory);
-                    run.SurvivalSeconds = survivalSeconds;
-                    run.ReachedNightfall = reachedNightfall;
-                    run.LootedLastTransmission = lootedLastTransmission;
-                    run.ExtractionPointName = extractionPointName ?? string.Empty;
-                    run.FailureReason = failureReason ?? string.Empty;
-                    if (facts != null)
-                        run.CapturedFacts = facts.Clone();
+                    run.CapturedOutcome = capture.Outcome;
+                    // The pouch comes first, so that its items are the ones to keep their instance ids.
+                    var ids = new HashSet<string>(StringComparer.Ordinal);
+                    run.CapturedSecurePouch = capture.SecurePouch == null ? null : SanitizePouch(capture.SecurePouch, ids);
+                    run.CapturedInventory = capture.SurvivingInventory == null ? null : InventoryOperations.Sanitize(capture.SurvivingInventory, null, ids);
+                    if (run.CapturedSecurePouch != null)
+                        LimitFloor(run.SecurePouchFloor, run.CapturedSecurePouch);
+                    run.SurvivalSeconds = capture.SurvivalSeconds;
+                    run.ReachedNightfall = capture.ReachedNightfall;
+                    run.LootedLastTransmission = capture.LootedLastTransmission;
+                    run.ExtractionPointName = capture.ExtractionPointName ?? string.Empty;
+                    run.FailureReason = capture.FailureReason ?? string.Empty;
+                    if (capture.Facts != null)
+                        run.CapturedFacts = capture.Facts.Clone();
                     if (string.IsNullOrEmpty(run.CapturedFacts.SectorId))
                         run.CapturedFacts.SectorId = run.SectorId ?? string.Empty;
-                    run.CapturedFacts.NightfallReached |= reachedNightfall;
-                    run.CapturedFacts.LastTransmissionIntercepted |= lootedLastTransmission;
+                    run.CapturedFacts.NightfallReached |= capture.ReachedNightfall;
+                    run.CapturedFacts.LastTransmissionIntercepted |= capture.LootedLastTransmission;
                     run.UpdatedUtc = DateTime.UtcNow;
                     return profile;
                 });
+                _mirrorPending = true;
+                return MirrorIfPending();
             }
         }
 
@@ -347,42 +370,137 @@ namespace DarkwoodExtraction.Persistence
             return Mutate(expectedRevision, mutator);
         }
 
-        public CampaignProfile CaptureOutcome(RunOutcomeCapture capture, long expectedRevision)
-        {
-            if (capture == null) throw new ArgumentNullException(nameof(capture));
-            return CaptureOutcomeWithFacts(
-                capture.RunId,
-                capture.Outcome,
-                capture.SurvivingInventory,
-                capture.Facts,
-                capture.SurvivalSeconds,
-                capture.ReachedNightfall,
-                capture.LootedLastTransmission,
-                capture.ExtractionPointName,
-                capture.FailureReason,
-                expectedRevision);
-        }
-
+        /// <summary>
+        /// Takes an item out of the floor for good, before it is used up or leaves the pouch. Only when the result
+        /// has both <see cref="CheckpointBurnResult.Success"/> and <see cref="CheckpointBurnResult.MirrorSynced"/>
+        /// may the caller go ahead; otherwise losing campaign.json could bring the item back. Calling again finishes
+        /// an incomplete burn without a second revision. Putting an item back into the pouch never restores it here.
+        /// Even an item that is not in the floor gets a go-ahead only once both files hold the current revision.
+        /// </summary>
         public CheckpointBurnResult BurnSecurePouchFloor(string runId, string instanceId, long expectedRevision)
         {
-            throw new NotImplementedException("Secure pouch floor burn is implemented in M3-A.");
+            lock (_gate)
+            {
+                RequireLoaded();
+                var run = RequireRun(_current, runId);
+                if (run.Status != RunLedgerStatus.Active)
+                    throw new InvalidRunTransitionException($"Run '{runId}' is {run.Status}; its secure pouch cannot change.");
+                if (string.IsNullOrEmpty(instanceId))
+                    return Result(false, false, "The item has no instance id.");
+
+                var inFloor = run.SecurePouchFloor.Slots.Any(s => IsInstance(s, instanceId));
+                if (inFloor)
+                {
+                    try
+                    {
+                        Mutate(expectedRevision, profile =>
+                        {
+                            profile.ActiveRun.SecurePouchFloor.Slots.RemoveAll(s => IsInstance(s, instanceId));
+                            profile.ActiveRun.UpdatedUtc = DateTime.UtcNow;
+                            return profile;
+                        });
+                    }
+                    catch (Exception ex) when (IsFileError(ex))
+                    {
+                        return Result(false, true, "The campaign could not be saved: " + ex.Message);
+                    }
+                    _mirrorPending = true;
+                }
+
+                try
+                {
+                    if (IsMirrorPending() || !AreCheckpointFilesSynced())
+                    {
+                        RepairCheckpointFiles();
+                        if (!AreCheckpointFilesSynced())
+                        {
+                            MarkMirrorPending();
+                            return Result(false, inFloor, "The campaign files do not match what was written to them.");
+                        }
+                    }
+                }
+                catch (Exception ex) when (IsFileError(ex) || ex is SimulatedCrashException)
+                {
+                    return Result(false, inFloor, "The campaign files could not be brought up to date: " + ex.Message);
+                }
+                return Result(true, inFloor, string.Empty);
+            }
+
+            CheckpointBurnResult Result(bool success, bool wasInFloor, string message)
+            {
+                return new CheckpointBurnResult
+                {
+                    Success = success,
+                    MirrorSynced = success,
+                    WasInFloor = wasInFloor,
+                    NewCampaignRevision = _current.CampaignRevision,
+                    Message = message
+                };
+            }
         }
 
+        /// <summary>
+        /// Finishes copying the current revision to the backup, without a new revision, and restores campaign.json if
+        /// it was lost or damaged meanwhile. Does nothing if no copy is pending; throws if it fails again.
+        /// </summary>
         public CampaignProfile RetryPendingCheckpointMirror()
         {
             lock (_gate)
             {
                 RequireLoaded();
+                if (IsMirrorPending())
+                    RepairCheckpointFiles();
                 return _published;
             }
         }
 
+        /// <summary>
+        /// Moves items between the home and the secure pouch in one write, so that a crash can neither lose nor
+        /// duplicate them. The mutator works on copies; if it returns false, nothing is written and the current
+        /// profile is returned. Every item must still exist afterwards, unchanged and exactly once, and the pouch may
+        /// only hold what <see cref="SecurePouchEligibilityPolicy"/> allows; otherwise this throws.
+        /// </summary>
         public CampaignProfile TransferHomeAndSecurePouch(
             HomeInventorySnapshot currentHome,
             Func<HomeInventorySnapshot, SerializedInventory, bool> transferMutator,
             long expectedRevision)
         {
-            throw new NotImplementedException("Atomic home and secure pouch transfer is implemented in M3-A.");
+            if (currentHome == null) throw new ArgumentNullException(nameof(currentHome));
+            if (transferMutator == null) throw new ArgumentNullException(nameof(transferMutator));
+            lock (_gate)
+            {
+                RequireLoaded();
+                RequireNoRun(_current);
+                if (expectedRevision != _current.CampaignRevision)
+                    throw new RevisionConflictException(expectedRevision, _current.CampaignRevision);
+
+                var slots = CapacityPlanResolver.Resolve(_current, _catalog).SecurePouchSlots;
+                var home = InventoryOperations.Sanitize(currentHome, null, StoredIds(_current));
+                var pouch = _current.SecurePouch.Clone();
+                pouch.Capacity = slots;
+                var before = IdentifyItems(home, pouch, _current.OverflowItems);
+                if (!transferMutator(home, pouch))
+                    return _published;
+
+                var stored = InventoryOperations.EnumerateItems(pouch).ToList();
+                if (stored.Count > slots)
+                    throw new InvalidOperationException($"The secure pouch holds {slots} stacks, not {stored.Count}.");
+                RequireConserved(before, IdentifyItems(home, pouch, _current.OverflowItems));
+                foreach (var item in stored)
+                {
+                    if (!SecurePouchEligibilityPolicy.CanStore(item, _catalog, out var reason))
+                        throw new InvalidOperationException($"'{item.TypeId}' may not be in the secure pouch: {reason}");
+                }
+                pouch.Capacity = slots;
+
+                return Mutate(expectedRevision, profile =>
+                {
+                    profile.HomeInventory = InventoryOperations.Sanitize(home);
+                    profile.SecurePouch = InventoryOperations.Sanitize(pouch, slots);
+                    RecoveryKitPolicy.ClearConsumedKit(profile);
+                    return profile;
+                });
+            }
         }
 
         public CampaignProfile RecoverInterruptedRun(ContentCatalog catalog, out RaidSummaryReport recoveryReport)
@@ -480,12 +598,48 @@ namespace DarkwoodExtraction.Persistence
             File.Move(temp, target); // fails rather than overwrites
         }
 
-        private CampaignProfile UpgradeFile(string path, CampaignProfile v1, ContentCatalog catalog)
+        /// <summary>Keeps the original file, then converts its content. All steps together count as one revision.</summary>
+        private CampaignProfile UpgradeFile(string path, CampaignProfile original, ContentCatalog catalog)
         {
-            KeepCopy(path, "campaign.v1.migrated");
-            var v2 = MigrateV1ToV2(v1, catalog);
-            Trace.TraceInformation($"[Campaign] Migrated revision {v1.CampaignRevision} from schema 1 to 2; {v2.OverflowItems.Count} stacks are waiting in the overflow.");
-            return v2;
+            KeepCopy(path, $"campaign.v{original.SchemaVersion}.migrated");
+            var upgraded = original.SchemaVersion == 1 ? MigrateV1ToV2(original, catalog) : original;
+            upgraded = MigrateV2ToV3(upgraded, catalog);
+            upgraded.CampaignRevision = original.CampaignRevision + 1;
+            Trace.TraceInformation($"[Campaign] Migrated revision {original.CampaignRevision} from schema {original.SchemaVersion} to {upgraded.SchemaVersion}; {upgraded.OverflowItems.Count} stacks are waiting in the overflow.");
+            return upgraded;
+        }
+
+        /// <summary>
+        /// Adds the secure pouch, empty, to a version 2 campaign. No item moves or changes. The argument is not
+        /// modified and the revision stays the same.
+        /// </summary>
+        public static CampaignProfile MigrateV2ToV3(CampaignProfile v2, ContentCatalog catalog)
+        {
+            if (v2 == null) throw new ArgumentNullException(nameof(v2));
+            if (catalog == null) throw new ArgumentNullException(nameof(catalog));
+            if (v2.SchemaVersion != 2)
+                throw new ArgumentException($"Expected schema version 2, not {v2.SchemaVersion}.", nameof(v2));
+
+            var v3 = v2.Clone();
+            v3.SecurePouch = SerializedInventory.Empty(Math.Max(1, catalog.Balance.SecurePouchCapacity));
+            v3.UnlockedFlags = new List<string>();
+            v3.Upgrades.SecureCaseLevel = 0;
+            var run = v3.ActiveRun;
+            if (run != null)
+            {
+                run.DeployedSecurePouch = SerializedInventory.Empty(1);
+                run.SecurePouchFloor = SerializedInventory.Empty(1);
+                run.CapturedSecurePouch = run.Status == RunLedgerStatus.OutcomeCaptured ? SerializedInventory.Empty(1) : null;
+            }
+
+            RequireIdenticalItems("home", InventoryOperations.EnumerateItems(v2.HomeInventory), InventoryOperations.EnumerateItems(v3.HomeInventory));
+            RequireIdenticalItems("overflow", v2.OverflowItems ?? new List<SerializedItem>(), v3.OverflowItems);
+            RequireIdenticalItems("deployed loadout", InventoryOperations.EnumerateItems(v2.ActiveRun?.DeployedLoadout), InventoryOperations.EnumerateItems(run?.DeployedLoadout));
+            RequireIdenticalItems("captured loadout", InventoryOperations.EnumerateItems(v2.ActiveRun?.CapturedInventory), InventoryOperations.EnumerateItems(run?.CapturedInventory));
+
+            v3.SchemaVersion = 3;
+            v3.UpdatedUtc = DateTime.UtcNow;
+            return v3;
         }
 
         /// <summary>
@@ -496,8 +650,8 @@ namespace DarkwoodExtraction.Persistence
         {
             if (v1 == null) throw new ArgumentNullException(nameof(v1));
             if (catalog == null) throw new ArgumentNullException(nameof(catalog));
-            if (v1.SchemaVersion != LegacySchemaVersion)
-                throw new ArgumentException($"Expected schema version {LegacySchemaVersion}, not {v1.SchemaVersion}.", nameof(v1));
+            if (v1.SchemaVersion != 1)
+                throw new ArgumentException($"Expected schema version 1, not {v1.SchemaVersion}.", nameof(v1));
 
             var v2 = v1.Clone();
             var home = v2.HomeInventory;
@@ -539,7 +693,7 @@ namespace DarkwoodExtraction.Persistence
             RequireSameItems("deployed loadout", InventoryOperations.EnumerateItems(v1.ActiveRun?.DeployedLoadout), InventoryOperations.EnumerateItems(run?.DeployedLoadout));
             RequireSameItems("captured loadout", InventoryOperations.EnumerateItems(v1.ActiveRun?.CapturedInventory), InventoryOperations.EnumerateItems(run?.CapturedInventory));
 
-            v2.SchemaVersion = CampaignProfile.CurrentSchemaVersion;
+            v2.SchemaVersion = 2;
             v2.CampaignRevision = v1.CampaignRevision + 1;
             v2.UpdatedUtc = DateTime.UtcNow;
             return v2;
@@ -626,6 +780,15 @@ namespace DarkwoodExtraction.Persistence
             }
         }
 
+        private static void RequireIdenticalItems(string place, IEnumerable<SerializedItem> before, IEnumerable<SerializedItem> after)
+        {
+            // Everything about an item, not only its type and amount.
+            if (!Describe(before).SequenceEqual(Describe(after)))
+                throw new InvalidDataException($"Migrating the {place} would change its items. The campaign has been left untouched.");
+
+            IEnumerable<string> Describe(IEnumerable<SerializedItem> items) => items.Where(i => i != null).Select(i => JsonConvert.SerializeObject(i));
+        }
+
         private static MerchantState FirstVisit(ContentCatalog catalog)
         {
             var first = catalog.Merchants?.RotationOrder?.FirstOrDefault();
@@ -648,7 +811,7 @@ namespace DarkwoodExtraction.Persistence
 
         private string DescribeRecovery(CampaignProfile backup, string mainError)
         {
-            var detail = $"campaign.json could not be used ({mainError}). Restored revision {backup.CampaignRevision} from {backup.UpdatedUtc:u}; later changes were rolled back.";
+            var detail = $"campaign.json could not be used ({mainError}). Restored revision {backup.CampaignRevision} from {backup.UpdatedUtc:u}; any later changes were rolled back.";
 
             // The damaged file may still say what was lost.
             var lostRun = ParseLoosely(_main)?["ActiveRun"] as JObject;
@@ -691,6 +854,9 @@ namespace DarkwoodExtraction.Persistence
                 updated.SchemaVersion = CampaignProfile.CurrentSchemaVersion;
                 updated.CampaignRevision = _current.CampaignRevision + 1;
                 updated.UpdatedUtc = DateTime.UtcNow;
+                // Describes the backup of one particular revision, so it is never part of the next one.
+                if (updated.ActiveRun != null)
+                    updated.ActiveRun.CheckpointMirrorPending = false;
                 return Track(() => Write(updated));
             }
         }
@@ -698,6 +864,8 @@ namespace DarkwoodExtraction.Persistence
         private CampaignProfile Write(CampaignProfile profile)
         {
             WriteFiles(profile);
+            // The rotation has just moved the revision that was waiting to be mirrored into the backup.
+            _mirrorPending = false;
             return Publish(profile);
         }
 
@@ -705,13 +873,182 @@ namespace DarkwoodExtraction.Persistence
         {
             _current = profile;
             _published = profile.Clone();
+            if (_published.ActiveRun != null)
+                _published.ActiveRun.CheckpointMirrorPending = _mirrorPending;
             return _published;
         }
+
+        /// <summary>Publishes what campaign.json holds, and finishes a mirror that a crash may have interrupted.</summary>
+        private CampaignProfile PublishLoaded(CampaignProfile profile)
+        {
+            _committed = File.ReadAllBytes(_main);
+            _mirrorPending = profile.ActiveRun?.CheckpointMirrorPending == true || IsBackupBehind(profile.ActiveRun);
+            if (profile.ActiveRun != null)
+                profile.ActiveRun.CheckpointMirrorPending = false;
+            Publish(profile);
+            return MirrorIfPending();
+        }
+
+        /// <summary>Whether falling back to campaign.previous.json would undo an irreversible step of this run.</summary>
+        private bool IsBackupBehind(ActiveRunLedger run)
+        {
+            if (run == null || (run.Status != RunLedgerStatus.Active && run.Status != RunLedgerStatus.OutcomeCaptured))
+                return false;
+            if (!TryRead(_previous, out var backup, out _) || backup.ActiveRun == null)
+                return true;
+            var older = backup.ActiveRun;
+            return older.RunId != run.RunId
+                || older.Status != run.Status
+                || older.CapturedOutcome != run.CapturedOutcome
+                || JsonConvert.SerializeObject(older.SecurePouchFloor) != JsonConvert.SerializeObject(run.SecurePouchFloor);
+        }
+
+        private bool IsMirrorPending()
+        {
+            return _mirrorPending || _current.ActiveRun?.CheckpointMirrorPending == true;
+        }
+
+        /// <summary>
+        /// Tries to finish a pending mirror. The revision itself is already committed, so a file error only leaves
+        /// the mirror pending: the published run says so, and the next write or retry completes it.
+        /// </summary>
+        private CampaignProfile MirrorIfPending()
+        {
+            if (!IsMirrorPending())
+                return _published;
+            try
+            {
+                SyncCheckpointMirror();
+            }
+            catch (Exception ex) when (IsFileError(ex))
+            {
+                Trace.TraceWarning("[Campaign] The backup could not be brought up to date yet: " + ex.Message);
+            }
+            return _published;
+        }
+
+        /// <summary>
+        /// Replaces campaign.previous.json with the exact bytes of the revision in campaign.json, which is complete
+        /// throughout. The bytes come from memory, so damage to campaign.json cannot spread. No new revision.
+        /// </summary>
+        private void SyncCheckpointMirror()
+        {
+            _mirrorPending = true;
+            var temp = Path.Combine(CampaignDirectory, $"campaign.{Guid.NewGuid():N}.tmp");
+            try
+            {
+                Track(() =>
+                {
+                    using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        stream.Write(_committed, 0, _committed.Length);
+                        stream.Flush(true);
+                    }
+                    Boundary(WriteBoundary.BeforeBackupMirror);
+                    MoveInto(temp, _previous);
+                    Boundary(WriteBoundary.AfterBackupMirror);
+                    return true;
+                });
+                _mirrorPending = false;
+                if (_current.ActiveRun != null)
+                    _current.ActiveRun.CheckpointMirrorPending = false;
+            }
+            finally
+            {
+                if (_mirrorPending)
+                    TryDelete(temp);
+                Publish(_current);
+            }
+        }
+
+        /// <summary>Brings both files to the revision in memory. Throws, with the mirror left pending, if that fails.</summary>
+        private void RepairCheckpointFiles()
+        {
+            try
+            {
+                Track(() =>
+                {
+                    EnsureMainFromCommitted();
+                    return true;
+                });
+            }
+            catch
+            {
+                MarkMirrorPending();
+                throw;
+            }
+            SyncCheckpointMirror();
+        }
+
+        /// <summary>Whether both files hold exactly the committed revision. Reads them, so a locked file throws.</summary>
+        private bool AreCheckpointFilesSynced()
+        {
+            return HoldsCommitted(_main) && HoldsCommitted(_previous);
+        }
+
+        private bool HoldsCommitted(string path)
+        {
+            return _committed != null && File.Exists(path) && File.ReadAllBytes(path).SequenceEqual(_committed);
+        }
+
+        /// <summary>Rebuilds campaign.json from memory if it was lost or damaged after it was written.</summary>
+        private void EnsureMainFromCommitted()
+        {
+            if (_committed == null || HoldsCommitted(_main))
+                return;
+            var temp = Path.Combine(CampaignDirectory, $"campaign.{Guid.NewGuid():N}.tmp");
+            try
+            {
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    stream.Write(_committed, 0, _committed.Length);
+                    stream.Flush(true);
+                }
+                MoveInto(temp, _main);
+            }
+            catch
+            {
+                TryDelete(temp);
+                throw;
+            }
+            Trace.TraceWarning("[Campaign] campaign.json was missing or damaged and has been rebuilt from memory.");
+        }
+
+        /// <summary>Puts a finished file in place of the target in one step, so that the target never goes missing.</summary>
+        private static void MoveInto(string temp, string target)
+        {
+            if (File.Exists(target))
+                File.Replace(temp, target, null);
+            else
+                File.Move(temp, target);
+        }
+
+        private void MarkMirrorPending()
+        {
+            _mirrorPending = true;
+            if (_current != null)
+                Publish(_current);
+        }
+
+        private static void TryDelete(string path)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception ex) when (IsFileError(ex))
+            {
+                // Leftover temp files are removed on the next load.
+            }
+        }
+
+        private static bool IsFileError(Exception ex) => ex is IOException || ex is UnauthorizedAccessException;
 
         private void WriteFiles(CampaignProfile profile)
         {
             var bytes = new UTF8Encoding(false).GetBytes(JsonConvert.SerializeObject(profile, Json));
             var temp = Path.Combine(CampaignDirectory, $"campaign.{Guid.NewGuid():N}.tmp");
+            var backupDeleted = false;
             var rotated = false;
             try
             {
@@ -728,6 +1065,7 @@ namespace DarkwoodExtraction.Persistence
                 if (File.Exists(_main))
                 {
                     File.Delete(_previous);
+                    backupDeleted = true;
                     Boundary(WriteBoundary.AfterBackupDeleted);
                     File.Move(_main, _previous);
                     rotated = true;
@@ -738,8 +1076,12 @@ namespace DarkwoodExtraction.Persistence
             catch (Exception ex) when (!(ex is SimulatedCrashException))
             {
                 RollBack(temp, rotated);
+                // The old backup is gone and nothing has taken its place.
+                if (backupDeleted)
+                    MarkMirrorPending();
                 throw;
             }
+            _committed = bytes;
             Boundary(WriteBoundary.AfterCommit);
         }
 
@@ -787,22 +1129,88 @@ namespace DarkwoodExtraction.Persistence
                 error = "file is missing";
                 return false;
             }
+            JObject raw;
             try
             {
-                profile = JsonConvert.DeserializeObject<CampaignProfile>(File.ReadAllText(path), Json);
+                var text = File.ReadAllText(path);
+                profile = JsonConvert.DeserializeObject<CampaignProfile>(text, Json);
+                raw = profile == null ? null : JObject.Parse(text);
             }
             catch (JsonException ex)
             {
+                profile = null;
                 error = ex.Message;
                 return false;
             }
 
             error = profile == null ? "file is empty"
-                : profile.SchemaVersion != LegacySchemaVersion && profile.SchemaVersion != CampaignProfile.CurrentSchemaVersion ? $"unsupported schema version {profile.SchemaVersion}"
+                : raw["SchemaVersion"]?.Type != JTokenType.Integer ? "schema version is missing"
+                : profile.SchemaVersion < 1 || profile.SchemaVersion > CampaignProfile.CurrentSchemaVersion ? $"unsupported schema version {profile.SchemaVersion}"
                 : profile.CampaignRevision < 1 ? $"invalid revision {profile.CampaignRevision}"
                 : profile.HomeInventory?.Stash == null || profile.HomeInventory.PlayerInventory == null || profile.HomeInventory.Hotbar == null ? "home inventory is missing"
+                : profile.SchemaVersion >= 3 ? FindPouchError(raw, profile.ActiveRun?.Status)
                 : string.Empty;
             return error.Length == 0;
+        }
+
+        /// <summary>
+        /// Looks at the file itself, because the model fills in defaults for whatever is missing, and an item lost
+        /// that way would go unnoticed. Returns an empty string if every pouch is intact.
+        /// </summary>
+        private static string FindPouchError(JObject raw, RunLedgerStatus? status)
+        {
+            var error = FindInventoryError(raw["SecurePouch"], "secure pouch");
+            if (error.Length > 0 || !(raw["ActiveRun"] is JObject run))
+                return error;
+            error = FindInventoryError(run["DeployedSecurePouch"], "deployed secure pouch");
+            if (error.Length == 0)
+                error = FindInventoryError(run["SecurePouchFloor"], "secure pouch floor");
+            if (error.Length > 0 || status != RunLedgerStatus.OutcomeCaptured)
+                return error;
+            // An explicit null means that no pouch was captured, and settlement then uses the floor.
+            var captured = run["CapturedSecurePouch"];
+            return captured?.Type == JTokenType.Null ? string.Empty : FindInventoryError(captured, "captured secure pouch");
+        }
+
+        private static string FindInventoryError(JToken token, string name)
+        {
+            if (!(token is JObject inventory))
+                return name + " is missing";
+            if (!IsInteger(inventory["Capacity"], 1, out var capacity))
+                return name + " has no valid capacity";
+            if (!(inventory["Slots"] is JArray slots))
+                return name + " has no slots";
+            var seenIndices = new HashSet<long>();
+            var seenIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var entry in slots)
+            {
+                if (!(entry is JObject slot) || !IsInteger(slot["Index"], 0, out var index))
+                    return name + " has an invalid slot";
+                if (index >= capacity || !seenIndices.Add(index))
+                    return name + " has an invalid slot index";
+                var item = slot["Item"];
+                if (!(item is JObject) || !IsText(item["TypeId"]) || !IsText(item["InstanceId"]) || !IsInteger(item["Amount"], 1, out _))
+                    return name + " has an invalid item";
+                if (!seenIds.Add((string)item["InstanceId"]))
+                    return name + " has a duplicate item id";
+            }
+            return string.Empty;
+        }
+
+        private static bool IsInteger(JToken token, long minimum, out long value)
+        {
+            if (token?.Type == JTokenType.Integer && ((JValue)token).Value is long number && number >= minimum)
+            {
+                value = number;
+                return true;
+            }
+            value = 0;
+            return false;
+        }
+
+        private static bool IsText(JToken token)
+        {
+            return token?.Type == JTokenType.String && !string.IsNullOrEmpty((string)token);
         }
 
         private static CampaignProfile CreateStarterProfile(ContentCatalog catalog)
@@ -827,6 +1235,7 @@ namespace DarkwoodExtraction.Persistence
                 CampaignRevision = 1,
                 Credits = balance.StarterCredits,
                 HomeInventory = home,
+                SecurePouch = SerializedInventory.Empty(plan.SecurePouchSlots),
                 MerchantState = FirstVisit(catalog),
                 CreatedUtc = now,
                 UpdatedUtc = now
@@ -838,6 +1247,93 @@ namespace DarkwoodExtraction.Persistence
                 if (InventoryOperations.AddItem(target, item, catalog, spec.PreferredSlot) > 0)
                     throw new InvalidDataException($"balance.json starter item '{spec.TypeId}' does not fit.");
             }
+        }
+
+        /// <summary>Ids of the items kept outside the home inventory, which no item at home may share.</summary>
+        private static HashSet<string> StoredIds(CampaignProfile profile)
+        {
+            return new HashSet<string>(
+                InventoryOperations.EnumerateItems(profile.SecurePouch)
+                    .Concat(profile.OverflowItems.Where(i => !InventoryOperations.IsEmpty(i)))
+                    .Select(i => i.InstanceId ?? string.Empty),
+                StringComparer.Ordinal);
+        }
+
+        /// <summary>What must stay the same about each item while it moves, by instance id. Every item needs its own id.</summary>
+        private static Dictionary<string, (string TypeId, int Amount, ItemOrigin Origin, string KitId)> IdentifyItems(
+            HomeInventorySnapshot home, SerializedInventory pouch, IEnumerable<SerializedItem> overflow)
+        {
+            var items = new Dictionary<string, (string, int, ItemOrigin, string)>(StringComparer.Ordinal);
+            foreach (var item in InventoryOperations.EnumerateItems(home).Concat(InventoryOperations.EnumerateItems(pouch))
+                .Concat(overflow.Where(i => !InventoryOperations.IsEmpty(i))))
+            {
+                if (string.IsNullOrEmpty(item.InstanceId))
+                    throw new InvalidOperationException($"'{item.TypeId}' has no instance id.");
+                if (items.ContainsKey(item.InstanceId))
+                    throw new InvalidOperationException($"The same '{item.TypeId}' is in two places.");
+                items.Add(item.InstanceId, (item.TypeId, item.Amount, item.Origin, item.IssuedKitId ?? string.Empty));
+            }
+            return items;
+        }
+
+        private static void RequireConserved(
+            Dictionary<string, (string TypeId, int Amount, ItemOrigin Origin, string KitId)> before,
+            Dictionary<string, (string TypeId, int Amount, ItemOrigin Origin, string KitId)> after)
+        {
+            foreach (var item in before)
+            {
+                if (!after.TryGetValue(item.Key, out var now))
+                    throw new InvalidOperationException($"The transfer would lose '{item.Value.TypeId}'.");
+                if (!now.Equals(item.Value))
+                    throw new InvalidOperationException($"The transfer would change '{item.Value.TypeId}'. Stacks must move whole and unmerged.");
+            }
+            var added = after.Keys.FirstOrDefault(id => !before.ContainsKey(id));
+            if (added != null)
+                throw new InvalidOperationException($"The transfer would create '{after[added].TypeId}'.");
+        }
+
+        /// <summary>
+        /// Duplicate ids among the survivors alone are left to be repaired as before: those are separate stacks, and
+        /// refusing them would make the raid impossible to settle.
+        /// </summary>
+        private static void RequireSeparateItems(SerializedInventory pouch, LoadoutSnapshot survivors)
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in InventoryOperations.EnumerateItems(pouch))
+            {
+                if (!string.IsNullOrEmpty(item.InstanceId) && !ids.Add(item.InstanceId))
+                    throw new InvalidOperationException($"The same '{item.TypeId}' is in the secure pouch twice.");
+            }
+            foreach (var item in InventoryOperations.EnumerateItems(survivors))
+            {
+                if (ids.Contains(item.InstanceId ?? string.Empty))
+                    throw new InvalidOperationException($"The same '{item.TypeId}' is both in the secure pouch and among the surviving items.");
+            }
+        }
+
+        private static bool IsInstance(SerializedSlot slot, string instanceId)
+        {
+            return string.Equals(slot?.Item?.InstanceId, instanceId, StringComparison.Ordinal);
+        }
+
+        /// <summary>A cleaned copy with whole stacks in their own slots, however small the stated capacity.</summary>
+        private static SerializedInventory SanitizePouch(SerializedInventory pouch, ISet<string> usedIds)
+        {
+            var copy = pouch.Clone();
+            copy.Capacity = Math.Max(1, CapacityPlanResolver.RequiredSlots(copy));
+            return InventoryOperations.Sanitize(copy, 1, usedIds);
+        }
+
+        /// <summary>
+        /// The floor may only name items that are still in the captured pouch. Anything else has left it, and
+        /// returning it as well could duplicate it.
+        /// </summary>
+        private static void LimitFloor(SerializedInventory floor, SerializedInventory captured)
+        {
+            var amounts = InventoryOperations.EnumerateItems(captured).ToDictionary(i => i.InstanceId, i => i.Amount, StringComparer.Ordinal);
+            floor.Slots.RemoveAll(s => s?.Item == null || !amounts.ContainsKey(s.Item.InstanceId ?? string.Empty));
+            foreach (var slot in floor.Slots)
+                slot.Item.Amount = Math.Min(slot.Item.Amount, amounts[slot.Item.InstanceId]);
         }
 
         private void RequireNotDisposed()

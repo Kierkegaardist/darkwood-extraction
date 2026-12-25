@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Contracts;
+using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
@@ -24,6 +25,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float MinGuardDistanceFromPlayer = 900f;
         private const string ReservationOwner = "last_transmission";
         private const string HvtOwner = "hvt";
+        private const int KeySeedSalt = 0x4C544B59;
 
         /// <summary>However good the radio is, the player has to spend some time in the sector first.</summary>
         private const float EarliestTriggerSeconds = 60f;
@@ -262,7 +264,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 foreach ((string Name, float X, float Y, float Z) entry in found)
                 {
                     Vector3 position = new Vector3(entry.X, entry.Y, entry.Z);
-                    if (!seen.Add(position))
+                    if (!seen.Add(position) || IsExcluded(position))
                         continue;
 
                     string id;
@@ -312,7 +314,15 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             return RaidWorldUtil.FlatDistance(position, player) >= MinClearingDistanceFromPlayer
                 && RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z, SpawnInset)
-                && NearestExtractDistance(position) >= MinClearingDistanceFromExtracts;
+                && NearestExtractDistance(position) >= MinClearingDistanceFromExtracts
+                && !IsExcluded(position);
+        }
+
+        /// <summary>True on ground another system keeps for itself, such as the surroundings of the vault.</summary>
+        private static bool IsExcluded(Vector3 position)
+        {
+            ILandmarkReservationRegistry reservations = PluginServices.Reservations;
+            return reservations != null && reservations.IsExcluded(position.x, position.z, ReservationOwner);
         }
 
         /// <summary>The sector lists landmarks by localised name, but reservations use their ids. Positions link the two.</summary>
@@ -364,7 +374,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             float pathLength;
             if (position == Vector3.zero
                 || !RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z)
-                // Snapping to walkable ground can move the spot.
+                // Snapping to walkable ground can move the spot, also into an exclusion.
+                || IsExcluded(position)
                 || (landmark.IsClearing && !IsClearingAllowed(position, player))
                 || !_sector.ValidatePathStaysInSector(player.x, player.z, position.x, position.z, out pathLength))
                 return;
@@ -428,10 +439,35 @@ namespace DarkwoodExtraction.Plugin.Raid
             // The loot service stops the prefab's own roll once it has something to replace it with.
             if (_loot != null)
                 _loot.PopulateCacheInventory(_cacheInventory, _raid.LastTransmissionLootTierId, unchecked(_worldSeed + 777));
+            TryAddKey();
 
             RaidWorldUtil.MakeInteractable(_cache, "TRANSMISSION CACHE", InteractionKind.LastTransmissionCache, CacheTargetId, _sessionId, "OPEN TRANSMISSION CACHE");
             SignalBeacon.Attach(_cache, new Color(0.86f, 0.48f, 0.16f, 1f), 480f, 1.4f, 3.2f, 0.7f);
             _pin = RaidWorldUtil.AddMapPin(_cache, "TRANSMISSION CACHE");
+        }
+
+        /// <summary>
+        /// Rolls for this sector's vault key on its own random stream, on top of the ordinary cache loot. The stream
+        /// starts over on every placement attempt, so a retry gives the same answer.
+        /// </summary>
+        private void TryAddKey()
+        {
+            KeyDropConfig keys = _raid.KeyDrops;
+            if (keys == null || string.IsNullOrEmpty(keys.OwnSectorKeyTypeId)
+                || new System.Random(_worldSeed ^ KeySeedSalt).NextDouble() >= keys.LastTransmissionOwnKeyChance)
+                return;
+
+            try
+            {
+                if (LootService.TryPlaceSingleItem(_cacheInventory, keys.OwnSectorKeyTypeId, true))
+                    _diagnostics?.LogInfo("Last Transmission: the cache holds '" + keys.OwnSectorKeyTypeId + "'.");
+                else
+                    _diagnostics?.LogWarning("Last Transmission: key '" + keys.OwnSectorKeyTypeId + "' could not be placed.");
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogWarning("Last Transmission: adding the key failed: " + ex.Message);
+            }
         }
 
         private int SpawnGuards(Vector3 player)

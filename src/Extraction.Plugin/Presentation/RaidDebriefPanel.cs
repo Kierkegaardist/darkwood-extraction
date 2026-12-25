@@ -16,6 +16,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float ContractLineHeight = 21f;
         private const float ListTop = 286f;
         private const float ListBottom = 636f;
+        private const float ButtonOffset = 240f;
 
         private readonly GameObject _root;
         private readonly Text _stamp;
@@ -32,6 +33,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly GameObject _errorBanner;
         private readonly RectTransform _items;
         private readonly UButton _action;
+        private readonly UButton _abandon;
         private bool _retry;
         private float _clickedAt = -100f;
 
@@ -75,7 +77,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.Stretch(_error.rectTransform, 12f, 2f, 12f, 2f);
 
             _action = SovietUiStyle.CreateButton("Action", card, string.Empty, 23, SovietUiStyle.Olive, SovietUiStyle.Manila, OnAction);
-            SovietUiStyle.Anchor((RectTransform)_action.transform, new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(440f, 58f));
+            _abandon = SovietUiStyle.CreateButton("Abandon", card, "[ABANDON RAID]", 23, SovietUiStyle.Charcoal, SovietUiStyle.Manila, OnAbandon);
+            PlaceButton(_action, 0f);
+            PlaceButton(_abandon, ButtonOffset);
+            _abandon.gameObject.SetActive(false);
             _root.SetActive(false);
         }
 
@@ -119,9 +124,22 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 badges.Add("[NIGHTFALL REACHED]");
             if (summary.LootedLastTransmission)
                 badges.Add("[LAST TRANSMISSION RECOVERED]");
+            if (summary.VaultsUnlocked > 0)
+                badges.Add("[VAULTS UNLOCKED: " + summary.VaultsUnlocked + "]");
             _badges.text = string.Join("  ", badges.ToArray());
 
-            _listHeading.text = extracted ? "RECOVERED MATERIEL" : refunded ? "KIT RETURNED TO STORES" : "MATERIEL WRITTEN OFF";
+            string heading = extracted ? "RECOVERED MATERIEL" : refunded ? "KIT RETURNED TO STORES" : "MATERIEL WRITTEN OFF";
+            var secured = summary.SecuredItems;
+            bool anySecured = secured != null && secured.Count > 0;
+            SovietUiStyle.Clear(_items);
+            _listHeading.text = heading;
+            if (anySecured)
+            {
+                // First, because after a death this is all that is left.
+                _listHeading.text = "SECURED IN POUCH (" + (summary.SecuredItemCount > 0 ? summary.SecuredItemCount : secured.Count) + ")";
+                FillItems(secured);
+                AddHeading(heading);
+            }
             FillItems(kept ? summary.RecoveredItems : summary.LostItems);
 
             string totals = extracted ? "ESTIMATED HAUL: " + summary.EstimatedHaulValue + " CR"
@@ -143,6 +161,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.SetButtonLabel(_action, retryRequired ? "[RETRY SAVE]" : "[RETURN TO HIDEOUT]");
             _action.targetGraphic.color = retryRequired ? SovietUiStyle.Crimson : SovietUiStyle.Olive;
             _action.interactable = true;
+
+            // Only a raid whose backup checkpoint failed can still be given up from here.
+            bool canAbandon = retryRequired && (PluginServices.Coordinator as RaidCoordinator)?.ActivationMirrorPending == true;
+            _abandon.gameObject.SetActive(canAbandon);
+            _abandon.interactable = true;
+            PlaceButton(_action, canAbandon ? -ButtonOffset : 0f);
+        }
+
+        private static void PlaceButton(UButton button, float x)
+        {
+            SovietUiStyle.Anchor((RectTransform)button.transform, new Vector2(0.5f, 0f), new Vector2(x, 34f), new Vector2(440f, 58f));
         }
 
         internal void Hide()
@@ -153,8 +182,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal void Tick()
         {
             // Double clicks are ignored, but a request that silently went nowhere stays repeatable.
-            if (IsVisible)
-                _action.interactable = Time.unscaledTime - _clickedAt > 2f;
+            if (!IsVisible)
+                return;
+            bool ready = Time.unscaledTime - _clickedAt > 2f;
+            _action.interactable = ready;
+            _abandon.interactable = ready;
         }
 
         private static string MethodText(RaidSummaryReport summary)
@@ -196,7 +228,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void FillItems(List<SummaryItemLine> lines)
         {
-            SovietUiStyle.Clear(_items);
             if (lines == null || lines.Count == 0)
             {
                 AddLine("— NONE —", string.Empty);
@@ -214,6 +245,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     name += "  [FOUND]";
                 AddLine(name, line.Origin == ItemOrigin.IssuedRecovery ? "ISSUED" : line.EstimatedValue + " CR");
             }
+        }
+
+        private void AddHeading(string text)
+        {
+            var row = SovietUiStyle.CreateRow(_items, 40f, Color.clear);
+            var label = SovietUiStyle.CreateText("Heading", row, text, 20, SovietUiStyle.Ink, TextAnchor.LowerLeft, FontStyle.Bold);
+            SovietUiStyle.Stretch(label.rectTransform, 4f, 0f, 4f, 4f);
         }
 
         private void AddLine(string left, string right)
@@ -243,14 +281,30 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var coordinator = PluginServices.Coordinator;
             if (coordinator == null)
                 return;
-            _clickedAt = Time.unscaledTime;
-            _action.interactable = false;
-            try
+            Run(() =>
             {
                 if (_retry)
                     coordinator.RetryPendingSettlement();
                 else
                     coordinator.ReturnToHideoutFromSummary();
+            });
+        }
+
+        private void OnAbandon()
+        {
+            var coordinator = PluginServices.Coordinator as RaidCoordinator;
+            if (coordinator != null)
+                Run(coordinator.AbandonActivationMirrorWait);
+        }
+
+        private void Run(Action action)
+        {
+            _clickedAt = Time.unscaledTime;
+            _action.interactable = false;
+            _abandon.interactable = false;
+            try
+            {
+                action();
             }
             catch (Exception ex)
             {

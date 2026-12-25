@@ -100,7 +100,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
 
             hit.Committed = true;
-            // Bleeding, poison and fire have no attacker; they keep the credit of whoever caused them.
+            // Bleeding, poison, burning ground and the like have no attacker. They keep the credit of whoever hit last,
+            // but do not extend the credit window.
             if (!hit.ByPlayer && !hit.HasAttacker)
                 return;
 
@@ -180,11 +181,13 @@ namespace DarkwoodExtraction.Plugin.Raid
 
                 // Thrown items and explosions pass the player's transform with byPlayer false.
                 bool player = byPlayer || (attackerTransform != null && attackerTransform.GetComponent<Player>() != null);
+                // Only another character takes the credit over. Hazards and the victim's own effects leave it alone.
+                Character attacker = attackerTransform != null ? attackerTransform.GetComponentInParent<Character>() : null;
                 __state = new PendingHit
                 {
                     Victim = __instance,
                     ByPlayer = player,
-                    HasAttacker = attackerTransform != null,
+                    HasAttacker = attacker != null && attacker != __instance,
                     HealthBefore = __instance.health
                 };
                 HitsInProgress.Add(__state);
@@ -348,6 +351,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Vector3 position = character.transform.position;
                 PluginServices.Drops?.SpawnSalvagePouch(
                     identity.SessionGenerationId, identity.SpawnId, identity.DropTierId, position.x, position.y, position.z);
+                // Whoever killed the boss: the body is there, so its key may be too.
+                if (director != null)
+                    director.TryDropHvtKey(identity);
             }
 
             if (credited)

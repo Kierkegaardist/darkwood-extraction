@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
@@ -51,6 +53,14 @@ namespace DarkwoodExtraction.Domain.Tests
             return profile;
         }
 
+        public static SerializedInventory Pouch(params SerializedItem[] items)
+        {
+            var pouch = SerializedInventory.Empty(Math.Max(1, items.Length));
+            for (var i = 0; i < items.Length; i++)
+                InventoryOperations.SetSlot(pouch, i, items[i]);
+            return pouch;
+        }
+
         public static CampaignProfile WithRun(CampaignProfile profile, RunOutcomeKind outcome, LoadoutSnapshot survivors = null)
         {
             var updated = profile.Clone();
@@ -68,7 +78,7 @@ namespace DarkwoodExtraction.Domain.Tests
         }
     }
 
-    /// <summary>In-memory store that supports only what trading uses.</summary>
+    /// <summary>In-memory store: trading, and the secure pouch steps without their file handling.</summary>
     internal sealed class MemoryStore : ICampaignStore
     {
         public MemoryStore(CampaignProfile profile) { Current = profile; }
@@ -92,11 +102,74 @@ namespace DarkwoodExtraction.Domain.Tests
         public CampaignProfile PrepareDeployment(HomeInventorySnapshot currentHome, string sectorId, int worldSeed, long expectedRevision) => throw new NotSupportedException();
         public CampaignProfile CommitRaidActive(string runId, long expectedRevision) => throw new NotSupportedException();
         public CampaignProfile CaptureOutcome(string runId, RunOutcomeKind outcome, LoadoutSnapshot survivingInventory, float survivalSeconds, bool reachedNightfall, bool lootedLastTransmission, string extractionPointName, string failureReason, long expectedRevision) => throw new NotSupportedException();
-        public CampaignProfile CaptureOutcome(RunOutcomeCapture capture, long expectedRevision) => throw new NotSupportedException();
-        public CheckpointBurnResult BurnSecurePouchFloor(string runId, string instanceId, long expectedRevision) => throw new NotSupportedException();
-        public CampaignProfile RetryPendingCheckpointMirror() => throw new NotSupportedException();
-        public CampaignProfile TransferHomeAndSecurePouch(HomeInventorySnapshot currentHome, Func<HomeInventorySnapshot, SerializedInventory, bool> transferMutator, long expectedRevision) => throw new NotSupportedException();
         public CampaignProfile CommitSettlement(string runId, ContentCatalog catalog, long expectedRevision, out RaidSummaryReport report) => throw new NotSupportedException();
         public CampaignProfile RecoverInterruptedRun(ContentCatalog catalog, out RaidSummaryReport recoveryReport) => throw new NotSupportedException();
+
+        public CampaignProfile CaptureOutcome(RunOutcomeCapture capture, long expectedRevision)
+        {
+            if (Current.ActiveRun?.RunId == capture.RunId && Current.ActiveRun.Status == RunLedgerStatus.OutcomeCaptured && Current.ActiveRun.CapturedOutcome == capture.Outcome)
+                return Current;
+            return ApplyProfileMutation(p =>
+            {
+                var run = Run(p, capture.RunId);
+                if (!RaidStateMachine.CanCaptureOutcome(run.Status, capture.Outcome))
+                    throw new InvalidRunTransitionException($"{run.Status} cannot end as {capture.Outcome}.");
+                run.Status = RunLedgerStatus.OutcomeCaptured;
+                run.CapturedOutcome = capture.Outcome;
+                run.CapturedInventory = capture.SurvivingInventory;
+                run.CapturedSecurePouch = capture.SecurePouch;
+                run.CapturedFacts = capture.Facts ?? run.CapturedFacts;
+                run.SurvivalSeconds = capture.SurvivalSeconds;
+                run.ReachedNightfall = capture.ReachedNightfall;
+                run.LootedLastTransmission = capture.LootedLastTransmission;
+                run.ExtractionPointName = capture.ExtractionPointName;
+                run.FailureReason = capture.FailureReason;
+                return p;
+            }, expectedRevision);
+        }
+
+        public CheckpointBurnResult BurnSecurePouchFloor(string runId, string instanceId, long expectedRevision)
+        {
+            var run = Run(Current, runId);
+            if (run.Status != RunLedgerStatus.Active)
+                throw new InvalidRunTransitionException($"The run is {run.Status}.");
+            var inFloor = run.SecurePouchFloor.Slots.Any(s => s.Item?.InstanceId == instanceId);
+            if (inFloor)
+            {
+                ApplyProfileMutation(p =>
+                {
+                    p.ActiveRun.SecurePouchFloor.Slots.RemoveAll(s => s.Item?.InstanceId == instanceId);
+                    return p;
+                }, expectedRevision);
+            }
+            return new CheckpointBurnResult { Success = true, MirrorSynced = true, WasInFloor = inFloor, NewCampaignRevision = Current.CampaignRevision };
+        }
+
+        public CampaignProfile RetryPendingCheckpointMirror() => Current;
+
+        public CampaignProfile TransferHomeAndSecurePouch(HomeInventorySnapshot currentHome, Func<HomeInventorySnapshot, SerializedInventory, bool> transferMutator, long expectedRevision)
+        {
+            if (Current.ActiveRun != null)
+                throw new InvalidRunTransitionException("A run is in progress.");
+            var home = currentHome.Clone();
+            var pouch = Current.SecurePouch.Clone();
+            if (!transferMutator(home, pouch))
+                return Current;
+            var ids = new HashSet<string>();
+            if (InventoryOperations.EnumerateItems(pouch).Count() > pouch.Capacity
+                || !InventoryOperations.EnumerateItems(home).Concat(InventoryOperations.EnumerateItems(pouch)).All(i => ids.Add(i.InstanceId)))
+                throw new InvalidOperationException("The transfer is not valid.");
+            return ApplyProfileMutation(p =>
+            {
+                p.HomeInventory = home;
+                p.SecurePouch = pouch;
+                return p;
+            }, expectedRevision);
+        }
+
+        private static ActiveRunLedger Run(CampaignProfile profile, string runId)
+        {
+            return profile.ActiveRun?.RunId == runId ? profile.ActiveRun : throw new InvalidRunTransitionException("Not the active run.");
+        }
     }
 }

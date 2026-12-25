@@ -75,7 +75,9 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             Assert.True(RaidStateMachine.CanCaptureOutcome(RunLedgerStatus.Prepared, RunOutcomeKind.Refunded));
             Assert.False(RaidStateMachine.CanCaptureOutcome(RunLedgerStatus.Prepared, RunOutcomeKind.Extracted));
-            Assert.True(RaidStateMachine.CanCaptureOutcome(RunLedgerStatus.Active, RunOutcomeKind.Refunded));
+            Assert.False(RaidStateMachine.CanCaptureOutcome(RunLedgerStatus.Active, RunOutcomeKind.Refunded));
+            Assert.True(RaidStateMachine.CanCaptureOutcome(RunLedgerStatus.Active, RunOutcomeKind.KilledInAction));
+            Assert.True(RaidStateMachine.CanCaptureOutcome(RunLedgerStatus.Active, RunOutcomeKind.Abandoned));
             Assert.False(RaidStateMachine.CanCaptureOutcome(RunLedgerStatus.OutcomeCaptured, RunOutcomeKind.Refunded));
             Assert.True(RaidStateMachine.CanCaptureOutcome(RunLedgerStatus.Active, RunOutcomeKind.Extracted));
             Assert.False(RaidStateMachine.CanCaptureOutcome(RunLedgerStatus.OutcomeCaptured, RunOutcomeKind.KilledInAction));

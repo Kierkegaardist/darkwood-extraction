@@ -5,6 +5,7 @@
   "stashCapacity": 24,
   "playerInventoryCapacity": 12,
   "hotbarCapacity": 3,
+  "securePouchCapacity": 1,
   "maxCompletedRunHistory": 50,
   "sectorBoundaryGraceSeconds": 8.0,
   "sectorDamagePerSecond": 6.0,

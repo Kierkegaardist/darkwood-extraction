@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
@@ -74,10 +75,22 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             Assert.DoesNotContain(_catalog.Recipes.Recipes, r => r.OutputTypeId == "fabric"); // not craftable in the game
             Assert.Equal("wood 2, nail 10", Describe("plank_nails"));
-            Assert.Equal("wood 1, rag 1, matchstick 1", Describe("torch"));
-            Assert.Equal("bottle 1, gasoline 1, rag 1, matchstick 1", Describe("molotov"));
+            Assert.Equal(new[]
+            {
+                "wood 1, rag 1, alcohol 1, matchstick 1 | bottle 1",
+                "wood 1, rag 1, gasoline 0.3, matchstick 1 | "
+            }, Variants("torch"));
+            Assert.Equal(new[]
+            {
+                "alcohol 1, rag 1, matchstick 1 | ",
+                "bottle 1, gasoline 0.5, rag 1, matchstick 1 | "
+            }, Variants("molotov"));
             var bottle = Assert.Single(Recipe("bandages_alcohol").SecondaryOutputs);
             Assert.Equal(("bottle", 1), (bottle.TypeId, bottle.Amount));
+
+            IEnumerable<string> Variants(string typeId) => _catalog.Recipes.Recipes.Where(r => r.OutputTypeId == typeId)
+                .Select(r => string.Join(", ", r.Ingredients.Select(i => FormattableString.Invariant($"{i.TypeId} {i.Amount * i.DurabilityFraction:0.###}")))
+                    + " | " + string.Join(", ", r.SecondaryOutputs.Select(o => $"{o.TypeId} {o.Amount}")));
 
             string Describe(string typeId) => string.Join(", ", Recipe(typeId).Ingredients.Select(i => $"{i.TypeId} {i.Amount}"));
         }
@@ -328,7 +341,8 @@ namespace DarkwoodExtraction.Domain.Tests
 
         private int Sell(SerializedItem item) => EconomyCalculator.GetUnitSellValue(item, _catalog);
         private TraderOfferEntry Offer(string typeId) => _catalog.Trader.Offers.Single(o => o.TypeId == typeId);
-        private RecipeWhitelistEntry Recipe(string typeId) => _catalog.Recipes.Recipes.Single(r => r.OutputTypeId == typeId);
+        /// <summary>The first variant; torches and molotovs have two each.</summary>
+        private RecipeWhitelistEntry Recipe(string typeId) => _catalog.Recipes.Recipes.First(r => r.OutputTypeId == typeId);
         private List<string> Rules() => EconomyCalculator.ValidateNoArbitrage(_catalog).Select(i => i.Rule).ToList();
 
         private void AssertIssue(string rule, float profit)
@@ -336,5 +350,245 @@ namespace DarkwoodExtraction.Domain.Tests
             var issue = Assert.Single(EconomyCalculator.ValidateNoArbitrage(_catalog), i => i.Rule == rule);
             Assert.Equal(profit, issue.NetProfit, 3);
         }
+    }
+
+    public class VaultAndKeyEconomyTests
+    {
+        private const string MeadowKey = "key_bunker_01_maskFamily";
+        private const string ForestKey = "key_treeVillage_granny_01";
+        private const string WoodsKey = "key_outside_doctor_01_rozwalonyDom";
+
+        private readonly ContentCatalog _catalog = Content.Load();
+
+        [Theory]
+        [InlineData("dry_meadow", MeadowKey, 46 + 124 + 112)]
+        [InlineData("silent_forest", ForestKey, 105 + 198 + 138 + 135)]
+        public void AKeyThatIsForSaleAlwaysCostsMoreThanItsVaultCanHold(string sectorId, string key, int expected)
+        {
+            // Written out independently of the validator.
+            var vault = _catalog.FindRaid(sectorId).Vault;
+            var tier = _catalog.Loot.Tiers.Single(t => t.TierId == vault.LootTierId);
+            var rolls = tier.Entries.Select(e => Best(e.TypeId) * e.MaxAmount).OrderByDescending(v => v).ToList();
+            var guaranteed = vault.GuaranteedItems.Sum(g => Best(g.TypeId) * g.MaxAmount);
+            var price = _catalog.Merchants.Merchants.SelectMany(m => m.Offers).Concat(_catalog.Trader.Offers)
+                .Where(o => o.TypeId == key).Min(o => EconomyCalculator.GetBuyPrice(o, _catalog));
+
+            Assert.Equal(expected, guaranteed + rolls.Take(tier.MaxRolls).Sum());
+            Assert.True(expected < price);
+            // Even if the same best entry came up on every roll.
+            Assert.True(guaranteed + rolls[0] * tier.MaxRolls < price);
+        }
+
+        [Fact]
+        public void KeysAreSoldOnlyByTheTraderAndTheWoodsKeyByNobody()
+        {
+            foreach (var merchant in _catalog.Merchants.Merchants)
+            {
+                Assert.DoesNotContain("key", merchant.SpecialtyCategories);
+                Assert.Equal(merchant.MerchantId == "trader" ? new[] { (MeadowKey, 3), (ForestKey, 5) } : new (string, int)[0], Keys(merchant.Offers));
+            }
+            Assert.Equal(new[] { (MeadowKey, 3), (ForestKey, 5) }, Keys(_catalog.Trader.Offers));
+            Assert.Equal(new[] { MeadowKey, ForestKey, WoodsKey }, _catalog.Raids.Raids.Select(r => r.Vault.KeyTypeId));
+            Assert.Equal(new[] { ForestKey, WoodsKey, "" }, _catalog.Raids.Raids.Select(r => r.KeyDrops.NextSectorKeyTypeId));
+            Assert.All(_catalog.Raids.Raids, r => Assert.True(r.Vault.Enabled && r.Vault.GuaranteedItems.Count == 1));
+
+            (string, int)[] Keys(List<TraderOfferEntry> offers) => offers
+                .Where(o => _catalog.FindItem(o.TypeId).Category == "key").Select(o => (o.TypeId, o.MinStanding)).ToArray();
+        }
+
+        [Fact]
+        public void KeysMayBeStoredInTheSecurePouchButTorchesMayNot()
+        {
+            Assert.True(SecurePouchEligibilityPolicy.CanStore(Make.Item(WoodsKey), _catalog, out _));
+            foreach (var id in new[] { "torch", "stick", "plank_nails", "knife", "shovel", "axe" })
+            {
+                Assert.True(_catalog.FindItem(id).IsMeleeWeapon, id);
+                Assert.False(SecurePouchEligibilityPolicy.CanStore(Make.Item(id), _catalog, out _), id);
+            }
+            Assert.Equal(1, _catalog.Balance.SecurePouchCapacity);
+        }
+
+        [Fact]
+        public void VaultKeyIdRule()
+        {
+            Vault(0).KeyTypeId = "missing_key";
+            AssertRule("VaultKeyId", "missing_key");
+            Vault(0).KeyTypeId = "rag";
+            AssertRule("VaultKeyId", "'rag'");
+            Vault(0).KeyTypeId = ForestKey;
+            AssertRule("VaultKeyId", "shares key");
+            Vault(1).Enabled = false;
+            Assert.DoesNotContain("VaultKeyId", Rules());
+            _catalog.FindItem(ForestKey).MaxStack = 2;
+            AssertRule("VaultKeyId", "must not stack");
+        }
+
+        [Fact]
+        public void VaultLootTierRule()
+        {
+            Vault(0).LootTierId = "missing_tier";
+            AssertRule("VaultLootTier", "missing_tier");
+            Vault(0).LootTierId = "vault_meadow";
+            Tier("vault_meadow").Entries.Clear();
+            AssertRule("VaultLootTier", "vault_meadow");
+        }
+
+        [Fact]
+        public void VaultYieldsKeyRule()
+        {
+            Vault(2).GuaranteedItems.Add(new VaultGuaranteedDropSpec { TypeId = WoodsKey });
+            AssertRule("VaultYieldsKey", WoodsKey);
+            Vault(2).GuaranteedItems.RemoveAt(1);
+            Assert.Empty(Rules());
+            Tier("vault_woods").Entries.Add(new LootEntryConfig { TypeId = MeadowKey });
+            AssertRule("VaultYieldsKey", MeadowKey);
+        }
+
+        [Theory]
+        [InlineData(283, false)]
+        [InlineData(282, true)] // breaking even is a violation
+        public void VaultKeyResaleRuleUsesTheHardUpperBound(int price, bool flagged)
+        {
+            _catalog.FindMerchant("trader").Offers.Single(o => o.TypeId == MeadowKey).BuyPriceOverride = price;
+            Assert.Equal(flagged, Rules().Contains("VaultKeyResale"));
+        }
+
+        [Fact]
+        public void VaultKeyResaleRuleCountsAmountsAmmoAndGuaranteedItems()
+        {
+            Vault(0).GuaranteedItems[0].MaxAmount = 3; // 2 * 46 more: 374
+            Assert.Contains("VaultKeyResale", Rules());
+            Vault(0).GuaranteedItems[0].MaxAmount = 1;
+            Tier("vault_meadow").MaxRolls = 4;
+            Assert.Contains("VaultKeyResale", Rules());
+            Tier("vault_meadow").MaxRolls = 2;
+            Assert.Empty(Rules());
+            Tier("vault_meadow").Entries[0] = new LootEntryConfig { TypeId = "weapon_pistol_02_semi" }; // 384 with a full magazine
+            Assert.Contains("VaultKeyResale", Rules());
+        }
+
+        [Fact]
+        public void KeysNobodySellsAreNotHeldToAPrice()
+        {
+            Tier("vault_woods").MaxRolls = 12;
+            Assert.Empty(Rules());
+        }
+
+        [Fact]
+        public void KeyRecipeRule()
+        {
+            _catalog.Recipes.Recipes.Add(new RecipeWhitelistEntry
+            {
+                OutputTypeId = "nail",
+                Ingredients = { new RecipeIngredientSpec { TypeId = MeadowKey } }
+            });
+            AssertRule("KeyRecipe", MeadowKey);
+            _catalog.Recipes.Recipes[_catalog.Recipes.Recipes.Count - 1] = new RecipeWhitelistEntry
+            {
+                OutputTypeId = WoodsKey,
+                Ingredients = { new RecipeIngredientSpec { TypeId = "axe" } }
+            };
+            AssertRule("KeyRecipe", WoodsKey);
+        }
+
+        [Theory]
+        [InlineData(349, 0, false)]
+        [InlineData(350, 0, true)]
+        [InlineData(330, 1, true)] // plus a flare worth 20
+        [InlineData(329, 1, false)]
+        public void KeyContractResaleRule(int credits, int flares, bool flagged)
+        {
+            _catalog.Contracts.Contracts.Add(new ContractDefinition
+            {
+                ContractId = "deliver_key", Kind = ContractObjectiveKind.DeliverItems, TargetItemTypeId = MeadowKey,
+                RewardCredits = credits, BonusItemTypeId = "flare", BonusItemAmount = flares
+            });
+            Assert.Equal(flagged, Rules().Contains("KeyContractResale"));
+        }
+
+        [Fact]
+        public void KeyBonusRepeatableRule()
+        {
+            Assert.Equal(WoodsKey, _catalog.FindContract("gate_woods_hvt").BonusItemTypeId); // allowed, because it is one-time
+            _catalog.FindContract("kill_hvt_1").BonusItemTypeId = MeadowKey;
+            AssertRule("KeyBonusRepeatable", "kill_hvt_1");
+        }
+
+        [Theory]
+        [InlineData(-0.1f, 0.1f, MeadowKey, true)]
+        [InlineData(1.1f, 0f, MeadowKey, true)]
+        [InlineData(float.NaN, 0f, MeadowKey, true)]
+        [InlineData(0.6f, 0.5f, MeadowKey, true)]
+        [InlineData(0.5f, 0.5f, MeadowKey, false)]
+        [InlineData(0.5f, 0.1f, "missing_key", true)]
+        [InlineData(0.5f, 0.1f, "rag", true)]
+        [InlineData(0.5f, 0.1f, "", false)]
+        public void KeyDropChanceRule(float own, float next, string key, bool flagged)
+        {
+            var drops = _catalog.Raids.Raids[0].KeyDrops;
+            drops.HvtOwnKeyChance = own;
+            drops.HvtNextKeyChance = next;
+            drops.OwnSectorKeyTypeId = key;
+            Assert.Equal(flagged, Rules().Contains("KeyDropChance"));
+        }
+
+        [Fact]
+        public void FlagGraphRule()
+        {
+            var hvt = _catalog.FindContract("gate_woods_hvt");
+            hvt.GrantsFlag = string.Empty; // never ends, and the vault contract waits for it in vain
+            Assert.Equal(2, Rules().Count(r => r == "FlagGraph"));
+
+            hvt.GrantsFlag = "old_woods_alpha_defeated";
+            hvt.RequiredFlags.Add("chapter2_swamp_key");
+            AssertRule("FlagGraph", "gate_woods_hvt, gate_woods_vault");
+
+            hvt.RequiredFlags.Clear();
+            _catalog.Raids.Raids[2].UnlockRequiredFlags.Add("chapter2_swamp_key"); // earned in the sector it opens
+            AssertRule("FlagGraph", "gate_woods_vault");
+            _catalog.Raids.Raids[2].UnlockRequiredFlags[0] = "nothing_grants_this";
+            AssertRule("FlagGraph", "nothing_grants_this");
+        }
+
+        [Fact]
+        public void ProgressOnlyCountsInTheContractsSector()
+        {
+            var facts = new CapturedRaidFacts
+            {
+                SectorId = "dry_meadow", PlayerAttributedKills = 4, ScavKills = 3, MutantKills = 1,
+                HvtDefeated = true, LastTransmissionIntercepted = true, VaultsUnlocked = 1
+            };
+            foreach (var (kind, expected) in new[]
+            {
+                (ContractObjectiveKind.EliminateAny, 4), (ContractObjectiveKind.EliminateScavs, 3), (ContractObjectiveKind.EliminateMutants, 1),
+                (ContractObjectiveKind.EliminateHvt, 1), (ContractObjectiveKind.LootLastTransmission, 1), (ContractObjectiveKind.OpenVault, 1)
+            })
+            {
+                var contract = new ContractDefinition { Kind = kind };
+                Assert.Equal(expected, Delta(contract, RunOutcomeKind.KilledInAction));
+                contract.SectorId = "DRY_MEADOW";
+                Assert.Equal(expected, Delta(contract, RunOutcomeKind.Extracted));
+                contract.SectorId = "old_woods";
+                Assert.Equal(0, Delta(contract, RunOutcomeKind.Extracted));
+            }
+
+            facts.SectorId = "old_woods";
+            Assert.Equal(1, Delta(_catalog.FindContract("gate_woods_hvt"), RunOutcomeKind.KilledInAction));
+            Assert.Equal(1, Delta(_catalog.FindContract("vault_any_1"), RunOutcomeKind.KilledInAction));
+            Assert.Equal(0, Delta(_catalog.FindContract("gate_woods_vault"), RunOutcomeKind.KilledInAction));
+            Assert.Equal(1, Delta(_catalog.FindContract("gate_woods_vault"), RunOutcomeKind.Extracted));
+            Assert.Equal(0, Delta(_catalog.FindContract("vault_forest_1"), RunOutcomeKind.Extracted));
+
+            int Delta(ContractDefinition contract, RunOutcomeKind outcome) => ContractProgressEvaluator.ComputeRaidProgressDelta(contract, facts, outcome);
+        }
+
+        private int Best(string typeId) => _catalog.Merchants.Merchants
+            .Max(m => EconomyCalculator.GetSellPriceForMerchant(Make.Item(typeId, ammo: _catalog.FindItem(typeId).MaxAmmo), m, _catalog));
+
+        private VaultDefinitionConfig Vault(int raid) => _catalog.Raids.Raids[raid].Vault;
+        private LootTierConfig Tier(string tierId) => _catalog.Loot.Tiers.Single(t => t.TierId == tierId);
+        private List<string> Rules() => EconomyCalculator.ValidateNoArbitrage(_catalog).Select(i => i.Rule).ToList();
+        private void AssertRule(string rule, string detail)
+            => Assert.Contains(EconomyCalculator.ValidateNoArbitrage(_catalog), i => i.Rule == rule && i.Detail.Contains(detail));
     }
 }

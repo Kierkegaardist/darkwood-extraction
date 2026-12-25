@@ -35,6 +35,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         private Player _appliedRaidPlayer;
         private Player _failedHomePlayer; // set while the campaign could not be shown to this player
         private ItemsDatabase _syncedDatabase;
+        private HashSet<string> _livePouchIds = new HashSet<string>(StringComparer.Ordinal);
 
         public DarkwoodInventoryBridge(IDiagnosticsService diagnostics, ContentCatalog catalog)
         {
@@ -206,6 +207,9 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             if (_failedHomePlayer == null || _failedHomePlayer != Player.Instance || IsHomeLive || profile == null || profile.ActiveRun != null)
                 return;
             Guard("refreshing the hideout inventory", () => ApplyHomeInventory(profile.HomeInventory));
+            // The upgrade bonuses were held back together with the inventory.
+            if (IsHomeLive)
+                Guard("applying hideout bonuses", () => PluginServices.Hideout?.ApplyHideoutStatsProjection());
         }
 
         private static Workbench FindHideoutWorkbench()
@@ -235,7 +239,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             if (!IsHomeLive)
                 throw new InvalidOperationException("The campaign inventory has not been applied to this hideout.");
             var player = Player.Instance;
-            var ids = new HashSet<string>(StringComparer.Ordinal);
+            var ids = ReservedIds();
             return new HomeInventorySnapshot
             {
                 Stash = CaptureInventory(_stash, ids),
@@ -272,7 +276,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             var player = RequirePlayer();
             if (_appliedRaidPlayer != player)
                 throw new InvalidOperationException("The raid loadout has not been applied to this player.");
-            var ids = new HashSet<string>(StringComparer.Ordinal);
+            var ids = ReservedIds();
             var loadout = new LoadoutSnapshot
             {
                 PlayerInventory = CaptureInventory(player.Inventory, ids),
@@ -317,7 +321,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             var player = Player.Instance;
             if (player == null)
                 return;
-            var ids = new HashSet<string>(StringComparer.Ordinal);
+            var ids = ReservedIds();
             foreach (var inventory in new[] { _stash, player.Inventory, player.Hotbar })
             {
                 if (inventory == null)
@@ -586,35 +590,223 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             return player;
         }
 
-        // ---- M3.0 stubs (implemented in M3-B) --------------------------------------------
+        // ---- single items (secure pouch and vault keys) -----------------------------------
 
+        private const string BackpackKind = "backpack";
+        private const string HotbarKind = "hotbar";
+        private const string StashKind = "stash";
+
+        /// <summary>Ids of the items now in the secure pouch, which no native item may share.</summary>
         public void RegisterLivePouchInstanceIds(IEnumerable<string> instanceIds)
         {
+            _livePouchIds = new HashSet<string>(StringComparer.Ordinal);
+            if (instanceIds != null)
+                _livePouchIds.UnionWith(instanceIds.Where(id => !string.IsNullOrEmpty(id)));
+        }
+
+        private HashSet<string> ReservedIds()
+        {
+            return new HashSet<string>(_livePouchIds, StringComparer.Ordinal);
+        }
+
+        private static HashSet<string> NewIdSet()
+        {
+            return new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        private Inventory FindContainer(string kind)
+        {
+            var player = Player.Instance;
+            switch (kind)
+            {
+                case BackpackKind: return player != null ? player.Inventory : null;
+                case HotbarKind: return player != null ? player.Hotbar : null;
+                case StashKind: return IsHomeLive ? _stash : null;
+                default: return null;
+            }
+        }
+
+        private InvSlot FindSlot(string kind, int index)
+        {
+            var inventory = FindContainer(kind);
+            return inventory != null && index >= 0 && index < inventory.slots.Count ? inventory.slots[index] : null;
+        }
+
+        private static string[] CarryKinds(bool includeStash)
+        {
+            return includeStash ? new[] { BackpackKind, HotbarKind, StashKind } : new[] { BackpackKind, HotbarKind };
         }
 
         public IReadOnlyList<NativeItemReference> ListCarryableItems(bool includeStash)
         {
-            return new List<NativeItemReference>();
+            var result = new List<NativeItemReference>();
+            var player = Player.Instance;
+            if (player == null)
+                return result;
+            foreach (var kind in CarryKinds(includeStash))
+            {
+                var inventory = FindContainer(kind);
+                for (var i = 0; inventory != null && i < inventory.slots.Count; i++)
+                {
+                    var item = inventory.slots[i].invItem;
+                    if (InvItemClass.isNull(item))
+                        continue;
+                    result.Add(new NativeItemReference
+                    {
+                        ContainerKind = kind,
+                        SlotIndex = i,
+                        InstanceId = ProvenanceTracker.GetOrCreate(item).InstanceId,
+                        TypeId = item.type,
+                        Amount = Math.Max(1, item.amount), // as Serialize reports it
+                        // Player.heldItem is the scene object of a readied throwable, whose item is currentItem.
+                        IsActiveOrEquipped = item.activated || player.currentItem == item,
+                        NativeIsFirearm = item.baseClass.isFirearm,
+                        NativeIsMelee = item.baseClass.isMelee,
+                        NativeIsRecipe = item.isRecipe,
+                        NativeIsWorkbenchUpgrade = item.baseClass.isWorkbenchUpgrade
+                    });
+                }
+            }
+            return result;
         }
 
         public bool TryFindEmptyCarrySlot(bool includeStash, out string containerKind, out int slotIndex)
         {
+            foreach (var kind in CarryKinds(includeStash))
+            {
+                var inventory = FindContainer(kind);
+                slotIndex = inventory != null ? inventory.slots.FindIndex(s => InvItemClass.isNull(s.invItem)) : -1;
+                if (slotIndex < 0)
+                    continue;
+                containerKind = kind;
+                return true;
+            }
             containerKind = string.Empty;
             slotIndex = -1;
             return false;
         }
 
+        /// <summary>Takes one exact stack out of the game. If this returns false, the stack is still where it was.</summary>
         public bool TryRemoveFullStack(NativeItemReference reference, out SerializedItem removed, out string error)
         {
             removed = null;
-            error = "Not implemented yet.";
-            return false;
+            if (reference == null)
+            {
+                error = "No item was selected.";
+                return false;
+            }
+            if (!IsInventoryStateStable(out error))
+                return false;
+
+            var slot = FindSlot(reference.ContainerKind, reference.SlotIndex);
+            var item = slot?.invItem;
+            if (InvItemClass.isNull(item)
+                || !ProvenanceTracker.TryGet(item, out var metadata)
+                || !string.Equals(metadata.InstanceId, reference.InstanceId, StringComparison.Ordinal)
+                || item.type != reference.TypeId
+                || Math.Max(1, item.amount) != reference.Amount)
+            {
+                error = "That item is no longer where it was.";
+                return false;
+            }
+            if (ProvenanceTracker.IsIssued(item))
+            {
+                error = "Issued recovery gear cannot be moved there.";
+                return false;
+            }
+            var player = Player.Instance;
+            var inHand = player.currentItem == item;
+            if (IsInUse(player, slot, item, inHand))
+            {
+                error = "Put the item away first.";
+                return false;
+            }
+
+            try
+            {
+                if (item.activated)
+                    item.switchActive(false);
+                removed = Serialize(item, metadata);
+                removed.ShouldBeActive = false;
+            }
+            catch (Exception ex)
+            {
+                _diagnostics.LogError($"[Inventory] Could not take '{reference.TypeId}': {ex}");
+                removed = null;
+                error = "The item could not be moved.";
+                return false;
+            }
+
+            // While the item still exists, so that its light and hand sprite are taken down properly.
+            if (inHand && !player.inBearTrap)
+                Guard("lowering the item in hand", () => player.switchToItem(player.fists));
+            Guard("emptying a slot", slot.removeItem);
+            if (!InvItemClass.isNull(slot.invItem))
+                slot.invItem.clear(); // the icon code threw before the native method got this far
+            Guard("refreshing a slot", () =>
+            {
+                slot.inventory.RefreshingItems = true;
+                slot.switchTexture();
+            });
+            error = string.Empty;
+            return true;
         }
 
+        private static bool IsInUse(Player player, InvSlot slot, InvItemClass item, bool inHand)
+        {
+            if (slot.selected && player.switchingItem)
+                return true;
+            return inHand && (player.heldItem != null || player.aiming || player.attacking || player.reloading || player.spillingLiquid
+                || item.baseClass.isFirearm || item.baseClass.isMelee || item.baseClass.isThrowable);
+        }
+
+        /// <summary>Creates the item in one exact empty slot. If this returns false, the slot is empty.</summary>
         public bool TryMaterializeItemToSlot(string containerKind, int slotIndex, SerializedItem item, out string error)
         {
-            error = "Not implemented yet.";
-            return false;
+            if (item == null || string.IsNullOrEmpty(item.TypeId) || item.Amount <= 0)
+            {
+                error = "There is no item to place.";
+                return false;
+            }
+            var slot = FindSlot(containerKind, slotIndex);
+            if (slot == null || !InvItemClass.isNull(slot.invItem))
+            {
+                error = "That slot is not free.";
+                return false;
+            }
+
+            var saved = item.Clone();
+            saved.ShouldBeActive = false;
+            try
+            {
+                CreateItem(slot, saved);
+                var created = slot.invItem;
+                if (InvItemClass.isNull(created) || created.amount != saved.Amount)
+                    throw new InvalidOperationException("the game did not create the item as requested");
+            }
+            catch (Exception ex)
+            {
+                // The caller keeps the item, so a half-made one must not stay behind as a second copy.
+                Guard("undoing a failed item", slot.removeItem);
+                if (!InvItemClass.isNull(slot.invItem))
+                    slot.invItem.clear();
+                _diagnostics.LogError($"[Inventory] Could not place '{item.TypeId}' in {containerKind} slot {slotIndex}: {ex}");
+                error = "The item could not be placed.";
+                return false;
+            }
+
+            Guard("showing a placed item", () =>
+            {
+                slot.inventory.RefreshingItems = true;
+                if (slot.selected && slot.inHotbar)
+                {
+                    slot.select(true); // as native transfers into the selected slot do
+                    slot.invItem.shouldBeActive = false;
+                }
+                slot.switchTexture();
+            });
+            error = string.Empty;
+            return true;
         }
 
         /// <summary>For native side effects (lights, animation) whose failure must not cost the player items.</summary>

@@ -70,6 +70,28 @@
         "dropTierId": "hvt_jackpot",
         "preferredLandmarks": [ "big_burned_houses_01", "med_bunker_enter_01" ]
       },
+      "vault": {
+        "enabled": true,
+        "vaultId": "vault_dry_meadow",
+        "displayName": "GRANARY LOCKER",
+        "keyTypeId": "key_bunker_01_maskFamily",
+        "lootTierId": "vault_meadow",
+        "unlockChannelSeconds": 3,
+        "unlockAlertRadius": 900,
+        "preferredLandmarks": [ "big_burned_houses_01", "med_cottage_tree_01" ],
+        "guaranteedItems": [
+          { "typeId": "bandages_alcohol", "minAmount": 1, "maxAmount": 1 }
+        ]
+      },
+      "keyDrops": {
+        "ownSectorKeyTypeId": "key_bunker_01_maskFamily",
+        "nextSectorKeyTypeId": "key_treeVillage_granny_01",
+        "hvtOwnKeyChance": 0.35,
+        "hvtNextKeyChance": 0.10,
+        "lastTransmissionOwnKeyChance": 0.20,
+        "highValueContainerOwnKeyChance": 0.005,
+        "maxContainerKeysPerRaid": 1
+      },
       "maxActivePursuers": 4,
       "recurringPursuitIntervalSeconds": 65,
       "nightfallWaves": [
@@ -168,6 +190,28 @@
         "guardCount": 2,
         "dropTierId": "hvt_jackpot",
         "preferredLandmarks": [ "big_pigsheds_01", "big_piotrek_01", "med_musicianHideout_01" ]
+      },
+      "vault": {
+        "enabled": true,
+        "vaultId": "vault_silent_forest",
+        "displayName": "POACHER ARMORY",
+        "keyTypeId": "key_treeVillage_granny_01",
+        "lootTierId": "vault_forest",
+        "unlockChannelSeconds": 3,
+        "unlockAlertRadius": 1000,
+        "preferredLandmarks": [ "big_farm_02", "big_pigsheds_01" ],
+        "guaranteedItems": [
+          { "typeId": "firecraft_weaponParts", "minAmount": 1, "maxAmount": 1 }
+        ]
+      },
+      "keyDrops": {
+        "ownSectorKeyTypeId": "key_treeVillage_granny_01",
+        "nextSectorKeyTypeId": "key_outside_doctor_01_rozwalonyDom",
+        "hvtOwnKeyChance": 0.35,
+        "hvtNextKeyChance": 0.10,
+        "lastTransmissionOwnKeyChance": 0.20,
+        "highValueContainerOwnKeyChance": 0.005,
+        "maxContainerKeysPerRaid": 1
       },
       "maxActivePursuers": 5,
       "recurringPursuitIntervalSeconds": 60,
@@ -275,6 +319,28 @@
         "guardCount": 2,
         "dropTierId": "hvt_jackpot",
         "preferredLandmarks": [ "big_hunter_01", "med_musican_house_01", "big_church_ruins_01" ]
+      },
+      "vault": {
+        "enabled": true,
+        "vaultId": "vault_old_woods",
+        "displayName": "RELIQUARY STRONGBOX",
+        "keyTypeId": "key_outside_doctor_01_rozwalonyDom",
+        "lootTierId": "vault_woods",
+        "unlockChannelSeconds": 3,
+        "unlockAlertRadius": 1150,
+        "preferredLandmarks": [ "big_church_ruins_01", "big_hideout_03" ],
+        "guaranteedItems": [
+          { "typeId": "firecraft_handgunFrame", "minAmount": 1, "maxAmount": 1 }
+        ]
+      },
+      "keyDrops": {
+        "ownSectorKeyTypeId": "key_outside_doctor_01_rozwalonyDom",
+        "nextSectorKeyTypeId": "",
+        "hvtOwnKeyChance": 0.35,
+        "hvtNextKeyChance": 0.0,
+        "lastTransmissionOwnKeyChance": 0.20,
+        "highValueContainerOwnKeyChance": 0.005,
+        "maxContainerKeysPerRaid": 1
       },
       "maxActivePursuers": 6,
       "recurringPursuitIntervalSeconds": 55,

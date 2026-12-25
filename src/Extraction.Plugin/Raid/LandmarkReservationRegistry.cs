@@ -10,7 +10,16 @@ namespace DarkwoodExtraction.Plugin.Raid
     /// </summary>
     public sealed class LandmarkReservationRegistry : ILandmarkReservationRegistry
     {
+        private struct Exclusion
+        {
+            public float X;
+            public float Z;
+            public float Radius;
+            public string Owner;
+        }
+
         private readonly object _lock = new object();
+        private readonly List<Exclusion> _exclusions = new List<Exclusion>();
         private readonly Dictionary<string, string> _owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly Func<string, string> _resolveId;
 
@@ -56,20 +65,41 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
         }
 
+        /// <summary>Keeps a circle on the ground free for its owner. Covers open ground, which has no landmark to reserve.</summary>
         public void AddExclusion(float x, float z, float radius, string owner)
         {
-            // Implemented in M3-C.
+            if (!(radius > 0f))
+                return;
+            lock (_lock)
+                _exclusions.Add(new Exclusion { X = x, Z = z, Radius = radius, Owner = owner ?? string.Empty });
         }
 
+        /// <summary>True inside any exclusion, except those of <paramref name="ignoreOwner"/>.</summary>
         public bool IsExcluded(float x, float z, string ignoreOwner = null)
         {
+            lock (_lock)
+            {
+                foreach (Exclusion exclusion in _exclusions)
+                {
+                    if (!string.IsNullOrEmpty(ignoreOwner) && string.Equals(exclusion.Owner, ignoreOwner, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    float dx = x - exclusion.X;
+                    float dz = z - exclusion.Z;
+                    if (dx * dx + dz * dz <= exclusion.Radius * exclusion.Radius)
+                        return true;
+                }
+            }
+
             return false;
         }
 
         public void Clear()
         {
             lock (_lock)
+            {
                 _owners.Clear();
+                _exclusions.Clear();
+            }
         }
 
         private string Normalize(string landmarkName)
