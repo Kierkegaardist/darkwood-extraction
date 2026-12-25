@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Economy;
 
@@ -29,6 +30,12 @@ namespace DarkwoodExtraction.Domain.Raids
         Completed = 2
     }
 
+    public enum ExtractionPointKind
+    {
+        StandardRadio = 0,
+        ConditionalShortcut = 1
+    }
+
     public enum PlayerPhase
     {
         Alive = 0,
@@ -51,7 +58,9 @@ namespace DarkwoodExtraction.Domain.Raids
         StashTrunk = 2,
         QuartermasterHatch = 3,
         ExtractionRadio = 4,
-        LastTransmissionCache = 5
+        LastTransmissionCache = 5,
+        ShortcutExtract = 6,
+        EnemySalvagePouch = 7
     }
 
     public sealed class NightfallWaveConfig
@@ -64,6 +73,41 @@ namespace DarkwoodExtraction.Domain.Raids
         public bool RelentlessPursuit { get; set; } = true;
     }
 
+    public sealed class ShortcutExtractConfig
+    {
+        public bool Enabled { get; set; } = true;
+        public string DisplayName { get; set; } = "FLARE EVAC BEACON";
+        public float DurationSeconds { get; set; } = 5f;
+        public float AlertRadiusMultiplier { get; set; } = 1.6f;
+        public List<string> AcceptedConsumables { get; set; } = new List<string>();
+        public float MaxDistanceFromLandmark { get; set; } = 900f;
+    }
+
+    public sealed class DaytimePatrolGroupConfig
+    {
+        public string GroupId { get; set; } = string.Empty;
+        public string Role { get; set; } = "mutant";
+        public List<string> Prefabs { get; set; } = new List<string>();
+        public int MinCount { get; set; } = 1;
+        public int MaxCount { get; set; } = 2;
+        public bool RangedArmed { get; set; }
+        public string DropTierId { get; set; } = "mutant_drop";
+    }
+
+    public sealed class HvtBossConfig
+    {
+        public bool Enabled { get; set; } = true;
+        public string BossName { get; set; } = "SECTOR COMMANDER";
+        public string BossPrefab { get; set; } = "Redneck02";
+        public bool RangedArmed { get; set; }
+        public float HealthMultiplier { get; set; } = 2.0f;
+        public float DamageMultiplier { get; set; } = 1.25f;
+        public List<string> GuardPrefabs { get; set; } = new List<string>();
+        public int GuardCount { get; set; } = 2;
+        public string DropTierId { get; set; } = "hvt_jackpot";
+        public List<string> PreferredLandmarks { get; set; } = new List<string>();
+    }
+
     public sealed class RaidDefinition
     {
         public string SectorId { get; set; } = "silent_forest";
@@ -71,6 +115,13 @@ namespace DarkwoodExtraction.Domain.Raids
         public string Description { get; set; } = string.Empty;
         public string BiomeTypeName { get; set; } = "forest";
         public int ExpectedChunkCount { get; set; } = 4;
+        public int ThreatTier { get; set; } = 2;
+        public string LootTierLabel { get; set; } = "STANDARD";
+        public int UnlockMinStanding { get; set; }
+        public int UnlockMinExtractions { get; set; }
+        public string StandardLootTierId { get; set; } = "forest_standard";
+        public string HighValueLootTierId { get; set; } = "forest_high_value";
+        public List<string> SealedTransitionLocations { get; set; } = new List<string>();
         public float DaylightDurationSeconds { get; set; } = 660f;
         public float TwilightWarningSeconds { get; set; } = 300f;
         public float AmberWarningSeconds { get; set; } = 150f;
@@ -82,10 +133,14 @@ namespace DarkwoodExtraction.Domain.Raids
         public float MinExtractDistanceFromSpawn { get; set; } = 1800f;
         public float MinExtractSeparation { get; set; } = 1800f;
         public int NativeDayStartMinute { get; set; } = 480;
-        public int NativeNightMinute { get; set; } = 1200;
+        public int NativeNightMinute { get; set; } = 1080;
         public float LastTransmissionTriggerElapsedSeconds { get; set; } = 330f;
         public string LastTransmissionLootTierId { get; set; } = "transmission_cache";
         public List<string> LastTransmissionGuards { get; set; } = new List<string> { "DogMutated", "ChomperRed" };
+        public ShortcutExtractConfig ShortcutExtract { get; set; } = new ShortcutExtractConfig();
+        public int MaxDaytimePatrolGroups { get; set; } = 4;
+        public List<DaytimePatrolGroupConfig> DaytimePatrols { get; set; } = new List<DaytimePatrolGroupConfig>();
+        public HvtBossConfig HvtBoss { get; set; } = new HvtBossConfig();
         public int MaxActivePursuers { get; set; } = 5;
         public float RecurringPursuitIntervalSeconds { get; set; } = 60f;
         public List<NightfallWaveConfig> NightfallWaves { get; set; } = new List<NightfallWaveConfig>();
@@ -93,7 +148,7 @@ namespace DarkwoodExtraction.Domain.Raids
 
     public sealed class RaidsCatalogConfig
     {
-        public int Version { get; set; } = 1;
+        public int Version { get; set; } = 2;
         public List<RaidDefinition> Raids { get; set; } = new List<RaidDefinition>();
     }
 
@@ -101,6 +156,9 @@ namespace DarkwoodExtraction.Domain.Raids
     {
         public string Id { get; set; } = string.Empty;
         public string DisplayName { get; set; } = string.Empty;
+        public ExtractionPointKind Kind { get; set; } = ExtractionPointKind.StandardRadio;
+        public bool RequiresConsumable { get; set; }
+        public string RequirementSummary { get; set; } = string.Empty;
         public float WorldX { get; set; }
         public float WorldY { get; set; }
         public float WorldZ { get; set; }
@@ -123,6 +181,16 @@ namespace DarkwoodExtraction.Domain.Raids
         public string Message { get; set; } = string.Empty;
     }
 
+    public sealed class HvtIntelState
+    {
+        public bool Active { get; set; }
+        public bool Defeated { get; set; }
+        public string BossName { get; set; } = string.Empty;
+        public string ApproximateArea { get; set; } = string.Empty;
+        public float ApproximateBearingDegrees { get; set; }
+        public string CardinalHint { get; set; } = string.Empty;
+    }
+
     public sealed class RaidHudSnapshot
     {
         public string SectorDisplayName { get; set; } = "SILENT FOREST";
@@ -140,6 +208,11 @@ namespace DarkwoodExtraction.Domain.Raids
         public bool PlayerInActiveExtractZone { get; set; }
         public string WarningBannerText { get; set; } = string.Empty;
         public float WarningBannerRemainingSeconds { get; set; }
+        public string ContractToastText { get; set; } = string.Empty;
+        public float ContractToastRemainingSeconds { get; set; }
+        public int SessionKills { get; set; }
+        public bool ShortcutAvailable { get; set; }
+        public HvtIntelState HvtIntel { get; set; } = new HvtIntelState();
         public List<ExtractionPointInfo> Extracts { get; set; } = new List<ExtractionPointInfo>();
         public TransmissionState LastTransmission { get; set; } = new TransmissionState();
     }
@@ -148,22 +221,58 @@ namespace DarkwoodExtraction.Domain.Raids
     {
         public ItemCatalogConfig Items { get; set; } = new ItemCatalogConfig();
         public TraderCatalogConfig Trader { get; set; } = new TraderCatalogConfig();
+        public MerchantsCatalogConfig Merchants { get; set; } = new MerchantsCatalogConfig();
+        public UpgradesCatalogConfig Upgrades { get; set; } = new UpgradesCatalogConfig();
+        public ContractsCatalogConfig Contracts { get; set; } = new ContractsCatalogConfig();
         public RecipesWhitelistConfig Recipes { get; set; } = new RecipesWhitelistConfig();
         public LootTableConfig Loot { get; set; } = new LootTableConfig();
         public RaidsCatalogConfig Raids { get; set; } = new RaidsCatalogConfig();
         public BalanceConfig Balance { get; set; } = new BalanceConfig();
 
         private Dictionary<string, ItemCatalogEntry> _itemIndex;
+        private Dictionary<string, MerchantProfileConfig> _merchantIndex;
+        private Dictionary<string, HideoutUpgradeDefinition> _upgradeIndex;
+        private Dictionary<string, ContractDefinition> _contractIndex;
 
         public void RebuildIndexes()
         {
-            _itemIndex = new Dictionary<string, ItemCatalogEntry>(System.StringComparer.Ordinal);
+            _itemIndex = new Dictionary<string, ItemCatalogEntry>(StringComparer.Ordinal);
             if (Items?.Items != null)
             {
                 foreach (var item in Items.Items)
                 {
                     if (!string.IsNullOrEmpty(item?.TypeId))
                         _itemIndex[item.TypeId] = item;
+                }
+            }
+
+            _merchantIndex = new Dictionary<string, MerchantProfileConfig>(StringComparer.OrdinalIgnoreCase);
+            if (Merchants?.Merchants != null)
+            {
+                foreach (var m in Merchants.Merchants)
+                {
+                    if (!string.IsNullOrEmpty(m?.MerchantId))
+                        _merchantIndex[m.MerchantId] = m;
+                }
+            }
+
+            _upgradeIndex = new Dictionary<string, HideoutUpgradeDefinition>(StringComparer.OrdinalIgnoreCase);
+            if (Upgrades?.Upgrades != null)
+            {
+                foreach (var u in Upgrades.Upgrades)
+                {
+                    if (!string.IsNullOrEmpty(u?.UpgradeId))
+                        _upgradeIndex[u.UpgradeId] = u;
+                }
+            }
+
+            _contractIndex = new Dictionary<string, ContractDefinition>(StringComparer.OrdinalIgnoreCase);
+            if (Contracts?.Contracts != null)
+            {
+                foreach (var c in Contracts.Contracts)
+                {
+                    if (!string.IsNullOrEmpty(c?.ContractId))
+                        _contractIndex[c.ContractId] = c;
                 }
             }
         }
@@ -177,13 +286,40 @@ namespace DarkwoodExtraction.Domain.Raids
             return _itemIndex.TryGetValue(typeId, out var entry) ? entry : null;
         }
 
+        public MerchantProfileConfig FindMerchant(string merchantId)
+        {
+            if (string.IsNullOrEmpty(merchantId))
+                return null;
+            if (_merchantIndex == null)
+                RebuildIndexes();
+            return _merchantIndex.TryGetValue(merchantId, out var entry) ? entry : null;
+        }
+
+        public HideoutUpgradeDefinition FindUpgrade(string upgradeId)
+        {
+            if (string.IsNullOrEmpty(upgradeId))
+                return null;
+            if (_upgradeIndex == null)
+                RebuildIndexes();
+            return _upgradeIndex.TryGetValue(upgradeId, out var entry) ? entry : null;
+        }
+
+        public ContractDefinition FindContract(string contractId)
+        {
+            if (string.IsNullOrEmpty(contractId))
+                return null;
+            if (_contractIndex == null)
+                RebuildIndexes();
+            return _contractIndex.TryGetValue(contractId, out var entry) ? entry : null;
+        }
+
         public RaidDefinition FindRaid(string sectorId)
         {
             if (Raids?.Raids == null)
                 return null;
             foreach (var r in Raids.Raids)
             {
-                if (string.Equals(r?.SectorId, sectorId, System.StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(r?.SectorId, sectorId, StringComparison.OrdinalIgnoreCase))
                     return r;
             }
             return Raids.Raids.Count > 0 ? Raids.Raids[0] : null;

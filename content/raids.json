@@ -1,12 +1,109 @@
 {
-  "version": 1,
+  "version": 2,
   "raids": [
+    {
+      "sectorId": "dry_meadow",
+      "displayName": "DRY MEADOW",
+      "description": "Sun-bleached clearings and burned barns. Lower threat, ideal for salvage runs and gathering upgrade parts.",
+      "biomeTypeName": "meadow",
+      "expectedChunkCount": 3,
+      "threatTier": 1,
+      "lootTierLabel": "LOW / SCRAP",
+      "unlockMinStanding": 0,
+      "unlockMinExtractions": 0,
+      "standardLootTierId": "meadow_standard",
+      "highValueLootTierId": "meadow_high_value",
+      "sealedTransitionLocations": [ "med_bunker_enter_01", "med_cottage_tree_01" ],
+      "daylightDurationSeconds": 540,
+      "twilightWarningSeconds": 240,
+      "amberWarningSeconds": 120,
+      "finalWarningSeconds": 60,
+      "requiredExtractionCount": 2,
+      "extractionDurationSeconds": 10,
+      "extractionZoneRadius": 180,
+      "extractionAlertRadius": 1300,
+      "minExtractDistanceFromSpawn": 1400,
+      "minExtractSeparation": 1400,
+      "nativeDayStartMinute": 480,
+      "nativeNightMinute": 1080,
+      "lastTransmissionTriggerElapsedSeconds": 270,
+      "lastTransmissionLootTierId": "transmission_cache",
+      "lastTransmissionGuards": [ "Dog", "VillagerPitchfork" ],
+      "shortcutExtract": {
+        "enabled": true,
+        "displayName": "FLARE EVAC BEACON",
+        "durationSeconds": 5,
+        "alertRadiusMultiplier": 1.6,
+        "acceptedConsumables": [ "flare", "gasoline" ],
+        "maxDistanceFromLandmark": 950
+      },
+      "maxDaytimePatrolGroups": 3,
+      "daytimePatrols": [
+        {
+          "groupId": "meadow_hounds",
+          "role": "mutant",
+          "prefabs": [ "Dog" ],
+          "minCount": 2,
+          "maxCount": 2,
+          "rangedArmed": false,
+          "dropTierId": "mutant_drop"
+        },
+        {
+          "groupId": "meadow_scavs",
+          "role": "scav",
+          "prefabs": [ "VillagerPitchfork", "VillagerTorch" ],
+          "minCount": 1,
+          "maxCount": 2,
+          "rangedArmed": false,
+          "dropTierId": "scav_drop"
+        }
+      ],
+      "hvtBoss": {
+        "enabled": true,
+        "bossName": "THE PACKMASTER",
+        "bossPrefab": "Redneck",
+        "rangedArmed": false,
+        "healthMultiplier": 1.8,
+        "damageMultiplier": 1.15,
+        "guardPrefabs": [ "Dog" ],
+        "guardCount": 2,
+        "dropTierId": "hvt_jackpot",
+        "preferredLandmarks": [ "big_burned_houses_01", "med_bunker_enter_01" ]
+      },
+      "maxActivePursuers": 4,
+      "recurringPursuitIntervalSeconds": 65,
+      "nightfallWaves": [
+        {
+          "triggerSecondsAfterNight": 45,
+          "enemyPrefabs": [ "Dog", "DogMutated" ],
+          "spawnCount": 2,
+          "minSpawnDistance": 700,
+          "maxSpawnDistance": 1100,
+          "relentlessPursuit": true
+        },
+        {
+          "triggerSecondsAfterNight": 110,
+          "enemyPrefabs": [ "DogMutated" ],
+          "spawnCount": 2,
+          "minSpawnDistance": 650,
+          "maxSpawnDistance": 1050,
+          "relentlessPursuit": true
+        }
+      ]
+    },
     {
       "sectorId": "silent_forest",
       "displayName": "SILENT FOREST",
-      "description": "Four fog-bound forest sectors. Salvage farmsteads, pig sheds, and workshops. Reach either field radio before the light dies.",
+      "description": "Four fog-bound forest sectors. Armed poachers clash with mutated hounds across farmsteads and pig sheds.",
       "biomeTypeName": "forest",
       "expectedChunkCount": 4,
+      "threatTier": 2,
+      "lootTierLabel": "STANDARD / PARTS",
+      "unlockMinStanding": 0,
+      "unlockMinExtractions": 0,
+      "standardLootTierId": "forest_standard",
+      "highValueLootTierId": "forest_high_value",
+      "sealedTransitionLocations": [ "big_farm_02" ],
       "daylightDurationSeconds": 660,
       "twilightWarningSeconds": 300,
       "amberWarningSeconds": 150,
@@ -18,10 +115,60 @@
       "minExtractDistanceFromSpawn": 1800,
       "minExtractSeparation": 1800,
       "nativeDayStartMinute": 480,
-      "nativeNightMinute": 1200,
+      "nativeNightMinute": 1080,
       "lastTransmissionTriggerElapsedSeconds": 330,
       "lastTransmissionLootTierId": "transmission_cache",
       "lastTransmissionGuards": [ "DogMutated", "ChomperRed" ],
+      "shortcutExtract": {
+        "enabled": true,
+        "displayName": "FLARE EVAC BEACON",
+        "durationSeconds": 5,
+        "alertRadiusMultiplier": 1.6,
+        "acceptedConsumables": [ "flare", "gasoline" ],
+        "maxDistanceFromLandmark": 950
+      },
+      "maxDaytimePatrolGroups": 4,
+      "daytimePatrols": [
+        {
+          "groupId": "forest_mutants",
+          "role": "mutant",
+          "prefabs": [ "DogMutated", "ChomperRed" ],
+          "minCount": 1,
+          "maxCount": 2,
+          "rangedArmed": false,
+          "dropTierId": "mutant_drop"
+        },
+        {
+          "groupId": "forest_scavs_melee",
+          "role": "scav",
+          "prefabs": [ "VillagerPitchfork", "VillagerTorch" ],
+          "minCount": 1,
+          "maxCount": 2,
+          "rangedArmed": false,
+          "dropTierId": "scav_drop"
+        },
+        {
+          "groupId": "forest_scavs_armed",
+          "role": "scav",
+          "prefabs": [ "Redneck02" ],
+          "minCount": 1,
+          "maxCount": 2,
+          "rangedArmed": true,
+          "dropTierId": "scav_drop"
+        }
+      ],
+      "hvtBoss": {
+        "enabled": true,
+        "bossName": "THE POACHER CAPTAIN",
+        "bossPrefab": "Redneck02",
+        "rangedArmed": true,
+        "healthMultiplier": 2.1,
+        "damageMultiplier": 1.25,
+        "guardPrefabs": [ "VillagerPitchfork", "VillagerTorch" ],
+        "guardCount": 2,
+        "dropTierId": "hvt_jackpot",
+        "preferredLandmarks": [ "big_pigsheds_01", "big_piotrek_01", "med_musicianHideout_01" ]
+      },
       "maxActivePursuers": 5,
       "recurringPursuitIntervalSeconds": 60,
       "nightfallWaves": [
@@ -44,6 +191,113 @@
         {
           "triggerSecondsAfterNight": 150,
           "enemyPrefabs": [ "ChomperRed", "DogMutated" ],
+          "spawnCount": 2,
+          "minSpawnDistance": 600,
+          "maxSpawnDistance": 1000,
+          "relentlessPursuit": true
+        }
+      ]
+    },
+    {
+      "sectorId": "old_woods",
+      "displayName": "OLD WOODS",
+      "description": "Five corrupted sectors choked with Chompers, Banshees, and desperate armed scavs. Highest-tier salvage.",
+      "biomeTypeName": "forest_mutated",
+      "expectedChunkCount": 5,
+      "threatTier": 3,
+      "lootTierLabel": "HIGH / MILITARY",
+      "unlockMinStanding": 3,
+      "unlockMinExtractions": 2,
+      "standardLootTierId": "woods_standard",
+      "highValueLootTierId": "woods_high_value",
+      "sealedTransitionLocations": [ "big_church_ruins_01", "big_hideout_03" ],
+      "daylightDurationSeconds": 720,
+      "twilightWarningSeconds": 300,
+      "amberWarningSeconds": 150,
+      "finalWarningSeconds": 60,
+      "requiredExtractionCount": 2,
+      "extractionDurationSeconds": 10,
+      "extractionZoneRadius": 180,
+      "extractionAlertRadius": 1550,
+      "minExtractDistanceFromSpawn": 2100,
+      "minExtractSeparation": 2000,
+      "nativeDayStartMinute": 480,
+      "nativeNightMinute": 1080,
+      "lastTransmissionTriggerElapsedSeconds": 360,
+      "lastTransmissionLootTierId": "transmission_cache",
+      "lastTransmissionGuards": [ "ChomperRed", "ChomperBlack" ],
+      "shortcutExtract": {
+        "enabled": true,
+        "displayName": "FLARE EVAC BEACON",
+        "durationSeconds": 5,
+        "alertRadiusMultiplier": 1.6,
+        "acceptedConsumables": [ "flare", "gasoline" ],
+        "maxDistanceFromLandmark": 950
+      },
+      "maxDaytimePatrolGroups": 5,
+      "daytimePatrols": [
+        {
+          "groupId": "woods_chompers",
+          "role": "mutant",
+          "prefabs": [ "ChomperRed", "ChomperBlack" ],
+          "minCount": 1,
+          "maxCount": 2,
+          "rangedArmed": false,
+          "dropTierId": "mutant_drop"
+        },
+        {
+          "groupId": "woods_banshee",
+          "role": "mutant",
+          "prefabs": [ "Banshee" ],
+          "minCount": 1,
+          "maxCount": 1,
+          "rangedArmed": false,
+          "dropTierId": "mutant_drop"
+        },
+        {
+          "groupId": "woods_armed_scavs",
+          "role": "scav",
+          "prefabs": [ "Redneck02", "Redneck" ],
+          "minCount": 2,
+          "maxCount": 2,
+          "rangedArmed": true,
+          "dropTierId": "scav_drop"
+        }
+      ],
+      "hvtBoss": {
+        "enabled": true,
+        "bossName": "THE ALPHA STALKER",
+        "bossPrefab": "ChomperBlack",
+        "rangedArmed": false,
+        "healthMultiplier": 2.25,
+        "damageMultiplier": 1.3,
+        "guardPrefabs": [ "ChomperRed" ],
+        "guardCount": 2,
+        "dropTierId": "hvt_jackpot",
+        "preferredLandmarks": [ "big_hunter_01", "med_musican_house_01", "big_church_ruins_01" ]
+      },
+      "maxActivePursuers": 6,
+      "recurringPursuitIntervalSeconds": 55,
+      "nightfallWaves": [
+        {
+          "triggerSecondsAfterNight": 40,
+          "enemyPrefabs": [ "ChomperRed", "DogMutated" ],
+          "spawnCount": 2,
+          "minSpawnDistance": 700,
+          "maxSpawnDistance": 1100,
+          "relentlessPursuit": true
+        },
+        {
+          "triggerSecondsAfterNight": 85,
+          "enemyPrefabs": [ "ChomperRed", "ChomperBlack" ],
+          "spawnCount": 2,
+          "minSpawnDistance": 650,
+          "maxSpawnDistance": 1050,
+          "relentlessPursuit": true
+        },
+        {
+          "triggerSecondsAfterNight": 140,
+          "enemyPrefabs": [ "ChomperBlack", "Banshee" ],
           "spawnCount": 2,
           "minSpawnDistance": 600,
           "maxSpawnDistance": 1000,

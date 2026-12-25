@@ -1,10 +1,10 @@
 {
-  "version": 1,
+  "version": 2,
   "starterCredits": 250,
   "minimumViableKitCost": 100,
-  "stashCapacity": 54,
+  "stashCapacity": 24,
   "playerInventoryCapacity": 12,
-  "hotbarCapacity": 6,
+  "hotbarCapacity": 3,
   "maxCompletedRunHistory": 50,
   "sectorBoundaryGraceSeconds": 8.0,
   "sectorDamagePerSecond": 6.0,
@@ -20,7 +20,8 @@
   "starterStash": [
     { "typeId": "tape", "amount": 1, "durabilityFraction": 1.0, "preferredSlot": 0 },
     { "typeId": "nail", "amount": 4, "durabilityFraction": 1.0, "preferredSlot": 1 },
-    { "typeId": "wood", "amount": 2, "durabilityFraction": 1.0, "preferredSlot": 2 }
+    { "typeId": "wood", "amount": 2, "durabilityFraction": 1.0, "preferredSlot": 2 },
+    { "typeId": "flare", "amount": 1, "durabilityFraction": 1.0, "preferredSlot": 3 }
   ],
   "recoveryKit": [
     { "typeId": "stick", "amount": 1, "durabilityFraction": 0.5, "putInHotbar": true, "preferredSlot": 0 },

@@ -1,0 +1,105 @@
+{
+  "version": 2,
+  "radioCallInCost": 75,
+  "rotationOrder": [ "wolfman", "trader", "piotrek", "the_three" ],
+  "merchants": [
+    {
+      "merchantId": "wolfman",
+      "displayName": "THE WOLFMAN",
+      "prefabPath": "Prefabs/Characters/NPC/Wolfman_att",
+      "roleTag": "ARMS & HUNT",
+      "greeting": "Bring steel, meat, or guns. I pay better for teeth.",
+      "specialtyCategories": [ "firearm", "ammo", "melee" ],
+      "specialtySellMultiplier": 1.15,
+      "offers": [
+        { "typeId": "plank_nails", "minStanding": 0, "bundleAmount": 1, "note": "Crude melee" },
+        { "typeId": "knife", "minStanding": 0, "bundleAmount": 1, "note": "Hunting blade" },
+        { "typeId": "shovel", "minStanding": 1, "bundleAmount": 1, "note": "Heavy reach" },
+        { "typeId": "axe", "minStanding": 3, "bundleAmount": 1, "note": "Brutal cleaver" },
+        { "typeId": "weapon_pistol_01_pellet", "minStanding": 1, "bundleAmount": 1, "initialAmmo": 0, "note": "Unloaded sidearm" },
+        { "typeId": "ammo_single_pellet", "minStanding": 1, "bundleAmount": 1, "note": "Pellet round" },
+        { "typeId": "weapon_shotgun_03_singleShot", "minStanding": 1, "bundleAmount": 1, "initialAmmo": 0, "note": "Single barrel" },
+        { "typeId": "ammo_single_shotgun", "minStanding": 1, "bundleAmount": 1, "note": "Shotgun shell" },
+        { "typeId": "weapon_shotgun_01_breakAction_Double", "minStanding": 3, "bundleAmount": 1, "initialAmmo": 0, "note": "Two barrels" },
+        { "typeId": "weapon_pistol_02_semi", "minStanding": 4, "bundleAmount": 1, "initialAmmo": 0, "note": "Semi-auto pistol" },
+        { "typeId": "ammo_clip_smallCal", "minStanding": 4, "bundleAmount": 1, "note": "Pistol magazine" },
+        { "typeId": "weapon_shotgun_02_pumpAction", "minStanding": 5, "bundleAmount": 1, "initialAmmo": 0, "note": "Pump shotgun" },
+        { "typeId": "weapon_rifle_02_boltAction", "minStanding": 5, "bundleAmount": 1, "initialAmmo": 0, "note": "Bolt-action rifle" },
+        { "typeId": "ammo_single_mediumCal", "minStanding": 5, "bundleAmount": 1, "note": "Rifle round" },
+        { "typeId": "bandages", "minStanding": 0, "bundleAmount": 1, "note": "Field dressing" },
+        { "typeId": "torch", "minStanding": 0, "bundleAmount": 1, "note": "Fire light" }
+      ]
+    },
+    {
+      "merchantId": "trader",
+      "displayName": "THE TRADER",
+      "prefabPath": "Prefabs/Characters/NPC/NightTrader",
+      "roleTag": "PROVISIONS & LIGHT",
+      "greeting": "Quiet morning. Take what keeps you breathing.",
+      "specialtyCategories": [ "light", "utility" ],
+      "specialtySellMultiplier": 1.15,
+      "offers": [
+        { "typeId": "bandages", "minStanding": 0, "bundleAmount": 1, "note": "Clean dressing" },
+        { "typeId": "bandages_alcohol", "minStanding": 1, "bundleAmount": 1, "note": "Sterile wrap" },
+        { "typeId": "torch", "minStanding": 0, "bundleAmount": 1, "note": "Open flame" },
+        { "typeId": "flashlight", "minStanding": 0, "bundleAmount": 1, "note": "Hand lamp" },
+        { "typeId": "flashlight_02", "minStanding": 3, "bundleAmount": 1, "note": "Military lamp" },
+        { "typeId": "battery9v", "minStanding": 0, "bundleAmount": 1, "note": "Power cell" },
+        { "typeId": "flare", "minStanding": 0, "bundleAmount": 1, "note": "Shortcut signal" },
+        { "typeId": "gasoline", "minStanding": 0, "bundleAmount": 1, "note": "Fuel & shortcut" },
+        { "typeId": "lockpick", "minStanding": 0, "bundleAmount": 1, "note": "Bypass locks" },
+        { "typeId": "molotov", "minStanding": 1, "bundleAmount": 1, "note": "Incendiary" },
+        { "typeId": "bottle", "minStanding": 0, "bundleAmount": 1, "note": "Empty vessel" },
+        { "typeId": "rag", "minStanding": 0, "bundleAmount": 1, "note": "Cloth scrap" },
+        { "typeId": "plank_nails", "minStanding": 0, "bundleAmount": 1, "note": "Basic defense" }
+      ]
+    },
+    {
+      "merchantId": "piotrek",
+      "displayName": "PIOTREK",
+      "prefabPath": "Prefabs/Characters/NPC/Piotrek",
+      "roleTag": "SCRAP & HARDWARE",
+      "greeting": "Need parts for the bench? Bring me clean salvage.",
+      "specialtyCategories": [ "material", "valuable" ],
+      "specialtySellMultiplier": 1.15,
+      "offers": [
+        { "typeId": "wood", "minStanding": 0, "bundleAmount": 1, "note": "Timber" },
+        { "typeId": "woodLog", "minStanding": 0, "bundleAmount": 1, "note": "Heavy beam" },
+        { "typeId": "nail", "minStanding": 0, "bundleAmount": 2, "buyPriceOverride": 20, "note": "Fasteners x2" },
+        { "typeId": "rag", "minStanding": 0, "bundleAmount": 1, "note": "Cloth" },
+        { "typeId": "fabric", "minStanding": 0, "bundleAmount": 1, "note": "Reinforced cloth" },
+        { "typeId": "tape", "minStanding": 0, "bundleAmount": 1, "note": "Electrical tape" },
+        { "typeId": "wire", "minStanding": 0, "bundleAmount": 1, "note": "Copper wire" },
+        { "typeId": "pipe_metal", "minStanding": 0, "bundleAmount": 1, "note": "Steel pipe" },
+        { "typeId": "gasoline", "minStanding": 0, "bundleAmount": 1, "note": "Engine fuel" },
+        { "typeId": "toolbox", "minStanding": 2, "bundleAmount": 1, "note": "Bench tools" },
+        { "typeId": "firecraft_weaponParts", "minStanding": 3, "bundleAmount": 1, "note": "Machined parts" },
+        { "typeId": "flare", "minStanding": 0, "bundleAmount": 1, "note": "Signal tube" },
+        { "typeId": "battery9v", "minStanding": 0, "bundleAmount": 1, "note": "9V cell" },
+        { "typeId": "lockpick", "minStanding": 1, "bundleAmount": 1, "note": "Steel pick" }
+      ]
+    },
+    {
+      "merchantId": "the_three",
+      "displayName": "THE THREE",
+      "prefabPath": "Prefabs/Characters/NPC/TheThree",
+      "roleTag": "MEDICAL & ODDITIES",
+      "greeting": "We mend what the woods chew. Bring what remains.",
+      "specialtyCategories": [ "medical" ],
+      "specialtySellMultiplier": 1.15,
+      "offers": [
+        { "typeId": "bandages", "minStanding": 0, "bundleAmount": 1, "note": "Gauze wrap" },
+        { "typeId": "bandages_alcohol", "minStanding": 0, "bundleAmount": 1, "note": "Antiseptic wrap" },
+        { "typeId": "alcohol", "minStanding": 0, "bundleAmount": 1, "note": "Clear spirit" },
+        { "typeId": "pills", "minStanding": 1, "bundleAmount": 1, "note": "Field stabilizer" },
+        { "typeId": "pills_02", "minStanding": 2, "bundleAmount": 1, "note": "Concentrated dose" },
+        { "typeId": "flare", "minStanding": 0, "bundleAmount": 1, "note": "Signal flare" },
+        { "typeId": "ammo_single_shotgun", "minStanding": 2, "bundleAmount": 1, "note": "Heavy shell" },
+        { "typeId": "knife", "minStanding": 0, "bundleAmount": 1, "note": "Surgical steel" },
+        { "typeId": "rag", "minStanding": 0, "bundleAmount": 1, "note": "Bandage cloth" },
+        { "typeId": "tape", "minStanding": 0, "bundleAmount": 1, "note": "Binding tape" },
+        { "typeId": "bottle", "minStanding": 0, "bundleAmount": 1, "note": "Tincture glass" }
+      ]
+    }
+  ]
+}

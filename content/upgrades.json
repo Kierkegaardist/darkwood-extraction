@@ -1,0 +1,199 @@
+{
+  "version": 2,
+  "upgrades": [
+    {
+      "upgradeId": "pack_rig",
+      "displayName": "PACK & RIG BENCH",
+      "summary": "Expands permanent Backpack & Hotbar slots carried into every raid.",
+      "minLevel": 0,
+      "maxLevel": 3,
+      "levels": [
+        {
+          "level": 1,
+          "credits": 220,
+          "description": "14 Backpack / 4 Hotbar slots",
+          "materials": [
+            { "typeId": "rag", "amount": 3 },
+            { "typeId": "tape", "amount": 1 }
+          ],
+          "backpackSlots": 14,
+          "hotbarSlots": 4
+        },
+        {
+          "level": 2,
+          "credits": 420,
+          "description": "16 Backpack / 5 Hotbar slots",
+          "materials": [
+            { "typeId": "fabric", "amount": 2 },
+            { "typeId": "wire", "amount": 2 },
+            { "typeId": "tape", "amount": 2 }
+          ],
+          "backpackSlots": 16,
+          "hotbarSlots": 5
+        },
+        {
+          "level": 3,
+          "credits": 700,
+          "description": "18 Backpack / 6 Hotbar slots",
+          "materials": [
+            { "typeId": "fabric", "amount": 3 },
+            { "typeId": "toolbox", "amount": 1 },
+            { "typeId": "tape", "amount": 2 }
+          ],
+          "backpackSlots": 18,
+          "hotbarSlots": 6
+        }
+      ]
+    },
+    {
+      "upgradeId": "field_radio",
+      "displayName": "FIELD RADIO DESK",
+      "summary": "Earlier Last Transmission intercepts and paid merchant radio call-ins.",
+      "minLevel": 0,
+      "maxLevel": 2,
+      "levels": [
+        {
+          "level": 1,
+          "credits": 180,
+          "description": "Cache intel arrives 60s earlier + previews next visitor",
+          "materials": [
+            { "typeId": "wire", "amount": 3 },
+            { "typeId": "battery9v", "amount": 1 }
+          ],
+          "transmissionLeadSeconds": 60
+        },
+        {
+          "level": 2,
+          "credits": 380,
+          "description": "Cache intel 120s earlier + unlocks paid Radio Call-In",
+          "materials": [
+            { "typeId": "wire", "amount": 4 },
+            { "typeId": "battery9v", "amount": 2 },
+            { "typeId": "toolbox", "amount": 1 }
+          ],
+          "transmissionLeadSeconds": 120,
+          "unlockCallIn": true
+        }
+      ]
+    },
+    {
+      "upgradeId": "med_station",
+      "displayName": "MED STATION",
+      "summary": "Raises permanent Max Health & Stamina and patches wounds in Hideout.",
+      "minLevel": 0,
+      "maxLevel": 3,
+      "levels": [
+        {
+          "level": 1,
+          "credits": 200,
+          "description": "+25 Max HP, +15 Max Stamina, auto-heal at Hideout",
+          "materials": [
+            { "typeId": "bandages", "amount": 2 },
+            { "typeId": "alcohol", "amount": 1 }
+          ],
+          "bonusHealth": 25,
+          "bonusStamina": 15,
+          "autoHealInHideout": true
+        },
+        {
+          "level": 2,
+          "credits": 420,
+          "description": "+50 Max HP, +35 Max Stamina, auto-heal at Hideout",
+          "materials": [
+            { "typeId": "bandages_alcohol", "amount": 2 },
+            { "typeId": "pills", "amount": 1 }
+          ],
+          "bonusHealth": 50,
+          "bonusStamina": 35,
+          "autoHealInHideout": true
+        },
+        {
+          "level": 3,
+          "credits": 720,
+          "description": "+75 Max HP, +55 Max Stamina, auto-heal at Hideout",
+          "materials": [
+            { "typeId": "pills_02", "amount": 2 },
+            { "typeId": "alcohol", "amount": 2 }
+          ],
+          "bonusHealth": 75,
+          "bonusStamina": 55,
+          "autoHealInHideout": true
+        }
+      ]
+    },
+    {
+      "upgradeId": "workbench",
+      "displayName": "WORKBENCH TIER",
+      "summary": "Unlocks higher survival crafting recipes and cheaper weapon repairs.",
+      "minLevel": 1,
+      "maxLevel": 3,
+      "levels": [
+        {
+          "level": 2,
+          "credits": 280,
+          "description": "Tier 2 crafts (Alcohol Bandage, Lockpick) + 15% repair discount",
+          "materials": [
+            { "typeId": "wood", "amount": 4 },
+            { "typeId": "nail", "amount": 10 },
+            { "typeId": "pipe_metal", "amount": 1 }
+          ],
+          "workbenchLevel": 2,
+          "repairDiscount": 0.15
+        },
+        {
+          "level": 3,
+          "credits": 600,
+          "description": "Tier 3 crafts (Molotov) + 30% repair discount",
+          "materials": [
+            { "typeId": "toolbox", "amount": 1 },
+            { "typeId": "firecraft_weaponParts", "amount": 1 },
+            { "typeId": "tape", "amount": 2 }
+          ],
+          "workbenchLevel": 3,
+          "repairDiscount": 0.30
+        }
+      ]
+    },
+    {
+      "upgradeId": "smuggler_stash",
+      "displayName": "SMUGGLER STASH",
+      "summary": "Expands your persistent Hideout storage locker up to 54 slots.",
+      "minLevel": 0,
+      "maxLevel": 3,
+      "levels": [
+        {
+          "level": 1,
+          "credits": 160,
+          "description": "34 Stash slots",
+          "materials": [
+            { "typeId": "wood", "amount": 3 },
+            { "typeId": "nail", "amount": 8 }
+          ],
+          "stashSlots": 34
+        },
+        {
+          "level": 2,
+          "credits": 340,
+          "description": "44 Stash slots",
+          "materials": [
+            { "typeId": "woodLog", "amount": 2 },
+            { "typeId": "wire", "amount": 3 },
+            { "typeId": "nail", "amount": 12 }
+          ],
+          "stashSlots": 44
+        },
+        {
+          "level": 3,
+          "credits": 620,
+          "description": "54 Stash slots (Maximum)",
+          "materials": [
+            { "typeId": "pipe_metal", "amount": 2 },
+            { "typeId": "toolbox", "amount": 1 },
+            { "typeId": "tape", "amount": 2 }
+          ],
+          "stashSlots": 54
+        }
+      ]
+    }
+  ]
+}

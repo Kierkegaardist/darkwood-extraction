@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "pinnedWorkbenchLevel": 2,
+  "version": 2,
+  "pinnedWorkbenchLevel": 1,
   "allowNativeRepair": true,
   "recipes": [
     {
@@ -10,17 +10,6 @@
       "workbenchLevel": 0,
       "ingredients": [
         { "typeId": "rag", "amount": 2, "durabilityFraction": 1.0 }
-      ],
-      "secondaryOutputs": []
-    },
-    {
-      "outputTypeId": "bandages_alcohol",
-      "outputAmount": 1,
-      "requiresWorkbench": true,
-      "workbenchLevel": 1,
-      "ingredients": [
-        { "typeId": "bandages", "amount": 1, "durabilityFraction": 1.0 },
-        { "typeId": "alcohol", "amount": 1, "durabilityFraction": 1.0 }
       ],
       "secondaryOutputs": []
     },
@@ -47,14 +36,23 @@
       "secondaryOutputs": []
     },
     {
-      "outputTypeId": "molotov",
+      "outputTypeId": "fabric",
       "outputAmount": 1,
       "requiresWorkbench": true,
       "workbenchLevel": 1,
       "ingredients": [
-        { "typeId": "bottle", "amount": 1, "durabilityFraction": 1.0 },
-        { "typeId": "gasoline", "amount": 1, "durabilityFraction": 1.0 },
-        { "typeId": "rag", "amount": 1, "durabilityFraction": 1.0 }
+        { "typeId": "rag", "amount": 2, "durabilityFraction": 1.0 }
+      ],
+      "secondaryOutputs": []
+    },
+    {
+      "outputTypeId": "bandages_alcohol",
+      "outputAmount": 1,
+      "requiresWorkbench": true,
+      "workbenchLevel": 2,
+      "ingredients": [
+        { "typeId": "bandages", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "alcohol", "amount": 1, "durabilityFraction": 1.0 }
       ],
       "secondaryOutputs": []
     },
@@ -62,19 +60,21 @@
       "outputTypeId": "lockpick",
       "outputAmount": 1,
       "requiresWorkbench": true,
-      "workbenchLevel": 1,
+      "workbenchLevel": 2,
       "ingredients": [
         { "typeId": "wire", "amount": 2, "durabilityFraction": 1.0 }
       ],
       "secondaryOutputs": []
     },
     {
-      "outputTypeId": "fabric",
+      "outputTypeId": "molotov",
       "outputAmount": 1,
       "requiresWorkbench": true,
-      "workbenchLevel": 1,
+      "workbenchLevel": 3,
       "ingredients": [
-        { "typeId": "rag", "amount": 2, "durabilityFraction": 1.0 }
+        { "typeId": "bottle", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "gasoline", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "rag", "amount": 1, "durabilityFraction": 1.0 }
       ],
       "secondaryOutputs": []
     }

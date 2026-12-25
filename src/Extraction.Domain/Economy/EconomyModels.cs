@@ -49,6 +49,97 @@ namespace DarkwoodExtraction.Domain.Economy
         public List<TraderOfferEntry> Offers { get; set; } = new List<TraderOfferEntry>();
     }
 
+    public sealed class MerchantProfileConfig
+    {
+        public string MerchantId { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public string PrefabPath { get; set; } = string.Empty;
+        public string RoleTag { get; set; } = string.Empty;
+        public string Greeting { get; set; } = string.Empty;
+        public List<string> SpecialtyCategories { get; set; } = new List<string>();
+        public float SpecialtySellMultiplier { get; set; } = 1.15f;
+        public List<TraderOfferEntry> Offers { get; set; } = new List<TraderOfferEntry>();
+    }
+
+    public sealed class MerchantsCatalogConfig
+    {
+        public int Version { get; set; } = 1;
+        public int RadioCallInCost { get; set; } = 75;
+        public List<string> RotationOrder { get; set; } = new List<string>();
+        public List<MerchantProfileConfig> Merchants { get; set; } = new List<MerchantProfileConfig>();
+    }
+
+    public sealed class UpgradeLevelCost
+    {
+        public int Level { get; set; }
+        public int Credits { get; set; }
+        public string Description { get; set; } = string.Empty;
+        public List<RecipeIngredientSpec> Materials { get; set; } = new List<RecipeIngredientSpec>();
+        public int BackpackSlots { get; set; }
+        public int HotbarSlots { get; set; }
+        public int StashSlots { get; set; }
+        public float BonusHealth { get; set; }
+        public float BonusStamina { get; set; }
+        public int WorkbenchLevel { get; set; }
+        public float RepairDiscount { get; set; }
+        public float TransmissionLeadSeconds { get; set; }
+        public bool UnlockCallIn { get; set; }
+        public bool AutoHealInHideout { get; set; }
+    }
+
+    public sealed class HideoutUpgradeDefinition
+    {
+        public string UpgradeId { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public string Summary { get; set; } = string.Empty;
+        public int MinLevel { get; set; }
+        public int MaxLevel { get; set; } = 3;
+        public List<UpgradeLevelCost> Levels { get; set; } = new List<UpgradeLevelCost>();
+    }
+
+    public sealed class UpgradesCatalogConfig
+    {
+        public int Version { get; set; } = 1;
+        public List<HideoutUpgradeDefinition> Upgrades { get; set; } = new List<HideoutUpgradeDefinition>();
+    }
+
+    public enum ContractObjectiveKind
+    {
+        DeliverItems = 0,
+        ExtractSector = 1,
+        EliminateAny = 2,
+        EliminateScavs = 3,
+        EliminateMutants = 4,
+        EliminateHvt = 5,
+        LootLastTransmission = 6,
+        ExtractNightfall = 7
+    }
+
+    public sealed class ContractDefinition
+    {
+        public string ContractId { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public ContractObjectiveKind Kind { get; set; }
+        public string SectorId { get; set; } = string.Empty;
+        public string TargetItemTypeId { get; set; } = string.Empty;
+        public int TargetCount { get; set; } = 1;
+        public int MinStanding { get; set; }
+        public int RewardCredits { get; set; }
+        public int RewardStanding { get; set; }
+        public string BonusItemTypeId { get; set; } = string.Empty;
+        public int BonusItemAmount { get; set; }
+        public bool PersistProgressOnDeath { get; set; } = true;
+    }
+
+    public sealed class ContractsCatalogConfig
+    {
+        public int Version { get; set; } = 1;
+        public int MaxActiveContracts { get; set; } = 3;
+        public int RerollCost { get; set; } = 25;
+        public List<ContractDefinition> Contracts { get; set; } = new List<ContractDefinition>();
+    }
+
     public sealed class RecipeIngredientSpec
     {
         public string TypeId { get; set; } = string.Empty;
@@ -69,7 +160,7 @@ namespace DarkwoodExtraction.Domain.Economy
         public int OutputAmount { get; set; } = 1;
         public int InitialAmmo { get; set; }
         public bool RequiresWorkbench { get; set; }
-        public int WorkbenchLevel { get; set; }
+        public int WorkbenchLevel { get; set; } = 1;
         public bool ExplicitlyApprovedProgressionReward { get; set; }
         public List<RecipeIngredientSpec> Ingredients { get; set; } = new List<RecipeIngredientSpec>();
         public List<RecipeOutputSpec> SecondaryOutputs { get; set; } = new List<RecipeOutputSpec>();
@@ -123,12 +214,12 @@ namespace DarkwoodExtraction.Domain.Economy
 
     public sealed class BalanceConfig
     {
-        public int Version { get; set; } = 1;
+        public int Version { get; set; } = 2;
         public int StarterCredits { get; set; } = 250;
         public int MinimumViableKitCost { get; set; } = 100;
-        public int StashCapacity { get; set; } = 54;
+        public int StashCapacity { get; set; } = 24;
         public int PlayerInventoryCapacity { get; set; } = 12;
-        public int HotbarCapacity { get; set; } = 6;
+        public int HotbarCapacity { get; set; } = 3;
         public int MaxCompletedRunHistory { get; set; } = 50;
         public float SectorBoundaryGraceSeconds { get; set; } = 8f;
         public float SectorDamagePerSecond { get; set; } = 6f;

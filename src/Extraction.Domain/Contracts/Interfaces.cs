@@ -34,6 +34,7 @@ namespace DarkwoodExtraction.Domain.Contracts
         PlayerPhase PlayerPhase { get; }
         CampaignProfile CurrentProfile { get; }
         RaidDefinition ActiveRaid { get; }
+        string SelectedSectorId { get; }
         RaidSummaryReport PendingSummary { get; }
         string LastError { get; }
         bool SaveIsolationVerified { get; }
@@ -43,8 +44,14 @@ namespace DarkwoodExtraction.Domain.Contracts
 
         void EnterExtractionMode();
         void ReturnToHideoutFromSummary();
+        void SelectSector(string sectorId);
         void RequestDeploy(string sectorId);
         void RequestClaimRecoveryKit();
+        void RequestCallMerchant(string merchantId);
+        void RequestPurchaseUpgrade(string upgradeId);
+        void RequestTurnInContract(string contractInstanceId);
+        void RequestRerollContract(string contractInstanceId);
+        void RequestClaimOverflow();
         void RequestAbandonActiveRaid(string reason);
         void CommitHideoutInventoryIfStable();
         void RetryPendingSettlement();
@@ -56,6 +63,8 @@ namespace DarkwoodExtraction.Domain.Contracts
         void NotifyPlayerDeathReadyToSettle(long sessionGenerationId);
         void NotifyLightPhaseChanged(long sessionGenerationId, LightPhase phase);
         void NotifyLastTransmissionLooted(long sessionGenerationId);
+        void NotifyEnemyKilled(long sessionGenerationId, string category, bool isHvt, string hvtName);
+        void NotifyContractToast(string text);
         void HandleInteraction(InteractionKind kind, string targetId, long sessionGenerationId);
         bool IsSessionCurrent(long sessionGenerationId);
     }
@@ -91,6 +100,7 @@ namespace DarkwoodExtraction.Domain.Contracts
     {
         ExtractionPhase Phase { get; }
         string ActivePointName { get; }
+        ExtractionPointKind ActivePointKind { get; }
         float Progress01 { get; }
         float RemainingSeconds { get; }
         IReadOnlyList<ExtractionPointInfo> Points { get; }
@@ -123,9 +133,28 @@ namespace DarkwoodExtraction.Domain.Contracts
         void Cleanup();
     }
 
+    public interface IEncounterDirector
+    {
+        HvtIntelState HvtIntel { get; }
+        CapturedRaidFacts CapturedFacts { get; }
+        int ActiveDaytimeCount { get; }
+
+        void InitializeForSession(long sessionGenerationId, RaidDefinition raid, int worldSeed, ISectorContainment sector, ILandmarkReservationRegistry reservations);
+        void Tick(long sessionGenerationId, LightPhase lightPhase, float deltaTime);
+        void Cleanup();
+    }
+
+    public interface ILandmarkReservationRegistry
+    {
+        bool TryReserve(string landmarkName, string owner);
+        bool IsReserved(string landmarkName);
+        void Clear();
+    }
+
     public interface ILootService
     {
         void InitializeForSession(long sessionGenerationId, int worldSeed);
+        void ConfigureForSector(RaidDefinition raid);
         void PopulateContainer(object inventoryRandomComponent);
         void PopulateCacheInventory(object inventoryComponent, string tierId, int seedOffset);
         void Cleanup();
@@ -146,12 +175,15 @@ namespace DarkwoodExtraction.Domain.Contracts
         float GraceRemainingSeconds { get; }
         bool IsInitialized { get; }
         int AcceptedChunkCount { get; }
+        RaidDefinition ActiveRaid { get; }
 
         bool InitializeForSession(long sessionGenerationId, RaidDefinition raid, out string error);
         bool TryPickSpawnPoint(int seed, out float x, out float y, out float z);
         bool IsPointInSector(float x, float z, float margin = 0f);
         bool ValidatePathStaysInSector(float fromX, float fromZ, float toX, float toZ, out float pathLength);
         bool TryGetDistantLandmarkPositions(float refX, float refZ, float minDistance, out List<(string Name, float X, float Y, float Z)> landmarks);
+        IReadOnlyList<string> GetAllLandmarkNames();
+        bool TryGetLandmarkPosition(string landmarkName, out float x, out float y, out float z);
         void Tick(long sessionGenerationId, float deltaTime);
         void Cleanup();
     }
@@ -159,13 +191,41 @@ namespace DarkwoodExtraction.Domain.Contracts
     public interface ITradeService
     {
         IReadOnlyList<TraderOfferEntry> GetVisibleOffers();
+        MerchantProfileConfig GetActiveMerchant();
         int GetSellPrice(SerializedItem item);
+        int GetSellPriceForMerchant(SerializedItem item, MerchantProfileConfig merchant);
         int GetBuyPrice(TraderOfferEntry offer);
         TradeResult BuyOffer(string typeId, int quantity);
         TradeResult SellItemInstance(string instanceId, int quantity);
         RecoveryEligibilityResult CheckRecoveryEligibility();
         TradeResult ClaimRecoveryKit();
         string ResolveDisplayName(string typeId);
+    }
+
+    public interface IMerchantRotationService
+    {
+        MerchantProfileConfig GetActiveMerchant(CampaignProfile profile);
+        MerchantProfileConfig GetNextMerchant(CampaignProfile profile);
+        TradeResult CallMerchant(string merchantId);
+    }
+
+    public interface IHideoutUpgradeService
+    {
+        IReadOnlyList<HideoutUpgradeDefinition> GetDefinitions();
+        int GetCurrentLevel(CampaignProfile profile, string upgradeId);
+        CapacityPlan ResolveCapacityPlan(CampaignProfile profile);
+        bool CanUpgrade(CampaignProfile profile, string upgradeId, out string reason);
+        TradeResult PurchaseUpgrade(string upgradeId);
+        TradeResult ClaimOverflowItems();
+    }
+
+    public interface IContractService
+    {
+        IReadOnlyList<ContractProgressEntry> GetActiveContracts(CampaignProfile profile);
+        void EnsureContractsPopulated(CampaignProfile profile);
+        bool CanTurnIn(CampaignProfile profile, ContractProgressEntry entry, out string reason);
+        TradeResult TurnInContract(string contractInstanceId);
+        TradeResult RerollContract(string contractInstanceId);
     }
 
     public interface IInputGate
@@ -181,6 +241,8 @@ namespace DarkwoodExtraction.Domain.Contracts
     {
         bool IsHideoutReady { get; }
         void InitializeHideout(long sessionGenerationId);
+        void RefreshActiveMerchant();
+        void ApplyHideoutStatsProjection();
         void Cleanup();
     }
 

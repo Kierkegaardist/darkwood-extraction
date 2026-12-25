@@ -21,6 +21,170 @@ namespace DarkwoodExtraction.Domain.Campaign
         Refunded = 4
     }
 
+    public sealed class MerchantState
+    {
+        public int RotationIndex { get; set; }
+        public string ActiveMerchantId { get; set; } = "wolfman";
+        public string CalledMerchantId { get; set; } = string.Empty;
+        public long VisitSequence { get; set; } = 1;
+
+        public MerchantState Clone()
+        {
+            return new MerchantState
+            {
+                RotationIndex = RotationIndex,
+                ActiveMerchantId = ActiveMerchantId ?? "wolfman",
+                CalledMerchantId = CalledMerchantId ?? string.Empty,
+                VisitSequence = VisitSequence
+            };
+        }
+    }
+
+    public sealed class HideoutUpgradeState
+    {
+        public int PackRigLevel { get; set; }
+        public int FieldRadioLevel { get; set; }
+        public int MedStationLevel { get; set; }
+        public int WorkbenchLevel { get; set; } = 1;
+        public int SmugglerStashLevel { get; set; }
+
+        public HideoutUpgradeState Clone()
+        {
+            return new HideoutUpgradeState
+            {
+                PackRigLevel = PackRigLevel,
+                FieldRadioLevel = FieldRadioLevel,
+                MedStationLevel = MedStationLevel,
+                WorkbenchLevel = WorkbenchLevel,
+                SmugglerStashLevel = SmugglerStashLevel
+            };
+        }
+    }
+
+    public sealed class LegacyCapacityEntitlements
+    {
+        public int MinBackpackSlots { get; set; }
+        public int MinHotbarSlots { get; set; }
+        public int MinStashSlots { get; set; }
+
+        public LegacyCapacityEntitlements Clone()
+        {
+            return new LegacyCapacityEntitlements
+            {
+                MinBackpackSlots = MinBackpackSlots,
+                MinHotbarSlots = MinHotbarSlots,
+                MinStashSlots = MinStashSlots
+            };
+        }
+    }
+
+    public sealed class ContractProgressEntry
+    {
+        public string ContractId { get; set; } = string.Empty;
+        public string InstanceId { get; set; } = Guid.NewGuid().ToString("N");
+        public int Progress { get; set; }
+        public int Target { get; set; } = 1;
+        public bool Completed { get; set; }
+        public bool Claimed { get; set; }
+        public DateTime AcceptedUtc { get; set; } = DateTime.UtcNow;
+
+        public ContractProgressEntry Clone()
+        {
+            return new ContractProgressEntry
+            {
+                ContractId = ContractId ?? string.Empty,
+                InstanceId = InstanceId ?? string.Empty,
+                Progress = Progress,
+                Target = Target,
+                Completed = Completed,
+                Claimed = Claimed,
+                AcceptedUtc = AcceptedUtc
+            };
+        }
+    }
+
+    public sealed class ContractBoardState
+    {
+        public List<ContractProgressEntry> ActiveContracts { get; set; } = new List<ContractProgressEntry>();
+        public List<string> CompletedHistory { get; set; } = new List<string>();
+        public int RerollSeed { get; set; } = 1337;
+
+        public ContractBoardState Clone()
+        {
+            var copy = new ContractBoardState
+            {
+                ActiveContracts = new List<ContractProgressEntry>(),
+                CompletedHistory = new List<string>(),
+                RerollSeed = RerollSeed
+            };
+            if (ActiveContracts != null)
+            {
+                foreach (var entry in ActiveContracts)
+                {
+                    if (entry != null)
+                        copy.ActiveContracts.Add(entry.Clone());
+                }
+            }
+            if (CompletedHistory != null)
+                copy.CompletedHistory.AddRange(CompletedHistory);
+            return copy;
+        }
+    }
+
+    public sealed class CapturedRaidFacts
+    {
+        public string SectorId { get; set; } = string.Empty;
+        public string ExtractionKind { get; set; } = string.Empty;
+        public int PlayerAttributedKills { get; set; }
+        public int ScavKills { get; set; }
+        public int MutantKills { get; set; }
+        public bool HvtDefeated { get; set; }
+        public string HvtName { get; set; } = string.Empty;
+        public bool LastTransmissionIntercepted { get; set; }
+        public bool NightfallReached { get; set; }
+        public Dictionary<string, int> KillsByCategory { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        public CapturedRaidFacts Clone()
+        {
+            var copy = new CapturedRaidFacts
+            {
+                SectorId = SectorId ?? string.Empty,
+                ExtractionKind = ExtractionKind ?? string.Empty,
+                PlayerAttributedKills = PlayerAttributedKills,
+                ScavKills = ScavKills,
+                MutantKills = MutantKills,
+                HvtDefeated = HvtDefeated,
+                HvtName = HvtName ?? string.Empty,
+                LastTransmissionIntercepted = LastTransmissionIntercepted,
+                NightfallReached = NightfallReached,
+                KillsByCategory = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+            };
+            if (KillsByCategory != null)
+            {
+                foreach (var kv in KillsByCategory)
+                {
+                    if (!string.IsNullOrEmpty(kv.Key))
+                        copy.KillsByCategory[kv.Key] = kv.Value;
+                }
+            }
+            return copy;
+        }
+    }
+
+    public sealed class CapacityPlan
+    {
+        public int BackpackSlots { get; set; } = 12;
+        public int HotbarSlots { get; set; } = 3;
+        public int StashSlots { get; set; } = 24;
+        public float BonusMaxHealth { get; set; }
+        public float BonusMaxStamina { get; set; }
+        public int WorkbenchLevel { get; set; } = 1;
+        public float RepairDiscountFraction { get; set; }
+        public float LastTransmissionLeadSeconds { get; set; }
+        public bool MerchantCallInUnlocked { get; set; }
+        public bool AutoHealInHideout { get; set; }
+    }
+
     public sealed class ActiveRunLedger
     {
         public string RunId { get; set; } = string.Empty;
@@ -30,6 +194,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public LoadoutSnapshot DeployedLoadout { get; set; } = new LoadoutSnapshot();
         public RunOutcomeKind CapturedOutcome { get; set; } = RunOutcomeKind.None;
         public LoadoutSnapshot CapturedInventory { get; set; }
+        public CapturedRaidFacts CapturedFacts { get; set; } = new CapturedRaidFacts();
         public float SurvivalSeconds { get; set; }
         public bool ReachedNightfall { get; set; }
         public bool LootedLastTransmission { get; set; }
@@ -49,6 +214,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 DeployedLoadout = DeployedLoadout?.Clone() ?? new LoadoutSnapshot(),
                 CapturedOutcome = CapturedOutcome,
                 CapturedInventory = CapturedInventory?.Clone(),
+                CapturedFacts = CapturedFacts?.Clone() ?? new CapturedRaidFacts(),
                 SurvivalSeconds = SurvivalSeconds,
                 ReachedNightfall = ReachedNightfall,
                 LootedLastTransmission = LootedLastTransmission,
@@ -74,6 +240,12 @@ namespace DarkwoodExtraction.Domain.Campaign
         public bool ReachedNightfall { get; set; }
         public bool LootedLastTransmission { get; set; }
         public string ExtractionPointName { get; set; } = string.Empty;
+        public string ExtractionKind { get; set; } = string.Empty;
+        public int PlayerKills { get; set; }
+        public int ScavKills { get; set; }
+        public int MutantKills { get; set; }
+        public bool HvtDefeated { get; set; }
+        public string HvtName { get; set; } = string.Empty;
         public DateTime CompletedUtc { get; set; } = DateTime.UtcNow;
     }
 
@@ -86,10 +258,18 @@ namespace DarkwoodExtraction.Domain.Campaign
         public bool ReachedNightfall { get; set; }
         public bool LootedLastTransmission { get; set; }
         public string ExtractionPointName { get; set; } = string.Empty;
+        public string ExtractionKind { get; set; } = string.Empty;
         public int EstimatedHaulValue { get; set; }
         public int LostKitValue { get; set; }
         public int StandingDelta { get; set; }
         public int ReclaimedIssuedCount { get; set; }
+        public int PlayerKills { get; set; }
+        public int ScavKills { get; set; }
+        public int MutantKills { get; set; }
+        public bool HvtDefeated { get; set; }
+        public string HvtName { get; set; } = string.Empty;
+        public string NextMerchantName { get; set; } = string.Empty;
+        public List<string> ContractUpdates { get; set; } = new List<string>();
         public List<SummaryItemLine> RecoveredItems { get; set; } = new List<SummaryItemLine>();
         public List<SummaryItemLine> LostItems { get; set; } = new List<SummaryItemLine>();
         public string Notes { get; set; } = string.Empty;
@@ -108,13 +288,18 @@ namespace DarkwoodExtraction.Domain.Campaign
 
     public sealed class CampaignProfile
     {
-        public const int CurrentSchemaVersion = 1;
+        public const int CurrentSchemaVersion = 2;
 
         public int SchemaVersion { get; set; } = CurrentSchemaVersion;
         public long CampaignRevision { get; set; }
         public int Credits { get; set; }
         public int Standing { get; set; }
         public HomeInventorySnapshot HomeInventory { get; set; } = new HomeInventorySnapshot();
+        public MerchantState MerchantState { get; set; } = new MerchantState();
+        public HideoutUpgradeState Upgrades { get; set; } = new HideoutUpgradeState();
+        public ContractBoardState Contracts { get; set; } = new ContractBoardState();
+        public LegacyCapacityEntitlements LegacyEntitlements { get; set; } = new LegacyCapacityEntitlements();
+        public List<SerializedItem> OverflowItems { get; set; } = new List<SerializedItem>();
         public ActiveRunLedger ActiveRun { get; set; }
         public List<CompletedRunRecord> CompletedRuns { get; set; } = new List<CompletedRunRecord>();
         public string ActiveRecoveryKitId { get; set; } = string.Empty;
@@ -133,6 +318,11 @@ namespace DarkwoodExtraction.Domain.Campaign
                 Credits = Credits,
                 Standing = Standing,
                 HomeInventory = HomeInventory?.Clone() ?? new HomeInventorySnapshot(),
+                MerchantState = MerchantState?.Clone() ?? new MerchantState(),
+                Upgrades = Upgrades?.Clone() ?? new HideoutUpgradeState(),
+                Contracts = Contracts?.Clone() ?? new ContractBoardState(),
+                LegacyEntitlements = LegacyEntitlements?.Clone() ?? new LegacyCapacityEntitlements(),
+                OverflowItems = new List<SerializedItem>(),
                 ActiveRun = ActiveRun?.Clone(),
                 CompletedRuns = new List<CompletedRunRecord>(),
                 ActiveRecoveryKitId = ActiveRecoveryKitId,
@@ -142,6 +332,15 @@ namespace DarkwoodExtraction.Domain.Campaign
                 CreatedUtc = CreatedUtc,
                 UpdatedUtc = UpdatedUtc
             };
+
+            if (OverflowItems != null)
+            {
+                foreach (var item in OverflowItems)
+                {
+                    if (item != null)
+                        copy.OverflowItems.Add(item.Clone());
+                }
+            }
 
             if (CompletedRuns != null)
             {
@@ -162,6 +361,12 @@ namespace DarkwoodExtraction.Domain.Campaign
                         ReachedNightfall = run.ReachedNightfall,
                         LootedLastTransmission = run.LootedLastTransmission,
                         ExtractionPointName = run.ExtractionPointName,
+                        ExtractionKind = run.ExtractionKind,
+                        PlayerKills = run.PlayerKills,
+                        ScavKills = run.ScavKills,
+                        MutantKills = run.MutantKills,
+                        HvtDefeated = run.HvtDefeated,
+                        HvtName = run.HvtName,
                         CompletedUtc = run.CompletedUtc
                     });
                 }
