@@ -21,8 +21,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const float FallbackMaxHalfExtent = 1300f;
         private const float MinimumSanitizeRadius = 2800f;
         private const float BoundsOutlierDistance = 2600f;
-        private const float StandalonePadding = 60f;
-        private const float VoidDebounceSeconds = 0.25f;
+        private const float StandalonePadding = 120f;
         private const float StationSpacing = 80f;
         private const int StationCount = 3;
 
@@ -54,7 +53,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private float _yardMaxX;
         private float _yardMinZ;
         private float _yardMaxZ;
-        private float _voidSince = -1f;
+        private bool _requireReentryBeforeNextPrompt;
         private Vector3 _hubCenter;
         private float _hubRadius;
         private float _sanitizeRadius;
@@ -172,7 +171,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             InputGate.PointerOverChrome = false;
             _wasModalActive = false;
             _perimeterPromptCooldownUntil = 0f;
-            _voidSince = -1f;
+            _requireReentryBeforeNextPrompt = false;
             _commitPending = false;
             _wasInventoryOpen = false;
 
@@ -260,6 +259,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             {
                 try
                 {
+                    AddColliders(_location, anchor, playerPosition, ref compound, ref parts);
                     foreach (var ground in _location.GetComponentsInChildren<Ground>())
                     {
                         AddColliders(ground, anchor, playerPosition, ref compound, ref parts);
@@ -318,8 +318,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 _yardMaxZ = center.z + halfZ;
 
                 // Never leave the player, workbench, or doors outside the fallback yard.
-                EncapsulatePoint(anchor, StandalonePadding);
-                EncapsulatePoint(playerPosition, StandalonePadding);
                 if (_location != null)
                 {
                     foreach (var door in _location.GetComponentsInChildren<Door>())
@@ -332,6 +330,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 }
             }
 
+            // Always give the workbench and player spawn breathing room inside the yard perimeter.
+            EncapsulatePoint(anchor, StandalonePadding);
+            EncapsulatePoint(playerPosition, StandalonePadding);
+
             float width = _yardMaxX - _yardMinX;
             float depth = _yardMaxZ - _yardMinZ;
             float finalHalfX = width * 0.5f;
@@ -339,7 +341,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _hubCenter = new Vector3(_yardMinX + finalHalfX, anchor.y, _yardMinZ + finalHalfZ);
             _hubRadius = Mathf.Max(finalHalfX, finalHalfZ);
             _sanitizeRadius = Mathf.Max(MinimumSanitizeRadius, Mathf.Sqrt(finalHalfX * finalHalfX + finalHalfZ * finalHalfZ) + 600f);
-            _voidSince = -1f;
+            _requireReentryBeforeNextPrompt = false;
 
             _diagnostics?.LogInfo(LogTag + "Yard bounds X[" + Mathf.RoundToInt(_yardMinX) + ".." + Mathf.RoundToInt(_yardMaxX)
                 + "] Z[" + Mathf.RoundToInt(_yardMinZ) + ".." + Mathf.RoundToInt(_yardMaxZ)
@@ -369,12 +371,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             return point.x >= _yardMinX + margin && point.x <= _yardMaxX - margin
                 && point.z >= _yardMinZ + margin && point.z <= _yardMaxZ - margin;
-        }
-
-        private static bool HasGroundUnder(Vector3 position)
-        {
-            // Ground pieces live on layer 1 (mask 2). Include triggers in case ground colliders are triggers.
-            return Physics.Raycast(position + Vector3.up * 300f, Vector3.down, 1000f, 2, QueryTriggerInteraction.Collide);
         }
 
         private static void AddColliders(Component owner, Vector3 anchor, Vector3 player, ref Bounds compound, ref int parts)
@@ -409,7 +405,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         }
 
         /// <summary>
-        /// Walking past the yard edge or off standalone ground into the void offers a deployment.
+        /// Walking past the yard edge returns the player inside and opens the deployment briefing once per crossing.
         /// </summary>
         private void CheckHideoutPerimeter(float now)
         {
@@ -418,39 +414,32 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 _perimeterPromptCooldownUntil = Mathf.Max(_perimeterPromptCooldownUntil, now + 2.5f);
             _wasModalActive = modalActive;
 
+            if (modalActive || Core.mainMenu)
+                return;
+
             var player = Player.Instance;
             if (player == null || !player.alive)
                 return;
             var position = player.transform.position;
             bool outsideRect = !IsInsideYardRect(position, 0f);
-            bool onGround = !_isStandaloneHideout || HasGroundUnder(position);
-            if (onGround)
-            {
-                _voidSince = -1f;
-            }
-            else if (_voidSince < 0f)
-            {
-                _voidSince = now;
-            }
-            bool overVoid = !onGround && _voidSince >= 0f && (now - _voidSince) >= VoidDebounceSeconds
-                && FlatDistance(position, _hubCenter) > 350f;
 
-            if (!outsideRect && !overVoid)
+            if (!outsideRect)
             {
-                // Remembering ground safely inside the yard avoids returning the player into a wall or void.
-                if (onGround && IsInsideYardRect(position, 80f))
+                // Remembering ground safely inside the yard avoids returning the player into a wall or edge.
+                if (IsInsideYardRect(position, 60f))
+                {
                     _lastInsidePosition = position;
+                    _requireReentryBeforeNextPrompt = false;
+                }
                 return;
             }
 
-            if (!modalActive && !Core.mainMenu && now >= _perimeterPromptCooldownUntil)
+            ReturnPlayer(player, FindReturnSpot(position));
+            if (!_requireReentryBeforeNextPrompt && now >= _perimeterPromptCooldownUntil)
             {
+                _requireReentryBeforeNextPrompt = true;
                 _perimeterPromptCooldownUntil = now + 3f;
-                var returnSpot = FindReturnSpot(position);
-                ReturnPlayer(player, returnSpot);
-                _voidSince = -1f;
-                _diagnostics?.LogInfo(LogTag + "Perimeter deploy triggered (outsideRect=" + outsideRect
-                    + ", overVoid=" + overVoid + ") at " + position);
+                _diagnostics?.LogInfo(LogTag + "Perimeter deploy triggered at " + position);
                 try
                 {
                     _coordinator.HandleInteraction(InteractionKind.DeployMap, "perimeter_exit", _sessionId);
@@ -460,16 +449,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     _diagnostics?.LogError(LogTag + "Perimeter deploy prompt failed: " + ex);
                 }
             }
-            else if (!IsInsideYardRect(position, -120f) || (!onGround && _voidSince >= 0f && (now - _voidSince) >= 0.6f))
-            {
-                ReturnPlayer(player, _lastInsidePosition);
-                _voidSince = -1f;
-            }
         }
 
         private Vector3 FindReturnSpot(Vector3 position)
         {
-            const float inset = 90f;
+            const float inset = 120f;
             float minX = Mathf.Min(_yardMinX + inset, _hubCenter.x);
             float maxX = Mathf.Max(_yardMaxX - inset, _hubCenter.x);
             float minZ = Mathf.Min(_yardMinZ + inset, _hubCenter.z);
@@ -478,8 +462,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 Mathf.Clamp(position.x, minX, maxX),
                 position.y,
                 Mathf.Clamp(position.z, minZ, maxZ));
-            bool ok = IsStandable(spot) && (!_isStandaloneHideout || HasGroundUnder(spot));
-            return ok ? spot : _lastInsidePosition;
+            return IsStandable(spot) ? spot : _lastInsidePosition;
         }
 
         private void ReturnPlayer(Player player, Vector3 spot)
