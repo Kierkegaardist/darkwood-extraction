@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using DarkwoodExtraction.Plugin.Runtime;
 using HarmonyLib;
 
@@ -106,6 +107,157 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
                     return true;
                 Report("time skip");
                 return false;
+            }
+        }
+
+        /// <summary>Stands in for a blocked coroutine; StartCoroutine() must never be handed null.</summary>
+        private static IEnumerator EmptyCoroutine()
+        {
+            yield break;
+        }
+
+        // Chapter titles. World generation shows these too, so they appear at every raid load.
+
+        [HarmonyPatch(typeof(UI), "showChapter1Text", new Type[0])]
+        internal static class ShowChapter1TextPatch
+        {
+            private static bool Prefix()
+            {
+                return !PluginServices.IsInExtractionMode;
+            }
+        }
+
+        [HarmonyPatch(typeof(UI), "showChapter2Text", new Type[0])]
+        internal static class ShowChapter2TextPatch
+        {
+            private static bool Prefix()
+            {
+                return !PluginServices.IsInExtractionMode;
+            }
+        }
+
+        [HarmonyPatch(typeof(UI), "showPrologueText", new Type[0])]
+        internal static class ShowPrologueTextPatch
+        {
+            private static bool Prefix()
+            {
+                return !PluginServices.IsInExtractionMode;
+            }
+        }
+
+        [HarmonyPatch(typeof(UI), "showEpilogueText", new Type[0])]
+        internal static class ShowEpilogueTextPatch
+        {
+            private static bool Prefix()
+            {
+                return !PluginServices.IsInExtractionMode;
+            }
+        }
+
+        // Story monologues, area triggers and campaign barks.
+
+        [HarmonyPatch(typeof(GameEvent), "fire", new[] { typeof(UnityEngine.GameObject) })]
+        internal static class GameEventFirePatch
+        {
+            private static bool Prefix(GameEvent __instance, ref IEnumerator __result)
+            {
+                if (!PluginServices.IsInExtractionMode || __instance == null)
+                    return true;
+
+                switch (__instance.type)
+                {
+                    case GameEvent.Type.displayMessage:
+                    case GameEvent.Type.unlockAchievement:
+                        break; // frequent and harmless, so not logged
+                    case GameEvent.Type.openDialogue:
+                    case GameEvent.Type.startDream:
+                    case GameEvent.Type.endDream:
+                        Report("story event " + __instance.type);
+                        break;
+                    // transportToOutsideLocation must reach TransportPatch so RestorePlayerControl() clears any blackout/input lock.
+                    default:
+                        return true;
+                }
+
+                __result = EmptyCoroutine();
+                return false;
+            }
+        }
+
+        [HarmonyPatch(typeof(DisplayMessage), "init", new Type[0])]
+        internal static class DisplayMessageInitPatch
+        {
+            private static bool Prefix()
+            {
+                return !PluginServices.IsInExtractionMode;
+            }
+        }
+
+        [HarmonyPatch(typeof(Examinable), "examine", new Type[0])]
+        internal static class ExaminePatch
+        {
+            private static bool Prefix(Examinable __instance)
+            {
+                if (!PluginServices.IsInExtractionMode)
+                    return true;
+                // Item.activate() only examines until this is set, so without it the object could never be opened.
+                __instance.examined = true;
+                return false;
+            }
+        }
+
+        [HarmonyPatch(typeof(QuestRandomizer), "onPlayerEnter", new Type[0])]
+        internal static class QuestRandomizerEnterPatch
+        {
+            private static bool Prefix()
+            {
+                return !PluginServices.IsInExtractionMode;
+            }
+        }
+
+        [HarmonyPatch(typeof(QuestRandomizer), "checkContents", new Type[0])]
+        internal static class QuestRandomizerCheckPatch
+        {
+            private static bool Prefix()
+            {
+                return !PluginServices.IsInExtractionMode;
+            }
+        }
+
+        [HarmonyPatch(typeof(Location), "spawnPorter", new Type[0])]
+        internal static class SpawnPorterPatch
+        {
+            private static bool Prefix()
+            {
+                return !PluginServices.IsInExtractionMode;
+            }
+        }
+
+        /// <summary>Drops only the vanilla nightfall barks; every other player message is gameplay feedback or ours.</summary>
+        [HarmonyPatch(typeof(Player), "displayMessage", new[] { typeof(string), typeof(bool), typeof(bool) })]
+        internal static class PlayerNightBarkPatch
+        {
+            private static bool Prefix(string __0, ref CharacterMessage __result)
+            {
+                if (!PluginServices.IsInExtractionMode || string.IsNullOrEmpty(__0))
+                    return true;
+                if (!IsText(__0, "Playermsg_nightComing") && !IsText(__0, "Playermsg_nightMustLightOven"))
+                    return true;
+                __result = null; // Controller.refreshTime() discards it
+                return false;
+            }
+
+            /// <summary>Looked up on each call so that a language change needs no handling.</summary>
+            private static bool IsText(string message, string key)
+            {
+                try
+                {
+                    return string.Equals(message, Language.Get(key, "UI"), StringComparison.Ordinal);
+                }
+                catch (Exception)
+                {
+                    return false;
+                }
             }
         }
     }

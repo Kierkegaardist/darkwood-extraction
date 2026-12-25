@@ -42,42 +42,48 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var card = SovietUiStyle.CreateDocumentCard("Debrief", parent, new Vector2(1100f, 940f), "FIELD REPORT", "FORM 19\nFOR THE FILE");
             _root = card.gameObject;
 
-            _stamp = SovietUiStyle.CreateStamp("Outcome", card, "EXTRACTED", 36, SovietUiStyle.Olive, new Vector2(430f, 82f), -5f);
+            _stamp = SovietUiStyle.CreateStamp("Outcome", card, "EXTRACTED", 36, SovietUiStyle.MossBright, new Vector2(430f, 82f), -5f);
             SovietUiStyle.Anchor((RectTransform)_stamp.transform.parent, new Vector2(1f, 1f), new Vector2(-56f, -112f), new Vector2(430f, 82f));
 
-            _facts = SovietUiStyle.CreateText("Facts", card, string.Empty, 20, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Normal);
+            _facts = SovietUiStyle.CreateText("Facts", card, string.Empty, 20, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Normal);
+            SovietUiStyle.FitText(_facts, 13);
             SovietUiStyle.TopLeft(_facts.rectTransform, 40f, 104f, 550f, 110f);
-            _badges = SovietUiStyle.CreateText("Badges", card, string.Empty, 18, SovietUiStyle.Crimson, TextAnchor.UpperLeft, FontStyle.Bold);
+            _badges = SovietUiStyle.CreateText("Badges", card, string.Empty, 18, SovietUiStyle.Ember, TextAnchor.UpperLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_badges, 12);
             SovietUiStyle.TopLeft(_badges.rectTransform, 40f, 254f, 1020f, 26f);
-            _combat = SovietUiStyle.CreateText("Combat", card, string.Empty, 19, SovietUiStyle.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            _combat = SovietUiStyle.CreateText("Combat", card, string.Empty, 19, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_combat, 12);
             SovietUiStyle.TopLeft(_combat.rectTransform, 40f, 220f, 520f, 28f);
-            var hvt = SovietUiStyle.CreatePanel("HvtBadge", card, SovietUiStyle.Olive, false);
+            var hvt = SovietUiStyle.CreatePanel("HvtBadge", card, SovietUiStyle.Moss, false);
             SovietUiStyle.TopLeft(hvt.rectTransform, 580f, 219f, 480f, 30f);
             _hvtBadge = hvt.gameObject;
-            _hvtText = SovietUiStyle.CreateText("Text", hvt.transform, string.Empty, 16, SovietUiStyle.Manila, TextAnchor.MiddleCenter, FontStyle.Bold);
-            _hvtText.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.CreateFrame("Rule", hvt.transform, SovietUiStyle.Alpha(SovietUiStyle.MossBright, 0.7f));
+            _hvtText = SovietUiStyle.CreateText("Text", hvt.transform, string.Empty, 16, SovietUiStyle.Bone, TextAnchor.MiddleCenter, FontStyle.Bold);
+            SovietUiStyle.FitText(_hvtText, 11);
             SovietUiStyle.Stretch(_hvtText.rectTransform, 8f, 2f, 8f, 2f);
-            _contracts = SovietUiStyle.CreateText("Contracts", card, string.Empty, 17, SovietUiStyle.Olive, TextAnchor.UpperLeft, FontStyle.Bold);
-            _contracts.verticalOverflow = VerticalWrapMode.Truncate;
+            _contracts = SovietUiStyle.CreateText("Contracts", card, string.Empty, 17, SovietUiStyle.MossBright, TextAnchor.UpperLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_contracts, 11);
 
-            _listHeading = SovietUiStyle.CreateText("ListHeading", card, string.Empty, 20, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
+            _listHeading = SovietUiStyle.CreateHeading("ListHeading", card, string.Empty, 20, SovietUiStyle.Ember, TextAnchor.UpperLeft);
             _items = SovietUiStyle.CreateScrollArea("Items", card, 40f, ListTop + 32f, 1020f, ListBottom - ListTop - 32f, 2f);
 
-            _totals = SovietUiStyle.CreateText("Totals", card, string.Empty, 21, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
-            _totals.verticalOverflow = VerticalWrapMode.Truncate;
+            _totals = SovietUiStyle.CreateText("Totals", card, string.Empty, 21, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_totals, 13);
             SovietUiStyle.TopLeft(_totals.rectTransform, 40f, 646f, 1020f, 100f);
-            _next = SovietUiStyle.CreateText("NextVisitor", card, string.Empty, 18, SovietUiStyle.InkFaded, TextAnchor.MiddleLeft, FontStyle.Bold);
+            _next = SovietUiStyle.CreateText("NextVisitor", card, string.Empty, 18, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_next, 12);
             SovietUiStyle.TopLeft(_next.rectTransform, 40f, 750f, 1020f, 26f);
 
-            var banner = SovietUiStyle.CreatePanel("ErrorBanner", card, SovietUiStyle.Crimson, false);
+            var banner = SovietUiStyle.CreatePanel("ErrorBanner", card, SovietUiStyle.Blood, false);
             SovietUiStyle.TopLeft(banner.rectTransform, 40f, 784f, 1020f, 46f);
             _errorBanner = banner.gameObject;
-            _error = SovietUiStyle.CreateText("Error", banner.transform, string.Empty, 17, SovietUiStyle.Manila, TextAnchor.MiddleLeft, FontStyle.Bold);
-            _error.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.CreateFrame("Rule", banner.transform, SovietUiStyle.BloodBright);
+            _error = SovietUiStyle.CreateText("Error", banner.transform, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_error, 11);
             SovietUiStyle.Stretch(_error.rectTransform, 12f, 2f, 12f, 2f);
 
-            _action = SovietUiStyle.CreateButton("Action", card, string.Empty, 23, SovietUiStyle.Olive, SovietUiStyle.Manila, OnAction);
-            _abandon = SovietUiStyle.CreateButton("Abandon", card, "[ABANDON RAID]", 23, SovietUiStyle.Charcoal, SovietUiStyle.Manila, OnAbandon);
+            _action = SovietUiStyle.CreateButton("Action", card, string.Empty, 23, SovietUiStyle.Moss, SovietUiStyle.Bone, OnAction);
+            _abandon = SovietUiStyle.CreateButton("Abandon", card, "[ABANDON RAID]", 23, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OnAbandon);
             PlaceButton(_action, 0f);
             PlaceButton(_abandon, ButtonOffset);
             _abandon.gameObject.SetActive(false);
@@ -104,13 +110,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
             bool extracted = summary.Outcome == RunOutcomeKind.Extracted;
             bool refunded = summary.Outcome == RunOutcomeKind.Refunded;
             bool kept = extracted || refunded;
-            SovietUiStyle.SetStamp(_stamp, OutcomeText(summary.Outcome), extracted ? SovietUiStyle.Olive : SovietUiStyle.Crimson);
+            SovietUiStyle.SetStamp(_stamp, OutcomeText(summary.Outcome), extracted ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright);
 
-            string facts = "SECTOR:    " + summary.SectorDisplayName + "\nSURVIVED:  " + SovietUiStyle.Clock(summary.SurvivalSeconds);
+            string facts = "SECTOR: " + summary.SectorDisplayName + "\nSURVIVED: " + SovietUiStyle.Clock(summary.SurvivalSeconds);
             if (extracted && !string.IsNullOrEmpty(summary.ExtractionPointName))
-                facts += "\nEXIT:      " + summary.ExtractionPointName;
+                facts += "\nEXIT: " + summary.ExtractionPointName;
             if (extracted)
-                facts += "\nMETHOD:    " + MethodText(summary);
+                facts += "\nMETHOD: " + MethodText(summary);
             _facts.text = facts;
 
             _combat.text = "KILLS: " + summary.PlayerKills + "  (SCAVS: " + summary.ScavKills + " / MUTANTS: " + summary.MutantKills + ")";
@@ -159,7 +165,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 : errorMessage;
 
             SovietUiStyle.SetButtonLabel(_action, retryRequired ? "[RETRY SAVE]" : "[RETURN TO HIDEOUT]");
-            _action.targetGraphic.color = retryRequired ? SovietUiStyle.Crimson : SovietUiStyle.Olive;
+            SovietUiStyle.SetButtonFill(_action, retryRequired ? SovietUiStyle.Blood : SovietUiStyle.Moss);
             _action.interactable = true;
 
             // Only a raid whose backup checkpoint failed can still be given up from here.
@@ -250,17 +256,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void AddHeading(string text)
         {
             var row = SovietUiStyle.CreateRow(_items, 40f, Color.clear);
-            var label = SovietUiStyle.CreateText("Heading", row, text, 20, SovietUiStyle.Ink, TextAnchor.LowerLeft, FontStyle.Bold);
+            var label = SovietUiStyle.CreateHeading("Heading", row, text, 20, SovietUiStyle.Ember, TextAnchor.LowerLeft);
             SovietUiStyle.Stretch(label.rectTransform, 4f, 0f, 4f, 4f);
         }
 
         private void AddLine(string left, string right)
         {
-            var row = SovietUiStyle.CreateRow(_items, 32f, SovietUiStyle.Alpha(SovietUiStyle.Ink, 0.05f));
-            var name = SovietUiStyle.CreateText("Name", row, left, 18, SovietUiStyle.Ink, TextAnchor.MiddleLeft, FontStyle.Normal);
-            name.verticalOverflow = VerticalWrapMode.Truncate;
+            var row = SovietUiStyle.CreateRow(_items, 32f, SovietUiStyle.RowTint);
+            var name = SovietUiStyle.CreateText("Name", row, left, 18, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Normal);
+            SovietUiStyle.FitText(name, 12);
             SovietUiStyle.Stretch(name.rectTransform, 10f, 0f, 150f, 0f);
-            var value = SovietUiStyle.CreateText("Value", row, right, 18, SovietUiStyle.Ink, TextAnchor.MiddleRight, FontStyle.Bold);
+            var value = SovietUiStyle.CreateText("Value", row, right, 18, SovietUiStyle.Bone, TextAnchor.MiddleRight, FontStyle.Bold);
             SovietUiStyle.Anchor(value.rectTransform, new Vector2(1f, 0.5f), new Vector2(-10f, 0f), new Vector2(140f, 32f));
         }
 

@@ -47,45 +47,49 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             _root = SovietUiStyle.CreateDocumentCard("SecurePouch", parent, new Vector2(Width, Height), "SECURE CASE", "FORM 44\nSURVIVES THE BEARER");
 
-            _mode = SovietUiStyle.CreateText("Mode", _root, string.Empty, 16, SovietUiStyle.InkFaded, TextAnchor.MiddleLeft, FontStyle.Bold);
+            _mode = SovietUiStyle.CreateText("Mode", _root, string.Empty, 16, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
             _mode.verticalOverflow = VerticalWrapMode.Truncate;
             // The raid line only just fits; a wrapped second half would be cut off.
             _mode.resizeTextForBestFit = true;
             _mode.resizeTextMinSize = 11;
             _mode.resizeTextMaxSize = 16;
             SovietUiStyle.TopLeft(_mode.rectTransform, 40f, 90f, Width - 80f, 24f);
-            var rule = SovietUiStyle.CreatePanel("Restriction", _root, SovietUiStyle.Crimson, false);
+            var rule = SovietUiStyle.CreatePanel("Restriction", _root, SovietUiStyle.Blood, false);
             SovietUiStyle.TopLeft(rule.rectTransform, 40f, 120f, Width - 80f, 34f);
-            var ruleText = SovietUiStyle.CreateText("Text", rule.transform, "NO FIREARMS, MELEE, TORCH, OR ISSUED GEAR", 18, SovietUiStyle.Manila, TextAnchor.MiddleCenter, FontStyle.Bold);
+            SovietUiStyle.CreateFrame("Rule", rule.transform, SovietUiStyle.Alpha(SovietUiStyle.BloodBright, 0.7f));
+            var ruleText = SovietUiStyle.CreateText("Text", rule.transform, "NO FIREARMS, MELEE, TORCH, OR ISSUED GEAR", 18, SovietUiStyle.Bone, TextAnchor.MiddleCenter, FontStyle.Bold);
+            SovietUiStyle.FitText(ruleText, 12);
             SovietUiStyle.Stretch(ruleText.rectTransform, 8f, 0f, 8f, 0f);
 
-            _slotHeading = SovietUiStyle.CreateText("SlotHeading", _root, string.Empty, 20, SovietUiStyle.Crimson, TextAnchor.MiddleLeft, FontStyle.Bold);
+            _slotHeading = SovietUiStyle.CreateHeading("SlotHeading", _root, string.Empty, 20, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
             SovietUiStyle.TopLeft(_slotHeading.rectTransform, 40f, 166f, Width - 80f, 28f);
             _slots = SovietUiStyle.CreateScrollArea("Slots", _root, 40f, 198f, Width - 80f, 2f * RowHeight + 15f, 3f);
 
-            _carryHeading = SovietUiStyle.CreateText("CarryHeading", _root, string.Empty, 20, SovietUiStyle.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            _carryHeading = SovietUiStyle.CreateHeading("CarryHeading", _root, string.Empty, 20, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
             SovietUiStyle.TopLeft(_carryHeading.rectTransform, 40f, 334f, Width - 80f, 28f);
             _carried = SovietUiStyle.CreateScrollArea("Carried", _root, 40f, 366f, Width - 80f, 330f, 3f);
 
-            var channel = SovietUiStyle.CreatePanel("Channel", _root, SovietUiStyle.Charcoal, false);
+            var channel = SovietUiStyle.CreatePanel("Channel", _root, SovietUiStyle.SurfaceDeep, false);
             SovietUiStyle.TopLeft(channel.rectTransform, 40f, 708f, Width - 80f, 92f);
             _channel = channel.gameObject;
-            _channelText = SovietUiStyle.CreateText("Text", channel.transform, string.Empty, 17, SovietUiStyle.Manila, TextAnchor.MiddleLeft, FontStyle.Bold);
-            _channelText.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.CreateFrame("Rule", channel.transform, SovietUiStyle.BorderMid);
+            _channelText = SovietUiStyle.CreateText("Text", channel.transform, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_channelText, 11);
             SovietUiStyle.TopLeft(_channelText.rectTransform, 12f, 6f, Width - 104f, 24f);
-            _channelBar = SovietUiStyle.CreateProgressBar("Bar", channel.transform, SovietUiStyle.CharcoalLight, SovietUiStyle.Amber);
+            _channelBar = SovietUiStyle.CreateProgressBar("Bar", channel.transform, SovietUiStyle.SurfaceRow, SovietUiStyle.Ember);
             SovietUiStyle.TopLeft(_channelBar, 12f, 32f, Width - 104f, 24f);
-            var warning = SovietUiStyle.CreateText("Warning", channel.transform, "MOVE OR ESC TO CANCEL — VULNERABLE TO ATTACK", 17, SovietUiStyle.CrimsonBright, TextAnchor.MiddleLeft, FontStyle.Bold);
+            var warning = SovietUiStyle.CreateText("Warning", channel.transform, "MOVE OR ESC TO CANCEL — VULNERABLE TO ATTACK", 17, SovietUiStyle.BloodBright, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(warning, 12);
             SovietUiStyle.TopLeft(warning.rectTransform, 12f, 62f, Width - 104f, 24f);
 
-            _idleHint = SovietUiStyle.CreateText("Hint", _root, string.Empty, 16, SovietUiStyle.InkFaded, TextAnchor.MiddleLeft, FontStyle.Bold);
-            _idleHint.verticalOverflow = VerticalWrapMode.Truncate;
+            _idleHint = SovietUiStyle.CreateText("Hint", _root, string.Empty, 16, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_idleHint, 12);
             SovietUiStyle.TopLeft(_idleHint.rectTransform, 40f, 708f, Width - 80f, 92f);
 
-            _status = SovietUiStyle.CreateText("Status", _root, string.Empty, 17, SovietUiStyle.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
-            _status.verticalOverflow = VerticalWrapMode.Truncate;
+            _status = SovietUiStyle.CreateText("Status", _root, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_status, 11);
             SovietUiStyle.TopLeft(_status.rectTransform, 40f, 812f, 490f, 48f);
-            var close = SovietUiStyle.CreateButton("Close", _root, "[CLOSE]", 19, SovietUiStyle.Newsprint, SovietUiStyle.Ink, onClose);
+            var close = SovietUiStyle.CreateButton("Close", _root, "[CLOSE]", 19, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, onClose);
             SovietUiStyle.TopLeft((RectTransform)close.transform, Width - 230f, 812f, 190f, 48f);
             _close = close.gameObject;
             _root.gameObject.SetActive(false);
@@ -232,7 +236,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 count++;
             }
             if (count == 0)
-                AddText(SovietUiStyle.CreateRow(_carried, RowHeight, Color.clear), "— NOTHING TO STORE —", 18, SovietUiStyle.InkFaded, 12f, 14f, 620f, 26f);
+                AddText(SovietUiStyle.CreateRow(_carried, RowHeight, Color.clear), "— NOTHING TO STORE —", 18, SovietUiStyle.Ash, 12f, 14f, 620f, 26f);
             SelectForPad();
         }
 
@@ -297,15 +301,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void AddSlotRow(int index, SerializedItem item, bool enabled)
         {
-            var row = SovietUiStyle.CreateRow(_slots, RowHeight, SovietUiStyle.Alpha(SovietUiStyle.Olive, item != null ? 0.22f : 0.08f));
+            var row = SovietUiStyle.CreateRow(_slots, RowHeight, item != null ? SovietUiStyle.Alpha(SovietUiStyle.Moss, 0.5f) : SovietUiStyle.Alpha(SovietUiStyle.SurfaceRow, 0.35f));
             if (item == null)
             {
-                AddText(row, "SLOT " + (index + 1) + " — EMPTY", 18, SovietUiStyle.InkFaded, 12f, 14f, 480f, 26f);
+                AddText(row, "SLOT " + (index + 1) + " — EMPTY", 18, SovietUiStyle.Ash, 12f, 14f, 480f, 26f);
                 return;
             }
-            AddText(row, Title(item.TypeId, item.Amount), 18, SovietUiStyle.Ink, 12f, 5f, 480f, 24f);
-            AddText(row, "SLOT " + (index + 1) + "  " + ItemText.Category(item.TypeId) + ItemText.Condition(item), 14, SovietUiStyle.InkFaded, 12f, 30f, 480f, 20f);
-            AddButton(row, "[WITHDRAW]", SovietUiStyle.Crimson, enabled, () => Withdraw(index));
+            AddText(row, Title(item.TypeId, item.Amount), 18, SovietUiStyle.Bone, 12f, 5f, 480f, 24f);
+            AddText(row, "SLOT " + (index + 1) + "  " + ItemText.Category(item.TypeId) + ItemText.Condition(item), 14, SovietUiStyle.Ash, 12f, 30f, 480f, 20f);
+            AddButton(row, "[WITHDRAW]", SovietUiStyle.Blood, enabled, () => Withdraw(index));
         }
 
         private void AddCarriedRow(NativeItemReference reference, Dictionary<string, SerializedItem> live, bool hasRoom, bool enabled)
@@ -319,13 +323,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 ? service.CanStore(item, reference, out reason)
                 : SecurePouchEligibilityPolicy.CanStore(item, PluginServices.Catalog, reference, out reason);
 
-            var row = SovietUiStyle.CreateRow(_carried, RowHeight, SovietUiStyle.Alpha(SovietUiStyle.Ink, 0.06f));
-            AddText(row, Title(reference.TypeId, reference.Amount), 18, allowed ? SovietUiStyle.Ink : SovietUiStyle.InkFaded, 12f, 5f, 480f, 24f);
+            var row = SovietUiStyle.CreateRow(_carried, RowHeight, SovietUiStyle.RowTint);
+            AddText(row, Title(reference.TypeId, reference.Amount), 18, allowed ? SovietUiStyle.Bone : SovietUiStyle.Ash, 12f, 5f, 480f, 24f);
             string detail = (reference.ContainerKind ?? string.Empty).ToUpperInvariant() + "  "
                 + (allowed ? ItemText.Category(reference.TypeId) + ItemText.Condition(item) : reason);
-            AddText(row, detail, 14, allowed ? SovietUiStyle.InkFaded : SovietUiStyle.Crimson, 12f, 30f, allowed ? 480f : 640f, 20f);
+            AddText(row, detail, 14, allowed ? SovietUiStyle.Ash : SovietUiStyle.BloodBright, 12f, 30f, allowed ? 480f : 640f, 20f);
             if (allowed)
-                AddButton(row, hasRoom ? "[DEPOSIT]" : "[CASE FULL]", SovietUiStyle.Olive, enabled && hasRoom, () => Deposit(reference));
+                AddButton(row, hasRoom ? "[DEPOSIT]" : "[CASE FULL]", SovietUiStyle.Moss, enabled && hasRoom, () => Deposit(reference));
         }
 
         private static string Title(string typeId, int amount)
@@ -336,13 +340,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private static void AddText(RectTransform row, string content, int size, Color color, float x, float y, float width, float height)
         {
             var text = SovietUiStyle.CreateText("Text", row, content, size, color, TextAnchor.MiddleLeft, FontStyle.Bold);
-            text.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.FitText(text, 11);
             SovietUiStyle.TopLeft(text.rectTransform, x, y, width, height);
         }
 
         private static void AddButton(RectTransform row, string label, Color fill, bool enabled, Action onClick)
         {
-            var button = SovietUiStyle.CreateButton("Action", row, label, 17, fill, SovietUiStyle.Manila, onClick);
+            var button = SovietUiStyle.CreateButton("Action", row, label, 17, fill, SovietUiStyle.Bone, onClick);
             SovietUiStyle.TopLeft((RectTransform)button.transform, 510f, 7f, 154f, 40f);
             button.interactable = enabled;
         }
@@ -470,7 +474,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void SetStatus(string text, bool ok)
         {
-            _status.color = ok ? SovietUiStyle.Olive : SovietUiStyle.Crimson;
+            _status.color = ok ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright;
             _status.text = text;
         }
     }

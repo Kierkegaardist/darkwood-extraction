@@ -13,6 +13,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float UnitsPerMetre = 20f;
         private const float CompassWidth = 620f;
         private const float CompassRange = 180f;
+        private const float NoteWidth = 430f;
+        private const float NoteHeight = 48f;
+        private const float VaultUnlockingHeight = 78f;
         private const string InterceptTitle = "/// INTERCEPT — LAST TRANSMISSION";
         private const string DaylightTitle = "/// DAYLIGHT WARNING";
         private const string WatchTitle = "/// FIELD WATCH";
@@ -77,100 +80,128 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var top = new Vector2(0.5f, 1f);
             var bottom = new Vector2(0.5f, 0f);
 
-            var watch = SovietUiStyle.CreatePanel("Watch", root, SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.78f), false);
+            var watch = CreateCard("Watch", root, SovietUiStyle.SurfaceCard, 0.86f);
             SovietUiStyle.Anchor(watch.rectTransform, top, new Vector2(0f, -14f), new Vector2(270f, 88f));
-            _clockRule = SovietUiStyle.CreateFrame("Rule", watch.transform, SovietUiStyle.Manila);
-            _clock = SovietUiStyle.CreateText("Clock", watch.transform, "--:--", 34, SovietUiStyle.Manila, TextAnchor.UpperCenter, FontStyle.Bold);
-            SovietUiStyle.Stretch(_clock.rectTransform, 4f, 4f, 4f, 42f);
-            _clockCaption = SovietUiStyle.CreateText("Caption", watch.transform, "DAYLIGHT", 13, SovietUiStyle.Newsprint, TextAnchor.LowerCenter, FontStyle.Normal);
+            _clockRule = SovietUiStyle.CreateFrame("Rule", watch.transform, SovietUiStyle.Bone);
+            _clock = SovietUiStyle.CreateHeading("Clock", watch.transform, "--:--", 34, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
+            _clock.horizontalOverflow = HorizontalWrapMode.Overflow;
+            SovietUiStyle.Stretch(_clock.rectTransform, 4f, 3f, 4f, 45f);
+            _clockCaption = CreateLabel("Caption", watch.transform, "DAYLIGHT", 13, SovietUiStyle.Ash, TextAnchor.LowerCenter);
             SovietUiStyle.Stretch(_clockCaption.rectTransform, 4f, 40f, 4f, 27f);
-            _kills = SovietUiStyle.CreateText("Kills", watch.transform, "KILLS: 0", 15, SovietUiStyle.Manila, TextAnchor.LowerCenter, FontStyle.Bold);
+            _kills = CreateLabel("Kills", watch.transform, "KILLS: 0", 15, SovietUiStyle.Bone, TextAnchor.LowerCenter);
             SovietUiStyle.Stretch(_kills.rectTransform, 4f, 62f, 4f, 6f);
 
-            var secure = SovietUiStyle.CreatePanel("SecureCase", root, SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.72f), false);
-            SovietUiStyle.Anchor(secure.rectTransform, top, new Vector2(235f, -14f), new Vector2(184f, 34f));
-            SovietUiStyle.CreateFrame("Rule", secure.transform, SovietUiStyle.Alpha(SovietUiStyle.Manila, 0.6f));
+            // Starts 10 units right of the watch and has room for the longer gamepad label.
+            var secure = CreateCard("SecureCase", root, SovietUiStyle.SurfaceCard, 0.82f);
+            SovietUiStyle.Anchor(secure.rectTransform, top, new Vector2(247f, -14f), new Vector2(204f, 34f));
+            SovietUiStyle.CreateFrame("Rule", secure.transform, SovietUiStyle.BorderMid);
             _case = secure.gameObject;
-            _caseText = SovietUiStyle.CreateText("Text", secure.transform, string.Empty, 15, SovietUiStyle.Manila, TextAnchor.MiddleCenter, FontStyle.Bold);
-            SovietUiStyle.Stretch(_caseText.rectTransform, 4f, 2f, 4f, 2f);
-            _caseText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _caseText = CreateLabel("Text", secure.transform, string.Empty, 15, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
+            SovietUiStyle.Stretch(_caseText.rectTransform, 8f, 2f, 8f, 2f);
+            SovietUiStyle.FitText(_caseText, 11);
 
-            var compass = SovietUiStyle.CreatePanel("Compass", root, SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.6f), false);
+            var compass = CreateCard("Compass", root, SovietUiStyle.SurfaceDeep, 0.68f);
             _compass = SovietUiStyle.Anchor(compass.rectTransform, top, new Vector2(0f, -108f), new Vector2(CompassWidth, 48f));
+            SovietUiStyle.CreateFrame("Rule", compass.transform, SovietUiStyle.BorderDim);
             AddCardinal("W", -90f);
             AddCardinal("N", 0f);
             AddCardinal("E", 90f);
             AddCardinal("S", -180f);
             AddCardinal("S", 180f);
 
-            var signal = SovietUiStyle.CreatePanel("Signal", root, SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.88f), false);
+            var signal = CreateCard("Signal", root, SovietUiStyle.SurfaceCard, 0.9f);
             SovietUiStyle.Anchor(signal.rectTransform, bottom, new Vector2(0f, 250f), new Vector2(560f, 92f));
             _signal = signal.gameObject;
-            _signalRule = SovietUiStyle.CreateFrame("Rule", signal.transform, SovietUiStyle.CrimsonBright);
-            _signalText = SovietUiStyle.CreateText("Text", signal.transform, string.Empty, 21, SovietUiStyle.Manila, TextAnchor.UpperCenter, FontStyle.Bold);
-            SovietUiStyle.Stretch(_signalText.rectTransform, 10f, 12f, 10f, 46f);
-            _signalBar = SovietUiStyle.CreateProgressBar("Bar", signal.transform, SovietUiStyle.Charcoal, SovietUiStyle.Crimson);
+            _signalRule = SovietUiStyle.CreateFrame("Rule", signal.transform, SovietUiStyle.BloodBright);
+            // Display type has figures of equal width, so a running countdown does not wobble.
+            _signalText = SovietUiStyle.CreateHeading("Text", signal.transform, string.Empty, 21, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
+            SovietUiStyle.Stretch(_signalText.rectTransform, 10f, 9f, 10f, 48f);
+            SovietUiStyle.FitText(_signalText, 13);
+            _signalBar = SovietUiStyle.CreateProgressBar("Bar", signal.transform, SovietUiStyle.SurfaceDeep, SovietUiStyle.BloodBright);
             SovietUiStyle.Anchor(_signalBar, bottom, new Vector2(0f, 14f), new Vector2(520f, 30f));
 
-            _bannerPaper = SovietUiStyle.CreatePanel("Transmission", root, SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.86f), false);
+            _bannerPaper = CreateCard("Transmission", root, SovietUiStyle.SurfaceCard, 0.88f);
             SovietUiStyle.Anchor(_bannerPaper.rectTransform, new Vector2(0f, 1f), new Vector2(26f, -26f), new Vector2(520f, 128f));
             _banner = _bannerPaper.gameObject;
-            SovietUiStyle.CreateFrame("Rule", _bannerPaper.transform, SovietUiStyle.Amber);
-            _bannerTitle = SovietUiStyle.CreateText("Title", _bannerPaper.transform, WatchTitle, 16, SovietUiStyle.Amber, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.TopLeft(_bannerTitle.rectTransform, 14f, 10f, 490f, 22f);
-            _bannerText = SovietUiStyle.CreateText("Text", _bannerPaper.transform, string.Empty, 18, SovietUiStyle.Manila, TextAnchor.UpperLeft, FontStyle.Normal);
-            _bannerText.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.CreateFrame("Rule", _bannerPaper.transform, SovietUiStyle.Alpha(SovietUiStyle.Ember, 0.7f));
+            _bannerTitle = SovietUiStyle.CreateHeading("Title", _bannerPaper.transform, WatchTitle, 16, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
+            SovietUiStyle.TopLeft(_bannerTitle.rectTransform, 14f, 9f, 490f, 24f);
+            SovietUiStyle.FitText(_bannerTitle, 11);
+            _bannerText = CreateLabel("Text", _bannerPaper.transform, string.Empty, 18, SovietUiStyle.Bone, TextAnchor.UpperLeft);
+            _bannerText.fontStyle = FontStyle.Normal;
             SovietUiStyle.Stretch(_bannerText.rectTransform, 14f, 36f, 14f, 8f);
+            SovietUiStyle.FitText(_bannerText, 12);
 
-            var warning = SovietUiStyle.CreatePanel("Perimeter", root, SovietUiStyle.Alpha(SovietUiStyle.Crimson, 0.9f), false);
+            var warning = CreateCard("Perimeter", root, SovietUiStyle.Blood, 0.94f);
             SovietUiStyle.Anchor(warning.rectTransform, bottom, new Vector2(0f, 186f), new Vector2(640f, 48f));
+            SovietUiStyle.CreateFrame("Rule", warning.transform, SovietUiStyle.BloodBright);
             _warning = warning.gameObject;
-            _warningText = SovietUiStyle.CreateText("Text", warning.transform, string.Empty, 21, SovietUiStyle.Manila, TextAnchor.MiddleCenter, FontStyle.Bold);
-            SovietUiStyle.Stretch(_warningText.rectTransform, 8f, 0f, 8f, 0f);
+            _warningText = SovietUiStyle.CreateHeading("Text", warning.transform, string.Empty, 21, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
+            SovietUiStyle.Stretch(_warningText.rectTransform, 10f, 4f, 10f, 4f);
+            SovietUiStyle.FitText(_warningText, 13);
 
-            var corner = new Vector2(1f, 1f);
-            _intelPaper = SovietUiStyle.CreatePanel("HvtIntel", root, SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.72f), false);
-            SovietUiStyle.Anchor(_intelPaper.rectTransform, corner, new Vector2(-26f, -26f), new Vector2(520f, 56f));
+            // Everything below stacks up from the bottom right. The top right belongs to Darkwood's own
+            // "Location Discovered" and "Journal Updated" notices and has to stay empty.
+            var corner = new Vector2(1f, 0f);
+            _vault = CreateCard("VaultIntel", root, SovietUiStyle.SurfaceCard, 0.84f);
+            SovietUiStyle.Anchor(_vault.rectTransform, corner, new Vector2(-24f, 24f), new Vector2(NoteWidth, NoteHeight));
+            _vaultRule = SovietUiStyle.CreateFrame("Rule", _vault.transform, SovietUiStyle.Alpha(SovietUiStyle.Ember, 0.6f));
+            _vaultText = CreateLabel("Text", _vault.transform, string.Empty, 16, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
+            SovietUiStyle.TopLeft(_vaultText.rectTransform, 12f, 3f, NoteWidth - 24f, NoteHeight - 6f);
+            SovietUiStyle.FitText(_vaultText, 11);
+            _vaultBar = SovietUiStyle.CreateProgressBar("Bar", _vault.transform, SovietUiStyle.SurfaceDeep, SovietUiStyle.Ember);
+            SovietUiStyle.TopLeft(_vaultBar, 12f, 46f, NoteWidth - 24f, 22f);
+
+            // Clear of the vault card also while that one is taller for its progress bar.
+            _intelPaper = CreateCard("HvtIntel", root, SovietUiStyle.SurfaceCard, 0.84f);
+            SovietUiStyle.Anchor(_intelPaper.rectTransform, corner, new Vector2(-24f, 112f), new Vector2(NoteWidth, NoteHeight));
             _intel = _intelPaper.gameObject;
-            _intelRule = SovietUiStyle.CreateFrame("Rule", _intelPaper.transform, SovietUiStyle.Alpha(SovietUiStyle.Amber, 0.6f));
-            _intelText = SovietUiStyle.CreateText("Text", _intelPaper.transform, string.Empty, 16, SovietUiStyle.Amber, TextAnchor.MiddleLeft, FontStyle.Bold);
-            _intelText.verticalOverflow = VerticalWrapMode.Truncate;
-            SovietUiStyle.Stretch(_intelText.rectTransform, 12f, 4f, 12f, 4f);
-            var defeated = SovietUiStyle.CreateStamp("Defeated", _intelPaper.transform, "DEFEATED", 19, SovietUiStyle.Manila, new Vector2(140f, 38f), -3f);
+            _intelRule = SovietUiStyle.CreateFrame("Rule", _intelPaper.transform, SovietUiStyle.Alpha(SovietUiStyle.Ember, 0.6f));
+            _intelText = CreateLabel("Text", _intelPaper.transform, string.Empty, 16, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
+            SovietUiStyle.Stretch(_intelText.rectTransform, 12f, 3f, 12f, 3f);
+            SovietUiStyle.FitText(_intelText, 11);
+            var defeated = SovietUiStyle.CreateStamp("Defeated", _intelPaper.transform, "DEFEATED", 17, SovietUiStyle.Bone, new Vector2(122f, 34f), -3f);
             _intelStamp = defeated.transform.parent.gameObject;
-            SovietUiStyle.Anchor((RectTransform)_intelStamp.transform, new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(140f, 38f));
+            SovietUiStyle.Anchor((RectTransform)_intelStamp.transform, new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(122f, 34f));
 
-            _vault = SovietUiStyle.CreatePanel("VaultIntel", root, SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.72f), false);
-            SovietUiStyle.Anchor(_vault.rectTransform, corner, new Vector2(-26f, -92f), new Vector2(520f, 56f));
-            _vaultRule = SovietUiStyle.CreateFrame("Rule", _vault.transform, SovietUiStyle.Alpha(SovietUiStyle.Amber, 0.6f));
-            _vaultText = SovietUiStyle.CreateText("Text", _vault.transform, string.Empty, 16, SovietUiStyle.Amber, TextAnchor.MiddleLeft, FontStyle.Bold);
-            _vaultText.verticalOverflow = VerticalWrapMode.Truncate;
-            SovietUiStyle.TopLeft(_vaultText.rectTransform, 12f, 4f, 496f, 48f);
-            _vaultBar = SovietUiStyle.CreateProgressBar("Bar", _vault.transform, SovietUiStyle.Charcoal, SovietUiStyle.Amber);
-            SovietUiStyle.TopLeft(_vaultBar, 12f, 54f, 496f, 24f);
-
-            var toast = SovietUiStyle.CreatePanel("ContractToast", root, SovietUiStyle.Alpha(SovietUiStyle.Olive, 0.92f), false);
-            // Below the vault card, also while that shows its progress bar.
-            SovietUiStyle.Anchor(toast.rectTransform, corner, new Vector2(-26f, -188f), new Vector2(520f, 56f));
+            var toast = CreateCard("ContractToast", root, SovietUiStyle.Moss, 0.94f);
+            SovietUiStyle.Anchor(toast.rectTransform, corner, new Vector2(-24f, 170f), new Vector2(NoteWidth, NoteHeight));
             _toast = toast.gameObject;
             _toastFade = _toast.AddComponent<CanvasGroup>();
             _toastFade.interactable = false;
             _toastFade.blocksRaycasts = false;
-            SovietUiStyle.CreateFrame("Rule", toast.transform, SovietUiStyle.Manila);
-            _toastText = SovietUiStyle.CreateText("Text", toast.transform, string.Empty, 17, SovietUiStyle.Manila, TextAnchor.MiddleLeft, FontStyle.Bold);
-            _toastText.verticalOverflow = VerticalWrapMode.Truncate;
-            SovietUiStyle.Stretch(_toastText.rectTransform, 12f, 4f, 12f, 4f);
+            SovietUiStyle.CreateFrame("Rule", toast.transform, SovietUiStyle.Alpha(SovietUiStyle.MossBright, 0.7f));
+            _toastText = CreateLabel("Text", toast.transform, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
+            SovietUiStyle.Stretch(_toastText.rectTransform, 12f, 3f, 12f, 3f);
+            SovietUiStyle.FitText(_toastText, 11);
 
             // The hideout uses the same prompt, so the pill sits outside the raid root.
-            var prompt = SovietUiStyle.CreatePanel("Prompt", parent, SovietUiStyle.Alpha(SovietUiStyle.Newsprint, 0.92f), false);
-            prompt.sprite = SovietUiStyle.PaperSprite;
+            var prompt = CreateCard("Prompt", parent, SovietUiStyle.SurfaceInset, 0.94f);
             SovietUiStyle.Anchor(prompt.rectTransform, bottom, new Vector2(0f, 128f), new Vector2(460f, 42f));
+            SovietUiStyle.CreateFrame("Rule", prompt.transform, SovietUiStyle.Alpha(SovietUiStyle.Ember, 0.75f));
             _prompt = prompt.gameObject;
-            _promptText = SovietUiStyle.CreateText("Text", prompt.transform, string.Empty, 19, SovietUiStyle.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
-            SovietUiStyle.Stretch(_promptText.rectTransform, 10f, 0f, 10f, 0f);
+            _promptText = CreateLabel("Text", prompt.transform, string.Empty, 19, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
+            SovietUiStyle.Stretch(_promptText.rectTransform, 12f, 3f, 12f, 3f);
+            SovietUiStyle.FitText(_promptText, 12);
 
             _root.SetActive(false);
             _prompt.SetActive(false);
+        }
+
+        /// <summary>Textured, see-through plate behind a readout.</summary>
+        private static Image CreateCard(string name, Transform parent, Color color, float alpha)
+        {
+            var card = SovietUiStyle.CreatePanel(name, parent, SovietUiStyle.Alpha(color, alpha), false);
+            card.sprite = SovietUiStyle.PaperSprite;
+            return card;
+        }
+
+        /// <summary>Bold body text with a shadow, legible over whatever the plate lets through.</summary>
+        private static Text CreateLabel(string name, Transform parent, string content, int size, Color color, TextAnchor anchor)
+        {
+            var text = SovietUiStyle.CreateText(name, parent, content, size, color, anchor, FontStyle.Bold);
+            SovietUiStyle.AddShadow(text);
+            return text;
         }
 
         internal void Update(RaidHudSnapshot snapshot)
@@ -227,11 +258,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             var raid = PluginServices.Coordinator != null ? PluginServices.Coordinator.ActiveRaid : null;
             float amberAt = raid != null ? raid.AmberWarningSeconds : 150f;
-            Color color = night ? SovietUiStyle.CrimsonBright : second <= amberAt ? SovietUiStyle.Amber : SovietUiStyle.Manila;
+            Color color = night ? SovietUiStyle.BloodBright : second <= amberAt ? SovietUiStyle.Ember : SovietUiStyle.Bone;
             _clock.color = color;
             _clockRule.color = SovietUiStyle.Alpha(color, 0.8f);
             _clockCaption.color = color;
-            _clock.fontSize = night ? 23 : 34;
+            _clock.fontSize = night ? 22 : 34;
             _clock.text = night ? "NIGHTFALL +" + SovietUiStyle.Clock(second) : SovietUiStyle.Clock(second);
             _clockCaption.text = night ? "GET OUT" : "DAYLIGHT REMAINING";
         }
@@ -262,11 +293,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (_intelText.text != text)
                 _intelText.text = text;
             SetActive(_intelStamp, defeated);
-            // Olive ink is unreadable on charcoal, so the whole card turns olive instead.
-            _intelText.color = defeated ? SovietUiStyle.Manila : SovietUiStyle.Amber;
-            _intelText.rectTransform.offsetMax = new Vector2(defeated ? -164f : -12f, -4f);
-            _intelPaper.color = defeated ? SovietUiStyle.Alpha(SovietUiStyle.Olive, 0.88f) : SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.72f);
-            _intelRule.color = SovietUiStyle.Alpha(defeated ? SovietUiStyle.Manila : SovietUiStyle.Amber, 0.6f);
+            // Settled business: the whole card turns to moss.
+            _intelText.color = defeated ? SovietUiStyle.Bone : SovietUiStyle.Ember;
+            _intelText.rectTransform.offsetMax = new Vector2(defeated ? -146f : -12f, -3f);
+            _intelPaper.color = defeated ? SovietUiStyle.Alpha(SovietUiStyle.Moss, 0.92f) : SovietUiStyle.Alpha(SovietUiStyle.SurfaceCard, 0.84f);
+            _intelRule.color = SovietUiStyle.Alpha(defeated ? SovietUiStyle.MossBright : SovietUiStyle.Ember, 0.6f);
         }
 
         private void UpdateCase(RaidHudSnapshot snapshot)
@@ -288,7 +319,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             string name = string.IsNullOrEmpty(vault.DisplayName) ? "VAULT" : vault.DisplayName;
             bool unlocking = false;
-            var color = SovietUiStyle.Amber;
+            var color = SovietUiStyle.Ember;
             string text;
             switch (vault.Present ? vault.State : VaultLifecycleState.NotPresent)
             {
@@ -296,7 +327,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     text = name + (string.IsNullOrEmpty(vault.CardinalHint) ? string.Empty : " — " + vault.CardinalHint)
                         + (vault.KeyInSecurePouch ? " (IN POUCH)" : vault.PlayerHasKey ? " (KEY READY)" : " (KEY REQUIRED)");
                     if (!vault.KeyInSecurePouch && !vault.PlayerHasKey)
-                        color = SovietUiStyle.Newsprint;
+                        color = SovietUiStyle.Ash;
                     break;
                 case VaultLifecycleState.Unlocking:
                     unlocking = true;
@@ -308,11 +339,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     break;
                 case VaultLifecycleState.Unlocked:
                     text = name + " — UNLOCKED";
-                    color = SovietUiStyle.Manila;
+                    color = SovietUiStyle.Bone;
                     break;
                 default:
                     text = "NO VAULT SIGNAL";
-                    color = SovietUiStyle.Newsprint;
+                    color = SovietUiStyle.Ash;
                     break;
             }
             if (_vaultText.text != text)
@@ -320,9 +351,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _vaultText.color = color;
             _vaultRule.color = SovietUiStyle.Alpha(color, 0.6f);
             bool open = vault.Present && vault.State == VaultLifecycleState.Unlocked;
-            _vault.color = open ? SovietUiStyle.Alpha(SovietUiStyle.Olive, 0.88f) : SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.72f);
+            _vault.color = open ? SovietUiStyle.Alpha(SovietUiStyle.Moss, 0.92f) : SovietUiStyle.Alpha(SovietUiStyle.SurfaceCard, 0.84f);
             SetActive(_vaultBar.gameObject, unlocking);
-            _vault.rectTransform.sizeDelta = new Vector2(520f, unlocking ? 88f : 56f);
+            _vault.rectTransform.sizeDelta = new Vector2(NoteWidth, unlocking ? VaultUnlockingHeight : NoteHeight);
         }
 
         private void UpdateToast(RaidHudSnapshot snapshot)
@@ -338,7 +369,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void AddCardinal(string label, float bearing)
         {
-            var text = SovietUiStyle.CreateText("Cardinal" + label, _compass, label, 15, SovietUiStyle.Alpha(SovietUiStyle.Newsprint, 0.75f), TextAnchor.UpperCenter, FontStyle.Bold);
+            var text = CreateLabel("Cardinal" + label, _compass, label, 15, SovietUiStyle.Ash, TextAnchor.UpperCenter);
             PlaceOnCompass(text.rectTransform, bearing, -4f, 24f, 18f);
         }
 
@@ -359,14 +390,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     var point = snapshot.Extracts[i];
                     if (point == null)
                         continue;
-                    var color = point.IsActiveSignal || point.PlayerInsideZone ? SovietUiStyle.Amber : SovietUiStyle.Manila;
+                    var color = point.IsActiveSignal || point.PlayerInsideZone ? SovietUiStyle.Ember : SovietUiStyle.Bone;
                     string name = point.Kind == ExtractionPointKind.ConditionalShortcut ? "[SC]" : "[R" + ++radios + "]";
                     SetMarker(used++, name, point.BearingDegrees, point.DistanceFromPlayer, color);
                 }
             }
             var transmission = snapshot.LastTransmission;
             if (transmission != null && transmission.Triggered && !transmission.Looted)
-                SetMarker(used++, "[TX]", transmission.BearingDegrees, transmission.DistanceFromPlayer, SovietUiStyle.CrimsonBright);
+                SetMarker(used++, "[TX]", transmission.BearingDegrees, transmission.DistanceFromPlayer, SovietUiStyle.BloodBright);
             for (int i = used; i < _markers.Count; i++)
                 SetActive(_markers[i].Root, false);
         }
@@ -375,7 +406,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             while (_markers.Count <= index)
             {
-                var label = SovietUiStyle.CreateText("Marker", _compass, string.Empty, 15, SovietUiStyle.Manila, TextAnchor.LowerCenter, FontStyle.Bold);
+                var label = CreateLabel("Marker", _compass, string.Empty, 15, SovietUiStyle.Bone, TextAnchor.LowerCenter);
                 _markers.Add(new Marker { Root = label.gameObject, Rect = label.rectTransform, Label = label });
             }
 
@@ -409,7 +440,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 ? "SHORTCUT BEACON — " + Mathf.CeilToInt(Mathf.Max(0f, snapshot.ExtractionRemainingSeconds)) + "s — LOUD"
                 : "TRANSMITTING — HOLD ZONE  " + snapshot.ExtractionRemainingSeconds.ToString("0.0") + "s";
             float pulse = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 7f);
-            _signalRule.color = SovietUiStyle.Alpha(SovietUiStyle.CrimsonBright, pulse);
+            _signalRule.color = SovietUiStyle.Alpha(SovietUiStyle.BloodBright, pulse);
         }
 
         private static bool IsShortcutSignal(RaidHudSnapshot snapshot)
@@ -461,8 +492,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _bannerText.text = message;
             // Irregular flicker, like a weak receiver.
             float crackle = Mathf.PerlinNoise(Time.unscaledTime * 14f, 0.3f);
-            _bannerText.color = SovietUiStyle.Alpha(SovietUiStyle.Manila, crackle < 0.28f ? 0.55f : 1f);
-            _bannerPaper.color = SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.8f + crackle * 0.12f);
+            _bannerText.color = SovietUiStyle.Alpha(SovietUiStyle.Bone, crackle < 0.28f ? 0.55f : 1f);
+            _bannerPaper.color = SovietUiStyle.Alpha(SovietUiStyle.SurfaceCard, 0.8f + crackle * 0.12f);
         }
 
         private void UpdatePerimeter(RaidHudSnapshot snapshot)

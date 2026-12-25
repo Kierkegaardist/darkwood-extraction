@@ -30,26 +30,29 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _root = card.gameObject;
 
             var lead = SovietUiStyle.CreateText("Lead", card,
-                "SUBJECT: SALVAGE EXPEDITIONS\nSECTOR:  SILENT FOREST\nRETURN BEFORE THE LIGHT DIES.", 18, SovietUiStyle.InkFaded, TextAnchor.UpperLeft, FontStyle.Normal);
+                "SUBJECT: SALVAGE EXPEDITIONS\nSECTOR: SILENT FOREST\nRETURN BEFORE THE LIGHT DIES.", 18, SovietUiStyle.Ash, TextAnchor.UpperLeft, FontStyle.Normal);
             SovietUiStyle.TopLeft(lead.rectTransform, 40f, 98f, 440f, 80f);
 
-            _enter = SovietUiStyle.CreateButton("Extraction", card, "EXTRACTION MODE", 28, SovietUiStyle.Crimson, SovietUiStyle.Manila, OnEnter);
+            _enter = SovietUiStyle.CreateButton("Extraction", card, "EXTRACTION MODE", 28, SovietUiStyle.Blood, SovietUiStyle.Bone, OnEnter);
             SovietUiStyle.TopLeft((RectTransform)_enter.transform, 40f, 192f, 440f, 74f);
-            _settings = SovietUiStyle.CreateButton("Settings", card, "SETTINGS", 22, SovietUiStyle.Newsprint, SovietUiStyle.Ink, OnSettings);
+            _settings = SovietUiStyle.CreateButton("Settings", card, "SETTINGS", 22, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OnSettings);
             SovietUiStyle.TopLeft((RectTransform)_settings.transform, 40f, 282f, 440f, 54f);
-            var quit = SovietUiStyle.CreateButton("Quit", card, "QUIT", 22, SovietUiStyle.Newsprint, SovietUiStyle.Ink, () => Core.quitGame());
+            var quit = SovietUiStyle.CreateButton("Quit", card, "QUIT", 22, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => Core.quitGame());
             SovietUiStyle.TopLeft((RectTransform)quit.transform, 40f, 350f, 440f, 54f);
+            foreach (var button in new[] { _enter, _settings, quit })
+                button.transform.Find("Label").GetComponent<Text>().font = SovietUiStyle.DisplayFont;
 
-            _stamp = SovietUiStyle.CreateStamp("Stamp", card, "CLEARED", 24, SovietUiStyle.Olive, new Vector2(300f, 54f), -4f);
+            _stamp = SovietUiStyle.CreateStamp("Stamp", card, "CLEARED", 24, SovietUiStyle.MossBright, new Vector2(300f, 54f), -4f);
             SovietUiStyle.Anchor((RectTransform)_stamp.transform.parent, new Vector2(0.5f, 1f), new Vector2(0f, -424f), new Vector2(300f, 54f));
 
-            _note = SovietUiStyle.CreateText("Note", card, string.Empty, 16, SovietUiStyle.Crimson, TextAnchor.UpperLeft, FontStyle.Bold);
-            _note.verticalOverflow = VerticalWrapMode.Truncate;
+            _note = SovietUiStyle.CreateText("Note", card, string.Empty, 16, SovietUiStyle.BloodBright, TextAnchor.UpperLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_note, 12);
             SovietUiStyle.TopLeft(_note.rectTransform, 40f, 494f, 440f, 64f);
 
-            SovietUiStyle.CreateDivider(card, 40f, 564f, 440f, 1f, SovietUiStyle.InkFaded);
+            SovietUiStyle.CreateDivider(card, 40f, 564f, 440f, 1f, SovietUiStyle.BorderMid);
             var footer = SovietUiStyle.CreateText("Footer", card,
-                "ISOLATED SAVE: 1_4Save_Extraction — Disable plugin to restore vanilla campaign", 14, SovietUiStyle.InkFaded, TextAnchor.UpperLeft, FontStyle.Normal);
+                "ISOLATED SAVE: 1_4Save_Extraction — Disable plugin to restore vanilla campaign", 14, SovietUiStyle.Ash, TextAnchor.UpperLeft, FontStyle.Normal);
+            SovietUiStyle.FitText(footer, 11);
             SovietUiStyle.TopLeft(footer.rectTransform, 40f, 572f, 440f, 40f);
             _root.SetActive(false);
         }
@@ -62,7 +65,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             // Null keeps whatever the coordinator last reported.
             if (statusNote != null)
                 _note.text = statusNote;
-            SovietUiStyle.SetStamp(_stamp, saveIsolationOk ? "CLEARED FOR ENTRY" : "SAVE NOT ISOLATED", saveIsolationOk ? SovietUiStyle.Olive : SovietUiStyle.Crimson);
+            SovietUiStyle.SetStamp(_stamp, saveIsolationOk ? "CLEARED FOR ENTRY" : "SAVE NOT ISOLATED", saveIsolationOk ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright);
             if (!saveIsolationOk && _note.text.Length == 0)
                 _note.text = "EXTRACTION IS LOCKED TO PROTECT YOUR VANILLA CAMPAIGN SAVE.";
             Tick(false);

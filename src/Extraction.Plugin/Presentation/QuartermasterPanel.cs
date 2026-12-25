@@ -50,31 +50,31 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _root = card.gameObject;
             _title = card.Find("Title").GetComponent<Text>();
 
-            _specialty = SovietUiStyle.CreateText("Specialty", card, string.Empty, 18, SovietUiStyle.Olive, TextAnchor.MiddleLeft, FontStyle.Bold);
-            _specialty.verticalOverflow = VerticalWrapMode.Truncate;
+            _specialty = SovietUiStyle.CreateText("Specialty", card, string.Empty, 18, SovietUiStyle.MossBright, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_specialty, 12);
             SovietUiStyle.TopLeft(_specialty.rectTransform, 40f, 90f, 790f, 26f);
-            _next = SovietUiStyle.CreateText("Next", card, string.Empty, 16, SovietUiStyle.InkFaded, TextAnchor.MiddleLeft, FontStyle.Bold);
-            _next.verticalOverflow = VerticalWrapMode.Truncate;
+            _next = SovietUiStyle.CreateText("Next", card, string.Empty, 16, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_next, 12);
             SovietUiStyle.TopLeft(_next.rectTransform, 40f, 117f, 790f, 24f);
 
-            _credits = SovietUiStyle.CreateText("Credits", card, string.Empty, 24, SovietUiStyle.Ink, TextAnchor.MiddleRight, FontStyle.Bold);
+            _credits = SovietUiStyle.CreateHeading("Credits", card, string.Empty, 24, SovietUiStyle.Ember, TextAnchor.MiddleRight);
             SovietUiStyle.TopLeft(_credits.rectTransform, 850f, 88f, 430f, 30f);
-            _standing = SovietUiStyle.CreateText("Standing", card, string.Empty, 18, SovietUiStyle.Olive, TextAnchor.MiddleRight, FontStyle.Bold);
+            _standing = SovietUiStyle.CreateText("Standing", card, string.Empty, 18, SovietUiStyle.MossBright, TextAnchor.MiddleRight, FontStyle.Bold);
             SovietUiStyle.TopLeft(_standing.rectTransform, 850f, 118f, 430f, 24f);
 
             for (int i = 0; i < TabLabels.Length; i++)
             {
                 var tab = (Tab)i;
-                _tabs[i] = SovietUiStyle.CreateButton(TabLabels[i] + "Tab", card, TabLabels[i], 21, SovietUiStyle.Newsprint, SovietUiStyle.Ink, () => SetTab(tab));
+                _tabs[i] = SovietUiStyle.CreateButton(TabLabels[i] + "Tab", card, TabLabels[i], 21, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => SetTab(tab));
                 SovietUiStyle.TopLeft((RectTransform)_tabs[i].transform, 40f + i * 250f, 150f, 240f, 46f);
             }
 
             _rows = SovietUiStyle.CreateScrollArea("Rows", card, 40f, 206f, Width - 80f, 608f, 3f);
 
-            _status = SovietUiStyle.CreateText("Status", card, string.Empty, 19, SovietUiStyle.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
-            _status.verticalOverflow = VerticalWrapMode.Truncate;
+            _status = SovietUiStyle.CreateText("Status", card, string.Empty, 19, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_status, 12);
             SovietUiStyle.TopLeft(_status.rectTransform, 40f, 828f, 1030f, 48f);
-            var close = SovietUiStyle.CreateButton("Close", card, "[CLOSE]", 19, SovietUiStyle.Newsprint, SovietUiStyle.Ink, onClose);
+            var close = SovietUiStyle.CreateButton("Close", card, "[CLOSE]", 19, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, onClose);
             SovietUiStyle.TopLeft((RectTransform)close.transform, 1090f, 828f, 190f, 48f);
             _root.SetActive(false);
         }
@@ -184,7 +184,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             _tab = tab;
             for (int i = 0; i < _tabs.Length; i++)
-                _tabs[i].targetGraphic.color = i == (int)tab ? SovietUiStyle.Amber : SovietUiStyle.Newsprint;
+                SovietUiStyle.SetButtonChosen(_tabs[i], i == (int)tab);
             _rows.anchoredPosition = Vector2.zero;
             Refresh();
         }
@@ -229,7 +229,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void AddEmptyRow(string text)
         {
             var row = SovietUiStyle.CreateRow(_rows, RowHeight, Color.clear);
-            var empty = SovietUiStyle.CreateText("Empty", row, text, 20, SovietUiStyle.InkFaded, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var empty = SovietUiStyle.CreateText("Empty", row, text, 20, SovietUiStyle.Ash, TextAnchor.MiddleCenter, FontStyle.Bold);
             SovietUiStyle.Stretch(empty.rectTransform, 0f, 0f, 0f, 0f);
         }
 
@@ -237,7 +237,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private static Text AddText(RectTransform row, string content, int size, Color color, FontStyle style, float x, float y, float width, float height)
         {
             var text = SovietUiStyle.CreateText("Text", row, content, size, color, TextAnchor.UpperLeft, style);
-            text.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.FitText(text, 10);
             SovietUiStyle.TopLeft(text.rectTransform, x, y, width, height);
             return text;
         }
@@ -271,27 +271,27 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 bool ready = ContractText.CanTurnIn(profile, entry, out reason);
                 int progress = ContractText.Progress(profile, entry, ready);
 
-                var row = SovietUiStyle.CreateRow(_rows, 190f, SovietUiStyle.Alpha(SovietUiStyle.Ink, 0.06f));
-                AddText(row, title, 22, SovietUiStyle.Ink, FontStyle.Bold, 16f, 10f, priority ? 640f : 880f, 30f);
+                var row = SovietUiStyle.CreateRow(_rows, 190f, SovietUiStyle.RowTint);
+                AddText(row, title, 22, SovietUiStyle.Bone, FontStyle.Bold, 16f, 10f, priority ? 640f : 880f, 30f);
                 if (priority)
-                    AddText(row, "[PRIORITY / GATE]", 20, SovietUiStyle.Crimson, FontStyle.Bold, 676f, 11f, 240f, 28f);
-                AddText(row, definition != null ? definition.Description : ContractText.Objective(entry), 17, SovietUiStyle.InkFaded, FontStyle.Normal, 16f, 42f, 880f, 24f);
+                    AddText(row, "[PRIORITY / GATE]", 20, SovietUiStyle.Ember, FontStyle.Bold, 676f, 11f, 240f, 28f);
+                AddText(row, definition != null ? definition.Description : ContractText.Objective(entry), 17, SovietUiStyle.Ash, FontStyle.Normal, 16f, 42f, 880f, 24f);
 
-                var bar = SovietUiStyle.CreateProgressBar("Progress", row, SovietUiStyle.Charcoal, ready ? SovietUiStyle.Olive : SovietUiStyle.Amber);
+                var bar = SovietUiStyle.CreateProgressBar("Progress", row, SovietUiStyle.SurfaceDeep, ready ? SovietUiStyle.MossBright : SovietUiStyle.Ember);
                 SovietUiStyle.TopLeft(bar, 16f, 76f, 640f, 26f);
                 SovietUiStyle.SetProgress(bar, progress / (float)Mathf.Max(1, entry.Target));
-                AddText(row, progress + " / " + entry.Target, 20, SovietUiStyle.Ink, FontStyle.Bold, 676f, 76f, 220f, 28f);
+                AddText(row, progress + " / " + entry.Target, 20, SovietUiStyle.Bone, FontStyle.Bold, 676f, 76f, 220f, 28f);
 
-                AddText(row, "REWARD: " + RewardText(definition), 18, SovietUiStyle.Olive, FontStyle.Bold, 16f, 116f, 880f, 26f);
+                AddText(row, "REWARD: " + RewardText(definition), 18, SovietUiStyle.MossBright, FontStyle.Bold, 16f, 116f, 880f, 26f);
                 if (!ready && !string.IsNullOrEmpty(reason))
-                    AddText(row, reason, 15, SovietUiStyle.InkFaded, FontStyle.Normal, 16f, 152f, 880f, 22f);
+                    AddText(row, reason, 15, SovietUiStyle.Ash, FontStyle.Normal, 16f, 152f, 880f, 22f);
 
                 string instanceId = entry.InstanceId;
-                AddButton(row, "[TURN IN]", SovietUiStyle.Olive, SovietUiStyle.Manila, ready, 940f, 24f, 250f, 62f,
+                AddButton(row, "[TURN IN]", SovietUiStyle.Moss, SovietUiStyle.Bone, ready, 940f, 24f, 250f, 62f,
                     () => Request(c => c.RequestTurnInContract(instanceId), p => HasContract(p, instanceId), "CONTRACT CLOSED: " + title, "TURN-IN REFUSED"));
                 // A finished contract is a reward waiting to be collected, so it cannot be thrown away.
                 // Priority contracts gate the campaign and come straight back, so they cannot be either.
-                AddButton(row, "[REROLL (" + rerollCost + " CR)]", SovietUiStyle.Newsprint, SovietUiStyle.Ink, !priority && !entry.Completed && profile.Credits >= rerollCost, 940f, 106f, 250f, 50f,
+                AddButton(row, "[REROLL (" + rerollCost + " CR)]", SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, !priority && !entry.Completed && profile.Credits >= rerollCost, 940f, 106f, 250f, 50f,
                     () => Request(c => c.RequestRerollContract(instanceId), p => HasContract(p, instanceId), "CONTRACT REPLACED (-" + rerollCost + " CR)", "REROLL REFUSED"));
             }
         }
@@ -341,21 +341,21 @@ namespace DarkwoodExtraction.Plugin.Presentation
             string name = definition.DisplayName.ToUpperInvariant();
 
             // Five stations fill the list; the sixth is reached by scrolling.
-            var row = SovietUiStyle.CreateRow(_rows, 116f, SovietUiStyle.Alpha(SovietUiStyle.Ink, 0.06f));
-            AddText(row, name, 20, SovietUiStyle.Ink, FontStyle.Bold, 14f, 8f, 440f, 26f);
-            AddText(row, "LV " + level + " / " + definition.MaxLevel, 18, SovietUiStyle.Olive, FontStyle.Bold, 470f, 9f, 180f, 24f);
-            AddText(row, definition.Summary, 15, SovietUiStyle.InkFaded, FontStyle.Italic, 14f, 36f, 650f, 22f);
-            AddText(row, "NOW:  " + (current != null ? current.Description : "Basic issue"), 15, SovietUiStyle.Ink, FontStyle.Normal, 14f, 60f, 650f, 22f);
+            var row = SovietUiStyle.CreateRow(_rows, 116f, SovietUiStyle.RowTint);
+            AddText(row, name, 20, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 440f, 26f);
+            AddText(row, "LV " + level + " / " + definition.MaxLevel, 18, SovietUiStyle.MossBright, FontStyle.Bold, 470f, 9f, 180f, 24f);
+            AddText(row, definition.Summary, 15, SovietUiStyle.Ash, FontStyle.Italic, 14f, 36f, 650f, 22f);
+            AddText(row, "NOW:  " + (current != null ? current.Description : "Basic issue"), 15, SovietUiStyle.Bone, FontStyle.Normal, 14f, 60f, 650f, 22f);
 
             if (next == null)
             {
-                var mark = SovietUiStyle.CreateStamp("Maxed", row, "MAXED", 24, SovietUiStyle.Olive, new Vector2(170f, 54f), -4f);
+                var mark = SovietUiStyle.CreateStamp("Maxed", row, "MAXED", 24, SovietUiStyle.MossBright, new Vector2(170f, 54f), -4f);
                 SovietUiStyle.Anchor((RectTransform)mark.transform.parent, new Vector2(1f, 0.5f), new Vector2(-24f, 0f), new Vector2(170f, 54f));
                 return;
             }
 
-            AddText(row, "NEXT: " + next.Description, 15, SovietUiStyle.Ink, FontStyle.Bold, 14f, 84f, 650f, 22f);
-            AddText(row, "COST: " + next.Credits + " CR", 17, profile.Credits >= next.Credits ? SovietUiStyle.Olive : SovietUiStyle.Crimson, FontStyle.Bold, 680f, 8f, 320f, 24f);
+            AddText(row, "NEXT: " + next.Description, 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 84f, 650f, 22f);
+            AddText(row, "COST: " + next.Credits + " CR", 17, profile.Credits >= next.Credits ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright, FontStyle.Bold, 680f, 8f, 320f, 24f);
             if (next.Materials != null)
             {
                 var home = profile.HomeInventory ?? new HomeInventorySnapshot();
@@ -366,17 +366,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
                         continue;
                     int owned = ItemText.CountOwned(material.TypeId, home.Stash, home.PlayerInventory, home.Hotbar);
                     AddText(row, owned + "/" + material.Amount + " " + ItemText.Name(material.TypeId).ToUpperInvariant(), 15,
-                        owned >= material.Amount ? SovietUiStyle.Olive : SovietUiStyle.Crimson, FontStyle.Bold, 680f, y, 320f, 22f);
+                        owned >= material.Amount ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright, FontStyle.Bold, 680f, y, 320f, 22f);
                     y += 25f;
                 }
             }
 
             string reason;
             bool allowed = service.CanUpgrade(profile, upgradeId, out reason);
-            AddButton(row, "[UPGRADE]", SovietUiStyle.Olive, SovietUiStyle.Manila, allowed, 1020f, 14f, 176f, 48f,
+            AddButton(row, "[UPGRADE]", SovietUiStyle.Moss, SovietUiStyle.Bone, allowed, 1020f, 14f, 176f, 48f,
                 () => Request(c => c.RequestPurchaseUpgrade(upgradeId), p => UpgradeLevel(p, upgradeId), name + " NOW LV " + (level + 1), "UPGRADE REFUSED"));
             if (!allowed && !string.IsNullOrEmpty(reason))
-                AddText(row, reason, 13, SovietUiStyle.Crimson, FontStyle.Normal, 1020f, 66f, 180f, 46f);
+                AddText(row, reason, 14, SovietUiStyle.BloodBright, FontStyle.Normal, 1020f, 66f, 180f, 46f);
         }
 
         private static UpgradeLevelCost FindLevel(HideoutUpgradeDefinition definition, int level)
@@ -396,8 +396,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var plan = PluginServices.Upgrades?.ResolveCapacityPlan(profile);
             if (plan == null || !plan.MerchantCallInUnlocked)
             {
-                var locked = SovietUiStyle.CreateRow(_rows, 220f, SovietUiStyle.Alpha(SovietUiStyle.Charcoal, 0.92f));
-                var mark = SovietUiStyle.CreateStamp("Locked", locked, "REQUIRES FIELD RADIO DESK LV " + CallInRadioLevel, 30, SovietUiStyle.Amber, new Vector2(720f, 84f), -3f);
+                var locked = SovietUiStyle.CreateRow(_rows, 220f, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.92f));
+                var mark = SovietUiStyle.CreateStamp("Locked", locked, "REQUIRES FIELD RADIO DESK LV " + CallInRadioLevel, 30, SovietUiStyle.Ember, new Vector2(720f, 84f), -3f);
                 SovietUiStyle.Anchor((RectTransform)mark.transform.parent, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(720f, 84f));
                 return;
             }
@@ -418,12 +418,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 string name = MerchantName(merchant);
                 bool visiting = active != null && string.Equals(active.MerchantId, merchantId, StringComparison.OrdinalIgnoreCase);
 
-                var row = SovietUiStyle.CreateRow(_rows, 144f, SovietUiStyle.Alpha(SovietUiStyle.Ink, 0.06f));
-                AddText(row, name + " — " + merchant.RoleTag, 21, SovietUiStyle.Ink, FontStyle.Bold, 16f, 12f, 880f, 30f);
-                AddText(row, "PAYS " + BonusTag(merchant) + ": " + Specialties(merchant), 17, SovietUiStyle.Olive, FontStyle.Bold, 16f, 50f, 880f, 26f);
-                AddText(row, "\"" + merchant.Greeting + "\"", 16, SovietUiStyle.InkFaded, FontStyle.Italic, 16f, 84f, 880f, 44f);
-                AddButton(row, visiting ? "[VISITING NOW]" : "[SUMMON (" + cost + " CR)]", visiting ? SovietUiStyle.Newsprint : SovietUiStyle.Olive,
-                    visiting ? SovietUiStyle.Ink : SovietUiStyle.Manila, !visiting && profile.Credits >= cost, 940f, 42f, 250f, 60f,
+                var row = SovietUiStyle.CreateRow(_rows, 144f, SovietUiStyle.RowTint);
+                AddText(row, name + " — " + merchant.RoleTag, 21, SovietUiStyle.Bone, FontStyle.Bold, 16f, 12f, 880f, 30f);
+                AddText(row, "PAYS " + BonusTag(merchant) + ": " + Specialties(merchant), 17, SovietUiStyle.MossBright, FontStyle.Bold, 16f, 50f, 880f, 26f);
+                AddText(row, "\"" + merchant.Greeting + "\"", 16, SovietUiStyle.Ash, FontStyle.Italic, 16f, 84f, 880f, 44f);
+                AddButton(row, visiting ? "[VISITING NOW]" : "[SUMMON (" + cost + " CR)]", visiting ? SovietUiStyle.SurfaceRow : SovietUiStyle.Moss,
+                    SovietUiStyle.Bone, !visiting && profile.Credits >= cost, 940f, 42f, 250f, 60f,
                     () => Request(c => c.RequestCallMerchant(merchantId), ActiveMerchantId, name + " IS ON THE WAY (-" + cost + " CR)", "NO ANSWER ON THE RADIO"));
             }
         }
@@ -501,7 +501,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 + ItemText.Condition(offer.TypeId, offer.InitialDurability, offer.InitialAmmo)
                 + (string.IsNullOrEmpty(offer.Note) ? string.Empty : "  — " + offer.Note);
             string title = offer.BundleAmount > 1 ? name + " x" + offer.BundleAmount : name;
-            BuildRow("buy:" + offer.TypeId, title, detail, price, MaxBuyQuantity, credits, "[BUY]", SovietUiStyle.Olive,
+            BuildRow("buy:" + offer.TypeId, title, detail, price, MaxBuyQuantity, credits, "[BUY]", SovietUiStyle.Moss,
                 quantity => Trade(() => trade.BuyOffer(offer.TypeId, quantity), "BOUGHT", name, quantity));
         }
 
@@ -535,11 +535,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     continue;
                 }
                 string instanceId = item.InstanceId;
-                var row = BuildRow("sell:" + instanceId, title, detail, unitPrice, Mathf.Max(1, item.Amount), int.MaxValue, "[SELL]", SovietUiStyle.Crimson,
+                var row = BuildRow("sell:" + instanceId, title, detail, unitPrice, Mathf.Max(1, item.Amount), int.MaxValue, "[SELL]", SovietUiStyle.Blood,
                     quantity => Trade(() => trade.SellItemInstance(instanceId, quantity), "SOLD", name, quantity));
                 if (IsSpecialty(item.TypeId, merchant))
                 {
-                    var badge = SovietUiStyle.CreateStamp("Bonus", row, BonusTag(merchant), 18, SovietUiStyle.Olive, new Vector2(88f, 36f), -3f);
+                    var badge = SovietUiStyle.CreateStamp("Bonus", row, BonusTag(merchant), 18, SovietUiStyle.MossBright, new Vector2(88f, 36f), -3f);
                     SovietUiStyle.Anchor((RectTransform)badge.transform.parent, new Vector2(0f, 0.5f), new Vector2(566f, 0f), new Vector2(88f, 36f));
                 }
             }
@@ -549,19 +549,19 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private RectTransform BuildStampRow(string title, string detail, string stamp)
         {
             var row = BuildRowText(title, detail);
-            var mark = SovietUiStyle.CreateStamp("Stamp", row, stamp, 18, SovietUiStyle.Crimson, new Vector2(150f, 38f), -3f);
+            var mark = SovietUiStyle.CreateStamp("Stamp", row, stamp, 18, SovietUiStyle.BloodBright, new Vector2(150f, 38f), -3f);
             SovietUiStyle.Anchor((RectTransform)mark.transform.parent, new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(150f, 38f));
             return row;
         }
 
         private RectTransform BuildRowText(string title, string detail)
         {
-            var row = SovietUiStyle.CreateRow(_rows, RowHeight, SovietUiStyle.Alpha(SovietUiStyle.Ink, 0.06f));
-            var name = SovietUiStyle.CreateText("Name", row, title.ToUpperInvariant(), 20, SovietUiStyle.Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
-            name.verticalOverflow = VerticalWrapMode.Truncate;
+            var row = SovietUiStyle.CreateRow(_rows, RowHeight, SovietUiStyle.RowTint);
+            var name = SovietUiStyle.CreateText("Name", row, title.ToUpperInvariant(), 20, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(name, 13);
             SovietUiStyle.TopLeft(name.rectTransform, 12f, 4f, 546f, 28f);
-            var info = SovietUiStyle.CreateText("Detail", row, detail, 15, SovietUiStyle.InkFaded, TextAnchor.MiddleLeft, FontStyle.Normal);
-            info.verticalOverflow = VerticalWrapMode.Truncate;
+            var info = SovietUiStyle.CreateText("Detail", row, detail, 15, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Normal);
+            SovietUiStyle.FitText(info, 11);
             SovietUiStyle.TopLeft(info.rectTransform, 12f, 34f, 546f, 22f);
             return row;
         }
@@ -573,12 +573,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
             int stored;
             int quantity = _quantities.TryGetValue(key, out stored) ? Mathf.Clamp(stored, 1, maxQuantity) : 1;
 
-            var price = SovietUiStyle.CreateText("Price", row, string.Empty, 18, SovietUiStyle.Ink, TextAnchor.MiddleRight, FontStyle.Bold);
+            var price = SovietUiStyle.CreateText("Price", row, string.Empty, 18, SovietUiStyle.Bone, TextAnchor.MiddleRight, FontStyle.Bold);
+            SovietUiStyle.FitText(price, 11);
             SovietUiStyle.TopLeft(price.rectTransform, 660f, 6f, 190f, 50f);
-            var amount = SovietUiStyle.CreateText("Quantity", row, string.Empty, 20, SovietUiStyle.Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var amount = SovietUiStyle.CreateText("Quantity", row, string.Empty, 20, SovietUiStyle.Bone, TextAnchor.MiddleCenter, FontStyle.Bold);
             SovietUiStyle.TopLeft(amount.rectTransform, 920f, 10f, 46f, 42f);
 
-            var action = SovietUiStyle.CreateButton("Action", row, verb, 18, color, SovietUiStyle.Manila, () => onTrade(quantity));
+            var action = SovietUiStyle.CreateButton("Action", row, verb, 18, color, SovietUiStyle.Bone, () => onTrade(quantity));
             SovietUiStyle.TopLeft((RectTransform)action.transform, 1046f, 10f, 150f, 42f);
 
             UButton minus = null;
@@ -592,9 +593,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 plus.interactable = quantity < maxQuantity;
                 action.interactable = (long)unitPrice * quantity <= credits;
             };
-            minus = SovietUiStyle.CreateButton("Minus", row, "-1", 18, SovietUiStyle.Newsprint, SovietUiStyle.Ink, () => { quantity = Mathf.Max(1, quantity - 1); refresh(); });
+            minus = SovietUiStyle.CreateButton("Minus", row, "-1", 18, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => { quantity = Mathf.Max(1, quantity - 1); refresh(); });
             SovietUiStyle.TopLeft((RectTransform)minus.transform, 866f, 10f, 50f, 42f);
-            plus = SovietUiStyle.CreateButton("Plus", row, "+1", 18, SovietUiStyle.Newsprint, SovietUiStyle.Ink, () => { quantity = Mathf.Min(maxQuantity, quantity + 1); refresh(); });
+            plus = SovietUiStyle.CreateButton("Plus", row, "+1", 18, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => { quantity = Mathf.Min(maxQuantity, quantity + 1); refresh(); });
             SovietUiStyle.TopLeft((RectTransform)plus.transform, 970f, 10f, 50f, 42f);
             refresh();
             return row;
@@ -622,7 +623,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void SetStatus(string text, bool ok)
         {
-            _status.color = ok ? SovietUiStyle.Olive : SovietUiStyle.Crimson;
+            _status.color = ok ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright;
             _status.text = text;
         }
     }
