@@ -15,11 +15,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const string LogTag = "[Hideout] ";
         private const string PreferredHideout = "med_hideout_04";
         private const int MorningMinute = 540;
-        private const float PreferredMinimumRadius = 2200f;
-        private const float FallbackMinimumRadius = 1600f;
+        private const float FallbackMaxHalfExtent = 1300f;
         private const float MinimumSanitizeRadius = 2800f;
-        private const float BoundsOutlierDistance = 4000f;
-        private const float BoundsMargin = 150f;
+        private const float BoundsOutlierDistance = 2600f;
+        private const float StandalonePadding = 60f;
+        private const float VoidDebounceSeconds = 0.25f;
         private const float StationSpacing = 80f;
         private const int StationCount = 3;
 
@@ -44,6 +44,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private long _sessionId;
         private Workbench _workbench;
         private Location _location;
+        private bool _isStandaloneHideout;
+        private float _yardMinX;
+        private float _yardMaxX;
+        private float _yardMinZ;
+        private float _yardMaxZ;
+        private float _voidSince = -1f;
         private Vector3 _hubCenter;
         private float _hubRadius;
         private float _sanitizeRadius;
@@ -148,6 +154,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             InputGate.PointerOverChrome = false;
             _wasModalActive = false;
             _perimeterPromptCooldownUntil = 0f;
+            _voidSince = -1f;
             _commitPending = false;
             _wasInventoryOpen = false;
 
@@ -218,12 +225,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         // ---- perimeter -------------------------------------------------------------------
 
-        /// <summary>Sizes the hub so the whole house and the whole yard lie inside the perimeter.</summary>
+        /// <summary>Sizes the hub from walkable ground and doors as an axis-aligned yard rectangle.</summary>
         private void ComputeHideoutBounds(Player player)
         {
             var playerPosition = player.transform.position;
             var anchor = _workbench != null ? _workbench.transform.position : playerPosition;
-            bool preferred = _workbench != null ? IsUnderPreferredHideout(_workbench.transform)
+            _isStandaloneHideout = _workbench != null ? IsUnderPreferredHideout(_workbench.transform)
                 : _location != null && IsUnderPreferredHideout(_location.transform);
 
             var compound = new Bounds();
@@ -232,25 +239,18 @@ namespace DarkwoodExtraction.Plugin.Hideout
             {
                 try
                 {
-                    // Grounds and doors may use any collider type, everything else counts by its box.
                     foreach (var ground in _location.GetComponentsInChildren<Ground>())
+                    {
                         AddColliders(ground, anchor, playerPosition, ref compound, ref parts);
+                        foreach (var renderer in ground.GetComponents<Renderer>())
+                        {
+                            if (!renderer.enabled || renderer is ParticleSystemRenderer)
+                                continue;
+                            AddPart(renderer.bounds, anchor, playerPosition, ref compound, ref parts);
+                        }
+                    }
                     foreach (var door in _location.GetComponentsInChildren<Door>())
                         AddColliders(door, anchor, playerPosition, ref compound, ref parts);
-                    foreach (var box in _location.GetComponentsInChildren<BoxCollider>())
-                    {
-                        if (box.enabled)
-                            AddPart(box.bounds, anchor, playerPosition, ref compound, ref parts);
-                    }
-                    foreach (var renderer in _location.GetComponentsInChildren<Renderer>())
-                    {
-                        // Light cones, particles and wandering characters reach past the walls.
-                        if (!renderer.enabled || renderer is ParticleSystemRenderer
-                            || renderer.GetComponent<Light2D>() != null
-                            || renderer.GetComponentInParent<Character>() != null)
-                            continue;
-                        AddPart(renderer.bounds, anchor, playerPosition, ref compound, ref parts);
-                    }
                 }
                 catch (Exception ex)
                 {
@@ -258,28 +258,102 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 }
             }
 
-            float radius = preferred ? PreferredMinimumRadius : FallbackMinimumRadius;
             if (parts > 0)
             {
-                _hubCenter = compound.center;
-                var extents = compound.extents;
-                radius = Mathf.Max(radius, Mathf.Sqrt(extents.x * extents.x + extents.z * extents.z) + BoundsMargin);
+                AddPointIfNear(anchor, anchor, playerPosition, ref compound, ref parts);
+                AddPointIfNear(playerPosition, anchor, playerPosition, ref compound, ref parts);
             }
             else
             {
-                _hubCenter = (anchor + playerPosition) * 0.5f;
+                compound = new Bounds((anchor + playerPosition) * 0.5f, Vector3.zero);
+                compound.Encapsulate(anchor);
+                compound.Encapsulate(playerPosition);
+                parts = 2;
             }
-            _hubCenter.y = anchor.y;
 
-            // Neither the bench nor a distant spawn may ever count as outside.
-            radius = Mathf.Max(radius, FlatDistance(anchor, _hubCenter) + BoundsMargin);
-            radius = Mathf.Max(radius, FlatDistance(playerPosition, _hubCenter) + BoundsMargin);
-            _hubRadius = radius;
-            _sanitizeRadius = Mathf.Max(MinimumSanitizeRadius, _hubRadius + 600f);
+            if (_location != null)
+            {
+                if (_location.wolfPosition != null)
+                    AddPointIfNear(_location.wolfPosition.transform.position, anchor, playerPosition, ref compound, ref parts);
+                if (_location.traderPosition != null)
+                    AddPointIfNear(_location.traderPosition.transform.position, anchor, playerPosition, ref compound, ref parts);
+            }
 
-            _diagnostics?.LogInfo(LogTag + "Compound of " + parts + " parts, size " + compound.size
-                + ", center " + _hubCenter + ", radius " + Mathf.RoundToInt(_hubRadius)
+            if (_isStandaloneHideout)
+            {
+                _yardMinX = compound.min.x - StandalonePadding;
+                _yardMaxX = compound.max.x + StandalonePadding;
+                _yardMinZ = compound.min.z - StandalonePadding;
+                _yardMaxZ = compound.max.z + StandalonePadding;
+            }
+            else
+            {
+                var center = compound.center;
+                float halfX = Mathf.Min(FallbackMaxHalfExtent, compound.extents.x + StandalonePadding);
+                float halfZ = Mathf.Min(FallbackMaxHalfExtent, compound.extents.z + StandalonePadding);
+                _yardMinX = center.x - halfX;
+                _yardMaxX = center.x + halfX;
+                _yardMinZ = center.z - halfZ;
+                _yardMaxZ = center.z + halfZ;
+
+                // Never leave the player, workbench, or doors outside the fallback yard.
+                EncapsulatePoint(anchor, StandalonePadding);
+                EncapsulatePoint(playerPosition, StandalonePadding);
+                if (_location != null)
+                {
+                    foreach (var door in _location.GetComponentsInChildren<Door>())
+                    {
+                        var doorPos = door.transform.position;
+                        var doorBounds = new Bounds(doorPos, Vector3.zero);
+                        if (!IsOutlier(doorBounds, anchor) || !IsOutlier(doorBounds, playerPosition))
+                            EncapsulatePoint(doorPos, StandalonePadding);
+                    }
+                }
+            }
+
+            float width = _yardMaxX - _yardMinX;
+            float depth = _yardMaxZ - _yardMinZ;
+            float finalHalfX = width * 0.5f;
+            float finalHalfZ = depth * 0.5f;
+            _hubCenter = new Vector3(_yardMinX + finalHalfX, anchor.y, _yardMinZ + finalHalfZ);
+            _hubRadius = Mathf.Max(finalHalfX, finalHalfZ);
+            _sanitizeRadius = Mathf.Max(MinimumSanitizeRadius, Mathf.Sqrt(finalHalfX * finalHalfX + finalHalfZ * finalHalfZ) + 600f);
+            _voidSince = -1f;
+
+            _diagnostics?.LogInfo(LogTag + "Yard bounds X[" + Mathf.RoundToInt(_yardMinX) + ".." + Mathf.RoundToInt(_yardMaxX)
+                + "] Z[" + Mathf.RoundToInt(_yardMinZ) + ".." + Mathf.RoundToInt(_yardMaxZ)
+                + "] (" + Mathf.RoundToInt(width) + "x" + Mathf.RoundToInt(depth)
+                + "), standalone=" + _isStandaloneHideout
                 + ", sanitized to " + Mathf.RoundToInt(_sanitizeRadius));
+        }
+
+        private void EncapsulatePoint(Vector3 point, float margin)
+        {
+            if (point.x - margin < _yardMinX) _yardMinX = point.x - margin;
+            if (point.x + margin > _yardMaxX) _yardMaxX = point.x + margin;
+            if (point.z - margin < _yardMinZ) _yardMinZ = point.z - margin;
+            if (point.z + margin > _yardMaxZ) _yardMaxZ = point.z + margin;
+        }
+
+        private static void AddPointIfNear(Vector3 point, Vector3 anchor, Vector3 player, ref Bounds compound, ref int parts)
+        {
+            var box = new Bounds(point, Vector3.zero);
+            if (IsOutlier(box, anchor) && IsOutlier(box, player))
+                return;
+            compound.Encapsulate(point);
+            parts++;
+        }
+
+        private bool IsInsideYardRect(Vector3 point, float margin)
+        {
+            return point.x >= _yardMinX + margin && point.x <= _yardMaxX - margin
+                && point.z >= _yardMinZ + margin && point.z <= _yardMaxZ - margin;
+        }
+
+        private static bool HasGroundUnder(Vector3 position)
+        {
+            // Ground pieces live on layer 1 (mask 2). Include triggers in case ground colliders are triggers.
+            return Physics.Raycast(position + Vector3.up * 300f, Vector3.down, 1000f, 2, QueryTriggerInteraction.Collide);
         }
 
         private static void AddColliders(Component owner, Vector3 anchor, Vector3 player, ref Bounds compound, ref int parts)
@@ -314,8 +388,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         }
 
         /// <summary>
-        /// Walking off the yard offers a deployment. The player is invulnerable here, so the
-        /// surrounding world itself must stay out of reach.
+        /// Walking past the yard edge or off standalone ground into the void offers a deployment.
         /// </summary>
         private void CheckHideoutPerimeter(float now)
         {
@@ -328,11 +401,23 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (player == null || !player.alive)
                 return;
             var position = player.transform.position;
-            float distance = FlatDistance(position, _hubCenter);
-            if (distance <= _hubRadius)
+            bool outsideRect = !IsInsideYardRect(position, 0f);
+            bool onGround = !_isStandaloneHideout || HasGroundUnder(position);
+            if (onGround)
             {
-                // Remembering ground the player stood on avoids returning them into a wall.
-                if (distance <= _hubRadius * 0.94f)
+                _voidSince = -1f;
+            }
+            else if (_voidSince < 0f)
+            {
+                _voidSince = now;
+            }
+            bool overVoid = !onGround && _voidSince >= 0f && (now - _voidSince) >= VoidDebounceSeconds
+                && FlatDistance(position, _hubCenter) > 350f;
+
+            if (!outsideRect && !overVoid)
+            {
+                // Remembering ground safely inside the yard avoids returning the player into a wall or void.
+                if (onGround && IsInsideYardRect(position, 80f))
                     _lastInsidePosition = position;
                 return;
             }
@@ -340,7 +425,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (!modalActive && !Core.mainMenu && now >= _perimeterPromptCooldownUntil)
             {
                 _perimeterPromptCooldownUntil = now + 3f;
-                ReturnPlayer(player, FindReturnSpot(position));
+                var returnSpot = FindReturnSpot(position);
+                ReturnPlayer(player, returnSpot);
+                _voidSince = -1f;
+                _diagnostics?.LogInfo(LogTag + "Perimeter deploy triggered (outsideRect=" + outsideRect
+                    + ", overVoid=" + overVoid + ") at " + position);
                 try
                 {
                     _coordinator.HandleInteraction(InteractionKind.DeployMap, "perimeter_exit", _sessionId);
@@ -350,19 +439,26 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     _diagnostics?.LogError(LogTag + "Perimeter deploy prompt failed: " + ex);
                 }
             }
-            else if (distance > _hubRadius + 150f)
+            else if (!IsInsideYardRect(position, -120f) || (!onGround && _voidSince >= 0f && (now - _voidSince) >= 0.6f))
             {
                 ReturnPlayer(player, _lastInsidePosition);
+                _voidSince = -1f;
             }
         }
 
         private Vector3 FindReturnSpot(Vector3 position)
         {
-            var direction = position - _hubCenter;
-            direction.y = 0f;
-            var spot = _hubCenter + direction.normalized * (_hubRadius * 0.96f);
-            spot.y = position.y;
-            return IsStandable(spot) ? spot : _lastInsidePosition;
+            const float inset = 90f;
+            float minX = Mathf.Min(_yardMinX + inset, _hubCenter.x);
+            float maxX = Mathf.Max(_yardMaxX - inset, _hubCenter.x);
+            float minZ = Mathf.Min(_yardMinZ + inset, _hubCenter.z);
+            float maxZ = Mathf.Max(_yardMaxZ - inset, _hubCenter.z);
+            var spot = new Vector3(
+                Mathf.Clamp(position.x, minX, maxX),
+                position.y,
+                Mathf.Clamp(position.z, minZ, maxZ));
+            bool ok = IsStandable(spot) && (!_isStandaloneHideout || HasGroundUnder(spot));
+            return ok ? spot : _lastInsidePosition;
         }
 
         private void ReturnPlayer(Player player, Vector3 spot)
@@ -694,7 +790,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (marker == null)
                 return false;
             var spot = marker.transform.position;
-            return FlatDistance(spot, _hubCenter) <= _hubRadius * 0.94f && !IsOccupied(spot) && IsStandable(spot);
+            return IsInsideYardRect(spot, 80f) && !IsOccupied(spot) && IsStandable(spot);
         }
 
         private GameObject SpawnWolfman(Vector3 position, float rotY)
@@ -1001,8 +1097,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             float bestScore = float.MaxValue;
             foreach (var door in UObject.FindObjectsOfType<Door>())
             {
-                // The map is placed up to 290 units from the door and has to stay inside the hub.
-                if (!IsInHub(door.transform) || FlatDistance(door.transform.position, _hubCenter) > _hubRadius - 300f)
+                // The map is placed up to 290 units from the door and has to stay inside the yard.
+                if (!IsInHub(door.transform) || !IsInsideYardRect(door.transform.position, 290f))
                     continue;
                 float score = FlatDistance(door.transform.position, playerPosition);
                 if (!HasOutdoorSide(door.transform.position))
