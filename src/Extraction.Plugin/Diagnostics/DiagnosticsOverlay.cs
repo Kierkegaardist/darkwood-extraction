@@ -1,0 +1,162 @@
+using System;
+using System.Text;
+using DarkwoodExtraction.Plugin.Runtime;
+using UnityEngine;
+
+namespace DarkwoodExtraction.Plugin.Diagnostics
+{
+    /// <summary>Developer panel, toggled with F9. Text is rebuilt four times a second.</summary>
+    public sealed class DiagnosticsOverlay : MonoBehaviour
+    {
+        private const KeyCode ToggleKey = KeyCode.F9;
+        private const float RefreshSeconds = 0.25f;
+        private const float PanelWidth = 520f;
+        private const float Margin = 12f;
+        private const int CheckLines = 8;
+        private const int LogLines = 8;
+
+        private bool _visible;
+        private float _nextRefreshAt;
+        private string _text = string.Empty;
+        private GUIStyle _style;
+        private Texture2D _background;
+
+        private void Update()
+        {
+            if (Input.GetKeyDown(ToggleKey))
+            {
+                _visible = !_visible;
+                _nextRefreshAt = 0f;
+            }
+            if (!_visible || Time.realtimeSinceStartup < _nextRefreshAt)
+                return;
+
+            _nextRefreshAt = Time.realtimeSinceStartup + RefreshSeconds;
+            try
+            {
+                _text = BuildText();
+            }
+            catch (Exception ex)
+            {
+                _text = "Diagnostics unavailable: " + ex.Message;
+            }
+        }
+
+        private void OnGUI()
+        {
+            if (!_visible)
+                return;
+            if (_style == null)
+                CreateStyle();
+
+            var content = new GUIContent(_text);
+            var height = Mathf.Min(_style.CalcHeight(content, PanelWidth), Screen.height - Margin * 2f);
+            GUI.depth = -1000;
+            GUI.Label(new Rect(Margin, Margin, PanelWidth, height), content, _style);
+        }
+
+        private void OnDestroy()
+        {
+            if (_background != null)
+                Destroy(_background);
+        }
+
+        private void CreateStyle()
+        {
+            _background = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
+            _background.SetPixel(0, 0, new Color(0.04f, 0.05f, 0.05f, 0.9f));
+            _background.Apply();
+            _style = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 12,
+                wordWrap = true,
+                richText = false,
+                alignment = TextAnchor.UpperLeft,
+                padding = new RectOffset(10, 10, 8, 8)
+            };
+            _style.normal.background = _background;
+            _style.normal.textColor = new Color(0.82f, 0.85f, 0.78f);
+        }
+
+        private static string BuildText()
+        {
+            var sb = new StringBuilder(2048);
+            sb.AppendLine("DARKWOOD EXTRACTION  [F9]");
+
+            var c = PluginServices.Coordinator;
+            if (c != null)
+            {
+                var profile = c.CurrentProfile;
+                var run = profile?.ActiveRun;
+                sb.Append("Generation ").Append(c.SessionGenerationId)
+                    .Append("   Revision ").Append(profile != null ? profile.CampaignRevision.ToString() : "-")
+                    .AppendLine();
+                sb.Append("Phase ").Append(c.Phase).Append("   Ledger ")
+                    .AppendLine(run != null ? run.Status.ToString() : "-");
+                sb.Append("Light ").Append(c.LightPhase).Append("   Extraction ").Append(c.ExtractionPhase)
+                    .Append("   Player ").Append(c.PlayerPhase).AppendLine();
+                if (c.SettlementRetryPending)
+                    sb.AppendLine("SETTLEMENT RETRY PENDING");
+                if (!string.IsNullOrEmpty(c.LastError))
+                    sb.Append("Last error: ").AppendLine(c.LastError);
+            }
+
+            var sector = PluginServices.SectorContainment;
+            if (sector != null)
+                sb.Append("Sector ").Append(sector.Occupancy).Append("   Chunks ")
+                    .Append(sector.AcceptedChunkCount).AppendLine();
+
+            var controller = Singleton<Controller>.Instance;
+            var clock = PluginServices.RaidClock;
+            sb.Append("Native clock ").Append(controller != null ? controller.CurrentTime.ToString() : "-");
+            if (clock != null)
+                sb.Append("   Raid ").Append(clock.ElapsedSeconds.ToString("0")).Append("s   Daylight ")
+                    .Append(clock.RemainingDaylightSeconds.ToString("0")).Append("s   Night ")
+                    .Append(clock.ElapsedNightSeconds.ToString("0")).Append("s");
+            sb.AppendLine();
+
+            var points = PluginServices.Extracts?.Points;
+            if (points != null)
+            {
+                foreach (var p in points)
+                {
+                    if (p == null)
+                        continue;
+                    sb.Append("  ").Append(p.DisplayName).Append(": ").Append(p.DistanceFromPlayer.ToString("0"))
+                        .Append(p.IsActiveSignal ? " signalling" : " idle")
+                        .AppendLine(p.PlayerInsideZone ? ", inside" : string.Empty);
+                }
+            }
+
+            var world = PluginServices.WorldSession;
+            sb.Append("Save isolation ").Append(PluginServices.SaveIsolationVerified ? "OK" : "NOT VERIFIED")
+                .Append("   Fallback hideout ").Append(world != null && world.UsingFallbackHideout ? "yes" : "no")
+                .AppendLine();
+            sb.Append("Input owner ").AppendLine(string.IsNullOrEmpty(PluginServices.InputGate?.CurrentOwner)
+                ? "-"
+                : PluginServices.InputGate.CurrentOwner);
+
+            var diagnostics = PluginServices.Diagnostics;
+            if (diagnostics == null)
+                return sb.ToString();
+
+            sb.AppendLine().AppendLine("TIMINGS");
+            foreach (var timing in diagnostics.GetTimings())
+                sb.Append("  ").Append(timing.Key).Append(' ').Append(timing.Value.ToString("0.00")).AppendLine("s");
+
+            var service = diagnostics as DiagnosticsService;
+            if (service != null)
+            {
+                sb.AppendLine().AppendLine("CHECKS");
+                foreach (var check in service.GetRecentChecks(CheckLines))
+                    sb.Append(check.Passed ? "  PASS " : "  FAIL ").Append(check.Stage).Append('/')
+                        .Append(check.Name).Append("  ").AppendLine(check.Detail);
+            }
+
+            sb.AppendLine().AppendLine("LOG");
+            foreach (var line in diagnostics.GetRecentLines(LogLines))
+                sb.Append("  ").AppendLine(line);
+            return sb.ToString();
+        }
+    }
+}

@@ -1,0 +1,197 @@
+using System;
+using System.Collections.Generic;
+using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Inventory;
+using DarkwoodExtraction.Plugin.Runtime;
+using UnityEngine;
+using UnityEngine.UI;
+using UButton = UnityEngine.UI.Button;
+
+namespace DarkwoodExtraction.Plugin.Presentation
+{
+    /// <summary>Stamped field report shown after every run.</summary>
+    internal sealed class RaidDebriefPanel
+    {
+        private readonly GameObject _root;
+        private readonly Text _stamp;
+        private readonly Text _facts;
+        private readonly Text _badges;
+        private readonly Text _listHeading;
+        private readonly Text _totals;
+        private readonly Text _error;
+        private readonly GameObject _errorBanner;
+        private readonly RectTransform _items;
+        private readonly UButton _action;
+        private bool _retry;
+        private float _clickedAt = -100f;
+
+        internal RaidDebriefPanel(Transform parent)
+        {
+            var card = SovietUiStyle.CreateDocumentCard("Debrief", parent, new Vector2(1100f, 900f), "FIELD REPORT", "FORM 19\nFOR THE FILE");
+            _root = card.gameObject;
+
+            _stamp = SovietUiStyle.CreateStamp("Outcome", card, "EXTRACTED", 36, SovietUiStyle.Olive, new Vector2(430f, 82f), -5f);
+            SovietUiStyle.Anchor((RectTransform)_stamp.transform.parent, new Vector2(1f, 1f), new Vector2(-56f, -112f), new Vector2(430f, 82f));
+
+            _facts = SovietUiStyle.CreateText("Facts", card, string.Empty, 20, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Normal);
+            SovietUiStyle.TopLeft(_facts.rectTransform, 40f, 104f, 550f, 110f);
+            _badges = SovietUiStyle.CreateText("Badges", card, string.Empty, 18, SovietUiStyle.Crimson, TextAnchor.UpperLeft, FontStyle.Bold);
+            SovietUiStyle.TopLeft(_badges.rectTransform, 40f, 218f, 1020f, 26f);
+
+            _listHeading = SovietUiStyle.CreateText("ListHeading", card, string.Empty, 20, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
+            SovietUiStyle.TopLeft(_listHeading.rectTransform, 40f, 256f, 1020f, 26f);
+            _items = SovietUiStyle.CreateScrollArea("Items", card, 40f, 288f, 1020f, 340f, 2f);
+
+            _totals = SovietUiStyle.CreateText("Totals", card, string.Empty, 21, SovietUiStyle.Ink, TextAnchor.UpperLeft, FontStyle.Bold);
+            _totals.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.TopLeft(_totals.rectTransform, 40f, 642f, 1020f, 104f);
+
+            var banner = SovietUiStyle.CreatePanel("ErrorBanner", card, SovietUiStyle.Crimson, false);
+            SovietUiStyle.TopLeft(banner.rectTransform, 40f, 750f, 1020f, 46f);
+            _errorBanner = banner.gameObject;
+            _error = SovietUiStyle.CreateText("Error", banner.transform, string.Empty, 17, SovietUiStyle.Manila, TextAnchor.MiddleLeft, FontStyle.Bold);
+            _error.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.Stretch(_error.rectTransform, 12f, 2f, 12f, 2f);
+
+            _action = SovietUiStyle.CreateButton("Action", card, string.Empty, 23, SovietUiStyle.Olive, SovietUiStyle.Manila, OnAction);
+            SovietUiStyle.Anchor((RectTransform)_action.transform, new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(440f, 58f));
+            _root.SetActive(false);
+        }
+
+        internal bool IsVisible
+        {
+            get { return _root.activeSelf; }
+        }
+
+        internal GameObject FirstSelected
+        {
+            get { return _action.gameObject; }
+        }
+
+        internal void Show(RaidSummaryReport summary, bool retryRequired, string errorMessage)
+        {
+            summary = summary ?? new RaidSummaryReport();
+            _retry = retryRequired;
+            _clickedAt = -100f;
+            _root.SetActive(true);
+
+            bool extracted = summary.Outcome == RunOutcomeKind.Extracted;
+            bool refunded = summary.Outcome == RunOutcomeKind.Refunded;
+            bool kept = extracted || refunded;
+            SovietUiStyle.SetStamp(_stamp, OutcomeText(summary.Outcome), extracted ? SovietUiStyle.Olive : SovietUiStyle.Crimson);
+
+            string facts = "SECTOR:    " + summary.SectorDisplayName + "\nSURVIVED:  " + SovietUiStyle.Clock(summary.SurvivalSeconds);
+            if (extracted && !string.IsNullOrEmpty(summary.ExtractionPointName))
+                facts += "\nEXIT:      " + summary.ExtractionPointName;
+            _facts.text = facts;
+
+            var badges = new List<string>();
+            if (summary.ReachedNightfall)
+                badges.Add("[NIGHTFALL REACHED]");
+            if (summary.LootedLastTransmission)
+                badges.Add("[LAST TRANSMISSION RECOVERED]");
+            _badges.text = string.Join("  ", badges.ToArray());
+
+            _listHeading.text = extracted ? "RECOVERED MATERIEL" : refunded ? "KIT RETURNED TO STORES" : "MATERIEL WRITTEN OFF";
+            FillItems(kept ? summary.RecoveredItems : summary.LostItems);
+
+            string totals = extracted ? "ESTIMATED HAUL: " + summary.EstimatedHaulValue + " CR"
+                : refunded ? "NO LOSSES CHARGED"
+                : "KIT LOST: " + summary.LostKitValue + " CR";
+            totals += "     STANDING: " + SovietUiStyle.Signed(summary.StandingDelta);
+            if (summary.ReclaimedIssuedCount > 0)
+                totals += "\nISSUED ITEMS RECLAIMED: " + summary.ReclaimedIssuedCount;
+            if (!string.IsNullOrEmpty(summary.Notes))
+                totals += "\n" + summary.Notes;
+            _totals.text = totals;
+
+            bool hasError = retryRequired || !string.IsNullOrEmpty(errorMessage);
+            _errorBanner.SetActive(hasError);
+            _error.text = string.IsNullOrEmpty(errorMessage)
+                ? "THIS REPORT IS NOT SAVED YET. RETRY BEFORE LEAVING."
+                : errorMessage;
+
+            SovietUiStyle.SetButtonLabel(_action, retryRequired ? "[RETRY SAVE]" : "[RETURN TO HIDEOUT]");
+            _action.targetGraphic.color = retryRequired ? SovietUiStyle.Crimson : SovietUiStyle.Olive;
+            _action.interactable = true;
+        }
+
+        internal void Hide()
+        {
+            _root.SetActive(false);
+        }
+
+        internal void Tick()
+        {
+            // Double clicks are ignored, but a request that silently went nowhere stays repeatable.
+            if (IsVisible)
+                _action.interactable = Time.unscaledTime - _clickedAt > 2f;
+        }
+
+        private void FillItems(List<SummaryItemLine> lines)
+        {
+            SovietUiStyle.Clear(_items);
+            if (lines == null || lines.Count == 0)
+            {
+                AddLine("— NONE —", string.Empty);
+                return;
+            }
+            foreach (var line in lines)
+            {
+                if (line == null)
+                    continue;
+                string name = string.IsNullOrEmpty(line.DisplayName) ? ItemText.Name(line.TypeId) : line.DisplayName;
+                if (line.Amount > 1)
+                    name += " x" + line.Amount;
+                name += ItemText.Condition(line.TypeId, line.Durability, line.Ammo);
+                if (line.Origin == ItemOrigin.FoundInRaid)
+                    name += "  [FOUND]";
+                AddLine(name, line.Origin == ItemOrigin.IssuedRecovery ? "ISSUED" : line.EstimatedValue + " CR");
+            }
+        }
+
+        private void AddLine(string left, string right)
+        {
+            var row = SovietUiStyle.CreateRow(_items, 32f, SovietUiStyle.Alpha(SovietUiStyle.Ink, 0.05f));
+            var name = SovietUiStyle.CreateText("Name", row, left, 18, SovietUiStyle.Ink, TextAnchor.MiddleLeft, FontStyle.Normal);
+            name.verticalOverflow = VerticalWrapMode.Truncate;
+            SovietUiStyle.Stretch(name.rectTransform, 10f, 0f, 150f, 0f);
+            var value = SovietUiStyle.CreateText("Value", row, right, 18, SovietUiStyle.Ink, TextAnchor.MiddleRight, FontStyle.Bold);
+            SovietUiStyle.Anchor(value.rectTransform, new Vector2(1f, 0.5f), new Vector2(-10f, 0f), new Vector2(140f, 32f));
+        }
+
+        private static string OutcomeText(RunOutcomeKind outcome)
+        {
+            switch (outcome)
+            {
+                case RunOutcomeKind.Extracted: return "EXTRACTED";
+                case RunOutcomeKind.KilledInAction: return "KILLED IN ACTION";
+                case RunOutcomeKind.Abandoned: return "ABANDONED";
+                case RunOutcomeKind.Refunded: return "DEPLOYMENT REFUNDED";
+                default: return "UNRESOLVED";
+            }
+        }
+
+        private void OnAction()
+        {
+            var coordinator = PluginServices.Coordinator;
+            if (coordinator == null)
+                return;
+            _clickedAt = Time.unscaledTime;
+            _action.interactable = false;
+            try
+            {
+                if (_retry)
+                    coordinator.RetryPendingSettlement();
+                else
+                    coordinator.ReturnToHideoutFromSummary();
+            }
+            catch (Exception ex)
+            {
+                _errorBanner.SetActive(true);
+                _error.text = ex.Message;
+                PluginServices.Diagnostics?.LogError("[Debrief] Action failed: " + ex);
+            }
+        }
+    }
+}
