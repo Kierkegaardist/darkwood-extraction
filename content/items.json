@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "items": [
+    { "typeId": "stick", "displayName": "Wooden Stick", "category": "melee", "baseBuyPrice": 12, "baseSellPrice": 5, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "plank_nails", "displayName": "Board with Nails", "category": "melee", "baseBuyPrice": 45, "baseSellPrice": 22, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "knife", "displayName": "Knife", "category": "melee", "baseBuyPrice": 90, "baseSellPrice": 45, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "shovel", "displayName": "Shovel", "category": "melee", "baseBuyPrice": 150, "baseSellPrice": 75, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "axe", "displayName": "Axe", "category": "melee", "baseBuyPrice": 260, "baseSellPrice": 130, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+
+    { "typeId": "weapon_pistol_03_oneShot", "displayName": "Single Shot Pistol", "category": "firearm", "baseBuyPrice": 210, "baseSellPrice": 100, "hasAmmo": true, "maxAmmo": 1, "ammoValueEach": 28, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "weapon_pistol_01_pellet", "displayName": "Homemade Pellet Pistol", "category": "firearm", "baseBuyPrice": 180, "baseSellPrice": 85, "hasAmmo": true, "maxAmmo": 1, "ammoValueEach": 18, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "weapon_pistol_02_semi", "displayName": "Semi-Auto Pistol", "category": "firearm", "baseBuyPrice": 420, "baseSellPrice": 200, "hasAmmo": true, "maxAmmo": 8, "ammoValueEach": 18, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "weapon_shotgun_03_singleShot", "displayName": "Single-Shot Shotgun", "category": "firearm", "baseBuyPrice": 320, "baseSellPrice": 155, "hasAmmo": true, "maxAmmo": 1, "ammoValueEach": 28, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "weapon_shotgun_01_breakAction_Double", "displayName": "Double-Barrel Shotgun", "category": "firearm", "baseBuyPrice": 520, "baseSellPrice": 255, "hasAmmo": true, "maxAmmo": 2, "ammoValueEach": 28, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "weapon_shotgun_02_pumpAction", "displayName": "Pump-Action Shotgun", "category": "firearm", "baseBuyPrice": 780, "baseSellPrice": 380, "hasAmmo": true, "maxAmmo": 6, "ammoValueEach": 28, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "weapon_rifle_01_pellet", "displayName": "Pellet Rifle", "category": "firearm", "baseBuyPrice": 390, "baseSellPrice": 185, "hasAmmo": true, "maxAmmo": 1, "ammoValueEach": 18, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "weapon_rifle_02_boltAction", "displayName": "Hunting Rifle", "category": "firearm", "baseBuyPrice": 840, "baseSellPrice": 410, "hasAmmo": true, "maxAmmo": 5, "ammoValueEach": 32, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+
+    { "typeId": "ammo_single_pellet", "displayName": "Pellet Round", "category": "ammo", "baseBuyPrice": 22, "baseSellPrice": 10, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
+    { "typeId": "ammo_single_shotgun", "displayName": "Shotgun Shell", "category": "ammo", "baseBuyPrice": 36, "baseSellPrice": 16, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
+    { "typeId": "ammo_single_mediumCal", "displayName": "Medium Caliber Round", "category": "ammo", "baseBuyPrice": 40, "baseSellPrice": 18, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
+    { "typeId": "ammo_clip_smallCal", "displayName": "Small Cal. Magazine", "category": "ammo", "baseBuyPrice": 120, "baseSellPrice": 58, "ignoreDurabilityInValue": true, "maxStack": 3, "sellable": true },
+    { "typeId": "ammo_clip_mediumCal", "displayName": "Medium Cal. Magazine", "category": "ammo", "baseBuyPrice": 180, "baseSellPrice": 88, "ignoreDurabilityInValue": true, "maxStack": 3, "sellable": true },
+
+    { "typeId": "bandages", "displayName": "Bandage", "category": "medical", "baseBuyPrice": 35, "baseSellPrice": 16, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+    { "typeId": "bandages_alcohol", "displayName": "Alcohol Bandage", "category": "medical", "baseBuyPrice": 85, "baseSellPrice": 40, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+    { "typeId": "pills", "displayName": "Pills", "category": "medical", "baseBuyPrice": 60, "baseSellPrice": 28, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+    { "typeId": "pills_02", "displayName": "Strong Pills", "category": "medical", "baseBuyPrice": 95, "baseSellPrice": 45, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+    { "typeId": "alcohol", "displayName": "Alcohol", "category": "medical", "baseBuyPrice": 55, "baseSellPrice": 26, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+
+    { "typeId": "rag", "displayName": "Rags", "category": "material", "baseBuyPrice": 20, "baseSellPrice": 9, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
+    { "typeId": "fabric", "displayName": "Fabric", "category": "material", "baseBuyPrice": 38, "baseSellPrice": 17, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
+    { "typeId": "nail", "displayName": "Nails", "category": "material", "baseBuyPrice": 10, "baseSellPrice": 4, "ignoreDurabilityInValue": true, "maxStack": 20, "sellable": true },
+    { "typeId": "wood", "displayName": "Wood", "category": "material", "baseBuyPrice": 15, "baseSellPrice": 6, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
+    { "typeId": "woodLog", "displayName": "Wood Log", "category": "material", "baseBuyPrice": 28, "baseSellPrice": 12, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+    { "typeId": "tape", "displayName": "Electrical Tape", "category": "material", "baseBuyPrice": 42, "baseSellPrice": 20, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+    { "typeId": "wire", "displayName": "Wire", "category": "material", "baseBuyPrice": 22, "baseSellPrice": 10, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
+    { "typeId": "pipe_metal", "displayName": "Metal Pipe", "category": "material", "baseBuyPrice": 48, "baseSellPrice": 22, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+
+    { "typeId": "firecraft_handgunFrame", "displayName": "Handgun Frame", "category": "valuable", "baseBuyPrice": 240, "baseSellPrice": 125, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "firecraft_weaponParts", "displayName": "Weapon Parts", "category": "valuable", "baseBuyPrice": 190, "baseSellPrice": 98, "ignoreDurabilityInValue": true, "maxStack": 3, "sellable": true },
+    { "typeId": "axe_edge", "displayName": "Axe Blade", "category": "valuable", "baseBuyPrice": 140, "baseSellPrice": 72, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "shovel_edge", "displayName": "Shovel Blade", "category": "valuable", "baseBuyPrice": 115, "baseSellPrice": 58, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "toolbox", "displayName": "Toolbox", "category": "valuable", "baseBuyPrice": 220, "baseSellPrice": 115, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+
+    { "typeId": "torch", "displayName": "Torch", "category": "light", "baseBuyPrice": 30, "baseSellPrice": 14, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "flashlight", "displayName": "Flashlight", "category": "light", "baseBuyPrice": 110, "baseSellPrice": 52, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "flashlight_02", "displayName": "Military Flashlight", "category": "light", "baseBuyPrice": 230, "baseSellPrice": 112, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "battery9v", "displayName": "9V Battery", "category": "light", "baseBuyPrice": 55, "baseSellPrice": 26, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+    { "typeId": "flare", "displayName": "Flare", "category": "light", "baseBuyPrice": 40, "baseSellPrice": 18, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+
+    { "typeId": "gasoline", "displayName": "Gasoline", "category": "utility", "baseBuyPrice": 50, "baseSellPrice": 24, "ignoreDurabilityInValue": true, "maxStack": 3, "sellable": true },
+    { "typeId": "lockpick", "displayName": "Lockpick", "category": "utility", "baseBuyPrice": 45, "baseSellPrice": 20, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+    { "typeId": "molotov", "displayName": "Molotov Cocktail", "category": "utility", "baseBuyPrice": 85, "baseSellPrice": 40, "ignoreDurabilityInValue": true, "maxStack": 3, "sellable": true },
+    { "typeId": "bottle", "displayName": "Empty Bottle", "category": "utility", "baseBuyPrice": 12, "baseSellPrice": 5, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+    { "typeId": "stone", "displayName": "Stone", "category": "utility", "baseBuyPrice": 6, "baseSellPrice": 2, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true }
+  ]
+}

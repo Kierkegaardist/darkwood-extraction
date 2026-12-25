@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "standardContainerWeight": 75,
+  "highValueContainerWeight": 25,
+  "tiers": [
+    {
+      "tierId": "forest_standard",
+      "minRolls": 1,
+      "maxRolls": 3,
+      "entries": [
+        { "typeId": "rag", "weight": 18, "minAmount": 1, "maxAmount": 3 },
+        { "typeId": "nail", "weight": 16, "minAmount": 2, "maxAmount": 5 },
+        { "typeId": "wood", "weight": 15, "minAmount": 1, "maxAmount": 3 },
+        { "typeId": "wire", "weight": 12, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "bottle", "weight": 10, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "stone", "weight": 8, "minAmount": 2, "maxAmount": 4 },
+        { "typeId": "tape", "weight": 9, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "fabric", "weight": 8, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "pipe_metal", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "bandages", "weight": 11, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "alcohol", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "gasoline", "weight": 7, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "lockpick", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "flare", "weight": 7, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "battery9v", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ammo_single_pellet", "weight": 4, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "ammo_single_shotgun", "weight": 3, "minAmount": 1, "maxAmount": 1 }
+      ]
+    },
+    {
+      "tierId": "forest_high_value",
+      "minRolls": 2,
+      "maxRolls": 4,
+      "entries": [
+        { "typeId": "firecraft_weaponParts", "weight": 14, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "toolbox", "weight": 10, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "shovel_edge", "weight": 10, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "axe_edge", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "tape", "weight": 12, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "gasoline", "weight": 11, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "bandages_alcohol", "weight": 10, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "pills", "weight": 9, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "flashlight", "weight": 7, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.9 },
+        { "typeId": "molotov", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ammo_single_shotgun", "weight": 9, "minAmount": 1, "maxAmount": 3 },
+        { "typeId": "ammo_single_mediumCal", "weight": 5, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "weapon_shotgun_03_singleShot", "weight": 3, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 1, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.8 },
+        { "typeId": "shovel", "weight": 5, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.85 }
+      ]
+    },
+    {
+      "tierId": "transmission_cache",
+      "minRolls": 4,
+      "maxRolls": 5,
+      "entries": [
+        { "typeId": "firecraft_handgunFrame", "weight": 20, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "firecraft_weaponParts", "weight": 22, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "toolbox", "weight": 16, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ammo_single_shotgun", "weight": 18, "minAmount": 2, "maxAmount": 4 },
+        { "typeId": "ammo_single_mediumCal", "weight": 12, "minAmount": 2, "maxAmount": 3 },
+        { "typeId": "pills_02", "weight": 12, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "flashlight_02", "weight": 8, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.6, "maxDurabilityFraction": 1.0 },
+        { "typeId": "weapon_shotgun_01_breakAction_Double", "weight": 6, "minAmount": 1, "maxAmount": 1, "minAmmo": 1, "maxAmmo": 2, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.9 },
+        { "typeId": "axe", "weight": 7, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 }
+      ]
+    }
+  ]
+}

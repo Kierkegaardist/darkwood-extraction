@@ -1,0 +1,57 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{E0B725F4-DD8C-4D2C-AFDB-76D846D50D5B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Extraction.Domain", "src\Extraction.Domain\Extraction.Domain.csproj", "{04FB0F28-9432-4AB0-A946-7F1A00200FF4}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Extraction.Persistence", "src\Extraction.Persistence\Extraction.Persistence.csproj", "{84A704B3-3E6D-4DE3-ACF4-88E687EA744F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Extraction.Plugin", "src\Extraction.Plugin\Extraction.Plugin.csproj", "{652F0DCD-2C7C-4624-85C9-C8D534C312A1}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{14AD46DD-FEC7-43D0-8B8D-862F1BB30F5A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Extraction.Domain.Tests", "tests\Extraction.Domain.Tests\Extraction.Domain.Tests.csproj", "{9B4391F5-5E37-4430-A543-E77B013A5040}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Extraction.Persistence.Tests", "tests\Extraction.Persistence.Tests\Extraction.Persistence.Tests.csproj", "{E8FA8CD0-0884-4809-B956-38A57F48F873}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{04FB0F28-9432-4AB0-A946-7F1A00200FF4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{04FB0F28-9432-4AB0-A946-7F1A00200FF4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{04FB0F28-9432-4AB0-A946-7F1A00200FF4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{04FB0F28-9432-4AB0-A946-7F1A00200FF4}.Release|Any CPU.Build.0 = Release|Any CPU
+		{84A704B3-3E6D-4DE3-ACF4-88E687EA744F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{84A704B3-3E6D-4DE3-ACF4-88E687EA744F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{84A704B3-3E6D-4DE3-ACF4-88E687EA744F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{84A704B3-3E6D-4DE3-ACF4-88E687EA744F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{652F0DCD-2C7C-4624-85C9-C8D534C312A1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{652F0DCD-2C7C-4624-85C9-C8D534C312A1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{652F0DCD-2C7C-4624-85C9-C8D534C312A1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{652F0DCD-2C7C-4624-85C9-C8D534C312A1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9B4391F5-5E37-4430-A543-E77B013A5040}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9B4391F5-5E37-4430-A543-E77B013A5040}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9B4391F5-5E37-4430-A543-E77B013A5040}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9B4391F5-5E37-4430-A543-E77B013A5040}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E8FA8CD0-0884-4809-B956-38A57F48F873}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E8FA8CD0-0884-4809-B956-38A57F48F873}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E8FA8CD0-0884-4809-B956-38A57F48F873}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E8FA8CD0-0884-4809-B956-38A57F48F873}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{04FB0F28-9432-4AB0-A946-7F1A00200FF4} = {E0B725F4-DD8C-4D2C-AFDB-76D846D50D5B}
+		{84A704B3-3E6D-4DE3-ACF4-88E687EA744F} = {E0B725F4-DD8C-4D2C-AFDB-76D846D50D5B}
+		{652F0DCD-2C7C-4624-85C9-C8D534C312A1} = {E0B725F4-DD8C-4D2C-AFDB-76D846D50D5B}
+		{9B4391F5-5E37-4430-A543-E77B013A5040} = {14AD46DD-FEC7-43D0-8B8D-862F1BB30F5A}
+		{E8FA8CD0-0884-4809-B956-38A57F48F873} = {14AD46DD-FEC7-43D0-8B8D-862F1BB30F5A}
+	EndGlobalSection
+EndGlobal

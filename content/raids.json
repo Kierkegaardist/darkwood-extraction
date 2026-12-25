@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "raids": [
+    {
+      "sectorId": "silent_forest",
+      "displayName": "SILENT FOREST",
+      "description": "Four fog-bound forest sectors. Salvage farmsteads, pig sheds, and workshops. Reach either field radio before the light dies.",
+      "biomeTypeName": "forest",
+      "expectedChunkCount": 4,
+      "daylightDurationSeconds": 660,
+      "twilightWarningSeconds": 300,
+      "amberWarningSeconds": 150,
+      "finalWarningSeconds": 60,
+      "requiredExtractionCount": 2,
+      "extractionDurationSeconds": 10,
+      "extractionZoneRadius": 180,
+      "extractionAlertRadius": 1400,
+      "minExtractDistanceFromSpawn": 1800,
+      "minExtractSeparation": 1800,
+      "nativeDayStartMinute": 480,
+      "nativeNightMinute": 1200,
+      "lastTransmissionTriggerElapsedSeconds": 330,
+      "lastTransmissionLootTierId": "transmission_cache",
+      "lastTransmissionGuards": [ "DogMutated", "ChomperRed" ],
+      "maxActivePursuers": 5,
+      "recurringPursuitIntervalSeconds": 60,
+      "nightfallWaves": [
+        {
+          "triggerSecondsAfterNight": 45,
+          "enemyPrefabs": [ "Dog", "DogMutated" ],
+          "spawnCount": 2,
+          "minSpawnDistance": 700,
+          "maxSpawnDistance": 1100,
+          "relentlessPursuit": true
+        },
+        {
+          "triggerSecondsAfterNight": 90,
+          "enemyPrefabs": [ "DogMutated", "ChomperRed" ],
+          "spawnCount": 2,
+          "minSpawnDistance": 650,
+          "maxSpawnDistance": 1050,
+          "relentlessPursuit": true
+        },
+        {
+          "triggerSecondsAfterNight": 150,
+          "enemyPrefabs": [ "ChomperRed", "DogMutated" ],
+          "spawnCount": 2,
+          "minSpawnDistance": 600,
+          "maxSpawnDistance": 1000,
+          "relentlessPursuit": true
+        }
+      ]
+    }
+  ]
+}
