@@ -301,6 +301,22 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SyncModal();
         }
 
+        public void UpdateSiegeHud(SiegeHudSnapshot snapshot)
+        {
+        }
+
+        public void HideSiegeHud()
+        {
+        }
+
+        public void ShowSiegeDebrief(SiegeSummaryReport summary, bool retryRequired, string errorMessage)
+        {
+        }
+
+        public void HideSiegeDebrief()
+        {
+        }
+
         public void SetInteractionPrompt(string text)
         {
             if (string.IsNullOrEmpty(text) && _root == null)

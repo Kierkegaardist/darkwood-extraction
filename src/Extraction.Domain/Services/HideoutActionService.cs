@@ -811,5 +811,20 @@ namespace DarkwoodExtraction.Domain.Services
                     updated.Hideout.GeneratorOn, message, saved.CreditsDelta, saved.NewCredits, home != null, merchantChanged)
                 : Fail(kind, _store.Current, saved.Message);
         }
+
+        // ---- M4B fortification & trap stubs (implemented in M4B-B) -------------------------------
+
+        public HideoutActionQuote QuoteBarricadeFixture(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId) => throw new NotImplementedException();
+        public HideoutActionQuote QuoteRebuildDoor(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId) => throw new NotImplementedException();
+        public HideoutActionQuote QuoteRepairFixture(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId) => throw new NotImplementedException();
+        public HideoutActionQuote QuoteDismantleFortification(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId) => throw new NotImplementedException();
+        public HideoutActionQuote QuotePlaceTrap(CampaignProfile profile, HomeInventorySnapshot currentHome, TrapPlacementRequest request) => throw new NotImplementedException();
+        public HideoutActionQuote QuoteDisarmTrap(CampaignProfile profile, HomeInventorySnapshot currentHome, string trapId) => throw new NotImplementedException();
+        public HideoutActionResult BarricadeFixture(HomeInventorySnapshot currentHome, string fixtureId) => throw new NotImplementedException();
+        public HideoutActionResult RebuildDoor(HomeInventorySnapshot currentHome, string fixtureId) => throw new NotImplementedException();
+        public HideoutActionResult RepairFixture(HomeInventorySnapshot currentHome, string fixtureId) => throw new NotImplementedException();
+        public HideoutActionResult DismantleFortification(HomeInventorySnapshot currentHome, string fixtureId) => throw new NotImplementedException();
+        public HideoutActionResult PlaceTrap(HomeInventorySnapshot currentHome, TrapPlacementRequest request) => throw new NotImplementedException();
+        public HideoutActionResult DisarmTrap(HomeInventorySnapshot currentHome, string trapId) => throw new NotImplementedException();
     }
 }

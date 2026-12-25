@@ -27,7 +27,9 @@
         { "typeId": "weapon_rifle_02_boltAction", "minStanding": 5, "bundleAmount": 1, "initialAmmo": 0, "note": "Bolt-action rifle" },
         { "typeId": "ammo_single_mediumCal", "minStanding": 5, "bundleAmount": 1, "note": "Rifle round" },
         { "typeId": "bandages", "minStanding": 0, "bundleAmount": 1, "note": "Field dressing" },
-        { "typeId": "torch", "minStanding": 0, "bundleAmount": 1, "note": "Fire light" }
+        { "typeId": "torch", "minStanding": 0, "bundleAmount": 1, "note": "Fire light" },
+        { "typeId": "beartrap", "minStanding": 0, "bundleAmount": 1, "note": "Snap trap" },
+        { "typeId": "chainTrap", "minStanding": 0, "bundleAmount": 1, "note": "Anchor trap" }
       ]
     },
     {
@@ -53,6 +55,7 @@
         { "typeId": "bottle", "minStanding": 0, "bundleAmount": 1, "note": "Empty vessel" },
         { "typeId": "rag", "minStanding": 0, "bundleAmount": 1, "note": "Cloth scrap" },
         { "typeId": "plank_nails", "minStanding": 0, "bundleAmount": 1, "note": "Basic defense" },
+        { "typeId": "brokenGlass", "minStanding": 0, "bundleAmount": 1, "note": "Floor shards" },
         { "typeId": "key_bunker_01_maskFamily", "minStanding": 3, "bundleAmount": 1, "note": "Opens a Dry Meadow granary locker" },
         { "typeId": "key_treeVillage_granny_01", "minStanding": 5, "bundleAmount": 1, "note": "Opens a Silent Forest armory" }
       ]
@@ -80,7 +83,11 @@
         { "typeId": "firecraft_weaponParts", "minStanding": 3, "bundleAmount": 1, "note": "Machined parts" },
         { "typeId": "flare", "minStanding": 0, "bundleAmount": 1, "note": "Signal tube" },
         { "typeId": "battery9v", "minStanding": 0, "bundleAmount": 1, "note": "9V cell" },
-        { "typeId": "lockpick", "minStanding": 1, "bundleAmount": 1, "note": "Steel pick" }
+        { "typeId": "lockpick", "minStanding": 1, "bundleAmount": 1, "note": "Steel pick" },
+        { "typeId": "junk", "minStanding": 0, "bundleAmount": 1, "note": "Salvaged metal" },
+        { "typeId": "beartrap", "minStanding": 0, "bundleAmount": 1, "note": "Snap trap" },
+        { "typeId": "chainTrap", "minStanding": 0, "bundleAmount": 1, "note": "Anchor trap" },
+        { "typeId": "brokenGlass", "minStanding": 0, "bundleAmount": 1, "note": "Floor shards" }
       ]
     },
     {

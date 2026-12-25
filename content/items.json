@@ -58,6 +58,11 @@
 
     { "typeId": "key_bunker_01_maskFamily", "displayName": "Granary Locker Key", "category": "key", "baseBuyPrice": 350, "baseSellPrice": 60, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
     { "typeId": "key_treeVillage_granny_01", "displayName": "Poacher Armory Key", "category": "key", "baseBuyPrice": 700, "baseSellPrice": 110, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
-    { "typeId": "key_outside_doctor_01_rozwalonyDom", "displayName": "Reliquary Strongbox Key", "category": "key", "baseBuyPrice": 1200, "baseSellPrice": 180, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true }
+    { "typeId": "key_outside_doctor_01_rozwalonyDom", "displayName": "Reliquary Strongbox Key", "category": "key", "baseBuyPrice": 1200, "baseSellPrice": 180, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+
+    { "typeId": "junk", "displayName": "Scrap Metal", "category": "material", "baseBuyPrice": 24, "baseSellPrice": 10, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+    { "typeId": "beartrap", "displayName": "Bear Trap", "category": "utility", "baseBuyPrice": 65, "baseSellPrice": 28, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "chainTrap", "displayName": "Chain Trap", "category": "utility", "baseBuyPrice": 55, "baseSellPrice": 24, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "brokenGlass", "displayName": "Broken Glass", "category": "utility", "baseBuyPrice": 24, "baseSellPrice": 10, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true }
   ]
 }

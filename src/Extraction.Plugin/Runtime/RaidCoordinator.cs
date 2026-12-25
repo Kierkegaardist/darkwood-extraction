@@ -96,6 +96,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
         public PlayerPhase PlayerPhase { get; private set; }
         public RaidDefinition ActiveRaid { get; private set; }
         public RaidSummaryReport PendingSummary { get; private set; }
+        public SiegeSummaryReport PendingSiegeSummary { get; private set; }
         public string LastError { get; private set; } = string.Empty;
         public bool SettlementRetryPending { get; private set; }
 
@@ -1444,6 +1445,26 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 SetError("Secure case withdrawal failed: " + ex.Message);
             }
             RefreshOpenPanels();
+        }
+
+        public void RequestStartSiege()
+        {
+        }
+
+        public void RequestAbandonActiveSiege(string reason)
+        {
+        }
+
+        public void NotifySiegeVictory(long sessionGenerationId)
+        {
+        }
+
+        public void RequestCheckpointSiege(List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated)
+        {
+        }
+
+        public void RequestRepairFixture(string fixtureId)
+        {
         }
 
         public void HandleInteraction(InteractionKind kind, string targetId, long sessionGenerationId)

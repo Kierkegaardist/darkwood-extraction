@@ -14,7 +14,22 @@ namespace DarkwoodExtraction.Domain.Campaign
         PoweredRepair = 5,
         PrepareEmergencyTreatment = 6,
         CookEssenceBatch = 7,
-        UnlockPerk = 8
+        UnlockPerk = 8,
+        BarricadeFixture = 9,
+        RebuildDoor = 10,
+        RepairFixture = 11,
+        DismantleFortification = 12,
+        PlaceTrap = 13,
+        DisarmTrap = 14
+    }
+
+    public sealed class TrapPlacementRequest
+    {
+        public DarkwoodExtraction.Domain.Raids.NativeItemReference Source { get; set; }
+        public float WorldX { get; set; }
+        public float WorldY { get; set; }
+        public float WorldZ { get; set; }
+        public float RotationY { get; set; }
     }
 
     public enum HideoutPerkBranch

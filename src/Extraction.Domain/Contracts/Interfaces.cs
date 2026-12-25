@@ -27,6 +27,13 @@ namespace DarkwoodExtraction.Domain.Contracts
         CampaignProfile CommitSettlement(string runId, ContentCatalog catalog, long expectedRevision, out RaidSummaryReport report);
         CampaignProfile ApplyProfileMutation(Func<CampaignProfile, CampaignProfile> mutator, long expectedRevision);
         CampaignProfile RecoverInterruptedRun(ContentCatalog catalog, out RaidSummaryReport recoveryReport);
+
+        CampaignProfile PrepareSiege(HomeInventorySnapshot currentHome, long expectedRevision);
+        CampaignProfile CommitSiegeActive(string siegeId, long expectedRevision);
+        CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision);
+        CampaignProfile CaptureSiegeOutcome(SiegeOutcomeCapture capture, long expectedRevision);
+        CampaignProfile CommitSiegeSettlement(string siegeId, ContentCatalog catalog, long expectedRevision, out SiegeSummaryReport report);
+        CampaignProfile RecoverInterruptedSiege(ContentCatalog catalog, out SiegeSummaryReport recoveryReport);
     }
 
     public interface IRaidCoordinator
@@ -40,6 +47,7 @@ namespace DarkwoodExtraction.Domain.Contracts
         RaidDefinition ActiveRaid { get; }
         string SelectedSectorId { get; }
         RaidSummaryReport PendingSummary { get; }
+        SiegeSummaryReport PendingSiegeSummary { get; }
         string LastError { get; }
         bool SaveIsolationVerified { get; }
         bool SettlementRetryPending { get; }
@@ -82,6 +90,11 @@ namespace DarkwoodExtraction.Domain.Contracts
         void RequestPrepareEmergencyTreatment();
         void RequestCookEssenceBatch();
         void RequestUnlockPerk(string branchId, int rank);
+        void RequestStartSiege();
+        void RequestAbandonActiveSiege(string reason);
+        void NotifySiegeVictory(long sessionGenerationId);
+        void RequestCheckpointSiege(List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated);
+        void RequestRepairFixture(string fixtureId);
         void HandleInteraction(InteractionKind kind, string targetId, long sessionGenerationId);
         bool IsSessionCurrent(long sessionGenerationId);
     }
@@ -302,6 +315,10 @@ namespace DarkwoodExtraction.Domain.Contracts
         void HideRaidHud();
         void ShowDebrief(RaidSummaryReport summary, bool retryRequired, string errorMessage);
         void HideDebrief();
+        void UpdateSiegeHud(SiegeHudSnapshot snapshot);
+        void HideSiegeHud();
+        void ShowSiegeDebrief(SiegeSummaryReport summary, bool retryRequired, string errorMessage);
+        void HideSiegeDebrief();
         void SetInteractionPrompt(string text);
         void HideAllSessionOverlays();
     }
@@ -389,6 +406,12 @@ namespace DarkwoodExtraction.Domain.Contracts
         HideoutActionQuote QuotePrepareEmergencyTreatment(CampaignProfile profile);
         HideoutActionQuote QuoteCookEssenceBatch(CampaignProfile profile);
         HideoutActionQuote QuoteUnlockPerk(CampaignProfile profile, string branchId, int rank);
+        HideoutActionQuote QuoteBarricadeFixture(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId);
+        HideoutActionQuote QuoteRebuildDoor(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId);
+        HideoutActionQuote QuoteRepairFixture(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId);
+        HideoutActionQuote QuoteDismantleFortification(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId);
+        HideoutActionQuote QuotePlaceTrap(CampaignProfile profile, HomeInventorySnapshot currentHome, TrapPlacementRequest request);
+        HideoutActionQuote QuoteDisarmTrap(CampaignProfile profile, HomeInventorySnapshot currentHome, string trapId);
 
         HideoutActionResult SetGeneratorPower(bool turnOn);
         HideoutActionResult RefuelGenerator(HomeInventorySnapshot currentHome, NativeItemReference source);
@@ -398,6 +421,12 @@ namespace DarkwoodExtraction.Domain.Contracts
         HideoutActionResult PrepareEmergencyTreatment();
         HideoutActionResult CookEssenceBatch();
         HideoutActionResult UnlockPerk(string branchId, int rank);
+        HideoutActionResult BarricadeFixture(HomeInventorySnapshot currentHome, string fixtureId);
+        HideoutActionResult RebuildDoor(HomeInventorySnapshot currentHome, string fixtureId);
+        HideoutActionResult RepairFixture(HomeInventorySnapshot currentHome, string fixtureId);
+        HideoutActionResult DismantleFortification(HomeInventorySnapshot currentHome, string fixtureId);
+        HideoutActionResult PlaceTrap(HomeInventorySnapshot currentHome, TrapPlacementRequest request);
+        HideoutActionResult DisarmTrap(HomeInventorySnapshot currentHome, string trapId);
     }
 
     public interface IHideoutProjectionService
@@ -412,5 +441,52 @@ namespace DarkwoodExtraction.Domain.Contracts
         void RefreshGeneratorVisuals(CampaignProfile profile);
         void RefreshMerchantCamp(string merchantId);
         void Cleanup();
+    }
+
+    public interface IHideoutFortificationService
+    {
+        int BoundFixtureCount { get; }
+        int FortifiedPerimeterCount { get; }
+        int TotalPerimeterCount { get; }
+
+        void InitializeForHideout(long sessionGenerationId, bool isStandaloneHideout, CampaignProfile profile);
+        void ApplyState(CampaignProfile profile);
+        string ResolveFixtureId(object fixtureComponent);
+        void ResetFixtureBuildProgress(object fixtureComponent);
+        List<HideoutFortificationRecord> SnapshotCurrentState(CampaignProfile profile);
+        void Cleanup();
+    }
+
+    public interface IHideoutTrapService
+    {
+        int ActiveTrapCount { get; }
+
+        void InitializeForHideout(long sessionGenerationId, bool isStandaloneHideout, CampaignProfile profile);
+        void SetSiegeArmed(bool armed);
+        bool IsTrackedTrap(object itemOrTransform);
+        string ResolveTrapId(object itemOrTransform);
+        void SpawnPlacedTrap(HideoutTrapRecord record, bool armed);
+        void RemoveTrapObject(string trapId);
+        void RecordTrapTriggered(object triggerComponent);
+        List<HideoutTrapRecord> SnapshotCurrentState();
+        void Cleanup();
+    }
+
+    public interface IHideoutSiegeDirector
+    {
+        bool IsSiegeActive { get; }
+        int ActiveHostileCount { get; }
+        int EnemiesDefeated { get; }
+        int FuelConsumed { get; }
+        float ElapsedSeconds { get; }
+        float TotalDurationSeconds { get; }
+        SiegeHudSnapshot HudSnapshot { get; }
+
+        bool StartSiege(long sessionGenerationId, ActiveSiegeLedger ledger, CampaignProfile profile, out string error);
+        bool OwnsHostile(object characterComponent);
+        void NotifyHostileDefeated(object characterComponent);
+        void Tick(long sessionGenerationId, float deltaTime);
+        void StopForVictory();
+        void StopAndCleanup();
     }
 }

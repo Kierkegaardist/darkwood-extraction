@@ -67,10 +67,13 @@ namespace DarkwoodExtraction.Domain.Campaign
     {
         public string FixtureId { get; set; } = string.Empty;
         public string Kind { get; set; } = string.Empty;
-        public int Level { get; set; }
-        public float CurrentHealth { get; set; }
-        public float MaxHealth { get; set; }
-        public bool Broken { get; set; }
+        public int DoorHealth { get; set; }
+        public int MaxDoorHealth { get; set; }
+        public bool Barricaded { get; set; }
+        public int BarricadeHealth { get; set; }
+        public int MaxBarricadeHealth { get; set; }
+        public bool DoorDestroyed { get; set; }
+        public bool BarricadePlayerBuilt { get; set; }
 
         public HideoutFortificationRecord Clone()
         {
@@ -78,10 +81,13 @@ namespace DarkwoodExtraction.Domain.Campaign
             {
                 FixtureId = FixtureId ?? string.Empty,
                 Kind = Kind ?? string.Empty,
-                Level = Level,
-                CurrentHealth = CurrentHealth,
-                MaxHealth = MaxHealth,
-                Broken = Broken
+                DoorHealth = DoorHealth,
+                MaxDoorHealth = MaxDoorHealth,
+                Barricaded = Barricaded,
+                BarricadeHealth = BarricadeHealth,
+                MaxBarricadeHealth = MaxBarricadeHealth,
+                DoorDestroyed = DoorDestroyed,
+                BarricadePlayerBuilt = BarricadePlayerBuilt
             };
         }
     }
@@ -96,6 +102,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public float RotationY { get; set; }
         public bool Armed { get; set; } = true;
         public bool Triggered { get; set; }
+        public bool PlayerBuilt { get; set; } = true;
 
         public HideoutTrapRecord Clone()
         {
@@ -108,7 +115,8 @@ namespace DarkwoodExtraction.Domain.Campaign
                 WorldZ = WorldZ,
                 RotationY = RotationY,
                 Armed = Armed,
-                Triggered = Triggered
+                Triggered = Triggered,
+                PlayerBuilt = PlayerBuilt
             };
         }
     }
@@ -189,11 +197,19 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int StartedCredits { get; set; }
         public int FuelReserved { get; set; }
         public int FuelConsumed { get; set; }
+        public bool GeneratorOnAtStart { get; set; }
         public long DamageRevision { get; set; }
+        public float SurvivalSeconds { get; set; }
+        public int EnemiesDefeated { get; set; }
         public SiegeOutcomeKind CapturedOutcome { get; set; } = SiegeOutcomeKind.None;
         public LoadoutSnapshot CapturedSurvivors { get; set; }
+        /// <summary>Null means not captured yet; empty means none left.</summary>
+        public List<HideoutFortificationRecord> CapturedFortifications { get; set; }
+        /// <summary>Null means not captured yet; empty means none left.</summary>
+        public List<HideoutTrapRecord> CapturedTraps { get; set; }
         public List<SerializedItem> RewardManifest { get; set; } = new List<SerializedItem>();
         public bool CheckpointMirrorPending { get; set; }
+        public string FailureReason { get; set; } = string.Empty;
         public DateTime StartedUtc { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
 
@@ -210,11 +226,17 @@ namespace DarkwoodExtraction.Domain.Campaign
                 StartedCredits = StartedCredits,
                 FuelReserved = FuelReserved,
                 FuelConsumed = FuelConsumed,
+                GeneratorOnAtStart = GeneratorOnAtStart,
                 DamageRevision = DamageRevision,
+                SurvivalSeconds = SurvivalSeconds,
+                EnemiesDefeated = EnemiesDefeated,
                 CapturedOutcome = CapturedOutcome,
                 CapturedSurvivors = CapturedSurvivors?.Clone(),
+                CapturedFortifications = CloneList(CapturedFortifications, f => f.Clone()),
+                CapturedTraps = CloneList(CapturedTraps, t => t.Clone()),
                 RewardManifest = new List<SerializedItem>(),
                 CheckpointMirrorPending = CheckpointMirrorPending,
+                FailureReason = FailureReason ?? string.Empty,
                 StartedUtc = StartedUtc,
                 UpdatedUtc = UpdatedUtc
             };
@@ -225,6 +247,19 @@ namespace DarkwoodExtraction.Domain.Campaign
                     if (item != null)
                         copy.RewardManifest.Add(item.Clone());
                 }
+            }
+            return copy;
+        }
+
+        private static List<T> CloneList<T>(List<T> source, Func<T, T> cloner) where T : class
+        {
+            if (source == null)
+                return null;
+            var copy = new List<T>(source.Count);
+            foreach (var item in source)
+            {
+                if (item != null)
+                    copy.Add(cloner(item));
             }
             return copy;
         }
@@ -239,8 +274,12 @@ namespace DarkwoodExtraction.Domain.Campaign
         public float SurvivalSeconds { get; set; }
         public int FuelConsumed { get; set; }
         public int CreditsDelta { get; set; }
+        public int StandingDelta { get; set; }
         public int RawEssenceEarned { get; set; }
+        public int HeatAfter { get; set; }
+        public int LostKitValue { get; set; }
         public int EnemiesDefeated { get; set; }
+        public string FailureReason { get; set; } = string.Empty;
         public DateTime CompletedUtc { get; set; } = DateTime.UtcNow;
 
         public CompletedSiegeRecord Clone()
@@ -254,11 +293,51 @@ namespace DarkwoodExtraction.Domain.Campaign
                 SurvivalSeconds = SurvivalSeconds,
                 FuelConsumed = FuelConsumed,
                 CreditsDelta = CreditsDelta,
+                StandingDelta = StandingDelta,
                 RawEssenceEarned = RawEssenceEarned,
+                HeatAfter = HeatAfter,
+                LostKitValue = LostKitValue,
                 EnemiesDefeated = EnemiesDefeated,
+                FailureReason = FailureReason ?? string.Empty,
                 CompletedUtc = CompletedUtc
             };
         }
+    }
+
+    public sealed class SiegeOutcomeCapture
+    {
+        public string SiegeId { get; set; } = string.Empty;
+        public SiegeOutcomeKind Outcome { get; set; }
+        public LoadoutSnapshot SurvivingLoadout { get; set; }
+        /// <summary>Null means not captured; empty means none left.</summary>
+        public List<HideoutFortificationRecord> Fortifications { get; set; }
+        /// <summary>Null means not captured; empty means none left.</summary>
+        public List<HideoutTrapRecord> Traps { get; set; }
+        public int FuelConsumed { get; set; }
+        public float SurvivalSeconds { get; set; }
+        public int EnemiesDefeated { get; set; }
+        public string FailureReason { get; set; } = string.Empty;
+    }
+
+    public sealed class SiegeSummaryReport
+    {
+        public string SiegeId { get; set; } = string.Empty;
+        public SiegeKind Kind { get; set; }
+        public SiegeOutcomeKind Outcome { get; set; }
+        public int ThreatTier { get; set; } = 1;
+        public float SurvivalSeconds { get; set; }
+        public int FuelConsumed { get; set; }
+        public int CreditsDelta { get; set; }
+        public int StandingDelta { get; set; }
+        public int RawEssenceEarned { get; set; }
+        public int HeatAfter { get; set; }
+        public int EnemiesDefeated { get; set; }
+        public int LostKitValue { get; set; }
+        public int ReclaimedIssuedCount { get; set; }
+        public List<SummaryItemLine> RecoveredItems { get; set; } = new List<SummaryItemLine>();
+        public List<SummaryItemLine> RewardItems { get; set; } = new List<SummaryItemLine>();
+        public List<SummaryItemLine> LostItems { get; set; } = new List<SummaryItemLine>();
+        public string Notes { get; set; } = string.Empty;
     }
 
     public sealed class MerchantState
@@ -515,6 +594,9 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<string> VaultIdsUnlocked { get; set; } = new List<string>();
         public int SecuredItemCount { get; set; }
         public int RawEssenceEarned { get; set; }
+        public int HeatDelta { get; set; }
+        public int HeatAfter { get; set; }
+        public bool SiegeTriggered { get; set; }
         public DateTime CompletedUtc { get; set; } = DateTime.UtcNow;
 
         public CompletedRunRecord Clone()
@@ -543,6 +625,9 @@ namespace DarkwoodExtraction.Domain.Campaign
                 VaultIdsUnlocked = new List<string>(),
                 SecuredItemCount = SecuredItemCount,
                 RawEssenceEarned = RawEssenceEarned,
+                HeatDelta = HeatDelta,
+                HeatAfter = HeatAfter,
+                SiegeTriggered = SiegeTriggered,
                 CompletedUtc = CompletedUtc
             };
             if (VaultIdsUnlocked != null)
@@ -603,6 +688,9 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<string> VaultIdsUnlocked { get; set; } = new List<string>();
         public int SecuredItemCount { get; set; }
         public int RawEssenceEarned { get; set; }
+        public int HeatDelta { get; set; }
+        public int HeatAfter { get; set; }
+        public bool SiegeTriggered { get; set; }
         public List<SummaryItemLine> SecuredItems { get; set; } = new List<SummaryItemLine>();
         public string NextMerchantName { get; set; } = string.Empty;
         public List<string> ContractUpdates { get; set; } = new List<string>();
@@ -628,6 +716,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public const int TargetMilestone3SchemaVersion = 3;
         public const int TargetMilestone4SchemaVersion = 4;
         public const int CurrentReaderMilestone = 400;
+        public const int TargetMilestone4BReaderMilestone = 410;
 
         public int SchemaVersion { get; set; } = CurrentSchemaVersion;
         public int MinimumReaderMilestone { get; set; } = CurrentReaderMilestone;

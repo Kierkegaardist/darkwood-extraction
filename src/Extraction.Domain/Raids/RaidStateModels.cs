@@ -13,7 +13,11 @@ namespace DarkwoodExtraction.Domain.Raids
         GeneratingRaid = 4,
         InRaid = 5,
         SettlingRaid = 6,
-        RaidSummary = 7
+        RaidSummary = 7,
+        PreparingSiege = 8,
+        InSiege = 9,
+        SettlingSiege = 10,
+        SiegeSummary = 11
     }
 
     public enum LightPhase
@@ -73,7 +77,27 @@ namespace DarkwoodExtraction.Domain.Raids
     {
         None = 0,
         Crafting = 1,
-        Repairing = 2
+        Repairing = 2,
+        Constructing = 3,
+        PlacingTrap = 4,
+        DisarmingTrap = 5
+    }
+
+    public sealed class SiegeHudSnapshot
+    {
+        public bool Active { get; set; }
+        public DarkwoodExtraction.Domain.Campaign.SiegeKind Kind { get; set; }
+        public int ThreatTier { get; set; } = 1;
+        public float RemainingSeconds { get; set; }
+        public float TotalDurationSeconds { get; set; }
+        public int ActiveHostiles { get; set; }
+        public int EnemiesDefeated { get; set; }
+        public int WaveIndex { get; set; }
+        public int TotalWaves { get; set; }
+        public bool GeneratorOn { get; set; }
+        public int RemainingFuelUnits { get; set; }
+        public string WarningBannerText { get; set; } = string.Empty;
+        public float WarningBannerRemainingSeconds { get; set; }
     }
 
     public enum ModalInputPolicy

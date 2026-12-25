@@ -139,6 +139,12 @@ namespace DarkwoodExtraction.Domain.Tests
         public CampaignProfile CaptureOutcome(string runId, RunOutcomeKind outcome, LoadoutSnapshot survivingInventory, float survivalSeconds, bool reachedNightfall, bool lootedLastTransmission, string extractionPointName, string failureReason, long expectedRevision) => throw new NotSupportedException();
         public CampaignProfile CommitSettlement(string runId, ContentCatalog catalog, long expectedRevision, out RaidSummaryReport report) => throw new NotSupportedException();
         public CampaignProfile RecoverInterruptedRun(ContentCatalog catalog, out RaidSummaryReport recoveryReport) => throw new NotSupportedException();
+        public CampaignProfile PrepareSiege(HomeInventorySnapshot currentHome, long expectedRevision) => throw new NotSupportedException();
+        public CampaignProfile CommitSiegeActive(string siegeId, long expectedRevision) => throw new NotSupportedException();
+        public CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision) => throw new NotSupportedException();
+        public CampaignProfile CaptureSiegeOutcome(SiegeOutcomeCapture capture, long expectedRevision) => throw new NotSupportedException();
+        public CampaignProfile CommitSiegeSettlement(string siegeId, ContentCatalog catalog, long expectedRevision, out SiegeSummaryReport report) => throw new NotSupportedException();
+        public CampaignProfile RecoverInterruptedSiege(ContentCatalog catalog, out SiegeSummaryReport recoveryReport) => throw new NotSupportedException();
 
         public CampaignProfile CaptureOutcome(RunOutcomeCapture capture, long expectedRevision)
         {

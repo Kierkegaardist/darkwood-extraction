@@ -1535,5 +1535,18 @@ namespace DarkwoodExtraction.Persistence
                 throw new InvalidRunTransitionException($"Run '{runId}' is not the active run.");
             return profile.ActiveRun;
         }
+
+        // ---- M4B siege stubs (implemented in M4B-A) --------------------------------------------
+
+        public CampaignProfile PrepareSiege(HomeInventorySnapshot currentHome, long expectedRevision) => throw new NotImplementedException();
+        public CampaignProfile CommitSiegeActive(string siegeId, long expectedRevision) => throw new NotImplementedException();
+        public CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision) => throw new NotImplementedException();
+        public CampaignProfile CaptureSiegeOutcome(SiegeOutcomeCapture capture, long expectedRevision) => throw new NotImplementedException();
+        public CampaignProfile CommitSiegeSettlement(string siegeId, ContentCatalog catalog, long expectedRevision, out SiegeSummaryReport report) => throw new NotImplementedException();
+        public CampaignProfile RecoverInterruptedSiege(ContentCatalog catalog, out SiegeSummaryReport recoveryReport)
+        {
+            recoveryReport = null;
+            return _current;
+        }
     }
 }

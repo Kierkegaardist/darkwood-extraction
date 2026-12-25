@@ -18,6 +18,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
         public static IOvenPerkService OvenPerks { get; set; }
         public static IHideoutActionService HideoutActions { get; set; }
         public static IHideoutProjectionService HideoutProjection { get; set; }
+        public static IHideoutFortificationService Fortifications { get; set; }
+        public static IHideoutTrapService Traps { get; set; }
+        public static IHideoutSiegeDirector SiegeDirector { get; set; }
         public static ILandmarkReservationRegistry Reservations { get; set; }
         public static IEncounterDirector Encounters { get; set; }
         public static IRaidDropService Drops { get; set; }
@@ -46,6 +49,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
         /// <summary>True from the start of a hideout load until the hideout scene is left.</summary>
         public static bool IsInExtractionHideout { get; set; }
 
+        /// <summary>True while defending the hideout against an active base siege (IsInExtractionHideout stays true, IsInExtractionRun stays false).</summary>
+        public static bool IsInSiege { get; set; }
+
         /// <summary>True whenever an extraction-owned scene is live; vanilla respawn must never run there.</summary>
         public static bool SuppressNativeDeathConsequences { get; set; }
 
@@ -64,6 +70,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
         {
             IsInExtractionRun = false;
             IsInExtractionHideout = false;
+            IsInSiege = false;
             SuppressNativeDeathConsequences = false;
         }
     }
