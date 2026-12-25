@@ -15,6 +15,7 @@ namespace DarkwoodExtraction.Domain.Economy
         public int AmmoValueEach { get; set; }
         public float NominalDurability { get; set; } = 100f;
         public bool IgnoreDurabilityInValue { get; set; }
+        public bool IsMeleeWeapon { get; set; }
         public int MaxStack { get; set; } = 1;
         public bool Sellable { get; set; } = true;
     }
@@ -78,6 +79,7 @@ namespace DarkwoodExtraction.Domain.Economy
         public int BackpackSlots { get; set; }
         public int HotbarSlots { get; set; }
         public int StashSlots { get; set; }
+        public int SecurePouchSlots { get; set; }
         public float BonusHealth { get; set; }
         public float BonusStamina { get; set; }
         public int WorkbenchLevel { get; set; }
@@ -112,7 +114,8 @@ namespace DarkwoodExtraction.Domain.Economy
         EliminateMutants = 4,
         EliminateHvt = 5,
         LootLastTransmission = 6,
-        ExtractNightfall = 7
+        ExtractNightfall = 7,
+        OpenVault = 8
     }
 
     public sealed class ContractDefinition
@@ -130,6 +133,44 @@ namespace DarkwoodExtraction.Domain.Economy
         public string BonusItemTypeId { get; set; } = string.Empty;
         public int BonusItemAmount { get; set; }
         public bool PersistProgressOnDeath { get; set; } = true;
+        public bool OneTime { get; set; }
+        public string GrantsFlag { get; set; } = string.Empty;
+        public List<string> RequiredFlags { get; set; } = new List<string>();
+    }
+
+    public sealed class VaultGuaranteedDropSpec
+    {
+        public string TypeId { get; set; } = string.Empty;
+        public int MinAmount { get; set; } = 1;
+        public int MaxAmount { get; set; } = 1;
+        public int MinAmmo { get; set; }
+        public int MaxAmmo { get; set; }
+        public float MinDurabilityFraction { get; set; } = 0.75f;
+        public float MaxDurabilityFraction { get; set; } = 1.0f;
+    }
+
+    public sealed class VaultDefinitionConfig
+    {
+        public bool Enabled { get; set; }
+        public string VaultId { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public string KeyTypeId { get; set; } = string.Empty;
+        public string LootTierId { get; set; } = string.Empty;
+        public float UnlockChannelSeconds { get; set; } = 3.0f;
+        public float UnlockAlertRadius { get; set; } = 900f;
+        public List<string> PreferredLandmarks { get; set; } = new List<string>();
+        public List<VaultGuaranteedDropSpec> GuaranteedItems { get; set; } = new List<VaultGuaranteedDropSpec>();
+    }
+
+    public sealed class KeyDropConfig
+    {
+        public string OwnSectorKeyTypeId { get; set; } = string.Empty;
+        public string NextSectorKeyTypeId { get; set; } = string.Empty;
+        public float HvtOwnKeyChance { get; set; } = 0.35f;
+        public float HvtNextKeyChance { get; set; } = 0.10f;
+        public float LastTransmissionOwnKeyChance { get; set; } = 0.20f;
+        public float HighValueContainerOwnKeyChance { get; set; } = 0.005f;
+        public int MaxContainerKeysPerRaid { get; set; } = 1;
     }
 
     public sealed class ContractsCatalogConfig
@@ -220,6 +261,7 @@ namespace DarkwoodExtraction.Domain.Economy
         public int StashCapacity { get; set; } = 24;
         public int PlayerInventoryCapacity { get; set; } = 12;
         public int HotbarCapacity { get; set; } = 3;
+        public int SecurePouchCapacity { get; set; } = 1;
         public int MaxCompletedRunHistory { get; set; } = 50;
         public float SectorBoundaryGraceSeconds { get; set; } = 8f;
         public float SectorDamagePerSecond { get; set; } = 6f;

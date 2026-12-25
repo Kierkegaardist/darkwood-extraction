@@ -94,6 +94,14 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// </summary>
         internal string HvtLandmarkId { get; private set; } = string.Empty;
 
+        public bool TryGetHvtPosition(out float x, out float y, out float z)
+        {
+            x = 0f;
+            y = 0f;
+            z = 0f;
+            return false;
+        }
+
         public int ActiveDaytimeCount
         {
             get

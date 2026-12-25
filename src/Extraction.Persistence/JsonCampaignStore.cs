@@ -347,6 +347,44 @@ namespace DarkwoodExtraction.Persistence
             return Mutate(expectedRevision, mutator);
         }
 
+        public CampaignProfile CaptureOutcome(RunOutcomeCapture capture, long expectedRevision)
+        {
+            if (capture == null) throw new ArgumentNullException(nameof(capture));
+            return CaptureOutcomeWithFacts(
+                capture.RunId,
+                capture.Outcome,
+                capture.SurvivingInventory,
+                capture.Facts,
+                capture.SurvivalSeconds,
+                capture.ReachedNightfall,
+                capture.LootedLastTransmission,
+                capture.ExtractionPointName,
+                capture.FailureReason,
+                expectedRevision);
+        }
+
+        public CheckpointBurnResult BurnSecurePouchFloor(string runId, string instanceId, long expectedRevision)
+        {
+            throw new NotImplementedException("Secure pouch floor burn is implemented in M3-A.");
+        }
+
+        public CampaignProfile RetryPendingCheckpointMirror()
+        {
+            lock (_gate)
+            {
+                RequireLoaded();
+                return _published;
+            }
+        }
+
+        public CampaignProfile TransferHomeAndSecurePouch(
+            HomeInventorySnapshot currentHome,
+            Func<HomeInventorySnapshot, SerializedInventory, bool> transferMutator,
+            long expectedRevision)
+        {
+            throw new NotImplementedException("Atomic home and secure pouch transfer is implemented in M3-A.");
+        }
+
         public CampaignProfile RecoverInterruptedRun(ContentCatalog catalog, out RaidSummaryReport recoveryReport)
         {
             lock (_gate)

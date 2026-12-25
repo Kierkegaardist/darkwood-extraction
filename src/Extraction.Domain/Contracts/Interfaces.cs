@@ -20,6 +20,10 @@ namespace DarkwoodExtraction.Domain.Contracts
         CampaignProfile PrepareDeployment(HomeInventorySnapshot currentHome, string sectorId, int worldSeed, long expectedRevision);
         CampaignProfile CommitRaidActive(string runId, long expectedRevision);
         CampaignProfile CaptureOutcome(string runId, RunOutcomeKind outcome, LoadoutSnapshot survivingInventory, float survivalSeconds, bool reachedNightfall, bool lootedLastTransmission, string extractionPointName, string failureReason, long expectedRevision);
+        CampaignProfile CaptureOutcome(RunOutcomeCapture capture, long expectedRevision);
+        CheckpointBurnResult BurnSecurePouchFloor(string runId, string instanceId, long expectedRevision);
+        CampaignProfile RetryPendingCheckpointMirror();
+        CampaignProfile TransferHomeAndSecurePouch(HomeInventorySnapshot currentHome, Func<HomeInventorySnapshot, SerializedInventory, bool> transferMutator, long expectedRevision);
         CampaignProfile CommitSettlement(string runId, ContentCatalog catalog, long expectedRevision, out RaidSummaryReport report);
         CampaignProfile ApplyProfileMutation(Func<CampaignProfile, CampaignProfile> mutator, long expectedRevision);
         CampaignProfile RecoverInterruptedRun(ContentCatalog catalog, out RaidSummaryReport recoveryReport);
@@ -64,7 +68,11 @@ namespace DarkwoodExtraction.Domain.Contracts
         void NotifyLightPhaseChanged(long sessionGenerationId, LightPhase phase);
         void NotifyLastTransmissionLooted(long sessionGenerationId);
         void NotifyEnemyKilled(long sessionGenerationId, string category, bool isHvt, string hvtName);
+        void NotifyVaultUnlocked(long sessionGenerationId, string vaultId, string vaultName);
         void NotifyContractToast(string text);
+        void RequestOpenSecurePouch();
+        void RequestHideoutPouchDeposit(NativeItemReference source);
+        void RequestHideoutPouchWithdraw(int pouchSlotIndex);
         void HandleInteraction(InteractionKind kind, string targetId, long sessionGenerationId);
         bool IsSessionCurrent(long sessionGenerationId);
     }
@@ -94,6 +102,11 @@ namespace DarkwoodExtraction.Domain.Contracts
         bool BindHideoutStashInventory();
         bool OpenHideoutStash();
         void EnsureLiveInventoryTracking();
+        void RegisterLivePouchInstanceIds(IEnumerable<string> instanceIds);
+        IReadOnlyList<NativeItemReference> ListCarryableItems(bool includeStash);
+        bool TryFindEmptyCarrySlot(bool includeStash, out string containerKind, out int slotIndex);
+        bool TryRemoveFullStack(NativeItemReference reference, out SerializedItem removed, out string error);
+        bool TryMaterializeItemToSlot(string containerKind, int slotIndex, SerializedItem item, out string error);
     }
 
     public interface IExtractionService
@@ -140,6 +153,7 @@ namespace DarkwoodExtraction.Domain.Contracts
         int ActiveDaytimeCount { get; }
 
         void InitializeForSession(long sessionGenerationId, RaidDefinition raid, int worldSeed, ISectorContainment sector, ILandmarkReservationRegistry reservations);
+        bool TryGetHvtPosition(out float x, out float y, out float z);
         void Tick(long sessionGenerationId, LightPhase lightPhase, float deltaTime);
         void Cleanup();
     }
@@ -154,6 +168,8 @@ namespace DarkwoodExtraction.Domain.Contracts
     {
         bool TryReserve(string landmarkName, string owner);
         bool IsReserved(string landmarkName);
+        void AddExclusion(float x, float z, float radius, string owner);
+        bool IsExcluded(float x, float z, string ignoreOwner = null);
         void Clear();
     }
 
@@ -163,6 +179,8 @@ namespace DarkwoodExtraction.Domain.Contracts
         void ConfigureForSector(RaidDefinition raid);
         void PopulateContainer(object inventoryRandomComponent);
         void PopulateCacheInventory(object inventoryComponent, string tierId, int seedOffset);
+        List<SerializedItem> RollRewardManifest(string tierId, IReadOnlyList<VaultGuaranteedDropSpec> guaranteedItems, int seedOffset);
+        LootPopulationResult MaterializeManifest(object inventoryComponent, IReadOnlyList<SerializedItem> manifest);
         void Cleanup();
     }
 
@@ -238,7 +256,10 @@ namespace DarkwoodExtraction.Domain.Contracts
     {
         bool IsModalActive { get; }
         string CurrentOwner { get; }
+        ModalInputPolicy ActivePolicy { get; }
+        bool IsCombatVulnerableActive { get; }
         IDisposable AcquireModalLease(string owner);
+        IDisposable AcquireModalLease(string owner, ModalInputPolicy policy);
         bool ShouldSuppressNativeInput();
         void ResetForSceneChange();
     }
@@ -260,6 +281,8 @@ namespace DarkwoodExtraction.Domain.Contracts
         void HideDeployBriefing();
         void ShowQuartermaster();
         void HideQuartermaster();
+        void ShowSecurePouch();
+        void HideSecurePouch();
         void UpdateRaidHud(RaidHudSnapshot snapshot);
         void HideRaidHud();
         void ShowDebrief(RaidSummaryReport summary, bool retryRequired, string errorMessage);
@@ -277,5 +300,47 @@ namespace DarkwoodExtraction.Domain.Contracts
         void RecordCheck(string stage, string checkName, bool passed, string detail);
         IReadOnlyList<string> GetRecentLines(int maxLines);
         IReadOnlyDictionary<string, float> GetTimings();
+    }
+
+    public interface ISecurePouchService
+    {
+        SerializedInventory CurrentSnapshot { get; }
+        int Capacity { get; }
+        bool IsFrozen { get; }
+        bool IsChannelActive { get; }
+        PouchTransferKind ActiveChannelKind { get; }
+        float ChannelProgress01 { get; }
+        float ChannelRemainingSeconds { get; }
+        string ActiveChannelLabel { get; }
+
+        void InitializeForHideout(CampaignProfile profile);
+        void InitializeForRaid(long sessionGenerationId, SerializedInventory deployedPouch, int capacity);
+        bool CanStore(SerializedItem item, NativeItemReference nativeMeta, out string reason);
+        TradeResult HideoutDeposit(NativeItemReference source);
+        TradeResult HideoutWithdraw(int pouchSlotIndex);
+        bool TryBeginRaidDeposit(long sessionGenerationId, NativeItemReference source, out string error);
+        bool TryBeginRaidWithdraw(long sessionGenerationId, int pouchSlotIndex, out string error);
+        void CancelChannel(string reason);
+        void Tick(long sessionGenerationId, float deltaTime);
+        void OnPlayerDamaged(long sessionGenerationId);
+        bool TryFindKeyInPouch(string keyTypeId, out int slotIndex, out SerializedItem keyItem);
+        bool TryConsumePouchedKey(long sessionGenerationId, string runId, string keyTypeId, out string error);
+        SerializedInventory FreezeForSettlement(long sessionGenerationId);
+        void Cleanup();
+    }
+
+    public interface IVaultService
+    {
+        VaultHudState HudState { get; }
+        bool IsVaultInventory(object inventoryComponent);
+        bool IsVaultLocked(object inventoryComponent);
+        bool IsUnlockChannelActive { get; }
+
+        void InitializeForSession(long sessionGenerationId, RaidDefinition raid, int worldSeed, ISectorContainment sector, ILandmarkReservationRegistry reservations, ILootService loot);
+        void OnVaultInteracted(long sessionGenerationId, string targetId);
+        void CancelUnlockChannel(string reason);
+        void OnPlayerDamaged(long sessionGenerationId);
+        void Tick(long sessionGenerationId, float deltaTime);
+        void Cleanup();
     }
 }

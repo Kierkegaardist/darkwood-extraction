@@ -92,6 +92,10 @@ namespace DarkwoodExtraction.Domain.Tests
         public CampaignProfile PrepareDeployment(HomeInventorySnapshot currentHome, string sectorId, int worldSeed, long expectedRevision) => throw new NotSupportedException();
         public CampaignProfile CommitRaidActive(string runId, long expectedRevision) => throw new NotSupportedException();
         public CampaignProfile CaptureOutcome(string runId, RunOutcomeKind outcome, LoadoutSnapshot survivingInventory, float survivalSeconds, bool reachedNightfall, bool lootedLastTransmission, string extractionPointName, string failureReason, long expectedRevision) => throw new NotSupportedException();
+        public CampaignProfile CaptureOutcome(RunOutcomeCapture capture, long expectedRevision) => throw new NotSupportedException();
+        public CheckpointBurnResult BurnSecurePouchFloor(string runId, string instanceId, long expectedRevision) => throw new NotSupportedException();
+        public CampaignProfile RetryPendingCheckpointMirror() => throw new NotSupportedException();
+        public CampaignProfile TransferHomeAndSecurePouch(HomeInventorySnapshot currentHome, Func<HomeInventorySnapshot, SerializedInventory, bool> transferMutator, long expectedRevision) => throw new NotSupportedException();
         public CampaignProfile CommitSettlement(string runId, ContentCatalog catalog, long expectedRevision, out RaidSummaryReport report) => throw new NotSupportedException();
         public CampaignProfile RecoverInterruptedRun(ContentCatalog catalog, out RaidSummaryReport recoveryReport) => throw new NotSupportedException();
     }

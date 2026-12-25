@@ -56,6 +56,16 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
         }
 
+        public void AddExclusion(float x, float z, float radius, string owner)
+        {
+            // Implemented in M3-C.
+        }
+
+        public bool IsExcluded(float x, float z, string ignoreOwner = null)
+        {
+            return false;
+        }
+
         public void Clear()
         {
             lock (_lock)

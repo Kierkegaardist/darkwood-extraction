@@ -586,6 +586,37 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             return player;
         }
 
+        // ---- M3.0 stubs (implemented in M3-B) --------------------------------------------
+
+        public void RegisterLivePouchInstanceIds(IEnumerable<string> instanceIds)
+        {
+        }
+
+        public IReadOnlyList<NativeItemReference> ListCarryableItems(bool includeStash)
+        {
+            return new List<NativeItemReference>();
+        }
+
+        public bool TryFindEmptyCarrySlot(bool includeStash, out string containerKind, out int slotIndex)
+        {
+            containerKind = string.Empty;
+            slotIndex = -1;
+            return false;
+        }
+
+        public bool TryRemoveFullStack(NativeItemReference reference, out SerializedItem removed, out string error)
+        {
+            removed = null;
+            error = "Not implemented yet.";
+            return false;
+        }
+
+        public bool TryMaterializeItemToSlot(string containerKind, int slotIndex, SerializedItem item, out string error)
+        {
+            error = "Not implemented yet.";
+            return false;
+        }
+
         /// <summary>For native side effects (lights, animation) whose failure must not cost the player items.</summary>
         private void Guard(string what, Action action)
         {

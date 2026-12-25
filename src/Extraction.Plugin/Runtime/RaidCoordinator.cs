@@ -970,6 +970,26 @@ namespace DarkwoodExtraction.Plugin.Runtime
             _contractToastUntil = Time.realtimeSinceStartup + 5f;
         }
 
+        public void NotifyVaultUnlocked(long sessionGenerationId, string vaultId, string vaultName)
+        {
+            // Implemented during M3 integration.
+        }
+
+        public void RequestOpenSecurePouch()
+        {
+            // Implemented during M3 integration.
+        }
+
+        public void RequestHideoutPouchDeposit(NativeItemReference source)
+        {
+            // Implemented during M3 integration.
+        }
+
+        public void RequestHideoutPouchWithdraw(int pouchSlotIndex)
+        {
+            // Implemented during M3 integration.
+        }
+
         public void HandleInteraction(InteractionKind kind, string targetId, long sessionGenerationId)
         {
             if (!IsSessionCurrent(sessionGenerationId))

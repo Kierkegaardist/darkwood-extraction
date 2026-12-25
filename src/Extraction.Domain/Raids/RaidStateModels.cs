@@ -60,7 +60,30 @@ namespace DarkwoodExtraction.Domain.Raids
         ExtractionRadio = 4,
         LastTransmissionCache = 5,
         ShortcutExtract = 6,
-        EnemySalvagePouch = 7
+        EnemySalvagePouch = 7,
+        LockedVault = 8
+    }
+
+    public enum ModalInputPolicy
+    {
+        Exclusive = 0,
+        CombatVulnerable = 1
+    }
+
+    public enum VaultLifecycleState
+    {
+        NotPresent = 0,
+        Locked = 1,
+        Unlocking = 2,
+        PaidPendingMaterialization = 3,
+        Unlocked = 4
+    }
+
+    public enum PouchTransferKind
+    {
+        None = 0,
+        Deposit = 1,
+        Withdraw = 2
     }
 
     public sealed class NightfallWaveConfig
@@ -119,6 +142,9 @@ namespace DarkwoodExtraction.Domain.Raids
         public string LootTierLabel { get; set; } = "STANDARD";
         public int UnlockMinStanding { get; set; }
         public int UnlockMinExtractions { get; set; }
+        public List<string> UnlockRequiredFlags { get; set; } = new List<string>();
+        public VaultDefinitionConfig Vault { get; set; } = new VaultDefinitionConfig();
+        public KeyDropConfig KeyDrops { get; set; } = new KeyDropConfig();
         public string StandardLootTierId { get; set; } = "forest_standard";
         public string HighValueLootTierId { get; set; } = "forest_high_value";
         public List<string> SealedTransitionLocations { get; set; } = new List<string>();
@@ -213,8 +239,51 @@ namespace DarkwoodExtraction.Domain.Raids
         public int SessionKills { get; set; }
         public bool ShortcutAvailable { get; set; }
         public HvtIntelState HvtIntel { get; set; } = new HvtIntelState();
+        public VaultHudState Vault { get; set; } = new VaultHudState();
+        public int SecurePouchUsedSlots { get; set; }
+        public int SecurePouchCapacity { get; set; }
+        public bool BoundaryDamageActive { get; set; }
         public List<ExtractionPointInfo> Extracts { get; set; } = new List<ExtractionPointInfo>();
         public TransmissionState LastTransmission { get; set; } = new TransmissionState();
+    }
+
+    public sealed class VaultHudState
+    {
+        public bool Present { get; set; }
+        public VaultLifecycleState State { get; set; }
+        public string VaultId { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public string KeyTypeId { get; set; } = string.Empty;
+        public string KeyDisplayName { get; set; } = string.Empty;
+        public string ApproximateArea { get; set; } = string.Empty;
+        public string CardinalHint { get; set; } = string.Empty;
+        public float ApproximateBearingDegrees { get; set; }
+        public float UnlockProgress01 { get; set; }
+        public float UnlockRemainingSeconds { get; set; }
+        public bool PlayerHasKey { get; set; }
+        public bool KeyInSecurePouch { get; set; }
+    }
+
+    public sealed class NativeItemReference
+    {
+        public string ContainerKind { get; set; } = string.Empty;
+        public int SlotIndex { get; set; }
+        public string InstanceId { get; set; } = string.Empty;
+        public string TypeId { get; set; } = string.Empty;
+        public int Amount { get; set; }
+        public bool IsActiveOrEquipped { get; set; }
+        public bool NativeIsFirearm { get; set; }
+        public bool NativeIsMelee { get; set; }
+        public bool NativeIsRecipe { get; set; }
+        public bool NativeIsWorkbenchUpgrade { get; set; }
+    }
+
+    public sealed class LootPopulationResult
+    {
+        public int PlacedCount { get; set; }
+        public int RejectedCount { get; set; }
+        public bool Success { get { return PlacedCount > 0 && RejectedCount == 0; } }
+        public string Error { get; set; } = string.Empty;
     }
 
     public sealed class ContentCatalog

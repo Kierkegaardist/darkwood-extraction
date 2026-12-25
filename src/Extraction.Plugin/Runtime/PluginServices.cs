@@ -17,6 +17,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
         public static ILandmarkReservationRegistry Reservations { get; set; }
         public static IEncounterDirector Encounters { get; set; }
         public static IRaidDropService Drops { get; set; }
+        public static ISecurePouchService SecurePouch { get; set; }
+        public static IVaultService Vaults { get; set; }
         public static ISectorContainment SectorContainment { get; set; }
         public static ILootService LootService { get; set; }
         public static ILastTransmissionService LastTransmission { get; set; }

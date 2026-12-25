@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Contracts;
+using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 
@@ -59,6 +60,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
         public string CurrentOwner
         {
             get { return _leases.Count > 0 ? _leases[_leases.Count - 1].Owner : string.Empty; }
+        }
+
+        public ModalInputPolicy ActivePolicy { get; private set; } = ModalInputPolicy.Exclusive;
+
+        public bool IsCombatVulnerableActive
+        {
+            get { return false; }
+        }
+
+        public IDisposable AcquireModalLease(string owner, ModalInputPolicy policy)
+        {
+            return AcquireModalLease(owner);
         }
 
         public IDisposable AcquireModalLease(string owner)

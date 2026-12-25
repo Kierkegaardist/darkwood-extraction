@@ -47,6 +47,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int MedStationLevel { get; set; }
         public int WorkbenchLevel { get; set; } = 1;
         public int SmugglerStashLevel { get; set; }
+        public int SecureCaseLevel { get; set; }
 
         public HideoutUpgradeState Clone()
         {
@@ -56,7 +57,8 @@ namespace DarkwoodExtraction.Domain.Campaign
                 FieldRadioLevel = FieldRadioLevel,
                 MedStationLevel = MedStationLevel,
                 WorkbenchLevel = WorkbenchLevel,
-                SmugglerStashLevel = SmugglerStashLevel
+                SmugglerStashLevel = SmugglerStashLevel,
+                SecureCaseLevel = SecureCaseLevel
             };
         }
     }
@@ -142,6 +144,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public string HvtName { get; set; } = string.Empty;
         public bool LastTransmissionIntercepted { get; set; }
         public bool NightfallReached { get; set; }
+        public int VaultsUnlocked { get; set; }
+        public List<string> VaultIdsUnlocked { get; set; } = new List<string>();
         public Dictionary<string, int> KillsByCategory { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         public CapturedRaidFacts Clone()
@@ -157,8 +161,18 @@ namespace DarkwoodExtraction.Domain.Campaign
                 HvtName = HvtName ?? string.Empty,
                 LastTransmissionIntercepted = LastTransmissionIntercepted,
                 NightfallReached = NightfallReached,
+                VaultsUnlocked = VaultsUnlocked,
+                VaultIdsUnlocked = new List<string>(),
                 KillsByCategory = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             };
+            if (VaultIdsUnlocked != null)
+            {
+                foreach (var id in VaultIdsUnlocked)
+                {
+                    if (!string.IsNullOrEmpty(id))
+                        copy.VaultIdsUnlocked.Add(id);
+                }
+            }
             if (KillsByCategory != null)
             {
                 foreach (var kv in KillsByCategory)
@@ -176,6 +190,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int BackpackSlots { get; set; } = 12;
         public int HotbarSlots { get; set; } = 3;
         public int StashSlots { get; set; } = 24;
+        public int SecurePouchSlots { get; set; } = 1;
         public float BonusMaxHealth { get; set; }
         public float BonusMaxStamina { get; set; }
         public int WorkbenchLevel { get; set; } = 1;
@@ -194,6 +209,10 @@ namespace DarkwoodExtraction.Domain.Campaign
         public LoadoutSnapshot DeployedLoadout { get; set; } = new LoadoutSnapshot();
         public RunOutcomeKind CapturedOutcome { get; set; } = RunOutcomeKind.None;
         public LoadoutSnapshot CapturedInventory { get; set; }
+        public SerializedInventory DeployedSecurePouch { get; set; } = SerializedInventory.Empty(1);
+        public SerializedInventory SecurePouchFloor { get; set; } = SerializedInventory.Empty(1);
+        public SerializedInventory CapturedSecurePouch { get; set; }
+        public bool CheckpointMirrorPending { get; set; }
         public CapturedRaidFacts CapturedFacts { get; set; } = new CapturedRaidFacts();
         public float SurvivalSeconds { get; set; }
         public bool ReachedNightfall { get; set; }
@@ -214,6 +233,10 @@ namespace DarkwoodExtraction.Domain.Campaign
                 DeployedLoadout = DeployedLoadout?.Clone() ?? new LoadoutSnapshot(),
                 CapturedOutcome = CapturedOutcome,
                 CapturedInventory = CapturedInventory?.Clone(),
+                DeployedSecurePouch = DeployedSecurePouch?.Clone() ?? SerializedInventory.Empty(1),
+                SecurePouchFloor = SecurePouchFloor?.Clone() ?? SerializedInventory.Empty(1),
+                CapturedSecurePouch = CapturedSecurePouch?.Clone(),
+                CheckpointMirrorPending = CheckpointMirrorPending,
                 CapturedFacts = CapturedFacts?.Clone() ?? new CapturedRaidFacts(),
                 SurvivalSeconds = SurvivalSeconds,
                 ReachedNightfall = ReachedNightfall,
@@ -246,7 +269,71 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int MutantKills { get; set; }
         public bool HvtDefeated { get; set; }
         public string HvtName { get; set; } = string.Empty;
+        public int VaultsUnlocked { get; set; }
+        public List<string> VaultIdsUnlocked { get; set; } = new List<string>();
+        public int SecuredItemCount { get; set; }
         public DateTime CompletedUtc { get; set; } = DateTime.UtcNow;
+
+        public CompletedRunRecord Clone()
+        {
+            var copy = new CompletedRunRecord
+            {
+                RunId = RunId,
+                SectorId = SectorId,
+                Outcome = Outcome,
+                SurvivalSeconds = SurvivalSeconds,
+                EstimatedHaulValue = EstimatedHaulValue,
+                LostKitValue = LostKitValue,
+                StandingDelta = StandingDelta,
+                RecoveredItemCount = RecoveredItemCount,
+                LostItemCount = LostItemCount,
+                ReachedNightfall = ReachedNightfall,
+                LootedLastTransmission = LootedLastTransmission,
+                ExtractionPointName = ExtractionPointName,
+                ExtractionKind = ExtractionKind,
+                PlayerKills = PlayerKills,
+                ScavKills = ScavKills,
+                MutantKills = MutantKills,
+                HvtDefeated = HvtDefeated,
+                HvtName = HvtName,
+                VaultsUnlocked = VaultsUnlocked,
+                VaultIdsUnlocked = new List<string>(),
+                SecuredItemCount = SecuredItemCount,
+                CompletedUtc = CompletedUtc
+            };
+            if (VaultIdsUnlocked != null)
+            {
+                foreach (var id in VaultIdsUnlocked)
+                {
+                    if (!string.IsNullOrEmpty(id))
+                        copy.VaultIdsUnlocked.Add(id);
+                }
+            }
+            return copy;
+        }
+    }
+
+    public sealed class RunOutcomeCapture
+    {
+        public string RunId { get; set; } = string.Empty;
+        public RunOutcomeKind Outcome { get; set; }
+        public LoadoutSnapshot SurvivingInventory { get; set; }
+        public SerializedInventory SecurePouch { get; set; }
+        public CapturedRaidFacts Facts { get; set; }
+        public float SurvivalSeconds { get; set; }
+        public bool ReachedNightfall { get; set; }
+        public bool LootedLastTransmission { get; set; }
+        public string ExtractionPointName { get; set; } = string.Empty;
+        public string FailureReason { get; set; } = string.Empty;
+    }
+
+    public sealed class CheckpointBurnResult
+    {
+        public bool Success { get; set; }
+        public bool MirrorSynced { get; set; }
+        public bool WasInFloor { get; set; }
+        public long NewCampaignRevision { get; set; }
+        public string Message { get; set; } = string.Empty;
     }
 
     public sealed class RaidSummaryReport
@@ -268,6 +355,10 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int MutantKills { get; set; }
         public bool HvtDefeated { get; set; }
         public string HvtName { get; set; } = string.Empty;
+        public int VaultsUnlocked { get; set; }
+        public List<string> VaultIdsUnlocked { get; set; } = new List<string>();
+        public int SecuredItemCount { get; set; }
+        public List<SummaryItemLine> SecuredItems { get; set; } = new List<SummaryItemLine>();
         public string NextMerchantName { get; set; } = string.Empty;
         public List<string> ContractUpdates { get; set; } = new List<string>();
         public List<SummaryItemLine> RecoveredItems { get; set; } = new List<SummaryItemLine>();
@@ -289,12 +380,15 @@ namespace DarkwoodExtraction.Domain.Campaign
     public sealed class CampaignProfile
     {
         public const int CurrentSchemaVersion = 2;
+        public const int TargetMilestone3SchemaVersion = 3;
 
         public int SchemaVersion { get; set; } = CurrentSchemaVersion;
         public long CampaignRevision { get; set; }
         public int Credits { get; set; }
         public int Standing { get; set; }
         public HomeInventorySnapshot HomeInventory { get; set; } = new HomeInventorySnapshot();
+        public SerializedInventory SecurePouch { get; set; } = SerializedInventory.Empty(1);
+        public List<string> UnlockedFlags { get; set; } = new List<string>();
         public MerchantState MerchantState { get; set; } = new MerchantState();
         public HideoutUpgradeState Upgrades { get; set; } = new HideoutUpgradeState();
         public ContractBoardState Contracts { get; set; } = new ContractBoardState();
@@ -318,6 +412,8 @@ namespace DarkwoodExtraction.Domain.Campaign
                 Credits = Credits,
                 Standing = Standing,
                 HomeInventory = HomeInventory?.Clone() ?? new HomeInventorySnapshot(),
+                SecurePouch = SecurePouch?.Clone() ?? SerializedInventory.Empty(1),
+                UnlockedFlags = new List<string>(),
                 MerchantState = MerchantState?.Clone() ?? new MerchantState(),
                 Upgrades = Upgrades?.Clone() ?? new HideoutUpgradeState(),
                 Contracts = Contracts?.Clone() ?? new ContractBoardState(),
@@ -333,6 +429,15 @@ namespace DarkwoodExtraction.Domain.Campaign
                 UpdatedUtc = UpdatedUtc
             };
 
+            if (UnlockedFlags != null)
+            {
+                foreach (var flag in UnlockedFlags)
+                {
+                    if (!string.IsNullOrEmpty(flag))
+                        copy.UnlockedFlags.Add(flag);
+                }
+            }
+
             if (OverflowItems != null)
             {
                 foreach (var item in OverflowItems)
@@ -347,28 +452,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 foreach (var run in CompletedRuns)
                 {
                     if (run == null) continue;
-                    copy.CompletedRuns.Add(new CompletedRunRecord
-                    {
-                        RunId = run.RunId,
-                        SectorId = run.SectorId,
-                        Outcome = run.Outcome,
-                        SurvivalSeconds = run.SurvivalSeconds,
-                        EstimatedHaulValue = run.EstimatedHaulValue,
-                        LostKitValue = run.LostKitValue,
-                        StandingDelta = run.StandingDelta,
-                        RecoveredItemCount = run.RecoveredItemCount,
-                        LostItemCount = run.LostItemCount,
-                        ReachedNightfall = run.ReachedNightfall,
-                        LootedLastTransmission = run.LootedLastTransmission,
-                        ExtractionPointName = run.ExtractionPointName,
-                        ExtractionKind = run.ExtractionKind,
-                        PlayerKills = run.PlayerKills,
-                        ScavKills = run.ScavKills,
-                        MutantKills = run.MutantKills,
-                        HvtDefeated = run.HvtDefeated,
-                        HvtName = run.HvtName,
-                        CompletedUtc = run.CompletedUtc
-                    });
+                    copy.CompletedRuns.Add(run.Clone());
                 }
             }
 

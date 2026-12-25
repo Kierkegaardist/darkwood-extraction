@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
+using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
@@ -372,6 +373,20 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (slot.inventory != null)
                 item.refresh();
             return true;
+        }
+
+        // ---- M3.0 stubs (implemented in M3-C) --------------------------------------------
+
+        public List<SerializedItem> RollRewardManifest(
+            string tierId, IReadOnlyList<VaultGuaranteedDropSpec> guaranteedItems, int seedOffset)
+        {
+            return new List<SerializedItem>();
+        }
+
+        public LootPopulationResult MaterializeManifest(
+            object inventoryComponent, IReadOnlyList<SerializedItem> manifest)
+        {
+            return new LootPopulationResult { Error = "Not implemented yet." };
         }
     }
 }
