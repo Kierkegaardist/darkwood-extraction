@@ -162,6 +162,22 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SyncModal();
         }
 
+        public void ShowGenerator()
+        {
+        }
+
+        public void HideGenerator()
+        {
+        }
+
+        public void ShowOven()
+        {
+        }
+
+        public void HideOven()
+        {
+        }
+
         /// <summary>
         /// Redraws whichever hideout panel is open after the campaign changed (upgrade, call-in, contract,
         /// overflow). Does nothing when none is open, never touches the modal lease and never throws.

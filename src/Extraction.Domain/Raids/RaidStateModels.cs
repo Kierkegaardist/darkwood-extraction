@@ -61,7 +61,19 @@ namespace DarkwoodExtraction.Domain.Raids
         LastTransmissionCache = 5,
         ShortcutExtract = 6,
         EnemySalvagePouch = 7,
-        LockedVault = 8
+        LockedVault = 8,
+        HideoutGenerator = 9,
+        HideoutOven = 10,
+        HideoutFieldRadio = 11,
+        HideoutMedStation = 12,
+        HideoutSecureBox = 13
+    }
+
+    public enum InventoryCompletionKind
+    {
+        None = 0,
+        Crafting = 1,
+        Repairing = 2
     }
 
     public enum ModalInputPolicy
@@ -242,6 +254,8 @@ namespace DarkwoodExtraction.Domain.Raids
         public VaultHudState Vault { get; set; } = new VaultHudState();
         public int SecurePouchUsedSlots { get; set; }
         public int SecurePouchCapacity { get; set; }
+        public bool EmergencyTreatmentReady { get; set; }
+        public bool EmergencyTreatmentTriggered { get; set; }
         public bool BoundaryDamageActive { get; set; }
         public List<ExtractionPointInfo> Extracts { get; set; } = new List<ExtractionPointInfo>();
         public TransmissionState LastTransmission { get; set; } = new TransmissionState();

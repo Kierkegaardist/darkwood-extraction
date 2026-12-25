@@ -64,6 +64,7 @@ namespace DarkwoodExtraction.Domain.Contracts
         void NotifyWorldSessionFailed(long sessionGenerationId, string reason);
         void NotifyExtractionCompleted(long sessionGenerationId, string extractPointName);
         void NotifyPlayerDying(long sessionGenerationId);
+        void NotifyPlayerDamaged(long sessionGenerationId);
         void NotifyPlayerDeathReadyToSettle(long sessionGenerationId);
         void NotifyLightPhaseChanged(long sessionGenerationId, LightPhase phase);
         void NotifyLastTransmissionLooted(long sessionGenerationId);
@@ -73,6 +74,14 @@ namespace DarkwoodExtraction.Domain.Contracts
         void RequestOpenSecurePouch();
         void RequestHideoutPouchDeposit(NativeItemReference source);
         void RequestHideoutPouchWithdraw(int pouchSlotIndex);
+        void RequestOpenGenerator();
+        void RequestOpenOven();
+        void RequestOpenMedStation();
+        void RequestSetGeneratorPower(bool turnOn);
+        void RequestRefuelGenerator(NativeItemReference source);
+        void RequestPrepareEmergencyTreatment();
+        void RequestCookEssenceBatch();
+        void RequestUnlockPerk(string branchId, int rank);
         void HandleInteraction(InteractionKind kind, string targetId, long sessionGenerationId);
         bool IsSessionCurrent(long sessionGenerationId);
     }
@@ -92,6 +101,8 @@ namespace DarkwoodExtraction.Domain.Contracts
     public interface IInventoryBridge
     {
         bool IsInventoryStateStable(out string reason);
+        IDisposable BeginCompletionScope(InventoryCompletionKind kind);
+        void RefreshCraftingAndRepairUi();
         bool ResolveCursorHeldItem();
         HomeInventorySnapshot CaptureHomeInventory();
         LoadoutSnapshot CaptureRaidLoadout();
@@ -283,6 +294,10 @@ namespace DarkwoodExtraction.Domain.Contracts
         void HideQuartermaster();
         void ShowSecurePouch();
         void HideSecurePouch();
+        void ShowGenerator();
+        void HideGenerator();
+        void ShowOven();
+        void HideOven();
         void UpdateRaidHud(RaidHudSnapshot snapshot);
         void HideRaidHud();
         void ShowDebrief(RaidSummaryReport summary, bool retryRequired, string errorMessage);
@@ -341,6 +356,61 @@ namespace DarkwoodExtraction.Domain.Contracts
         void CancelUnlockChannel(string reason);
         void OnPlayerDamaged(long sessionGenerationId);
         void Tick(long sessionGenerationId, float deltaTime);
+        void Cleanup();
+    }
+
+    public interface IGeneratorFuelService
+    {
+        int GetMaxFuelCapacity(CampaignProfile profile);
+        int GetCurrentFuelUnits(CampaignProfile profile);
+        bool IsGeneratorOn(CampaignProfile profile);
+        bool IsPowerAvailable(CampaignProfile profile, int requiredFuelUnits);
+        int ResolveFuelCost(CampaignProfile profile, int baseFuelCost);
+        int CalculateFuelFromGasolineDurability(float nativeDurability);
+        HideoutActionQuote QuoteRefuel(CampaignProfile profile, float nativeDurability);
+    }
+
+    public interface IOvenPerkService
+    {
+        IReadOnlyList<HideoutPerkDefinition> GetAllPerks();
+        int GetPerkRank(CampaignProfile profile, string branchId);
+        HideoutPerkModifiers ResolveModifiers(CampaignProfile profile);
+        int GetCookBatchCount(CampaignProfile profile);
+        bool CanUnlockPerk(CampaignProfile profile, string branchId, int rank, out string reason);
+    }
+
+    public interface IHideoutActionService
+    {
+        HideoutActionQuote QuoteToggleGenerator(CampaignProfile profile, bool turnOn);
+        HideoutActionQuote QuoteRefuelGenerator(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference source);
+        HideoutActionQuote QuoteRadioCallIn(CampaignProfile profile, string merchantId);
+        HideoutActionQuote QuotePoweredCraft(CampaignProfile profile, HomeInventorySnapshot currentHome, PoweredRecipeSpec recipe);
+        RepairQuote QuoteRepair(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference target, IReadOnlyList<RepairRequirementEntry> originalRequirements, float targetMaxDurability, bool inHideout);
+        HideoutActionQuote QuotePrepareEmergencyTreatment(CampaignProfile profile);
+        HideoutActionQuote QuoteCookEssenceBatch(CampaignProfile profile);
+        HideoutActionQuote QuoteUnlockPerk(CampaignProfile profile, string branchId, int rank);
+
+        HideoutActionResult SetGeneratorPower(bool turnOn);
+        HideoutActionResult RefuelGenerator(HomeInventorySnapshot currentHome, NativeItemReference source);
+        HideoutActionResult CallMerchant(string merchantId);
+        HideoutActionResult ExecutePoweredCraft(HomeInventorySnapshot currentHome, PoweredRecipeSpec recipe);
+        HideoutActionResult ExecutePoweredRepair(HomeInventorySnapshot currentHome, RepairQuote quote);
+        HideoutActionResult PrepareEmergencyTreatment();
+        HideoutActionResult CookEssenceBatch();
+        HideoutActionResult UnlockPerk(string branchId, int rank);
+    }
+
+    public interface IHideoutProjectionService
+    {
+        bool IsStandaloneLayout { get; }
+        bool IsGeneratorFixtureBound { get; }
+        bool IsOvenFixtureBound { get; }
+        int ActiveUpgradePropCount { get; }
+
+        void InitializeForHideout(long sessionGenerationId, bool isStandaloneHideout, float anchorX, float anchorY, float anchorZ);
+        void RefreshAll(CampaignProfile profile);
+        void RefreshGeneratorVisuals(CampaignProfile profile);
+        void RefreshMerchantCamp(string merchantId);
         void Cleanup();
     }
 }

@@ -21,6 +21,246 @@ namespace DarkwoodExtraction.Domain.Campaign
         Refunded = 4
     }
 
+    public enum SiegeKind
+    {
+        None = 0,
+        ScavengerRaid = 1,
+        NightfallSwarm = 2
+    }
+
+    public enum SiegeLedgerStatus
+    {
+        Prepared = 0,
+        Active = 1,
+        OutcomeCaptured = 2,
+        Committed = 3
+    }
+
+    public enum SiegeOutcomeKind
+    {
+        None = 0,
+        Victory = 1,
+        Defeat = 2,
+        Refunded = 3
+    }
+
+    public sealed class PendingSiegeRecord
+    {
+        public SiegeKind Kind { get; set; }
+        public int ThreatTier { get; set; } = 1;
+        public int Seed { get; set; }
+        public DateTime TriggeredUtc { get; set; } = DateTime.UtcNow;
+
+        public PendingSiegeRecord Clone()
+        {
+            return new PendingSiegeRecord
+            {
+                Kind = Kind,
+                ThreatTier = ThreatTier,
+                Seed = Seed,
+                TriggeredUtc = TriggeredUtc
+            };
+        }
+    }
+
+    public sealed class HideoutFortificationRecord
+    {
+        public string FixtureId { get; set; } = string.Empty;
+        public string Kind { get; set; } = string.Empty;
+        public int Level { get; set; }
+        public float CurrentHealth { get; set; }
+        public float MaxHealth { get; set; }
+        public bool Broken { get; set; }
+
+        public HideoutFortificationRecord Clone()
+        {
+            return new HideoutFortificationRecord
+            {
+                FixtureId = FixtureId ?? string.Empty,
+                Kind = Kind ?? string.Empty,
+                Level = Level,
+                CurrentHealth = CurrentHealth,
+                MaxHealth = MaxHealth,
+                Broken = Broken
+            };
+        }
+    }
+
+    public sealed class HideoutTrapRecord
+    {
+        public string TrapId { get; set; } = Guid.NewGuid().ToString("N");
+        public string TypeId { get; set; } = string.Empty;
+        public float WorldX { get; set; }
+        public float WorldY { get; set; }
+        public float WorldZ { get; set; }
+        public float RotationY { get; set; }
+        public bool Armed { get; set; } = true;
+        public bool Triggered { get; set; }
+
+        public HideoutTrapRecord Clone()
+        {
+            return new HideoutTrapRecord
+            {
+                TrapId = TrapId ?? string.Empty,
+                TypeId = TypeId ?? string.Empty,
+                WorldX = WorldX,
+                WorldY = WorldY,
+                WorldZ = WorldZ,
+                RotationY = RotationY,
+                Armed = Armed,
+                Triggered = Triggered
+            };
+        }
+    }
+
+    public sealed class HideoutState
+    {
+        public const string DefaultLayoutId = "med_hideout_04";
+        public const int DefaultLayoutVersion = 1;
+        public const int BaseGeneratorCapacity = 200;
+        public const int StarterGeneratorFuelUnits = 50;
+
+        public string LayoutId { get; set; } = DefaultLayoutId;
+        public int LayoutVersion { get; set; } = DefaultLayoutVersion;
+        public int GeneratorFuelUnits { get; set; } = StarterGeneratorFuelUnits;
+        public bool GeneratorOn { get; set; }
+        public bool PreparedEmergencyTreatment { get; set; }
+        public int RawEssence { get; set; }
+        public int CookedEssence { get; set; }
+        public Dictionary<string, int> PerkRanks { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        public int Heat { get; set; }
+        public PendingSiegeRecord PendingSiege { get; set; }
+        public List<HideoutFortificationRecord> Fortifications { get; set; } = new List<HideoutFortificationRecord>();
+        public List<HideoutTrapRecord> PlacedTraps { get; set; } = new List<HideoutTrapRecord>();
+
+        public HideoutState Clone()
+        {
+            var copy = new HideoutState
+            {
+                LayoutId = LayoutId ?? DefaultLayoutId,
+                LayoutVersion = LayoutVersion,
+                GeneratorFuelUnits = GeneratorFuelUnits,
+                GeneratorOn = GeneratorOn,
+                PreparedEmergencyTreatment = PreparedEmergencyTreatment,
+                RawEssence = RawEssence,
+                CookedEssence = CookedEssence,
+                PerkRanks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
+                Heat = Heat,
+                PendingSiege = PendingSiege?.Clone(),
+                Fortifications = new List<HideoutFortificationRecord>(),
+                PlacedTraps = new List<HideoutTrapRecord>()
+            };
+            if (PerkRanks != null)
+            {
+                foreach (var kv in PerkRanks)
+                {
+                    if (!string.IsNullOrEmpty(kv.Key))
+                        copy.PerkRanks[kv.Key] = kv.Value;
+                }
+            }
+            if (Fortifications != null)
+            {
+                foreach (var f in Fortifications)
+                {
+                    if (f != null)
+                        copy.Fortifications.Add(f.Clone());
+                }
+            }
+            if (PlacedTraps != null)
+            {
+                foreach (var t in PlacedTraps)
+                {
+                    if (t != null)
+                        copy.PlacedTraps.Add(t.Clone());
+                }
+            }
+            return copy;
+        }
+    }
+
+    public sealed class ActiveSiegeLedger
+    {
+        public string SiegeId { get; set; } = string.Empty;
+        public SiegeKind Kind { get; set; }
+        public int Seed { get; set; }
+        public int ThreatTier { get; set; } = 1;
+        public SiegeLedgerStatus Status { get; set; } = SiegeLedgerStatus.Prepared;
+        public LoadoutSnapshot DeployedLoadout { get; set; } = new LoadoutSnapshot();
+        public int StartedCredits { get; set; }
+        public int FuelReserved { get; set; }
+        public int FuelConsumed { get; set; }
+        public long DamageRevision { get; set; }
+        public SiegeOutcomeKind CapturedOutcome { get; set; } = SiegeOutcomeKind.None;
+        public LoadoutSnapshot CapturedSurvivors { get; set; }
+        public List<SerializedItem> RewardManifest { get; set; } = new List<SerializedItem>();
+        public bool CheckpointMirrorPending { get; set; }
+        public DateTime StartedUtc { get; set; } = DateTime.UtcNow;
+        public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
+
+        public ActiveSiegeLedger Clone()
+        {
+            var copy = new ActiveSiegeLedger
+            {
+                SiegeId = SiegeId ?? string.Empty,
+                Kind = Kind,
+                Seed = Seed,
+                ThreatTier = ThreatTier,
+                Status = Status,
+                DeployedLoadout = DeployedLoadout?.Clone() ?? new LoadoutSnapshot(),
+                StartedCredits = StartedCredits,
+                FuelReserved = FuelReserved,
+                FuelConsumed = FuelConsumed,
+                DamageRevision = DamageRevision,
+                CapturedOutcome = CapturedOutcome,
+                CapturedSurvivors = CapturedSurvivors?.Clone(),
+                RewardManifest = new List<SerializedItem>(),
+                CheckpointMirrorPending = CheckpointMirrorPending,
+                StartedUtc = StartedUtc,
+                UpdatedUtc = UpdatedUtc
+            };
+            if (RewardManifest != null)
+            {
+                foreach (var item in RewardManifest)
+                {
+                    if (item != null)
+                        copy.RewardManifest.Add(item.Clone());
+                }
+            }
+            return copy;
+        }
+    }
+
+    public sealed class CompletedSiegeRecord
+    {
+        public string SiegeId { get; set; } = string.Empty;
+        public SiegeKind Kind { get; set; }
+        public SiegeOutcomeKind Outcome { get; set; }
+        public int ThreatTier { get; set; } = 1;
+        public float SurvivalSeconds { get; set; }
+        public int FuelConsumed { get; set; }
+        public int CreditsDelta { get; set; }
+        public int RawEssenceEarned { get; set; }
+        public int EnemiesDefeated { get; set; }
+        public DateTime CompletedUtc { get; set; } = DateTime.UtcNow;
+
+        public CompletedSiegeRecord Clone()
+        {
+            return new CompletedSiegeRecord
+            {
+                SiegeId = SiegeId ?? string.Empty,
+                Kind = Kind,
+                Outcome = Outcome,
+                ThreatTier = ThreatTier,
+                SurvivalSeconds = SurvivalSeconds,
+                FuelConsumed = FuelConsumed,
+                CreditsDelta = CreditsDelta,
+                RawEssenceEarned = RawEssenceEarned,
+                EnemiesDefeated = EnemiesDefeated,
+                CompletedUtc = CompletedUtc
+            };
+        }
+    }
+
     public sealed class MerchantState
     {
         public int RotationIndex { get; set; }
@@ -213,6 +453,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public SerializedInventory SecurePouchFloor { get; set; } = SerializedInventory.Empty(1);
         public SerializedInventory CapturedSecurePouch { get; set; }
         public bool CheckpointMirrorPending { get; set; }
+        public bool EmergencyTreatmentDeployed { get; set; }
         public CapturedRaidFacts CapturedFacts { get; set; } = new CapturedRaidFacts();
         public float SurvivalSeconds { get; set; }
         public bool ReachedNightfall { get; set; }
@@ -237,6 +478,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 SecurePouchFloor = SecurePouchFloor?.Clone() ?? SerializedInventory.Empty(1),
                 CapturedSecurePouch = CapturedSecurePouch?.Clone(),
                 CheckpointMirrorPending = CheckpointMirrorPending,
+                EmergencyTreatmentDeployed = EmergencyTreatmentDeployed,
                 CapturedFacts = CapturedFacts?.Clone() ?? new CapturedRaidFacts(),
                 SurvivalSeconds = SurvivalSeconds,
                 ReachedNightfall = ReachedNightfall,
@@ -272,6 +514,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int VaultsUnlocked { get; set; }
         public List<string> VaultIdsUnlocked { get; set; } = new List<string>();
         public int SecuredItemCount { get; set; }
+        public int RawEssenceEarned { get; set; }
         public DateTime CompletedUtc { get; set; } = DateTime.UtcNow;
 
         public CompletedRunRecord Clone()
@@ -299,6 +542,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 VaultsUnlocked = VaultsUnlocked,
                 VaultIdsUnlocked = new List<string>(),
                 SecuredItemCount = SecuredItemCount,
+                RawEssenceEarned = RawEssenceEarned,
                 CompletedUtc = CompletedUtc
             };
             if (VaultIdsUnlocked != null)
@@ -358,6 +602,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int VaultsUnlocked { get; set; }
         public List<string> VaultIdsUnlocked { get; set; } = new List<string>();
         public int SecuredItemCount { get; set; }
+        public int RawEssenceEarned { get; set; }
         public List<SummaryItemLine> SecuredItems { get; set; } = new List<SummaryItemLine>();
         public string NextMerchantName { get; set; } = string.Empty;
         public List<string> ContractUpdates { get; set; } = new List<string>();
@@ -381,8 +626,11 @@ namespace DarkwoodExtraction.Domain.Campaign
     {
         public const int CurrentSchemaVersion = 3;
         public const int TargetMilestone3SchemaVersion = 3;
+        public const int TargetMilestone4SchemaVersion = 4;
+        public const int CurrentReaderMilestone = 400;
 
         public int SchemaVersion { get; set; } = CurrentSchemaVersion;
+        public int MinimumReaderMilestone { get; set; } = CurrentReaderMilestone;
         public long CampaignRevision { get; set; }
         public int Credits { get; set; }
         public int Standing { get; set; }
@@ -391,11 +639,14 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<string> UnlockedFlags { get; set; } = new List<string>();
         public MerchantState MerchantState { get; set; } = new MerchantState();
         public HideoutUpgradeState Upgrades { get; set; } = new HideoutUpgradeState();
+        public HideoutState Hideout { get; set; } = new HideoutState();
         public ContractBoardState Contracts { get; set; } = new ContractBoardState();
         public LegacyCapacityEntitlements LegacyEntitlements { get; set; } = new LegacyCapacityEntitlements();
         public List<SerializedItem> OverflowItems { get; set; } = new List<SerializedItem>();
         public ActiveRunLedger ActiveRun { get; set; }
+        public ActiveSiegeLedger ActiveSiege { get; set; }
         public List<CompletedRunRecord> CompletedRuns { get; set; } = new List<CompletedRunRecord>();
+        public List<CompletedSiegeRecord> CompletedSieges { get; set; } = new List<CompletedSiegeRecord>();
         public string ActiveRecoveryKitId { get; set; } = string.Empty;
         public int TotalExtractions { get; set; }
         public int TotalDeaths { get; set; }
@@ -408,6 +659,7 @@ namespace DarkwoodExtraction.Domain.Campaign
             var copy = new CampaignProfile
             {
                 SchemaVersion = SchemaVersion,
+                MinimumReaderMilestone = MinimumReaderMilestone,
                 CampaignRevision = CampaignRevision,
                 Credits = Credits,
                 Standing = Standing,
@@ -416,11 +668,14 @@ namespace DarkwoodExtraction.Domain.Campaign
                 UnlockedFlags = new List<string>(),
                 MerchantState = MerchantState?.Clone() ?? new MerchantState(),
                 Upgrades = Upgrades?.Clone() ?? new HideoutUpgradeState(),
+                Hideout = Hideout?.Clone() ?? new HideoutState(),
                 Contracts = Contracts?.Clone() ?? new ContractBoardState(),
                 LegacyEntitlements = LegacyEntitlements?.Clone() ?? new LegacyCapacityEntitlements(),
                 OverflowItems = new List<SerializedItem>(),
                 ActiveRun = ActiveRun?.Clone(),
+                ActiveSiege = ActiveSiege?.Clone(),
                 CompletedRuns = new List<CompletedRunRecord>(),
+                CompletedSieges = new List<CompletedSiegeRecord>(),
                 ActiveRecoveryKitId = ActiveRecoveryKitId,
                 TotalExtractions = TotalExtractions,
                 TotalDeaths = TotalDeaths,
@@ -453,6 +708,15 @@ namespace DarkwoodExtraction.Domain.Campaign
                 {
                     if (run == null) continue;
                     copy.CompletedRuns.Add(run.Clone());
+                }
+            }
+
+            if (CompletedSieges != null)
+            {
+                foreach (var siege in CompletedSieges)
+                {
+                    if (siege == null) continue;
+                    copy.CompletedSieges.Add(siege.Clone());
                 }
             }
 

@@ -1087,6 +1087,42 @@ namespace DarkwoodExtraction.Plugin.Runtime
             ToastCompletedContracts(ContractObjectiveKind.OpenVault, _unlockedVaultIds.Count);
         }
 
+        public void NotifyPlayerDamaged(long sessionGenerationId)
+        {
+        }
+
+        public void RequestOpenGenerator()
+        {
+        }
+
+        public void RequestOpenOven()
+        {
+        }
+
+        public void RequestOpenMedStation()
+        {
+        }
+
+        public void RequestSetGeneratorPower(bool turnOn)
+        {
+        }
+
+        public void RequestRefuelGenerator(NativeItemReference source)
+        {
+        }
+
+        public void RequestPrepareEmergencyTreatment()
+        {
+        }
+
+        public void RequestCookEssenceBatch()
+        {
+        }
+
+        public void RequestUnlockPerk(string branchId, int rank)
+        {
+        }
+
         public void RequestOpenSecurePouch()
         {
             if (SettlementRetryPending)

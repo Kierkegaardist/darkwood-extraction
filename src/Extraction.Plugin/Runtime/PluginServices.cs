@@ -14,6 +14,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
         public static IMerchantRotationService MerchantRotation { get; set; }
         public static IHideoutUpgradeService Upgrades { get; set; }
         public static IContractService Contracts { get; set; }
+        public static IGeneratorFuelService GeneratorFuel { get; set; }
+        public static IOvenPerkService OvenPerks { get; set; }
+        public static IHideoutActionService HideoutActions { get; set; }
+        public static IHideoutProjectionService HideoutProjection { get; set; }
         public static ILandmarkReservationRegistry Reservations { get; set; }
         public static IEncounterDirector Encounters { get; set; }
         public static IRaidDropService Drops { get; set; }

@@ -67,6 +67,21 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             return reason.Length == 0;
         }
 
+        public IDisposable BeginCompletionScope(InventoryCompletionKind kind)
+        {
+            return NoopDisposable.Instance;
+        }
+
+        public void RefreshCraftingAndRepairUi()
+        {
+        }
+
+        private sealed class NoopDisposable : IDisposable
+        {
+            public static readonly NoopDisposable Instance = new NoopDisposable();
+            public void Dispose() { }
+        }
+
         public bool ResolveCursorHeldItem()
         {
             var controller = Controller.Instance;

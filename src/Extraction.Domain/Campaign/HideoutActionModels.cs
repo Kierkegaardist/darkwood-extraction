@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using DarkwoodExtraction.Domain.Economy;
+
+namespace DarkwoodExtraction.Domain.Campaign
+{
+    public enum HideoutActionKind
+    {
+        None = 0,
+        ToggleGenerator = 1,
+        RefuelGenerator = 2,
+        RadioCallIn = 3,
+        PoweredCraft = 4,
+        PoweredRepair = 5,
+        PrepareEmergencyTreatment = 6,
+        CookEssenceBatch = 7,
+        UnlockPerk = 8
+    }
+
+    public enum HideoutPerkBranch
+    {
+        Survivor = 0,
+        Scavenger = 1,
+        Engineer = 2
+    }
+
+    public sealed class HideoutPerkDefinition
+    {
+        public string BranchId { get; set; } = string.Empty;
+        public HideoutPerkBranch Branch { get; set; }
+        public string BranchDisplayName { get; set; } = string.Empty;
+        public int Rank { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public int CookedEssenceCost { get; set; }
+        public bool ActiveInM4A { get; set; } = true;
+        public string FutureNote { get; set; } = string.Empty;
+    }
+
+    public sealed class HideoutPerkModifiers
+    {
+        public static HideoutPerkModifiers Default => new HideoutPerkModifiers();
+
+        public float BonusMaxStamina { get; set; }
+        public float StaminaRegenMultiplier { get; set; } = 1f;
+        public float EmergencyTriggerHealthFraction { get; set; } = 0.35f;
+        public float EmergencyHealFraction { get; set; } = 0.50f;
+        public float VaultUnlockDurationDeltaSeconds { get; set; }
+        public float ExtractionDurationDeltaSeconds { get; set; }
+        public float LastTransmissionLeadBonusSeconds { get; set; }
+        public float FuelCostMultiplier { get; set; } = 1f;
+        public int BonusGeneratorCapacity { get; set; }
+        public float BarricadeHpMultiplier { get; set; } = 1f;
+        public float SiegeFuelDrainMultiplier { get; set; } = 1f;
+    }
+
+    public sealed class HideoutMaterialDelta
+    {
+        public string TypeId { get; set; } = string.Empty;
+        public int Amount { get; set; }
+        public float DurabilityFraction { get; set; } = 1f;
+        public float NativeDurabilityDelta { get; set; }
+    }
+
+    public sealed class HideoutActionQuote
+    {
+        public long CampaignRevision { get; set; }
+        public HideoutActionKind Action { get; set; }
+        public bool Allowed { get; set; }
+        public int BaseFuelCost { get; set; }
+        public int ResolvedFuelCost { get; set; }
+        public int CreditsCost { get; set; }
+        public int EssenceCost { get; set; }
+        public int FuelDelta { get; set; }
+        public int EssenceOutput { get; set; }
+        public List<HideoutMaterialDelta> MaterialDeltas { get; set; } = new List<HideoutMaterialDelta>();
+        public List<RecipeOutputSpec> Outputs { get; set; } = new List<RecipeOutputSpec>();
+        public string RefusalReason { get; set; } = string.Empty;
+    }
+
+    public sealed class HideoutActionResult
+    {
+        public bool Success { get; set; }
+        public HideoutActionKind Action { get; set; }
+        public long CommittedRevision { get; set; }
+        public int FuelDelta { get; set; }
+        public int NewFuelUnits { get; set; }
+        public bool GeneratorOn { get; set; }
+        public int CreditsDelta { get; set; }
+        public int NewCredits { get; set; }
+        public bool RequiresInventoryRefresh { get; set; }
+        public bool RequiresMerchantRefresh { get; set; }
+        public bool RequiresHideoutProjectionRefresh { get; set; }
+        public string Feedback { get; set; } = string.Empty;
+
+        public static HideoutActionResult Ok(
+            HideoutActionKind action,
+            long committedRevision,
+            int fuelDelta,
+            int newFuelUnits,
+            bool generatorOn,
+            string feedback,
+            int creditsDelta = 0,
+            int newCredits = 0,
+            bool requiresInventoryRefresh = false,
+            bool requiresMerchantRefresh = false,
+            bool requiresHideoutProjectionRefresh = true)
+        {
+            return new HideoutActionResult
+            {
+                Success = true,
+                Action = action,
+                CommittedRevision = committedRevision,
+                FuelDelta = fuelDelta,
+                NewFuelUnits = newFuelUnits,
+                GeneratorOn = generatorOn,
+                CreditsDelta = creditsDelta,
+                NewCredits = newCredits,
+                RequiresInventoryRefresh = requiresInventoryRefresh,
+                RequiresMerchantRefresh = requiresMerchantRefresh,
+                RequiresHideoutProjectionRefresh = requiresHideoutProjectionRefresh,
+                Feedback = feedback ?? string.Empty
+            };
+        }
+
+        public static HideoutActionResult Fail(
+            HideoutActionKind action,
+            string feedback,
+            long currentRevision = 0,
+            int currentFuelUnits = 0,
+            bool generatorOn = false,
+            int currentCredits = 0)
+        {
+            return new HideoutActionResult
+            {
+                Success = false,
+                Action = action,
+                CommittedRevision = currentRevision,
+                NewFuelUnits = currentFuelUnits,
+                GeneratorOn = generatorOn,
+                NewCredits = currentCredits,
+                Feedback = feedback ?? string.Empty
+            };
+        }
+    }
+
+    public sealed class PoweredRecipeSpec
+    {
+        public string OutputTypeId { get; set; } = string.Empty;
+        public int OutputAmount { get; set; } = 1;
+        public int InitialAmmo { get; set; }
+        public int RecipeIndex { get; set; }
+        public int WorkbenchLevel { get; set; }
+        public bool RequiresWorkbench { get; set; } = true;
+        public List<RecipeIngredientSpec> Ingredients { get; set; } = new List<RecipeIngredientSpec>();
+        public List<RecipeOutputSpec> SecondaryOutputs { get; set; } = new List<RecipeOutputSpec>();
+    }
+
+    public sealed class RepairRequirementEntry
+    {
+        public string TypeId { get; set; } = string.Empty;
+        public int Amount { get; set; }
+        public float DurabilityFraction { get; set; }
+
+        public RepairRequirementEntry Clone()
+        {
+            return new RepairRequirementEntry
+            {
+                TypeId = TypeId ?? string.Empty,
+                Amount = Amount,
+                DurabilityFraction = DurabilityFraction
+            };
+        }
+    }
+
+    public sealed class RepairQuote
+    {
+        public long CampaignRevision { get; set; }
+        public string TargetContainerKind { get; set; } = string.Empty;
+        public int TargetSlotIndex { get; set; } = -1;
+        public string TargetInstanceId { get; set; } = string.Empty;
+        public string TargetTypeId { get; set; } = string.Empty;
+        public float TargetMaxDurability { get; set; }
+        public bool InHideout { get; set; }
+        public int WorkbenchLevel { get; set; }
+        public float DiscountFraction { get; set; }
+        public List<RepairRequirementEntry> OriginalRequirements { get; set; } = new List<RepairRequirementEntry>();
+        public List<RepairRequirementEntry> EffectiveRequirements { get; set; } = new List<RepairRequirementEntry>();
+        public bool DiscountReducesCost { get; set; }
+        public bool UsesGeneratorPower { get; set; }
+        public int BaseFuelCost { get; set; }
+        public int ResolvedFuelCost { get; set; }
+        public bool CanExecute { get; set; }
+        public string RefusalReason { get; set; } = string.Empty;
+    }
+}
