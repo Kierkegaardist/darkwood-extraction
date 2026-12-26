@@ -235,7 +235,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     refusal = HideoutPower.Refusal(quote);
             }
             _cookText.color = output > 0 ? SovietUiStyle.Bone : SovietUiStyle.Ash;
-            _cookHint.text = refusal ?? "SPECIMENS CLOSEST TO SPOILING COOK FIRST. UP TO " + MaxBatch + " PER BATCH.";
+            _cookHint.text = refusal ?? "SPECIMENS COOK BEFORE BANKED RAW. UP TO " + MaxBatch + " PER BATCH.";
             _cookHint.color = refusal != null ? SovietUiStyle.BloodBright : SovietUiStyle.Ash;
             _cook.interactable = refusal == null;
         }

@@ -641,13 +641,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
     // ---- mushrooms & organic essence specimens --------------------------------------------
 
-    /// <summary>Specimens still spoil on raids, but stay fresh once brought back to the hideout.</summary>
+    /// <summary>Specimens never rot in extraction mode (raids or hideout).</summary>
     [HarmonyPatch(typeof(InvItemClass), "drainDurability", new[] { typeof(float) })]
     internal static class InvItemDrainDurabilityPatch
     {
         private static bool Prefix(InvItemClass __instance)
         {
-            return !(HideoutRules.Active && __instance != null && __instance.baseClass != null
+            return !(PluginServices.IsInExtractionMode && __instance != null && __instance.baseClass != null
                 && __instance.baseClass.rottenItem != null);
         }
     }
@@ -655,7 +655,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
     [HarmonyPatch(typeof(InvItemClass), "convertToRotten", new Type[0])]
     internal static class InvItemConvertToRottenPatch
     {
-        private static bool Prefix() { return !HideoutRules.Active; }
+        private static bool Prefix() { return !PluginServices.IsInExtractionMode; }
     }
 
     /// <summary>Eating raw mushrooms would spend XP on native skills instead of feeding the Essence Oven.</summary>
