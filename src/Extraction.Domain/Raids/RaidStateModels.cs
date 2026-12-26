@@ -81,7 +81,8 @@ namespace DarkwoodExtraction.Domain.Raids
         Repairing = 2,
         Constructing = 3,
         PlacingTrap = 4,
-        DisarmingTrap = 5
+        DisarmingTrap = 5,
+        Upgrading = 6
     }
 
     public sealed class SiegeHudSnapshot

@@ -133,6 +133,8 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.True(2 * Best("wood") + 5 * Best("nail") < 3 * Cheapest("wood") + 7 * Cheapest("nail"));
             Assert.True(2 * Best("junk") < Cheapest("beartrap"));
             Assert.True(2 * Best("junk") < Cheapest("chainTrap"));
+            Assert.True(Best("chainTrap") < Cheapest("beartrap")); // the scrap can be made into a chain trap
+            Assert.True(Best("chainTrap") < Cheapest("chainTrap"));
             Assert.True(Best("brokenGlass") < Cheapest("brokenGlass"));
 
             int Best(string typeId) => EconomyCalculator.GetBestSellPrice(Make.Item(typeId), _catalog);
@@ -152,7 +154,9 @@ namespace DarkwoodExtraction.Domain.Tests
         [InlineData("chainTrap")]
         public void DetectsProfitFromDisarmedTraps(string typeId)
         {
-            var scrap = 2 * EconomyCalculator.GetBestSellPrice(Make.Item("junk"), _catalog);
+            // Two scrap bring in more made into a chain trap (46) than sold as they are (24).
+            var scrap = EconomyCalculator.GetBestSellPrice(Make.Item("chainTrap"), _catalog);
+            Assert.Equal(46, scrap);
             var offer = _catalog.Merchants.Merchants.SelectMany(m => m.Offers).First(o => o.TypeId == typeId);
             offer.BuyPriceOverride = scrap + 1;
             Assert.DoesNotContain(Rules(), r => r == "TrapSalvage");

@@ -193,7 +193,25 @@ namespace DarkwoodExtraction.Domain.Services
             if (refusal != null)
                 return Decide(quote, refusal);
 
-            foreach (var ingredient in recipe.Ingredients)
+            AddMaterialDeltas(quote, recipe.Ingredients);
+            quote.Outputs.Add(new RecipeOutputSpec { TypeId = recipe.OutputTypeId, Amount = recipe.OutputAmount, InitialAmmo = recipe.InitialAmmo });
+            quote.Outputs.AddRange(Secondary(recipe).Select(o => new RecipeOutputSpec { TypeId = o.TypeId, Amount = o.Amount, InitialAmmo = o.InitialAmmo }));
+
+            if (!TryConsume(home, IngredientNeeds(recipe.Ingredients), out var missing))
+                return Decide(quote, $"Not enough {DisplayName(missing)} of your own.");
+
+            foreach (var output in quote.Outputs)
+            {
+                var item = new SerializedItem { TypeId = output.TypeId, Amount = output.Amount, Ammo = Math.Max(0, output.InitialAmmo) };
+                if (ProfileTransaction.Place(item, _catalog, home.PlayerInventory, home.Hotbar) > 0)
+                    return Decide(quote, $"There is no room for {DisplayName(output.TypeId)}.");
+            }
+            return Decide(quote, null);
+        }
+
+        private void AddMaterialDeltas(HideoutActionQuote quote, IEnumerable<RecipeIngredientSpec> ingredients)
+        {
+            foreach (var ingredient in ingredients)
             {
                 var partial = ingredient.DurabilityFraction < 1f;
                 quote.MaterialDeltas.Add(new HideoutMaterialDelta
@@ -204,22 +222,13 @@ namespace DarkwoodExtraction.Domain.Services
                     NativeDurabilityDelta = partial ? -ingredient.Amount * ingredient.DurabilityFraction * NominalDurability(ingredient.TypeId) : 0f
                 });
             }
-            quote.Outputs.Add(new RecipeOutputSpec { TypeId = recipe.OutputTypeId, Amount = recipe.OutputAmount, InitialAmmo = recipe.InitialAmmo });
-            quote.Outputs.AddRange(Secondary(recipe).Select(o => new RecipeOutputSpec { TypeId = o.TypeId, Amount = o.Amount, InitialAmmo = o.InitialAmmo }));
+        }
 
-            var needs = recipe.Ingredients.Select(i => i.DurabilityFraction < 1f
+        private static IEnumerable<Need> IngredientNeeds(IEnumerable<RecipeIngredientSpec> ingredients)
+        {
+            return ingredients.Select(i => i.DurabilityFraction < 1f
                 ? new Need(i.TypeId, 0, i.Amount * (double)i.DurabilityFraction, false)
                 : new Need(i.TypeId, i.Amount, 0, false));
-            if (!TryConsume(home, needs, out var missing))
-                return Decide(quote, $"Not enough {DisplayName(missing)} of your own.");
-
-            foreach (var output in quote.Outputs)
-            {
-                var item = new SerializedItem { TypeId = output.TypeId, Amount = output.Amount, Ammo = Math.Max(0, output.InitialAmmo) };
-                if (ProfileTransaction.Place(item, _catalog, home.PlayerInventory, home.Hotbar) > 0)
-                    return Decide(quote, $"There is no room for {DisplayName(output.TypeId)}.");
-            }
-            return Decide(quote, null);
         }
 
         private string RecipeRefusal(PoweredRecipeSpec recipe, int level)
@@ -289,6 +298,83 @@ namespace DarkwoodExtraction.Domain.Services
         private static List<RecipeOutputSpec> Secondary(PoweredRecipeSpec recipe)
         {
             return (recipe.SecondaryOutputs ?? new List<RecipeOutputSpec>()).Where(o => o != null).ToList();
+        }
+
+        // ---- powered weapon upgrades -----------------------------------------------------------
+
+        /// <summary>How many upgrades one melee weapon can carry at a workbench tier.</summary>
+        public static int GetMeleeUpgradeSlots(int workbenchLevel) => workbenchLevel >= 3 ? 2 : workbenchLevel >= 2 ? 1 : 0;
+
+        public HideoutActionQuote QuotePoweredWeaponUpgrade(CampaignProfile profile, HomeInventorySnapshot currentHome, PoweredWeaponUpgradeSpec upgrade)
+        {
+            return SimulateWeaponUpgrade(WithHideout(profile), currentHome, upgrade, out _);
+        }
+
+        public HideoutActionResult ExecutePoweredWeaponUpgrade(HomeInventorySnapshot currentHome, PoweredWeaponUpgradeSpec upgrade)
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = SimulateWeaponUpgrade(profile, currentHome, upgrade, out var home);
+            if (!quote.Allowed)
+                return Fail(quote, profile);
+
+            Locate(home, upgrade.Target, out var slot, out _);
+            var updated = profile.Clone();
+            GeneratorFuelService.Spend(updated, quote.ResolvedFuelCost);
+            return Commit(quote.Action, profile, updated, $"Upgraded {DisplayName(slot.Item.TypeId)}.", home);
+        }
+
+        /// <summary>Plays the whole upgrade through on a copy of the inventory, which is only valid if the quote is allowed.</summary>
+        private HideoutActionQuote SimulateWeaponUpgrade(CampaignProfile profile, HomeInventorySnapshot currentHome, PoweredWeaponUpgradeSpec upgrade, out HomeInventorySnapshot home)
+        {
+            home = CopyHome(profile, currentHome);
+            var quote = NewQuote(profile, HideoutActionKind.PoweredWeaponUpgrade, GeneratorFuelService.BaseWeaponUpgradeFuelCost);
+            var workbenchLevel = CapacityPlanResolver.Resolve(profile, _catalog).WorkbenchLevel;
+
+            SerializedSlot slot = null;
+            SerializedInventory container = null;
+            var refusal = BusyReason(profile)
+                ?? (home == null ? NoInventory : null)
+                ?? (IsWellFormed(upgrade) ? null : "That upgrade cannot be installed here.")
+                ?? (workbenchLevel < 2 ? "Weapon upgrades need workbench tier 2." : null)
+                ?? Locate(home, upgrade.Target, out slot, out container);
+            refusal = refusal
+                ?? UpgradeTargetRefusal(slot.Item, upgrade.UpgradeId, workbenchLevel)
+                ?? GeneratorFuelService.PowerRefusal(_fuelService, profile, quote.ResolvedFuelCost);
+            if (refusal != null)
+                return Decide(quote, refusal);
+
+            AddMaterialDeltas(quote, upgrade.Ingredients);
+
+            // Out of reach while the materials are taken, then back in the same slot.
+            container.Slots.Remove(slot);
+            if (!TryConsume(home, IngredientNeeds(upgrade.Ingredients), out var missing))
+                return Decide(quote, $"Not enough {DisplayName(missing)} of your own.");
+            slot.Item.UpgradeIds = slot.Item.UpgradeIds ?? new List<string>();
+            slot.Item.UpgradeIds.Add(upgrade.UpgradeId);
+            InventoryOperations.SetSlot(container, slot.Index, slot.Item);
+            return Decide(quote, null);
+        }
+
+        private bool IsWellFormed(PoweredWeaponUpgradeSpec upgrade)
+        {
+            return upgrade != null
+                && !string.IsNullOrEmpty(upgrade.UpgradeId)
+                && upgrade.Ingredients != null && upgrade.Ingredients.Count > 0
+                && upgrade.Ingredients.All(i => i != null && i.Amount > 0 && i.DurabilityFraction > 0f && _catalog.FindItem(i.TypeId) != null);
+        }
+
+        private string UpgradeTargetRefusal(SerializedItem item, string upgradeId, int workbenchLevel)
+        {
+            if (item.IsRecipe)
+                return "That cannot be upgraded.";
+            if (InventoryOperations.IsIssued(item))
+                return "Issued recovery gear cannot be upgraded.";
+            if (_catalog.FindItem(item.TypeId)?.IsMeleeWeapon != true)
+                return "Only melee weapons can be upgraded.";
+            var installed = item.UpgradeIds ?? new List<string>();
+            if (installed.Contains(upgradeId, StringComparer.Ordinal))
+                return "That upgrade is already installed.";
+            return installed.Count >= GetMeleeUpgradeSlots(workbenchLevel) ? "No upgrade slots left on this weapon." : null;
         }
 
         // ---- powered repairs -------------------------------------------------------------------

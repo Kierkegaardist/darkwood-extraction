@@ -27,13 +27,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private static readonly string[] CostNames =
         {
-            "RADIO CALL-IN", "TIER 2 CRAFT", "TIER 3 CRAFT", "DISCOUNTED REPAIR", "MED TREATMENT", "OVEN BATCH"
+            "RADIO CALL-IN", "TIER 2 CRAFT", "TIER 3 CRAFT", "DISCOUNTED REPAIR", "MED TREATMENT", "OVEN BATCH",
+            "WEAPON UPGRADE"
         };
 
         private static readonly int[] CostBases =
         {
             HideoutPower.RadioCost, HideoutPower.Tier2CraftCost, HideoutPower.Tier3CraftCost,
-            HideoutPower.RepairCost, HideoutPower.TreatmentCost, HideoutPower.OvenBatchCost
+            HideoutPower.RepairCost, HideoutPower.TreatmentCost, HideoutPower.OvenBatchCost,
+            HideoutPower.WeaponUpgradeCost
         };
 
         private readonly GameObject _root;
@@ -363,6 +365,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal const int RepairCost = 4;
         internal const int TreatmentCost = 5;
         internal const int OvenBatchCost = 10;
+        internal const int WeaponUpgradeCost = GeneratorFuelService.BaseWeaponUpgradeFuelCost;
 
         internal static int Fuel(CampaignProfile profile)
         {

@@ -124,14 +124,14 @@
     {
       "upgradeId": "workbench",
       "displayName": "WORKBENCH TIER",
-      "summary": "More crafting recipes and cheaper weapon repairs.",
+      "summary": "Craft traps, gear and weapons. Upgrade melee weapons. Cheaper repairs.",
       "minLevel": 1,
       "maxLevel": 3,
       "levels": [
         {
           "level": 2,
           "credits": 550,
-          "description": "Craft alcohol bandages and lockpicks. Repairs cost 15% less.",
+          "description": "Craft alcohol bandages, lockpicks, lanterns, shovels, simple guns. 1 melee upgrade slot. Repairs -15%.",
           "materials": [
             { "typeId": "wood", "amount": 4 },
             { "typeId": "nail", "amount": 10 },
@@ -143,7 +143,7 @@
         {
           "level": 3,
           "credits": 1200,
-          "description": "Craft molotovs. Repairs cost 30% less.",
+          "description": "Craft molotovs, axes, pistols, shotguns, hunting rifles. 2 melee upgrade slots. Repairs -30%.",
           "materials": [
             { "typeId": "toolbox", "amount": 1 },
             { "typeId": "firecraft_weaponParts", "amount": 1 },

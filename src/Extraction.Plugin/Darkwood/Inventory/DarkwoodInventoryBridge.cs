@@ -75,12 +75,11 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         /// </summary>
         private bool HasUnrelatedWork(Player player)
         {
-            if (player.upgradingItem)
-                return true;
             var active = 0;
             var unscoped = false;
             Count(InventoryCompletionKind.Crafting, player.crafting);
             Count(InventoryCompletionKind.Repairing, player.repairingItem);
+            Count(InventoryCompletionKind.Upgrading, player.upgradingItem);
             // Doors and windows are hammered without "constructing" ever being set.
             Count(InventoryCompletionKind.Constructing, player.constructing || player.wantToHammer || player.hammering);
             Count(InventoryCompletionKind.PlacingTrap, player.placingItem);

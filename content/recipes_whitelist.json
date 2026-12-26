@@ -99,6 +99,165 @@
         { "typeId": "matchstick", "amount": 1, "durabilityFraction": 1.0 }
       ],
       "secondaryOutputs": []
+    },
+    {
+      "outputTypeId": "brokenGlass",
+      "outputAmount": 1,
+      "requiresWorkbench": false,
+      "workbenchLevel": 0,
+      "ingredients": [
+        { "typeId": "bottle", "amount": 1, "durabilityFraction": 1.0 }
+      ],
+      "secondaryOutputs": []
+    },
+    {
+      "outputTypeId": "chainTrap",
+      "outputAmount": 1,
+      "requiresWorkbench": true,
+      "workbenchLevel": 1,
+      "ingredients": [
+        { "typeId": "junk", "amount": 2, "durabilityFraction": 1.0 }
+      ],
+      "secondaryOutputs": []
+    },
+    {
+      "outputTypeId": "beartrap",
+      "outputAmount": 1,
+      "requiresWorkbench": true,
+      "workbenchLevel": 1,
+      "ingredients": [
+        { "typeId": "junk", "amount": 3, "durabilityFraction": 1.0 }
+      ],
+      "secondaryOutputs": []
+    },
+    {
+      "outputTypeId": "weapon_pistol_01_pellet",
+      "outputAmount": 1,
+      "initialAmmo": 1,
+      "requiresWorkbench": true,
+      "workbenchLevel": 1,
+      "ingredients": [
+        { "typeId": "junk", "amount": 4, "durabilityFraction": 1.0 },
+        { "typeId": "wire", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "wood", "amount": 5, "durabilityFraction": 1.0 }
+      ],
+      "secondaryOutputs": []
+    },
+    {
+      "outputTypeId": "lantern",
+      "outputAmount": 1,
+      "requiresWorkbench": true,
+      "workbenchLevel": 2,
+      "ingredients": [
+        { "typeId": "gasoline", "amount": 1, "durabilityFraction": 0.2 },
+        { "typeId": "rag", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "bottle", "amount": 1, "durabilityFraction": 1.0 }
+      ],
+      "secondaryOutputs": []
+    },
+    {
+      "outputTypeId": "shovel",
+      "outputAmount": 1,
+      "requiresWorkbench": true,
+      "workbenchLevel": 2,
+      "ingredients": [
+        { "typeId": "shovel_edge", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "stick", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "tape", "amount": 1, "durabilityFraction": 1.0 }
+      ],
+      "secondaryOutputs": []
+    },
+    {
+      "outputTypeId": "weapon_rifle_01_pellet",
+      "outputAmount": 1,
+      "initialAmmo": 1,
+      "requiresWorkbench": true,
+      "workbenchLevel": 2,
+      "ingredients": [
+        { "typeId": "weapon_pistol_01_pellet", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "wire", "amount": 3, "durabilityFraction": 1.0 },
+        { "typeId": "wood", "amount": 20, "durabilityFraction": 1.0 },
+        { "typeId": "junk", "amount": 4, "durabilityFraction": 1.0 }
+      ],
+      "secondaryOutputs": []
+    },
+    {
+      "outputTypeId": "weapon_shotgun_03_singleShot",
+      "outputAmount": 1,
+      "initialAmmo": 1,
+      "requiresWorkbench": true,
+      "workbenchLevel": 2,
+      "ingredients": [
+        { "typeId": "firecraft_weaponParts", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "firecraft_longBarrel", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "tape", "amount": 1, "durabilityFraction": 1.0 }
+      ],
+      "secondaryOutputs": []
+    },
+    {
+      "outputTypeId": "axe",
+      "outputAmount": 1,
+      "requiresWorkbench": true,
+      "workbenchLevel": 3,
+      "ingredients": [
+        { "typeId": "axe_edge", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "stick", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "tape", "amount": 5, "durabilityFraction": 1.0 }
+      ],
+      "secondaryOutputs": []
+    },
+    {
+      "outputTypeId": "weapon_pistol_02_semi",
+      "outputAmount": 1,
+      "initialAmmo": 8,
+      "requiresWorkbench": true,
+      "workbenchLevel": 3,
+      "ingredients": [
+        { "typeId": "firecraft_weaponParts", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "firecraft_handgunFrame", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "tape", "amount": 1, "durabilityFraction": 1.0 }
+      ],
+      "secondaryOutputs": []
+    },
+    {
+      "outputTypeId": "weapon_shotgun_01_breakAction_Double",
+      "outputAmount": 1,
+      "initialAmmo": 2,
+      "requiresWorkbench": true,
+      "workbenchLevel": 3,
+      "ingredients": [
+        { "typeId": "firecraft_weaponParts", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "firecraft_longBarrel", "amount": 2, "durabilityFraction": 1.0 },
+        { "typeId": "tape", "amount": 2, "durabilityFraction": 1.0 }
+      ],
+      "secondaryOutputs": []
+    },
+    {
+      "outputTypeId": "weapon_shotgun_02_pumpAction",
+      "outputAmount": 1,
+      "initialAmmo": 8,
+      "requiresWorkbench": true,
+      "workbenchLevel": 3,
+      "ingredients": [
+        { "typeId": "firecraft_weaponParts", "amount": 3, "durabilityFraction": 1.0 },
+        { "typeId": "firecraft_longBarrel", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "tape", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "firecraft_tubularMagazine", "amount": 1, "durabilityFraction": 1.0 }
+      ],
+      "secondaryOutputs": []
+    },
+    {
+      "outputTypeId": "weapon_rifle_02_boltAction",
+      "outputAmount": 1,
+      "initialAmmo": 1,
+      "requiresWorkbench": true,
+      "workbenchLevel": 3,
+      "ingredients": [
+        { "typeId": "firecraft_weaponParts", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "firecraft_longBarrel", "amount": 1, "durabilityFraction": 1.0 },
+        { "typeId": "firecraft_boltHandle", "amount": 1, "durabilityFraction": 1.0 }
+      ],
+      "secondaryOutputs": []
     }
   ]
 }

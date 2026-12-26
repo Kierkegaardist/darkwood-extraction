@@ -20,7 +20,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         RepairFixture = 11,
         DismantleFortification = 12,
         PlaceTrap = 13,
-        DisarmTrap = 14
+        DisarmTrap = 14,
+        PoweredWeaponUpgrade = 15
     }
 
     public sealed class TrapPlacementRequest
@@ -169,6 +170,14 @@ namespace DarkwoodExtraction.Domain.Campaign
         public bool RequiresWorkbench { get; set; } = true;
         public List<RecipeIngredientSpec> Ingredients { get; set; } = new List<RecipeIngredientSpec>();
         public List<RecipeOutputSpec> SecondaryOutputs { get; set; } = new List<RecipeOutputSpec>();
+    }
+
+    public sealed class PoweredWeaponUpgradeSpec
+    {
+        public DarkwoodExtraction.Domain.Raids.NativeItemReference Target { get; set; }
+        public string UpgradeId { get; set; } = string.Empty;
+        public string UpgradeDisplayName { get; set; } = string.Empty;
+        public List<RecipeIngredientSpec> Ingredients { get; set; } = new List<RecipeIngredientSpec>();
     }
 
     public sealed class RepairRequirementEntry

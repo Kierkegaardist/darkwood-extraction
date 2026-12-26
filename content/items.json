@@ -14,7 +14,7 @@
     { "typeId": "weapon_shotgun_01_breakAction_Double", "displayName": "Double-Barrel Shotgun", "category": "firearm", "baseBuyPrice": 1150, "baseSellPrice": 540, "hasAmmo": true, "maxAmmo": 2, "ammoValueEach": 30, "nominalDurability": 100, "maxStack": 1, "sellable": true },
     { "typeId": "weapon_shotgun_02_pumpAction", "displayName": "Pump-Action Shotgun", "category": "firearm", "baseBuyPrice": 1850, "baseSellPrice": 820, "hasAmmo": true, "maxAmmo": 8, "ammoValueEach": 30, "nominalDurability": 100, "maxStack": 1, "sellable": true },
     { "typeId": "weapon_rifle_01_pellet", "displayName": "Pellet Rifle", "category": "firearm", "baseBuyPrice": 620, "baseSellPrice": 295, "hasAmmo": true, "maxAmmo": 1, "ammoValueEach": 13, "nominalDurability": 100, "maxStack": 1, "sellable": true },
-    { "typeId": "weapon_rifle_02_boltAction", "displayName": "Hunting Rifle", "category": "firearm", "baseBuyPrice": 2100, "baseSellPrice": 980, "hasAmmo": true, "maxAmmo": 5, "ammoValueEach": 38, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "weapon_rifle_02_boltAction", "displayName": "Hunting Rifle", "category": "firearm", "baseBuyPrice": 2100, "baseSellPrice": 980, "hasAmmo": true, "maxAmmo": 1, "ammoValueEach": 38, "nominalDurability": 100, "maxStack": 1, "sellable": true },
 
     { "typeId": "ammo_single_pellet", "displayName": "Pellet Round", "category": "ammo", "baseBuyPrice": 28, "baseSellPrice": 13, "ignoreDurabilityInValue": true, "maxStack": 50, "sellable": true },
     { "typeId": "ammo_single_shotgun", "displayName": "Shotgun Shell", "category": "ammo", "baseBuyPrice": 65, "baseSellPrice": 30, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
@@ -39,6 +39,9 @@
 
     { "typeId": "firecraft_handgunFrame", "displayName": "Handgun Frame", "category": "valuable", "baseBuyPrice": 620, "baseSellPrice": 320, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
     { "typeId": "firecraft_weaponParts", "displayName": "Weapon Parts", "category": "valuable", "baseBuyPrice": 460, "baseSellPrice": 235, "ignoreDurabilityInValue": true, "maxStack": 2, "sellable": true },
+    { "typeId": "firecraft_longBarrel", "displayName": "Weapon Barrel", "category": "valuable", "baseBuyPrice": 520, "baseSellPrice": 265, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "firecraft_tubularMagazine", "displayName": "Tubular Magazine", "category": "valuable", "baseBuyPrice": 580, "baseSellPrice": 295, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "firecraft_boltHandle", "displayName": "Rifle Bolt", "category": "valuable", "baseBuyPrice": 600, "baseSellPrice": 305, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
     { "typeId": "axe_edge", "displayName": "Axe Blade", "category": "valuable", "baseBuyPrice": 420, "baseSellPrice": 215, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
     { "typeId": "shovel_edge", "displayName": "Shovel Blade", "category": "valuable", "baseBuyPrice": 340, "baseSellPrice": 175, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
     { "typeId": "toolbox", "displayName": "Toolbox", "category": "valuable", "baseBuyPrice": 480, "baseSellPrice": 245, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
@@ -46,6 +49,7 @@
     { "typeId": "torch", "displayName": "Torch", "category": "light", "baseBuyPrice": 48, "baseSellPrice": 20, "nominalDurability": 100, "isMeleeWeapon": true, "maxStack": 1, "sellable": true },
     { "typeId": "flashlight", "displayName": "Flashlight", "category": "light", "baseBuyPrice": 220, "baseSellPrice": 105, "nominalDurability": 100, "maxStack": 1, "sellable": true },
     { "typeId": "flashlight_02", "displayName": "Military Flashlight", "category": "light", "baseBuyPrice": 520, "baseSellPrice": 260, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "lantern", "displayName": "Lantern", "category": "light", "baseBuyPrice": 120, "baseSellPrice": 44, "nominalDurability": 1200, "maxStack": 1, "sellable": true },
     { "typeId": "battery9v", "displayName": "9V Battery", "category": "light", "baseBuyPrice": 95, "baseSellPrice": 45, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
     { "typeId": "flare", "displayName": "Flare", "category": "light", "baseBuyPrice": 60, "baseSellPrice": 26, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
 

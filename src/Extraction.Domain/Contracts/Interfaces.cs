@@ -405,6 +405,7 @@ namespace DarkwoodExtraction.Domain.Contracts
         HideoutActionQuote QuoteRadioCallIn(CampaignProfile profile, string merchantId);
         HideoutActionQuote QuotePoweredCraft(CampaignProfile profile, HomeInventorySnapshot currentHome, PoweredRecipeSpec recipe);
         RepairQuote QuoteRepair(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference target, IReadOnlyList<RepairRequirementEntry> originalRequirements, float targetMaxDurability, bool inHideout);
+        HideoutActionQuote QuotePoweredWeaponUpgrade(CampaignProfile profile, HomeInventorySnapshot currentHome, PoweredWeaponUpgradeSpec upgrade);
         HideoutActionQuote QuotePrepareEmergencyTreatment(CampaignProfile profile);
         HideoutActionQuote QuoteCookEssenceBatch(CampaignProfile profile);
         HideoutActionQuote QuoteUnlockPerk(CampaignProfile profile, string branchId, int rank);
@@ -420,6 +421,7 @@ namespace DarkwoodExtraction.Domain.Contracts
         HideoutActionResult CallMerchant(string merchantId);
         HideoutActionResult ExecutePoweredCraft(HomeInventorySnapshot currentHome, PoweredRecipeSpec recipe);
         HideoutActionResult ExecutePoweredRepair(HomeInventorySnapshot currentHome, RepairQuote quote);
+        HideoutActionResult ExecutePoweredWeaponUpgrade(HomeInventorySnapshot currentHome, PoweredWeaponUpgradeSpec upgrade);
         HideoutActionResult PrepareEmergencyTreatment();
         HideoutActionResult CookEssenceBatch();
         HideoutActionResult UnlockPerk(string branchId, int rank);

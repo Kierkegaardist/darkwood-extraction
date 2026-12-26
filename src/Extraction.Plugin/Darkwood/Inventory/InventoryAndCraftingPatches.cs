@@ -78,14 +78,14 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             var entries = PluginServices.Catalog.Recipes.Recipes.Where(r => r.OutputTypeId == output.type
                 && (atWorkbench || !r.RequiresWorkbench)
                 && r.WorkbenchLevel <= level).ToList();
-            return entries.Count > 0 && IsEconomicallySafe(output.type, recipe, entries, level);
+            return entries.Count > 0 && IsEconomicallySafe(output, recipe, entries, level);
         }
 
         /// <summary>
         /// The economy was validated against the whitelist's ingredients, but the game crafts with its own. A
         /// native recipe that differs is only accepted if it loses money even when every merchant is trading at once.
         /// </summary>
-        private static bool IsEconomicallySafe(string type, CraftingRecipes.Recipe recipe, List<RecipeWhitelistEntry> entries, int level)
+        private static bool IsEconomicallySafe(InvItem output, CraftingRecipes.Recipe recipe, List<RecipeWhitelistEntry> entries, int level)
         {
             if (!ReferenceEquals(_judgedCatalog, PluginServices.Catalog) || _judgedLevel != level)
             {
@@ -96,7 +96,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             if (Verdicts.TryGetValue(recipe, out var safe))
                 return safe;
 
-            var native = Describe(type, recipe);
+            var native = Describe(output, recipe);
             if (entries.Any(e => Signature(e) == Signature(native)))
             {
                 safe = true;
@@ -111,26 +111,33 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             return Verdicts[recipe] = safe;
         }
 
-        private static RecipeWhitelistEntry Describe(string type, CraftingRecipes.Recipe recipe)
+        private static RecipeWhitelistEntry Describe(InvItem output, CraftingRecipes.Recipe recipe)
         {
             return new RecipeWhitelistEntry
             {
-                OutputTypeId = type,
+                OutputTypeId = output.type,
                 OutputAmount = Math.Max(1, recipe.produceAmount),
-                Ingredients = recipe.requirements.Where(r => r?.item != null).Select(r =>
-                {
-                    // Native durability costs are in whole items: 1.5 uses up one and a half.
-                    var amount = r.durabilityAmount > 0f ? Mathf.CeilToInt(r.durabilityAmount) : r.amount;
-                    return new RecipeIngredientSpec
-                    {
-                        TypeId = r.item.type,
-                        Amount = amount,
-                        DurabilityFraction = r.durabilityAmount > 0f ? r.durabilityAmount / amount : 1f
-                    };
-                }).ToList(),
+                // As in CraftingRecipes.doCraft, crafted firearms come loaded.
+                InitialAmmo = output.hasAmmo ? output.clipSize : 0,
+                Ingredients = DescribeIngredients(recipe.requirements),
                 SecondaryOutputs = recipe.additionalItemsProduced.Where(a => a?.item != null)
                     .Select(a => new RecipeOutputSpec { TypeId = a.item.type, Amount = a.amount }).ToList()
             };
+        }
+
+        public static List<RecipeIngredientSpec> DescribeIngredients(IEnumerable<CraftingRequirement> requirements)
+        {
+            return requirements.Where(r => r?.item != null).Select(r =>
+            {
+                // Native durability costs are in whole items: 1.5 uses up one and a half.
+                var amount = r.durabilityAmount > 0f ? Mathf.CeilToInt(r.durabilityAmount) : r.amount;
+                return new RecipeIngredientSpec
+                {
+                    TypeId = r.item.type,
+                    Amount = amount,
+                    DurabilityFraction = r.durabilityAmount > 0f ? r.durabilityAmount / amount : 1f
+                };
+            }).ToList();
         }
 
         /// <summary>
@@ -140,7 +147,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         public static PoweredRecipeSpec BuildSpec(CraftingRecipes recipes, CraftingRecipes.Recipe recipe)
         {
             var output = recipes.GetComponent<InvItem>();
-            var native = Describe(output.type, recipe);
+            var native = Describe(output, recipe);
             var signature = Signature(native);
             var listed = PluginServices.Catalog.Recipes.Recipes.Where(r => r.OutputTypeId == output.type).ToList();
             var exact = listed.Where(r => Signature(r) == signature).ToList();
@@ -149,8 +156,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             {
                 OutputTypeId = native.OutputTypeId,
                 OutputAmount = native.OutputAmount,
-                // As in CraftingRecipes.doCraft, crafted firearms come loaded.
-                InitialAmmo = exact.Count > 0 ? exact[0].InitialAmmo : output.hasAmmo ? output.clipSize : 0,
+                InitialAmmo = exact.Count > 0 ? exact[0].InitialAmmo : native.InitialAmmo,
                 RecipeIndex = recipes.recipes.IndexOf(recipe),
                 WorkbenchLevel = candidates.Count > 0 ? candidates.Min(r => r.WorkbenchLevel) : 0,
                 RequiresWorkbench = candidates.Count == 0 || candidates.Any(r => r.RequiresWorkbench),
@@ -247,13 +253,15 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
     // ---- generator power -------------------------------------------------------------------
 
     /// <summary>
-    /// Crafts and repairs that burn generator fuel. The campaign commits items and fuel in one write and the live
+    /// Crafts, repairs and weapon upgrades that burn generator fuel. The campaign commits items and fuel in one write and the live
     /// inventory is then redrawn from it, so the native code must not run for them as well.
     /// </summary>
     internal static class PoweredWorkbench
     {
         private const int FirstPoweredLevel = 2;
         private const string NeedsHideout = "Tier 2/3 crafting requires the powered hideout workbench.";
+        private const string UpgradeNeedsHideout = "Melee upgrades require the powered hideout workbench.";
+        private const string CannotUpgrade = "That cannot be upgraded.";
         private const string Unavailable = "The powered workbench is unavailable right now.";
 
         /// <summary>False in raids, and until the hideout action service is running.</summary>
@@ -322,11 +330,60 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             if (done)
                 HideoutTransaction.Try("finishing a repair", () => AudioController.Play("UI_placeItem"));
         }
+
+        /// <summary>Checked before the progress bar starts, so that nobody waits for an upgrade that must fail.</summary>
+        public static bool CanStartUpgrade(InvItemClass item, ItemUpgrade upgrade)
+        {
+            return MayUpgrade(item, upgrade) && HideoutTransaction.CanStart(home =>
+                PluginServices.HideoutActions.QuotePoweredWeaponUpgrade(PluginServices.CampaignStore.Current, home, BuildUpgradeSpec(item, upgrade)));
+        }
+
+        public static void Upgrade(InvItemClass item, ItemUpgrade upgrade)
+        {
+            if (!MayUpgrade(item, upgrade))
+                return;
+            // Closed first: redrawing the inventory replaces the item that the menu still points to.
+            HideoutTransaction.Try("closing the upgrade menu", () =>
+            {
+                var menu = UI.Instance != null ? UI.Instance.upgradeItemMenu : null;
+                if (menu != null && menu.opened)
+                    menu.close();
+            });
+            var done = HideoutTransaction.Complete(InventoryCompletionKind.Upgrading, home =>
+                PluginServices.HideoutActions.ExecutePoweredWeaponUpgrade(home, BuildUpgradeSpec(item, upgrade)));
+            if (done)
+                HideoutTransaction.Try("finishing a weapon upgrade", () => AudioController.Play("UI_craftItem"));
+        }
+
+        private static bool MayUpgrade(InvItemClass item, ItemUpgrade upgrade)
+        {
+            if (HideoutRules.RefuseWhileSealed())
+                return false;
+            if (!PluginServices.IsInExtractionHideout)
+                return HideoutTransaction.Refuse(UpgradeNeedsHideout);
+            if (!Available)
+                return HideoutTransaction.Refuse(Unavailable);
+            if (InvItemClass.isNull(item) || upgrade == null)
+                return HideoutTransaction.Refuse(CannotUpgrade);
+            return !ProvenanceTracker.IsIssued(item) || HideoutTransaction.Refuse(ItemUpgradePolicy.IssuedRefusal);
+        }
+
+        /// <summary>Call it right after the capture, so that the target is where the captured inventory has it.</summary>
+        private static PoweredWeaponUpgradeSpec BuildUpgradeSpec(InvItemClass item, ItemUpgrade upgrade)
+        {
+            return new PoweredWeaponUpgradeSpec
+            {
+                Target = (PluginServices.InventoryBridge as DarkwoodInventoryBridge)?.FindReference(item),
+                UpgradeId = upgrade.name,
+                UpgradeDisplayName = Language.Get(upgrade.name, "Modifiers"),
+                Ingredients = CraftingPolicy.DescribeIngredients(upgrade.requirements)
+            };
+        }
     }
 
     /// <summary>
     /// One campaign action on the live hideout inventory: capture, commit, redraw from the save. Used by powered
-    /// crafts and repairs, fortifications and traps.
+    /// crafts, repairs and weapon upgrades, fortifications and traps.
     /// </summary>
     internal static class HideoutTransaction
     {
@@ -858,7 +915,12 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         /// <summary>Compares owned items with the costs as they stand, counted the way the native code counts them.</summary>
         public static bool CoversCosts(RepairRequirements repair)
         {
-            foreach (var requirement in repair.requirements)
+            return CoversCosts(repair.requirements);
+        }
+
+        public static bool CoversCosts(IEnumerable<CraftingRequirement> requirements)
+        {
+            foreach (var requirement in requirements)
             {
                 if (requirement?.item == null)
                     continue;
@@ -885,6 +947,17 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         private static float Fraction(InvItemClass item)
         {
             return item.durability / Math.Max(0.0001f, item.baseClass.maxDurability);
+        }
+    }
+
+    internal static class ItemUpgradePolicy
+    {
+        public const string IssuedRefusal = "Issued recovery gear cannot be upgraded.";
+
+        /// <summary>True when owned items alone cover the upgrade. Reads the live inventory, not the native "met" flags.</summary>
+        public static bool HasOwnedMaterials(ItemUpgrade upgrade)
+        {
+            return upgrade != null && upgrade.requirements != null && RepairPolicy.CoversCosts(upgrade.requirements);
         }
     }
 
@@ -1028,7 +1101,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         {
             if (!CraftingPolicy.Enforced)
                 return;
-            __instance.itemUpgradeSlots = 0;
+            __instance.itemUpgradeSlots = HideoutActionService.GetMeleeUpgradeSlots(CraftingPolicy.CurrentPlan.WorkbenchLevel);
             var button = InventoryController.Instance.upgradeWorkbenchBtn;
             if (button == null)
                 return;
@@ -1091,16 +1164,64 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         }
     }
 
-    /// <summary>Weapon upgrades are outside milestone 1. Repairs do not come through here and keep working.</summary>
+    // ---- weapon upgrades -------------------------------------------------------------------
+
+    /// <summary>Opens the upgrade menu. Repairs do not come through here.</summary>
     [HarmonyPatch(typeof(InvItemClass), "tryToUpgrade", new Type[0])]
     internal static class TryToUpgradePatch
     {
-        private static bool Prefix()
+        private static bool Prefix(InvItemClass __instance)
         {
             if (!CraftingPolicy.Enforced)
                 return true;
-            Player.Instance.displayMessage("Weapon upgrades are not available.");
-            return false;
+            if (HideoutRules.RefuseWhileSealed())
+                return false;
+            if (!PluginServices.IsInExtractionHideout)
+                return HideoutTransaction.Refuse("Melee upgrades require the hideout workbench.");
+            if (CraftingPolicy.CurrentPlan.WorkbenchLevel < 2)
+                return HideoutTransaction.Refuse("Weapon upgrades need workbench tier 2.");
+            return !ProvenanceTracker.IsIssued(__instance) || HideoutTransaction.Refuse(ItemUpgradePolicy.IssuedRefusal);
+        }
+    }
+
+    /// <summary>Colours the weapons in upgrade mode. The native slot count follows another workbench scale.</summary>
+    [HarmonyPatch(typeof(InvItemClass), "isUpgradeAvailable", new Type[0])]
+    internal static class InvItemClassIsUpgradeAvailablePatch
+    {
+        private static void Postfix(InvItemClass __instance, ref bool __result)
+        {
+            if (CraftingPolicy.Enforced)
+                __result = IsAvailable(__instance);
+        }
+
+        private static bool IsAvailable(InvItemClass item)
+        {
+            if (!PluginServices.IsInExtractionHideout || HideoutRules.IsSiegeLocked() || ProvenanceTracker.IsIssued(item)
+                || item.baseClass == null || item.baseClass.upgrades == null)
+                return false;
+            var slots = HideoutActionService.GetMeleeUpgradeSlots(CraftingPolicy.CurrentPlan.WorkbenchLevel);
+            return slots > 0 && item.upgrades.Count < slots
+                && item.baseClass.upgrades.Any(u => u != null && !item.hasUpgrade(u) && ItemUpgradePolicy.HasOwnedMaterials(u));
+        }
+    }
+
+    [HarmonyPatch(typeof(ItemUpgrade), "requirementsMet", new Type[0])]
+    internal static class ItemUpgradeRequirementsMetPatch
+    {
+        private static void Postfix(ItemUpgrade __instance, ref bool __result)
+        {
+            if (__result && PluginServices.IsInExtractionMode)
+                __result = ItemUpgradePolicy.HasOwnedMaterials(__instance);
+        }
+    }
+
+    /// <summary>The bar's end is handled by PlayerProgressBarCompletedPatch.</summary>
+    [HarmonyPatch(typeof(UpgradeItemBtn), "tryToCraft", new Type[0])]
+    internal static class UpgradeItemBtnTryToCraftPatch
+    {
+        private static bool Prefix(UpgradeItemBtn __instance)
+        {
+            return !CraftingPolicy.Enforced || PoweredWorkbench.CanStartUpgrade(__instance.invItem, __instance.itemUpgrade);
         }
     }
 }

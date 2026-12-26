@@ -22,7 +22,8 @@
         { "typeId": "ammo_single_pellet", "weight": 4, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "matchstick", "weight": 11, "minAmount": 1, "maxAmount": 3 },
         { "typeId": "junk", "weight": 8, "minAmount": 1, "maxAmount": 2 },
-        { "typeId": "brokenGlass", "weight": 5, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "brokenGlass", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "stick", "weight": 8, "minAmount": 1, "maxAmount": 2 }
       ]
     },
     {
@@ -42,7 +43,8 @@
         { "typeId": "ammo_single_shotgun", "weight": 6, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "knife", "weight": 5, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
         { "typeId": "beartrap", "weight": 4, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "chainTrap", "weight": 4, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "chainTrap", "weight": 4, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "lantern", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.9 }
       ]
     },
     {
@@ -69,7 +71,8 @@
         { "typeId": "ammo_single_shotgun", "weight": 3, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "matchstick", "weight": 11, "minAmount": 1, "maxAmount": 3 },
         { "typeId": "junk", "weight": 8, "minAmount": 1, "maxAmount": 2 },
-        { "typeId": "brokenGlass", "weight": 5, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "brokenGlass", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "stick", "weight": 8, "minAmount": 1, "maxAmount": 2 }
       ]
     },
     {
@@ -92,7 +95,9 @@
         { "typeId": "weapon_shotgun_03_singleShot", "weight": 3, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 1, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.8 },
         { "typeId": "shovel", "weight": 5, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.85 },
         { "typeId": "beartrap", "weight": 5, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "chainTrap", "weight": 5, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "chainTrap", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "lantern", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.9 },
+        { "typeId": "firecraft_longBarrel", "weight": 9, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -113,7 +118,8 @@
         { "typeId": "ammo_single_mediumCal", "weight": 6, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "matchstick", "weight": 11, "minAmount": 1, "maxAmount": 3 },
         { "typeId": "junk", "weight": 8, "minAmount": 1, "maxAmount": 2 },
-        { "typeId": "brokenGlass", "weight": 5, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "brokenGlass", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "firecraft_longBarrel", "weight": 7, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -133,7 +139,10 @@
         { "typeId": "ammo_clip_smallCal", "weight": 6, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "weapon_shotgun_01_breakAction_Double", "weight": 5, "minAmount": 1, "maxAmount": 1, "minAmmo": 1, "maxAmmo": 2, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
         { "typeId": "weapon_pistol_02_semi", "weight": 4, "minAmount": 1, "maxAmount": 1, "minAmmo": 2, "maxAmmo": 6, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.9 },
-        { "typeId": "axe", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 }
+        { "typeId": "axe", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
+        { "typeId": "firecraft_longBarrel", "weight": 12, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "firecraft_tubularMagazine", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "firecraft_boltHandle", "weight": 8, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -149,7 +158,10 @@
         { "typeId": "pills_02", "weight": 12, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "flashlight_02", "weight": 8, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.6, "maxDurabilityFraction": 1.0 },
         { "typeId": "weapon_shotgun_01_breakAction_Double", "weight": 6, "minAmount": 1, "maxAmount": 1, "minAmmo": 1, "maxAmmo": 2, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.9 },
-        { "typeId": "axe", "weight": 7, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 }
+        { "typeId": "axe", "weight": 7, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
+        { "typeId": "firecraft_longBarrel", "weight": 12, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "firecraft_tubularMagazine", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "firecraft_boltHandle", "weight": 8, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -196,7 +208,10 @@
         { "typeId": "pills_02", "weight": 14, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "weapon_shotgun_01_breakAction_Double", "weight": 8, "minAmount": 1, "maxAmount": 1, "minAmmo": 2, "maxAmmo": 2, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 0.95 },
         { "typeId": "weapon_pistol_02_semi", "weight": 7, "minAmount": 1, "maxAmount": 1, "minAmmo": 4, "maxAmmo": 8, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 0.95 },
-        { "typeId": "axe", "weight": 9, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 0.95 }
+        { "typeId": "axe", "weight": 9, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 0.95 },
+        { "typeId": "firecraft_longBarrel", "weight": 12, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "firecraft_tubularMagazine", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "firecraft_boltHandle", "weight": 8, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -239,7 +254,7 @@
         { "typeId": "weapon_shotgun_01_breakAction_Double", "weight": 14, "minAmount": 1, "maxAmount": 1, "minAmmo": 1, "maxAmmo": 2, "minDurabilityFraction": 0.75, "maxDurabilityFraction": 1.0 },
         { "typeId": "weapon_pistol_02_semi", "weight": 12, "minAmount": 1, "maxAmount": 1, "minAmmo": 4, "maxAmmo": 8, "minDurabilityFraction": 0.75, "maxDurabilityFraction": 1.0 },
         { "typeId": "weapon_shotgun_02_pumpAction", "weight": 6, "minAmount": 1, "maxAmount": 1, "minAmmo": 2, "maxAmmo": 6, "minDurabilityFraction": 0.6, "maxDurabilityFraction": 0.95 },
-        { "typeId": "weapon_rifle_02_boltAction", "weight": 6, "minAmount": 1, "maxAmount": 1, "minAmmo": 1, "maxAmmo": 5, "minDurabilityFraction": 0.6, "maxDurabilityFraction": 0.95 },
+        { "typeId": "weapon_rifle_02_boltAction", "weight": 6, "minAmount": 1, "maxAmount": 1, "minAmmo": 1, "maxAmmo": 1, "minDurabilityFraction": 0.6, "maxDurabilityFraction": 0.95 },
         { "typeId": "firecraft_weaponParts", "weight": 20, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "toolbox", "weight": 12, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "axe", "weight": 10, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.75, "maxDurabilityFraction": 1.0 },
@@ -247,7 +262,10 @@
         { "typeId": "ammo_clip_smallCal", "weight": 12, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "ammo_single_shotgun", "weight": 14, "minAmount": 3, "maxAmount": 6 },
         { "typeId": "ammo_single_mediumCal", "weight": 14, "minAmount": 3, "maxAmount": 5 },
-        { "typeId": "pills_02", "weight": 12, "minAmount": 2, "maxAmount": 3 }
+        { "typeId": "pills_02", "weight": 12, "minAmount": 2, "maxAmount": 3 },
+        { "typeId": "firecraft_longBarrel", "weight": 12, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "firecraft_tubularMagazine", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "firecraft_boltHandle", "weight": 8, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -289,7 +307,8 @@
         { "typeId": "flashlight_02", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
         { "typeId": "beartrap", "weight": 8, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "shovel", "weight": 7, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
-        { "typeId": "weapon_shotgun_03_singleShot", "weight": 5, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.85 }
+        { "typeId": "weapon_shotgun_03_singleShot", "weight": 5, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.85 },
+        { "typeId": "firecraft_longBarrel", "weight": 9, "minAmount": 1, "maxAmount": 1 }
       ]
     }
   ]

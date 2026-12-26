@@ -209,7 +209,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.False(EconomyCalculator.ValidateNativeRecipeMarket("torch", 1, 0, new[] { In("wood") },
                 new[] { new RecipeOutputSpec { TypeId = "toolbox" } }, _catalog));
             Assert.False(Native("rag", 3, In("bandages")));                         // a bandage is made of two rags
-            Assert.Equal(8, _catalog.Recipes.Recipes.Count);                        // judging changes nothing
+            Assert.Equal(21, _catalog.Recipes.Recipes.Count);                       // judging changes nothing
         }
 
         [Fact]

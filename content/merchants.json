@@ -71,6 +71,7 @@
       "offers": [
         { "typeId": "wood", "minStanding": 0, "bundleAmount": 1, "note": "Boards" },
         { "typeId": "woodLog", "minStanding": 0, "bundleAmount": 1, "note": "Heavy log" },
+        { "typeId": "stick", "minStanding": 0, "bundleAmount": 1, "note": "Wooden handle" },
         { "typeId": "nail", "minStanding": 0, "bundleAmount": 2, "buyPriceOverride": 20, "note": "2 nails" },
         { "typeId": "rag", "minStanding": 0, "bundleAmount": 1, "note": "Old rags" },
         { "typeId": "fabric", "minStanding": 0, "bundleAmount": 1, "note": "Heavy fabric" },
