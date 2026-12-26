@@ -43,9 +43,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const float AlertPollSeconds = 0.5f;
 
         private const int BannerNone = 0;
-        private const int BannerUnderAttack = 1;
+        private const int BannerUnderAttack = SiegeAlertSeverity.UnderAttack; // 1
         private const int BannerWave = 2; // also power and the start of the siege
-        private const int BannerBreach = 3;
+        private const int BannerBarricadeDown = SiegeAlertSeverity.BarricadeDown; // 3
+        private const int BannerBreach = SiegeAlertSeverity.Breach; // 4
 
         private const int MorningMinute = 540;
         // Still day for Core.isDay (night starts at 1100), so no native night logic wakes up.
@@ -792,9 +793,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Guard("siege alerts", () =>
             {
                 var fortifications = PluginServices.Fortifications;
-                if (fortifications == null || !fortifications.PollSiegeAlerts(out var alert, out var isBreach))
+                if (fortifications == null || !fortifications.PollSiegeAlerts(out var alert, out var severity))
                     return;
-                ShowBanner(alert, isBreach ? BannerBreach : BannerUnderAttack);
+                bool isBreach = severity >= BannerBreach;
+                ShowBanner(alert, isBreach ? BannerBreach : severity >= BannerBarricadeDown ? BannerBarricadeDown : BannerUnderAttack);
                 var player = Player.Instance;
                 if (isBreach && player != null)
                     RaidWorldUtil.PlayFirstValid(player.transform.position, 1f, "megaphone_start_1", "hammer_barricade");

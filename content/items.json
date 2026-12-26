@@ -67,6 +67,26 @@
     { "typeId": "junk", "displayName": "Scrap Metal", "category": "material", "baseBuyPrice": 26, "baseSellPrice": 11, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
     { "typeId": "beartrap", "displayName": "Bear Trap", "category": "utility", "baseBuyPrice": 115, "baseSellPrice": 52, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
     { "typeId": "chainTrap", "displayName": "Chain Trap", "category": "utility", "baseBuyPrice": 90, "baseSellPrice": 40, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
-    { "typeId": "brokenGlass", "displayName": "Broken Glass", "category": "utility", "baseBuyPrice": 28, "baseSellPrice": 12, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true }
+    { "typeId": "brokenGlass", "displayName": "Broken Glass", "category": "utility", "baseBuyPrice": 28, "baseSellPrice": 12, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+
+    { "typeId": "scalpel", "displayName": "Broken Scalpel", "category": "valuable", "baseBuyPrice": 1300, "baseSellPrice": 680, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "ring_wedding", "displayName": "Gold Wedding Ring", "category": "valuable", "baseBuyPrice": 720, "baseSellPrice": 380, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "stone_weird_01", "displayName": "Weird Stone", "category": "valuable", "baseBuyPrice": 560, "baseSellPrice": 295, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "toy_rocket", "displayName": "Tin Rocket", "category": "valuable", "baseBuyPrice": 480, "baseSellPrice": 250, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "old_medical_bag", "displayName": "Field Doctor's Case", "category": "valuable", "baseBuyPrice": 380, "baseSellPrice": 195, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "ring_wedding_babahunter", "displayName": "Silver Band", "category": "valuable", "baseBuyPrice": 260, "baseSellPrice": 135, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "pigHead", "displayName": "Trophy Pig Head", "category": "valuable", "baseBuyPrice": 190, "baseSellPrice": 95, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "chitin", "displayName": "Chitin Shell", "category": "valuable", "baseBuyPrice": 110, "baseSellPrice": 56, "ignoreDurabilityInValue": true, "maxStack": 3, "sellable": true },
+
+    { "typeId": "pitchfork", "displayName": "Pitchfork", "category": "melee", "baseBuyPrice": 440, "baseSellPrice": 210, "nominalDurability": 1000, "isMeleeWeapon": true, "maxStack": 1, "sellable": true },
+    { "typeId": "sickle", "displayName": "Sickle", "category": "melee", "baseBuyPrice": 380, "baseSellPrice": 185, "nominalDurability": 800, "isMeleeWeapon": true, "maxStack": 1, "sellable": true },
+    { "typeId": "weapon_submachine_01_full", "displayName": "Submachine Gun", "category": "firearm", "baseBuyPrice": 2600, "baseSellPrice": 1220, "hasAmmo": true, "maxAmmo": 20, "ammoValueEach": 10, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "weapon_assault_01_burst", "displayName": "Assault Rifle", "category": "firearm", "baseBuyPrice": 3200, "baseSellPrice": 1500, "hasAmmo": true, "maxAmmo": 20, "ammoValueEach": 14, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "gasBomb", "displayName": "Gas Bottle", "category": "utility", "baseBuyPrice": 220, "baseSellPrice": 100, "ignoreDurabilityInValue": true, "maxStack": 3, "sellable": true },
+
+    { "typeId": "antidote_poison", "displayName": "Antidote", "category": "medical", "baseBuyPrice": 95, "baseSellPrice": 44, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
+    { "typeId": "soup_01", "displayName": "Jar of Meat", "category": "medical", "baseBuyPrice": 260, "baseSellPrice": 125, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "bread", "displayName": "Stale Bread", "category": "medical", "baseBuyPrice": 65, "baseSellPrice": 30, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+    { "typeId": "armor_light", "displayName": "Padded Vest", "category": "utility", "baseBuyPrice": 540, "baseSellPrice": 250, "ignoreDurabilityInValue": false, "nominalDurability": 100, "maxStack": 1, "sellable": true }
   ]
 }

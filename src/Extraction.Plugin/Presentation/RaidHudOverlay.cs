@@ -738,10 +738,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             SovietUiStyle.SetProgress(_signalBar, snapshot.ExtractionProgress01);
             _signalText.text = IsShortcutSignal(snapshot)
-                ? "FLARE BEACON \u2014 " + Mathf.CeilToInt(Mathf.Max(0f, snapshot.ExtractionRemainingSeconds)) + "s \u2014 LOUD"
+                ? ShortcutSignalName() + " \u2014 " + Mathf.CeilToInt(Mathf.Max(0f, snapshot.ExtractionRemainingSeconds)) + "s \u2014 LOUD"
                 : "RADIO \u2014 HOLD POSITION " + snapshot.ExtractionRemainingSeconds.ToString("0.0") + "s";
             float pulse = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 7f);
             _signalRule.color = SovietUiStyle.Alpha(SovietUiStyle.BloodBright, pulse);
+        }
+
+        private static string ShortcutSignalName()
+        {
+            return string.Equals(PluginServices.Extracts?.ActiveShortcutItem, "gasoline", System.StringComparison.OrdinalIgnoreCase)
+                ? "GASOLINE FIRE"
+                : "FLARE BEACON";
         }
 
         private static bool IsShortcutSignal(RaidHudSnapshot snapshot)

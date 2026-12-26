@@ -23,9 +23,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float Inner = Width - 48f;
         private const float StripGap = 10f;
         private const int ContractLines = 3;
-        private const float KitTop = 190f;
-        private const float KitHeight = 336f;
-        private const float KitHeightUnderSiege = 276f;
+        private const float KitTop = 230f;
+        private const float KitHeight = 296f;
+        private const float KitHeightUnderSiege = 236f;
+        private const int NoSlot = -1;
+        private const int MissingItemsShown = 4;
         private const string ForestLocked = "HIDEOUT UNDER THREAT \u2014 DEFEND FIRST";
 
         private sealed class SectorCard
@@ -64,6 +66,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly UButton _defend;
         private string _sectorId;
         private bool _siegePending;
+        private readonly UButton[] _presetEquip = new UButton[CampaignProfile.LoadoutPresetSlots];
+        private readonly UButton[] _presetSave = new UButton[CampaignProfile.LoadoutPresetSlots];
+        /// <summary>The preset whose next EQUIP click accepts missing items.</summary>
+        private int _partialSlot = NoSlot;
 
         internal DeployBriefingPanel(Transform parent, Action onClose)
         {
@@ -109,6 +115,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var heading = SovietUiStyle.CreateHeading("KitHeading", card, "CARRIED GEAR \u2014 LOST ON DEATH", 14, SovietUiStyle.BloodBright, TextAnchor.UpperLeft);
             SovietUiStyle.FitText(heading, 11);
             SovietUiStyle.TopLeft(heading.rectTransform, 556f, 162f, 680f, 24f);
+            const float presetGap = 10f;
+            const float presetSaveWidth = 54f;
+            float presetWidth = (680f - presetGap * (_presetEquip.Length - 1)) / _presetEquip.Length;
+            for (int i = 0; i < _presetEquip.Length; i++)
+            {
+                int slot = i;
+                float x = 556f + i * (presetWidth + presetGap);
+                _presetEquip[i] = SovietUiStyle.CreateButton("PresetEquip" + i, card, string.Empty, 13, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => OnEquipPreset(slot));
+                SovietUiStyle.TopLeft((RectTransform)_presetEquip[i].transform, x, 190f, presetWidth - presetSaveWidth - 4f, 36f);
+                _presetSave[i] = SovietUiStyle.CreateButton("PresetSave" + i, card, "SAVE", 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => OnSavePreset(slot));
+                SovietUiStyle.TopLeft((RectTransform)_presetSave[i].transform, x + presetWidth - presetSaveWidth, 190f, presetSaveWidth, 36f);
+            }
             _kit = SovietUiStyle.CreateScrollArea("Kit", card, 556f, KitTop, 680f, KitHeight, 2f);
 
             _defend = SovietUiStyle.CreateButton("Defend", card, string.Empty, 15, SovietUiStyle.Blood, SovietUiStyle.Bone, OnDefend);
@@ -177,12 +195,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal void Show(CampaignProfile profile, RaidDefinition raid, RecoveryEligibilityResult recovery)
         {
             _status.text = string.Empty;
+            _partialSlot = NoSlot;
             _root.SetActive(true);
             Fill(profile, SelectedRaid() ?? raid ?? new RaidDefinition(), recovery ?? new RecoveryEligibilityResult());
         }
 
         internal void Hide()
         {
+            _partialSlot = NoSlot;
             _root.SetActive(false);
         }
 
@@ -245,6 +265,86 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _recovery.interactable = recovery.Eligible;
             _deploy.interactable = profile != null && SectorUnlockPolicy.IsUnlocked(profile, raid);
             FillHeat(profile);
+            FillPresets(profile);
+        }
+
+        /// <summary>Runs after FillHeat, which decides whether a siege is pending.</summary>
+        private void FillPresets(CampaignProfile profile)
+        {
+            if (_siegePending)
+                _partialSlot = NoSlot;
+            var presets = profile?.LoadoutPresets;
+            for (int i = 0; i < _presetEquip.Length; i++)
+            {
+                bool saved = presets != null && i < presets.Count && presets[i] != null;
+                bool partial = saved && i == _partialSlot;
+                SovietUiStyle.SetButtonLabel(_presetEquip[i], partial ? "EQUIP AVAILABLE" : "P" + (i + 1) + (saved ? string.Empty : " (EMPTY)"));
+                SovietUiStyle.SetButtonFill(_presetEquip[i], partial ? SovietUiStyle.Blood : SovietUiStyle.SurfaceRow);
+                _presetEquip[i].interactable = saved && !_siegePending;
+                _presetSave[i].interactable = profile != null && !_siegePending;
+            }
+        }
+
+        private void OnEquipPreset(int slot)
+        {
+            var coordinator = PluginServices.Coordinator;
+            if (coordinator == null || _siegePending)
+                return;
+            bool allowPartial = _partialSlot == slot;
+            _partialSlot = NoSlot;
+            try
+            {
+                var result = coordinator.RequestEquipLoadoutPreset(slot, allowPartial);
+                var missing = result.Success || allowPartial ? null : coordinator.QuoteEquipLoadoutPreset(slot).Missing;
+                if (missing != null && missing.Count > 0)
+                    _partialSlot = slot;
+                RefreshFromServices();
+                if (_partialSlot == slot)
+                    SetStatus(MissingText(missing), false);
+                else
+                    ShowPresetResult(coordinator, result, "PRESET " + (slot + 1) + " EQUIPPED", "PRESET REFUSED");
+            }
+            catch (Exception ex)
+            {
+                ReportFailure("Loadout preset", ex);
+            }
+        }
+
+        private void OnSavePreset(int slot)
+        {
+            var coordinator = PluginServices.Coordinator;
+            if (coordinator == null || _siegePending)
+                return;
+            _partialSlot = NoSlot;
+            try
+            {
+                var result = coordinator.RequestSaveLoadoutPreset(slot, "PRESET " + (slot + 1));
+                RefreshFromServices();
+                ShowPresetResult(coordinator, result, "PRESET " + (slot + 1) + " SAVED", "PRESET NOT SAVED");
+            }
+            catch (Exception ex)
+            {
+                ReportFailure("Saving the loadout preset", ex);
+            }
+        }
+
+        private void ShowPresetResult(IRaidCoordinator coordinator, HideoutActionResult result, string success, string refused)
+        {
+            // A change that was saved but could not be shown succeeds and still leaves an error.
+            bool ok = result.Success && string.IsNullOrEmpty(coordinator.LastError);
+            string message = ok || !result.Success ? result.Feedback : coordinator.LastError;
+            if (ok)
+                DarkwoodAssetBridge.PlayConfirm();
+            SetStatus(Fallback(message, ok ? success : refused).ToUpperInvariant(), ok);
+        }
+
+        private static string MissingText(List<LoadoutPresetMissingItem> missing)
+        {
+            var parts = new List<string>();
+            for (int i = 0; i < missing.Count && i < MissingItemsShown; i++)
+                parts.Add(Mathf.Max(1, missing[i].Wanted - missing[i].Found) + "x " + ItemText.Name(missing[i].TypeId).ToUpperInvariant());
+            string more = missing.Count > MissingItemsShown ? " +" + (missing.Count - MissingItemsShown) + " MORE" : string.Empty;
+            return "MISSING: " + string.Join(", ", parts.ToArray()) + more + " \u2014 CLICK AGAIN TO EQUIP WHAT IS AVAILABLE";
         }
 
         private static string AreaText(RaidDefinition raid)
@@ -424,6 +524,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var coordinator = PluginServices.Coordinator;
             if (coordinator == null || string.IsNullOrEmpty(sectorId))
                 return;
+            _partialSlot = NoSlot;
             try
             {
                 coordinator.SelectSector(sectorId);

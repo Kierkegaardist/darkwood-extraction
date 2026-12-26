@@ -97,6 +97,11 @@ namespace DarkwoodExtraction.Domain.Contracts
         void NotifySiegeVictory(long sessionGenerationId);
         void RequestCheckpointSiege(List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated);
         void RequestRepairFixture(string fixtureId);
+        HideoutActionResult RequestSortStash();
+        HideoutActionResult RequestSaveLoadoutPreset(int slot, string name);
+        /// <summary>Read-only: never saves and never changes <see cref="LastError"/>.</summary>
+        LoadoutEquipQuote QuoteEquipLoadoutPreset(int slot);
+        HideoutActionResult RequestEquipLoadoutPreset(int slot, bool allowPartial);
         void HandleInteraction(InteractionKind kind, string targetId, long sessionGenerationId);
         bool IsSessionCurrent(long sessionGenerationId);
     }
@@ -455,6 +460,14 @@ namespace DarkwoodExtraction.Domain.Contracts
         void Cleanup();
     }
 
+    /// <summary>Doubles as the banner priority. The gap at 2 belongs to the siege director's wave banners.</summary>
+    public static class SiegeAlertSeverity
+    {
+        public const int UnderAttack = 1;
+        public const int BarricadeDown = 3;
+        public const int Breach = 4;
+    }
+
     public interface IHideoutFortificationService
     {
         int BoundFixtureCount { get; }
@@ -467,7 +480,8 @@ namespace DarkwoodExtraction.Domain.Contracts
         void ResetFixtureBuildProgress(object fixtureComponent);
         List<HideoutFortificationRecord> SnapshotCurrentState(CampaignProfile profile);
         void ResetSiegeAlertBaseline();
-        bool PollSiegeAlerts(out string bannerText, out bool isBreach);
+        /// <param name="severity">One of <see cref="SiegeAlertSeverity"/>, or 0 without an alert.</param>
+        bool PollSiegeAlerts(out string bannerText, out int severity);
         void Cleanup();
     }
 

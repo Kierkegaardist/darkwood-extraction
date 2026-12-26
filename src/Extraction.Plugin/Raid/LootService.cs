@@ -515,8 +515,16 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <param name="growIfFull">Adds a slot when there is no free one.</param>
         internal static bool TryPlaceSingleItem(Inventory inventory, string typeId, bool growIfFull)
         {
+            return TryPlaceItem(inventory, new SerializedItem { TypeId = typeId, Amount = 1, Origin = ItemOrigin.FoundInRaid }, growIfFull);
+        }
+
+        /// <summary>Puts an item into a free slot with its own amount, durability, ammo and origin.</summary>
+        /// <param name="growIfFull">Adds a slot when there is no free one.</param>
+        public static bool TryPlaceItem(Inventory inventory, SerializedItem item, bool growIfFull = false)
+        {
             ItemsDatabase database = ItemsDatabase.Instance;
-            if (inventory == null || inventory.slots == null || database == null || string.IsNullOrEmpty(typeId) || !database.hasItem(typeId))
+            if (inventory == null || inventory.slots == null || database == null || item == null
+                || string.IsNullOrEmpty(item.TypeId) || !database.hasItem(item.TypeId))
                 return false;
 
             InvSlot slot = inventory.getNextFreeSlot();
@@ -527,7 +535,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 slot = inventory.addSlot();
             }
 
-            return PlaceSerialized(slot, new SerializedItem { TypeId = typeId, Amount = 1, Origin = ItemOrigin.FoundInRaid }, database);
+            return PlaceSerialized(slot, item, database);
         }
 
         // ---- Reward manifests ----

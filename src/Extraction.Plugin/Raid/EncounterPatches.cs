@@ -437,8 +437,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 List<SerializedItem> rolled = PluginServices.LootService?.RollRewardManifest(coordinator.ActiveRaid.HighValueLootTierId, null, seedOffset);
                 if (rolled == null || rolled.Count == 0)
                     return;
-                if (drops.TryAddBonusItemToLastPouch(identity.SpawnId, rolled[0].TypeId))
-                    PluginServices.Diagnostics?.LogInfo("Encounters: night bonus '" + rolled[0].TypeId + "' for " + identity.SpawnId + ".");
+                if (drops.TryAddBonusItemToLastPouch(identity.SpawnId, rolled[0]))
+                    PluginServices.Diagnostics?.LogInfo("Encounters: night bonus '" + rolled[0].TypeId + "' x" + rolled[0].Amount + " for " + identity.SpawnId + ".");
+                else
+                    PluginServices.Diagnostics?.LogWarning("Encounters: night bonus '" + rolled[0].TypeId + "' for " + identity.SpawnId + " could not be placed.");
             }
             catch (Exception ex)
             {

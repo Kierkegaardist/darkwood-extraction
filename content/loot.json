@@ -23,7 +23,12 @@
         { "typeId": "matchstick", "weight": 11, "minAmount": 1, "maxAmount": 3 },
         { "typeId": "junk", "weight": 8, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "brokenGlass", "weight": 5, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "stick", "weight": 8, "minAmount": 1, "maxAmount": 2 }
+        { "typeId": "stick", "weight": 8, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "bread", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "antidote_poison", "weight": 4, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "chitin", "weight": 3, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "pigHead", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ring_wedding_babahunter", "weight": 1, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -44,7 +49,12 @@
         { "typeId": "knife", "weight": 5, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
         { "typeId": "beartrap", "weight": 4, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "chainTrap", "weight": 4, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "lantern", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.9 }
+        { "typeId": "lantern", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.9 },
+        { "typeId": "chitin", "weight": 7, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "pigHead", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ring_wedding_babahunter", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "bread", "weight": 6, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "antidote_poison", "weight": 6, "minAmount": 1, "maxAmount": 2 }
       ]
     },
     {
@@ -72,7 +82,12 @@
         { "typeId": "matchstick", "weight": 11, "minAmount": 1, "maxAmount": 3 },
         { "typeId": "junk", "weight": 8, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "brokenGlass", "weight": 5, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "stick", "weight": 8, "minAmount": 1, "maxAmount": 2 }
+        { "typeId": "stick", "weight": 8, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "bread", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "antidote_poison", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "chitin", "weight": 4, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "pigHead", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ring_wedding_babahunter", "weight": 2, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -97,7 +112,17 @@
         { "typeId": "beartrap", "weight": 5, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "chainTrap", "weight": 5, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "lantern", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.9 },
-        { "typeId": "firecraft_longBarrel", "weight": 9, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "firecraft_longBarrel", "weight": 9, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "chitin", "weight": 6, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "pigHead", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ring_wedding_babahunter", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "old_medical_bag", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "toy_rocket", "weight": 4, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "stone_weird_01", "weight": 3, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "pitchfork", "weight": 3, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.85 },
+        { "typeId": "sickle", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.85 },
+        { "typeId": "armor_light", "weight": 3, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.85 },
+        { "typeId": "gasBomb", "weight": 4, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -119,7 +144,13 @@
         { "typeId": "matchstick", "weight": 11, "minAmount": 1, "maxAmount": 3 },
         { "typeId": "junk", "weight": 8, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "brokenGlass", "weight": 5, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "firecraft_longBarrel", "weight": 7, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "firecraft_longBarrel", "weight": 7, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "bread", "weight": 5, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "antidote_poison", "weight": 6, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "chitin", "weight": 5, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "pigHead", "weight": 3, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ring_wedding_babahunter", "weight": 3, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "gasBomb", "weight": 3, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -142,7 +173,17 @@
         { "typeId": "axe", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
         { "typeId": "firecraft_longBarrel", "weight": 12, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "firecraft_tubularMagazine", "weight": 8, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "firecraft_boltHandle", "weight": 8, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "firecraft_boltHandle", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "old_medical_bag", "weight": 7, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "toy_rocket", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "stone_weird_01", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ring_wedding", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "scalpel", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "soup_01", "weight": 4, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "armor_light", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
+        { "typeId": "gasBomb", "weight": 5, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "weapon_submachine_01_full", "weight": 1, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 10, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.8 },
+        { "typeId": "weapon_assault_01_burst", "weight": 1, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 10, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.8 }
       ]
     },
     {
@@ -161,7 +202,14 @@
         { "typeId": "axe", "weight": 7, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
         { "typeId": "firecraft_longBarrel", "weight": 12, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "firecraft_tubularMagazine", "weight": 8, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "firecraft_boltHandle", "weight": 8, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "firecraft_boltHandle", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "old_medical_bag", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "toy_rocket", "weight": 7, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "stone_weird_01", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "pitchfork", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
+        { "typeId": "sickle", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
+        { "typeId": "armor_light", "weight": 5, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
+        { "typeId": "gasBomb", "weight": 6, "minAmount": 1, "maxAmount": 2 }
       ]
     },
     {
@@ -178,7 +226,11 @@
         { "typeId": "alcohol", "weight": 9, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "lockpick", "weight": 8, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "knife", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.75 },
-        { "typeId": "matchstick", "weight": 11, "minAmount": 1, "maxAmount": 3 }
+        { "typeId": "matchstick", "weight": 11, "minAmount": 1, "maxAmount": 3 },
+        { "typeId": "bread", "weight": 9, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "antidote_poison", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ring_wedding_babahunter", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "sickle", "weight": 2, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.3, "maxDurabilityFraction": 0.7 }
       ]
     },
     {
@@ -192,7 +244,9 @@
         { "typeId": "bandages", "weight": 12, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "firecraft_weaponParts", "weight": 8, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "shovel_edge", "weight": 6, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "wire", "weight": 10, "minAmount": 1, "maxAmount": 2 }
+        { "typeId": "wire", "weight": 10, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "chitin", "weight": 10, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "pigHead", "weight": 5, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -211,7 +265,13 @@
         { "typeId": "axe", "weight": 9, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 0.95 },
         { "typeId": "firecraft_longBarrel", "weight": 12, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "firecraft_tubularMagazine", "weight": 8, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "firecraft_boltHandle", "weight": 8, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "firecraft_boltHandle", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ring_wedding", "weight": 7, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "scalpel", "weight": 4, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "soup_01", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "armor_light", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 0.95 },
+        { "typeId": "weapon_submachine_01_full", "weight": 2, "minAmount": 1, "maxAmount": 1, "minAmmo": 5, "maxAmmo": 20, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
+        { "typeId": "weapon_assault_01_burst", "weight": 1, "minAmount": 1, "maxAmount": 1, "minAmmo": 5, "maxAmmo": 20, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 }
       ]
     },
     {
@@ -226,7 +286,11 @@
         { "typeId": "pills", "weight": 14, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "ammo_single_shotgun", "weight": 14, "minAmount": 2, "maxAmount": 3 },
         { "typeId": "flashlight", "weight": 10, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.6, "maxDurabilityFraction": 1.0 },
-        { "typeId": "knife", "weight": 10, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 }
+        { "typeId": "knife", "weight": 10, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
+        { "typeId": "ring_wedding_babahunter", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "pigHead", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "chitin", "weight": 8, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "antidote_poison", "weight": 8, "minAmount": 1, "maxAmount": 2 }
       ]
     },
     {
@@ -243,7 +307,13 @@
         { "typeId": "ammo_single_mediumCal", "weight": 12, "minAmount": 2, "maxAmount": 3 },
         { "typeId": "pills_02", "weight": 12, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "bandages_alcohol", "weight": 12, "minAmount": 1, "maxAmount": 2 },
-        { "typeId": "molotov", "weight": 10, "minAmount": 1, "maxAmount": 2 }
+        { "typeId": "molotov", "weight": 10, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "old_medical_bag", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "toy_rocket", "weight": 7, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "pitchfork", "weight": 5, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
+        { "typeId": "sickle", "weight": 5, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
+        { "typeId": "armor_light", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
+        { "typeId": "gasBomb", "weight": 7, "minAmount": 1, "maxAmount": 2 }
       ]
     },
     {
@@ -265,7 +335,14 @@
         { "typeId": "pills_02", "weight": 12, "minAmount": 2, "maxAmount": 3 },
         { "typeId": "firecraft_longBarrel", "weight": 12, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "firecraft_tubularMagazine", "weight": 8, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "firecraft_boltHandle", "weight": 8, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "firecraft_boltHandle", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ring_wedding", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "scalpel", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "soup_01", "weight": 7, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "stone_weird_01", "weight": 7, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "armor_light", "weight": 5, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.75, "maxDurabilityFraction": 1.0 },
+        { "typeId": "weapon_submachine_01_full", "weight": 2, "minAmount": 1, "maxAmount": 1, "minAmmo": 5, "maxAmmo": 20, "minDurabilityFraction": 0.6, "maxDurabilityFraction": 0.95 },
+        { "typeId": "weapon_assault_01_burst", "weight": 2, "minAmount": 1, "maxAmount": 1, "minAmmo": 5, "maxAmmo": 20, "minDurabilityFraction": 0.6, "maxDurabilityFraction": 0.95 }
       ]
     },
     {
@@ -286,7 +363,12 @@
         { "typeId": "beartrap", "weight": 7, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "chainTrap", "weight": 7, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "knife", "weight": 5, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
-        { "typeId": "weapon_pistol_01_pellet", "weight": 4, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 1, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.85 }
+        { "typeId": "weapon_pistol_01_pellet", "weight": 4, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 1, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.85 },
+        { "typeId": "bread", "weight": 9, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "antidote_poison", "weight": 8, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "chitin", "weight": 6, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "pigHead", "weight": 4, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ring_wedding_babahunter", "weight": 4, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -308,7 +390,14 @@
         { "typeId": "beartrap", "weight": 8, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "shovel", "weight": 7, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
         { "typeId": "weapon_shotgun_03_singleShot", "weight": 5, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.85 },
-        { "typeId": "firecraft_longBarrel", "weight": 9, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "firecraft_longBarrel", "weight": 9, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "old_medical_bag", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "toy_rocket", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "stone_weird_01", "weight": 4, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "pitchfork", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.9 },
+        { "typeId": "sickle", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.9 },
+        { "typeId": "armor_light", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.9 },
+        { "typeId": "gasBomb", "weight": 5, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -332,7 +421,16 @@
         { "typeId": "flashlight_02", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
         { "typeId": "axe", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
         { "typeId": "beartrap", "weight": 6, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "weapon_shotgun_01_breakAction_Double", "weight": 4, "minAmount": 1, "maxAmount": 1, "minAmmo": 1, "maxAmmo": 2, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 }
+        { "typeId": "weapon_shotgun_01_breakAction_Double", "weight": 4, "minAmount": 1, "maxAmount": 1, "minAmmo": 1, "maxAmmo": 2, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
+        { "typeId": "old_medical_bag", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "toy_rocket", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "stone_weird_01", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ring_wedding", "weight": 3, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "soup_01", "weight": 4, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "pitchfork", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
+        { "typeId": "sickle", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
+        { "typeId": "armor_light", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
+        { "typeId": "gasBomb", "weight": 6, "minAmount": 1, "maxAmount": 2 }
       ]
     }
   ]

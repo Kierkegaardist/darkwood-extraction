@@ -10,7 +10,7 @@ using DarkwoodExtraction.Domain.Raids;
 namespace DarkwoodExtraction.Domain.Services
 {
     /// <summary>
-    /// The only committer of generator, oven, med station, radio, powered workbench, fortification and trap actions.
+    /// The only committer of generator, oven, med station, radio, powered workbench, fortification, trap, stash and loadout preset actions.
     /// Every action is worked out on copies and saved in one write, so fuel, credits, essence and items change together or not at all.
     /// </summary>
     public sealed class HideoutActionService : IHideoutActionService
@@ -22,7 +22,6 @@ namespace DarkwoodExtraction.Domain.Services
         private const string NoProfile = "No campaign is loaded.";
         private const string Busy = "The hideout is closed while a raid or siege is unresolved.";
         private const string NoInventory = "The hideout inventory could not be read.";
-        private const string NotImplemented = "This is not available yet.";
 
         private readonly ICampaignStore _store;
         private readonly ContentCatalog _catalog;
@@ -950,26 +949,242 @@ namespace DarkwoodExtraction.Domain.Services
         }
 
         // ---- stash and loadout presets -----------------------------------------------------------
-        // Contract only: refused without touching the campaign until stage E.1 fills them in.
 
         public HideoutActionResult SortStash(HomeInventorySnapshot currentHome)
         {
-            return Fail(HideoutActionKind.SortStash, _store.Current, NotImplemented);
+            const HideoutActionKind kind = HideoutActionKind.SortStash;
+            var profile = WithHideout(_store.Current);
+            var home = CopyHome(profile, currentHome);
+            var refusal = BusyReason(profile) ?? (home == null ? NoInventory : null);
+            if (refusal != null)
+                return Fail(kind, profile, refusal);
+
+            var result = StashOrganizer.SortAndMerge(home.Stash, _catalog);
+            if (!result.Changed)
+            {
+                return HideoutActionResult.Ok(kind, profile.CampaignRevision, 0, _fuelService.GetCurrentFuelUnits(profile),
+                    profile.Hideout.GeneratorOn, "Stash is already sorted.", 0, profile.Credits);
+            }
+            home.Stash = result.Stash;
+            return Commit(kind, profile, profile.Clone(), result.StacksBefore == result.StacksAfter
+                ? "Stash sorted."
+                : $"Stash sorted ({result.StacksBefore} -> {result.StacksAfter} stacks).", home);
         }
 
+        /// <summary>Remembers which items are carried and where. Issued gear and recipes are left out, and no item moves.</summary>
         public HideoutActionResult SaveLoadoutPreset(HomeInventorySnapshot currentHome, int slot, string name)
         {
-            return Fail(HideoutActionKind.SaveLoadoutPreset, _store.Current, NotImplemented);
+            const HideoutActionKind kind = HideoutActionKind.SaveLoadoutPreset;
+            var profile = WithHideout(_store.Current);
+            var home = CopyHome(profile, currentHome);
+            var refusal = BusyReason(profile) ?? PresetSlotRefusal(slot) ?? (home == null ? NoInventory : null);
+            if (refusal != null)
+                return Fail(kind, profile, refusal);
+
+            var preset = new LoadoutPreset { Name = string.IsNullOrWhiteSpace(name) ? DefaultPresetName(slot) : name.Trim() };
+            preset.Entries.AddRange(PresetEntries(home.Hotbar, true));
+            preset.Entries.AddRange(PresetEntries(home.PlayerInventory, false));
+            if (preset.Entries.Count == 0)
+                return Fail(kind, profile, "You are not carrying anything that can be saved.");
+
+            var updated = profile.Clone();
+            updated.LoadoutPresets = CampaignProfile.NormalizeLoadoutPresets(updated.LoadoutPresets);
+            updated.LoadoutPresets[slot] = preset;
+            return Commit(kind, profile, updated, $"Saved {preset.Name}.");
         }
 
+        private static IEnumerable<LoadoutPresetEntry> PresetEntries(SerializedInventory inventory, bool hotbar)
+        {
+            return inventory.Slots.Where(s => IsPresetItem(s.Item)).Select(s => new LoadoutPresetEntry
+            {
+                TypeId = s.Item.TypeId,
+                Amount = s.Item.Amount,
+                PreferredSlot = s.Index,
+                PutInHotbar = hotbar
+            });
+        }
+
+        /// <summary>
+        /// Whether the whole preset can be equipped. <see cref="LoadoutEquipQuote.Missing"/> is only filled in when a
+        /// shortfall is what stands in the way, so that a partial equip may be offered.
+        /// </summary>
         public LoadoutEquipQuote QuoteEquipPreset(CampaignProfile profile, HomeInventorySnapshot currentHome, int slot)
         {
-            return new LoadoutEquipQuote { Allowed = false, RefusalReason = NotImplemented };
+            return SimulateEquip(profile, currentHome, slot, false, out _, out _);
         }
 
         public HideoutActionResult EquipLoadoutPreset(HomeInventorySnapshot currentHome, int slot, bool allowPartial)
         {
-            return Fail(HideoutActionKind.EquipLoadoutPreset, _store.Current, NotImplemented);
+            const HideoutActionKind kind = HideoutActionKind.EquipLoadoutPreset;
+            var profile = WithHideout(_store.Current);
+            var quote = SimulateEquip(profile, currentHome, slot, allowPartial, out var home, out var name);
+            if (!quote.Allowed)
+                return Fail(kind, profile, quote.RefusalReason);
+
+            var message = $"Equipped {name}.";
+            if (quote.Missing.Count > 0)
+                message += " " + MissingSummary(quote.Missing);
+            return Commit(kind, profile, profile.Clone(), message, home);
+        }
+
+        /// <summary>Plays the whole equip through on a copy of the inventory, which is only valid if the quote is allowed.</summary>
+        private LoadoutEquipQuote SimulateEquip(CampaignProfile profile, HomeInventorySnapshot currentHome, int slot, bool allowPartial,
+            out HomeInventorySnapshot home, out string name)
+        {
+            var quote = new LoadoutEquipQuote();
+            home = CopyHome(profile, currentHome);
+            name = string.Empty;
+            quote.RefusalReason = BusyReason(profile) ?? PresetSlotRefusal(slot) ?? (home == null ? NoInventory : null) ?? string.Empty;
+            if (quote.RefusalReason.Length > 0)
+                return quote;
+
+            var preset = CampaignProfile.NormalizeLoadoutPresets(profile.LoadoutPresets)[slot];
+            var entries = (preset?.Entries ?? new List<LoadoutPresetEntry>())
+                .Where(e => e != null && !string.IsNullOrEmpty(e.TypeId) && e.Amount > 0).ToList();
+            if (entries.Count == 0)
+            {
+                quote.RefusalReason = "That preset is empty.";
+                return quote;
+            }
+            name = string.IsNullOrWhiteSpace(preset.Name) ? DefaultPresetName(slot) : preset.Name;
+
+            var before = InventoryOperations.EnumerateItems(home).Select(i => i.Clone()).ToList();
+            var pool = TakeOwnCarried(home.Hotbar).Concat(TakeOwnCarried(home.PlayerInventory)).ToList();
+            var stash = home.Stash;
+            var gathered = entries.Select(e => Gather(e, pool, stash)).ToList();
+
+            if (!PlaceGathered(home, entries, gathered))
+            {
+                quote.RefusalReason = "Not enough carried slots.";
+                return quote;
+            }
+
+            quote.Missing = MissingItems(entries, gathered);
+            if (quote.Missing.Count > 0 && !allowPartial)
+            {
+                quote.RefusalReason = MissingSummary(quote.Missing);
+                return quote;
+            }
+
+            foreach (var item in pool.Where(i => !InventoryOperations.IsEmpty(i)))
+            {
+                if (InventoryOperations.AddItem(home.Stash, item, _catalog) == 0)
+                    continue;
+                quote.Missing.Clear();
+                quote.RefusalReason = "Not enough stash room.";
+                return quote;
+            }
+            foreach (var item in InventoryOperations.EnumerateItems(home.Stash))
+                item.ShouldBeActive = false;
+
+            StashOrganizer.RequireConserved(before, InventoryOperations.EnumerateItems(home));
+            quote.Allowed = true;
+            return quote;
+        }
+
+        /// <summary>Empties the inventory except for issued gear, which stays in its slots.</summary>
+        private static List<SerializedItem> TakeOwnCarried(SerializedInventory inventory)
+        {
+            var own = inventory.Slots.Where(s => !InventoryOperations.IsIssued(s.Item)).ToList();
+            inventory.Slots.RemoveAll(own.Contains);
+            return own.Select(s => s.Item).ToList();
+        }
+
+        /// <summary>
+        /// Takes what the entry asks for, or as much as there is: the best items in the pool, then the best in the
+        /// stash. Whole stacks keep their identity, and the part taken off a larger stack gets a new one.
+        /// </summary>
+        private List<SerializedItem> Gather(LoadoutPresetEntry entry, List<SerializedItem> pool, SerializedInventory stash)
+        {
+            var pieces = new List<SerializedItem>();
+            var needed = entry.Amount;
+            var maxStack = _catalog.FindItem(entry.TypeId)?.MaxStack ?? 0;
+            foreach (var source in Best(pool).Concat(Best(InventoryOperations.EnumerateItems(stash))))
+            {
+                if (needed == 0)
+                    break;
+                var piece = source.Clone();
+                piece.Amount = Math.Min(needed, source.Amount);
+                if (piece.Amount < source.Amount)
+                    piece.InstanceId = Guid.NewGuid().ToString("N");
+                source.Amount -= piece.Amount;
+                needed -= piece.Amount;
+
+                var target = pieces.FirstOrDefault(p => p.Amount + piece.Amount <= maxStack && InventoryOperations.CanMerge(p, piece));
+                if (target != null)
+                    target.Amount += piece.Amount;
+                else
+                    pieces.Add(piece);
+            }
+            pool.RemoveAll(InventoryOperations.IsEmpty);
+            stash.Slots.RemoveAll(s => InventoryOperations.IsEmpty(s.Item));
+            return pieces;
+
+            List<SerializedItem> Best(IEnumerable<SerializedItem> items) => items
+                .Where(i => IsPresetItem(i) && string.Equals(i.TypeId, entry.TypeId, StringComparison.Ordinal))
+                .OrderByDescending(StashOrganizer.DurabilityRank)
+                .ThenByDescending(i => i.Ammo)
+                .ThenByDescending(i => i.Amount)
+                .ToList();
+        }
+
+        /// <summary>
+        /// Every entry gets its own slot first. Only then are the others placed: entries whose slot is taken or gone,
+        /// and items that could not share a stack with the rest of their entry.
+        /// </summary>
+        private static bool PlaceGathered(HomeInventorySnapshot home, List<LoadoutPresetEntry> entries, List<List<SerializedItem>> gathered)
+        {
+            var rest = new List<(LoadoutPresetEntry Entry, SerializedItem Item)>();
+            for (var i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                var inventory = entry.PutInHotbar ? home.Hotbar : home.PlayerInventory;
+                var fits = entry.PreferredSlot >= 0 && gathered[i].Count > 0
+                    && InventoryOperations.FindFreeSlot(inventory, entry.PreferredSlot) == entry.PreferredSlot;
+                if (fits)
+                    InventoryOperations.SetSlot(inventory, entry.PreferredSlot, gathered[i][0]);
+                rest.AddRange(gathered[i].Skip(fits ? 1 : 0).Select(item => (entry, item)));
+            }
+
+            foreach (var (entry, item) in rest)
+            {
+                var inventory = entry.PutInHotbar && InventoryOperations.FindFreeSlot(home.Hotbar) >= 0 ? home.Hotbar : home.PlayerInventory;
+                var index = InventoryOperations.FindFreeSlot(inventory);
+                if (index < 0)
+                    return false;
+                InventoryOperations.SetSlot(inventory, index, item);
+            }
+            return true;
+        }
+
+        private static List<LoadoutPresetMissingItem> MissingItems(List<LoadoutPresetEntry> entries, List<List<SerializedItem>> gathered)
+        {
+            return entries.Select((e, i) => (e.TypeId, Wanted: e.Amount, Found: gathered[i].Sum(p => p.Amount)))
+                .GroupBy(x => x.TypeId, StringComparer.Ordinal)
+                .Select(g => new LoadoutPresetMissingItem { TypeId = g.Key, Wanted = g.Sum(x => x.Wanted), Found = g.Sum(x => x.Found) })
+                .Where(m => m.Found < m.Wanted)
+                .ToList();
+        }
+
+        private string MissingSummary(IEnumerable<LoadoutPresetMissingItem> missing)
+        {
+            return "Missing: " + string.Join(", ", missing.Select(m => $"{DisplayName(m.TypeId)} ({m.Found}/{m.Wanted})")) + ".";
+        }
+
+        private static bool IsPresetItem(SerializedItem item)
+        {
+            return !InventoryOperations.IsEmpty(item) && !InventoryOperations.IsIssued(item)
+                && !item.IsRecipe && string.IsNullOrEmpty(item.RecipeFor);
+        }
+
+        private static string PresetSlotRefusal(int slot)
+        {
+            return slot >= 0 && slot < CampaignProfile.LoadoutPresetSlots ? null : "There is no such preset slot.";
+        }
+
+        private static string DefaultPresetName(int slot)
+        {
+            return "PRESET " + (slot + 1);
         }
 
         /// <summary>Unbroken glass is picked up again. Metal traps become scrap, and less or none once they have gone off.</summary>

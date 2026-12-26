@@ -70,13 +70,15 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
-        public void TheNewHideoutActionsAreRefusedForNow()
+        public void TheNewHideoutActionsGuardNoOpAndEmptyCases()
         {
             var catalog = Content.Load();
             var store = new MemoryStore(Make.NewCampaign(100));
             var service = new HideoutActionService(store, catalog, new GeneratorFuelService(), new OvenPerkService());
             var home = store.Current.HomeInventory;
-            Assert.False(service.SortStash(home).Success);
+            var sort = service.SortStash(home);
+            Assert.True(sort.Success);
+            Assert.False(sort.RequiresInventoryRefresh);
             Assert.False(service.SaveLoadoutPreset(home, 0, "a").Success);
             Assert.False(service.EquipLoadoutPreset(home, 0, true).Success);
             var quote = service.QuoteEquipPreset(store.Current, home, 0);

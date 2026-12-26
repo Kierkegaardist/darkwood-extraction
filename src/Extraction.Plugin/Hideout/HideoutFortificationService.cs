@@ -222,11 +222,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
         /// Reports the most serious thing that happened to a fixture since the last poll. The snapshots of all
         /// fixtures move on every time, so no event is reported twice.
         /// </summary>
-        public bool PollSiegeAlerts(out string bannerText, out bool isBreach)
+        public bool PollSiegeAlerts(out string bannerText, out int severity)
         {
             bannerText = string.Empty;
-            isBreach = false;
-            int bestPriority = 0;
+            severity = 0;
             AlertSnapshot bestAlert = null;
             foreach (var fixture in _fixtures)
             {
@@ -239,22 +238,21 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     continue;
 
                 string suffix;
-                int priority = ClassifyAlert(fixture.Door != null, before, now, out suffix);
-                if (priority <= bestPriority)
+                int candidate = ClassifyAlert(fixture.Door != null, before, now, out suffix);
+                if (candidate <= severity)
                     continue;
                 var spec = HideoutFortificationCatalog.FindSpec(LayoutId, HideoutState.DefaultLayoutVersion, fixture.Id);
                 if (spec == null)
                     continue;
-                bestPriority = priority;
+                severity = candidate;
                 bestAlert = now;
                 bannerText = spec.DisplayName.ToUpperInvariant() + suffix;
             }
 
-            isBreach = bestPriority >= 3;
             // Only the alert that is reported uses up its fixture's cooldown.
-            if (bestPriority == 1)
+            if (severity == SiegeAlertSeverity.UnderAttack)
                 bestAlert.NextDamageAlertAt = Time.unscaledTime + DamageAlertCooldownSeconds;
-            return bestPriority > 0;
+            return severity > 0;
         }
 
         private static AlertSnapshot CaptureAlert(Fixture fixture, float nextDamageAlertAt)
@@ -272,25 +270,25 @@ namespace DarkwoodExtraction.Plugin.Hideout
             };
         }
 
-        /// <returns>3 for a breach, 2 for a door that lost its barricade, 1 for damage, 0 for nothing to report.</returns>
+        /// <returns>A <see cref="SiegeAlertSeverity"/>, or 0 for nothing to report.</returns>
         private static int ClassifyAlert(bool isDoor, AlertSnapshot before, AlertSnapshot now, out string suffix)
         {
             bool barricadeLost = before.Barricaded && !now.Barricaded;
             if (isDoor ? now.DoorDestroyed && !before.DoorDestroyed : barricadeLost)
             {
                 suffix = " BREACHED";
-                return 3;
+                return SiegeAlertSeverity.Breach;
             }
             if (isDoor && barricadeLost && !now.DoorDestroyed)
             {
                 suffix = " BARRICADE DOWN";
-                return 2;
+                return SiegeAlertSeverity.BarricadeDown;
             }
             bool damaged = now.BarricadeHealth < before.BarricadeHealth || now.DoorHealth < before.DoorHealth;
             if (damaged && Time.unscaledTime >= now.NextDamageAlertAt)
             {
                 suffix = " UNDER ATTACK";
-                return 1;
+                return SiegeAlertSeverity.UnderAttack;
             }
             suffix = string.Empty;
             return 0;

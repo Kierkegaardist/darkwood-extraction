@@ -4,6 +4,7 @@ using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Inventory;
+using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -44,6 +45,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Text _credits;
         private readonly Text _standing;
         private readonly Text _status;
+        private readonly UButton _sortStash;
         private readonly RectTransform _rows;
         private readonly UButton[] _tabs = new UButton[TabLabels.Length];
         private readonly Dictionary<string, int> _quantities = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -92,7 +94,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _status = SovietUiStyle.CreateText("Status", card, string.Empty, 14, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
             SovietUiStyle.AddOutline(_status);
             SovietUiStyle.FitText(_status, 10);
-            SovietUiStyle.TopLeft(_status.rectTransform, 24f, 818f, 1040f, 42f);
+            SovietUiStyle.TopLeft(_status.rectTransform, 24f, 818f, 876f, 42f);
+            _sortStash = SovietUiStyle.CreateButton("SortStash", card, "SORT STASH", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OnSortStash);
+            SovietUiStyle.TopLeft((RectTransform)_sortStash.transform, 912f, 818f, 164f, 40f);
+            _sortStash.gameObject.SetActive(false);
             var close = SovietUiStyle.CreateButton("Close", card, "CLOSE", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, onClose);
             SovietUiStyle.TopLeft((RectTransform)close.transform, Width - 174f, 818f, 150f, 40f);
             _root.SetActive(false);
@@ -233,6 +238,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var trade = PluginServices.TradeService;
             var profile = coordinator != null ? coordinator.CurrentProfile : null;
             SovietUiStyle.Clear(_rows);
+            _sortStash.gameObject.SetActive(_tab == Tab.Sell && profile != null
+                && coordinator.Phase == SessionPhase.Hideout && !PluginServices.IsInSiege);
             if (UiInput.ControllerMode && EventSystem.current != null)
                 EventSystem.current.SetSelectedGameObject(FirstSelected);
             if (profile == null || trade == null)
@@ -705,6 +712,29 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             if (count == 0)
                 AddEmptyRow("\u2014 NOTHING TO SELL \u2014");
+        }
+
+        /// <summary>The coordinator refreshes this panel itself, whether or not the sort succeeds.</summary>
+        private void OnSortStash()
+        {
+            var coordinator = PluginServices.Coordinator;
+            if (coordinator == null)
+                return;
+            try
+            {
+                var result = coordinator.RequestSortStash();
+                // A sort that was saved but could not be shown succeeds and still leaves an error.
+                bool ok = result.Success && string.IsNullOrEmpty(coordinator.LastError);
+                string message = ok || !result.Success ? result.Feedback : coordinator.LastError;
+                if (ok)
+                    DarkwoodAssetBridge.PlayConfirm();
+                SetStatus(string.IsNullOrEmpty(message) ? (ok ? "STASH SORTED" : "SORT REFUSED") : message.ToUpperInvariant(), ok);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("SORT FAILED: " + ex.Message.ToUpperInvariant(), false);
+                PluginServices.Diagnostics?.LogError("[Quartermaster] Sorting the stash failed: " + ex);
+            }
         }
 
         private void AddBuyRow(ITradeService trade, TraderOfferEntry offer, int credits)

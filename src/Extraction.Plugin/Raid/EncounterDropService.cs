@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Contracts;
+using DarkwoodExtraction.Domain.Inventory;
 using UnityEngine;
 
 namespace DarkwoodExtraction.Plugin.Raid
@@ -131,6 +132,26 @@ namespace DarkwoodExtraction.Plugin.Raid
             catch (Exception ex)
             {
                 _diagnostics?.LogError("Drops: adding '" + typeId + "' to the pouch of " + spawnId + " failed: " + ex.Message);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Adds a rolled item (preserving stack size, durability, and ammo) to the pouch just spawned for this enemy.
+        /// </summary>
+        internal bool TryAddBonusItemToLastPouch(string spawnId, SerializedItem item)
+        {
+            if (string.IsNullOrEmpty(spawnId) || item == null || string.IsNullOrEmpty(item.TypeId) || _lastPouchInventory == null
+                || !string.Equals(spawnId, _lastPouchSpawnId, StringComparison.Ordinal))
+                return false;
+
+            try
+            {
+                return LootService.TryPlaceItem(_lastPouchInventory, item, true);
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogError("Drops: adding '" + item.TypeId + "' to the pouch of " + spawnId + " failed: " + ex.Message);
                 return false;
             }
         }

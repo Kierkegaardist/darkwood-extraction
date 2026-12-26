@@ -1809,6 +1809,98 @@ namespace DarkwoodExtraction.Plugin.Runtime
             RefreshOpenPanels();
         }
 
+        public HideoutActionResult RequestSortStash()
+        {
+            return RunHomeAction(HideoutActionKind.SortStash, "sort stash", (actions, home) => actions.SortStash(home));
+        }
+
+        public HideoutActionResult RequestSaveLoadoutPreset(int slot, string name)
+        {
+            return RunHomeAction(HideoutActionKind.SaveLoadoutPreset, "save loadout preset",
+                (actions, home) => actions.SaveLoadoutPreset(home, slot, name));
+        }
+
+        public HideoutActionResult RequestEquipLoadoutPreset(int slot, bool allowPartial)
+        {
+            return RunHomeAction(HideoutActionKind.EquipLoadoutPreset, "equip loadout preset",
+                (actions, home) => actions.EquipLoadoutPreset(home, slot, allowPartial));
+        }
+
+        public LoadoutEquipQuote QuoteEquipLoadoutPreset(int slot)
+        {
+            var profile = CurrentProfile;
+            var actions = PluginServices.HideoutActions;
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive || PluginServices.IsInSiege
+                || profile == null || actions == null)
+                return new LoadoutEquipQuote { RefusalReason = "Loadout presets are not available right now." };
+            try
+            {
+                return actions.QuoteEquipPreset(profile, CaptureHomeOrLastSaved(profile), slot)
+                       ?? new LoadoutEquipQuote { RefusalReason = "Loadout preset unavailable." };
+            }
+            catch (Exception ex)
+            {
+                _diagnostics.LogError("[Coordinator] Quoting loadout preset " + slot + " failed: " + ex);
+                return new LoadoutEquipQuote { RefusalReason = "Loadout preset check failed: " + ex.Message };
+            }
+        }
+
+        /// <summary>The live inventory, or the last saved one while the live one is busy or unavailable.</summary>
+        private static HomeInventorySnapshot CaptureHomeOrLastSaved(CampaignProfile profile)
+        {
+            try
+            {
+                string unstable;
+                var bridge = PluginServices.InventoryBridge;
+                if (bridge != null && bridge.IsInventoryStateStable(out unstable))
+                    return bridge.CaptureHomeInventory() ?? profile.HomeInventory;
+            }
+            catch (Exception)
+            {
+                // The bridge refuses captures until a failed refresh is made up for.
+            }
+            return profile.HomeInventory;
+        }
+
+        /// <summary>Saves the live inventory, runs an action on it and shows the result. Never returns null.</summary>
+        private HideoutActionResult RunHomeAction(
+            HideoutActionKind kind, string actionName, Func<IHideoutActionService, HomeInventorySnapshot, HideoutActionResult> execute)
+        {
+            HideoutActionResult result = null;
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive || PluginServices.IsInSiege)
+            {
+                ExplainHideoutRefusal();
+            }
+            else if (PluginServices.HideoutActions == null)
+            {
+                SetError("Cannot " + actionName + ": hideout actions are unavailable.");
+            }
+            else if (SyncHideoutBeforeMutation(actionName))
+            {
+                try
+                {
+                    result = execute(PluginServices.HideoutActions, PluginServices.InventoryBridge.CaptureHomeInventory());
+                    if (result == null || !result.Success)
+                    {
+                        SetError(string.IsNullOrEmpty(result?.Feedback) ? "Cannot " + actionName + "." : result.Feedback);
+                    }
+                    else
+                    {
+                        LastError = string.Empty;
+                        if (ReapplyHomeAfterMutation(false))
+                            TellPlayer(result.Feedback);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    SetError("Cannot " + actionName + ": " + ex.Message);
+                    result = null;
+                }
+            }
+            RefreshOpenPanels();
+            return result ?? HideoutActionResult.Fail(kind, LastError, CurrentProfile?.CampaignRevision ?? 0);
+        }
+
         private void BeginSiegeSettlement(SiegeOutcomeKind outcome, string reason)
         {
             if (_siegeSettlement != null)
