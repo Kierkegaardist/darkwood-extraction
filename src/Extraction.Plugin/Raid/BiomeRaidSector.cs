@@ -52,6 +52,12 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>The asset name, such as "big_farm_02". raids.json refers to locations by it.</summary>
         public string Id;
 
+        /// <summary>
+        /// The Location's own asset name. It differs from <see cref="Id"/> only in border skirts, where the border
+        /// scene ("border_main_trainWreck_01") wraps a Location of another name ("big_trainWreck_01").
+        /// </summary>
+        public string NativeId;
+
         /// <summary>Localised name for messages.</summary>
         public string DisplayName;
 
@@ -99,7 +105,28 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// </summary>
         internal const float PathEndTolerance = 85f;
 
+        private const string BorderScenePrefix = "border_main_";
+
+        /// <summary>Just inside the pathfinding graph, which ends at 18300.</summary>
+        private const float WorldLimit = 18200f;
+
+        /// <summary>
+        /// Border scenes whose content continues past the outer edge of the 3000-deep skirt, with the least room each
+        /// one needs there. Rooms of the wolfman hideout reach about 580 past the edge.
+        /// </summary>
+        private static readonly Dictionary<string, float> DeepBorderScenes = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "border_main_wolfmanHideout_01", 800f },
+            { "border_main_road_01", 400f },
+            { "border_main_cottageTrailer_01", 0f }
+        };
+
+        /// <summary>Core chunks only.</summary>
         private readonly List<SectorRect> _chunks = new List<SectorRect>();
+
+        /// <summary>Core chunks, plus the border skirts when the raid uses a custom map layout.</summary>
+        private readonly List<SectorRect> _walkableChunks = new List<SectorRect>();
+        private bool _hasBorderSkirts;
         private readonly List<SectorLocation> _locations = new List<SectorLocation>();
         private readonly List<Vector3> _anchors = new List<Vector3>();
 
@@ -107,7 +134,11 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
         }
 
+        /// <summary>Core chunks; spawns, exits and other objectives belong here.</summary>
         internal IReadOnlyList<SectorRect> Chunks { get { return _chunks; } }
+
+        /// <summary>Everywhere the player may go.</summary>
+        internal IReadOnlyList<SectorRect> WalkableChunks { get { return _walkableChunks; } }
         internal IReadOnlyList<SectorLocation> Locations { get { return _locations; } }
         internal int AnchorCount { get { return _anchors.Count; } }
         internal Biome.Type BiomeType { get; private set; }
@@ -163,32 +194,38 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return null;
             }
 
+            layout._walkableChunks.AddRange(layout._chunks);
+            if (raid.MapLayout != null && raid.MapLayout.Enabled)
+                layout.AddBorderSkirts(generator, raid.MapLayout.BorderSkirtExtraMargin);
+
             layout.CacheLocations(generator, chunks, raid);
             layout.BuildAnchors();
             layout.MoveSealedLandmarksOutside();
             return layout;
         }
 
+        /// <summary>Inside the walkable sector: core chunks and border skirts.</summary>
         internal bool Contains(float x, float z, float margin = 0f)
         {
-            if (margin >= 0f)
-                return ContainsAny(x, z, margin + SeamTolerance);
-
-            // Insetting each chunk on its own would turn shared seams into "outside", so probe around the point.
-            if (!ContainsAny(x, z, SeamTolerance))
-                return false;
-            float r = -margin;
-            float d = r * 0.7071f;
-            return ContainsAny(x + r, z, SeamTolerance) && ContainsAny(x - r, z, SeamTolerance)
-                && ContainsAny(x, z + r, SeamTolerance) && ContainsAny(x, z - r, SeamTolerance)
-                && ContainsAny(x + d, z + d, SeamTolerance) && ContainsAny(x + d, z - d, SeamTolerance)
-                && ContainsAny(x - d, z + d, SeamTolerance) && ContainsAny(x - d, z - d, SeamTolerance);
+            return Contains(_walkableChunks, x, z, margin);
         }
 
-        /// <summary>Strictly inside a chunk, without the seam tolerance.</summary>
+        /// <summary>Inside the core chunks, without the border skirts.</summary>
+        internal bool ContainsCore(float x, float z, float margin = 0f)
+        {
+            return Contains(_chunks, x, z, margin);
+        }
+
+        /// <summary>Strictly inside a core chunk or border skirt, without the seam tolerance.</summary>
         internal bool IsInAnyChunk(float x, float z)
         {
-            return ContainsAny(x, z, 0f);
+            return ContainsAny(_walkableChunks, x, z, 0f);
+        }
+
+        /// <summary>Strictly inside a core chunk, without the seam tolerance.</summary>
+        internal bool IsInAnyCoreChunk(float x, float z)
+        {
+            return ContainsAny(_chunks, x, z, 0f);
         }
 
         /// <summary>
@@ -222,9 +259,14 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>
         /// Snaps to a walkable node near the point. Call inside a <see cref="UnityRandomScope"/>.
         /// Darkwood deactivates distant locations, so its physics checks miss far-off buildings;
-        /// the cached location bounds and the pathfinding graph cover that gap.
+        /// the cached location bounds and the pathfinding graph cover that gap. Core chunks only.
         /// </summary>
         internal bool TrySnapToWalkable(Vector3 candidate, bool avoidLocations, out Vector3 point)
+        {
+            return TrySnapToWalkable(candidate, avoidLocations, true, out point);
+        }
+
+        private bool TrySnapToWalkable(Vector3 candidate, bool avoidLocations, bool coreOnly, out Vector3 point)
         {
             point = Vector3.zero;
             if (AstarPath.active == null)
@@ -233,7 +275,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             Vector3 snapped = Core.getWalkablePointAround(new Vector3(candidate.x, 0f, candidate.z));
             if (snapped == Vector3.zero)
                 return false;
-            if (!Contains(snapped.x, snapped.z, -120f) || IsInForbiddenLocation(snapped.x, snapped.z, PlacementBuffer))
+            if (!Contains(coreOnly ? _chunks : _walkableChunks, snapped.x, snapped.z, -120f) || IsInForbiddenLocation(snapped.x, snapped.z, PlacementBuffer))
                 return false;
             if (avoidLocations && IsInAnyLocation(snapped.x, snapped.z))
                 return false;
@@ -270,8 +312,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         internal float DistanceOutside(float x, float z)
         {
             float best = float.PositiveInfinity;
-            for (int i = 0; i < _chunks.Count; i++)
-                best = Mathf.Min(best, _chunks[i].DistanceTo(x, z));
+            for (int i = 0; i < _walkableChunks.Count; i++)
+                best = Mathf.Min(best, _walkableChunks[i].DistanceTo(x, z));
             return best;
         }
 
@@ -284,7 +326,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             string id = CleanName(name);
             foreach (SectorLocation location in _locations)
             {
-                if (location.IsLandmark && string.Equals(location.Id, id, StringComparison.OrdinalIgnoreCase))
+                if (location.IsLandmark
+                    && (string.Equals(location.Id, id, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(location.NativeId, id, StringComparison.OrdinalIgnoreCase)))
                     return location;
             }
 
@@ -319,6 +363,110 @@ namespace DarkwoodExtraction.Plugin.Raid
                 MinZ = center.z - half.z,
                 MaxZ = center.z + half.z
             };
+        }
+
+        /// <summary>
+        /// The half-chunk strips WorldGenerator.createWorldChunk lays around the biome: 6000x3000, 3000x6000 or, at
+        /// corners, 3000x3000. Border scenes stand on them.
+        /// </summary>
+        private void AddBorderSkirts(WorldGenerator generator, float extraMargin)
+        {
+            if (generator.worldChunks == null)
+                return;
+
+            List<KeyValuePair<Vector3, float>> deepSpots = FindDeepBorderSpots(generator, Mathf.Max(0f, extraMargin));
+            foreach (WorldChunk chunk in generator.worldChunks)
+            {
+                if (chunk == null || !chunk.isBorderChunk || chunk.biome == null || chunk.biome.type != BiomeType)
+                    continue;
+
+                // Without a readable size the strip is left out; a guessed full chunk would reach past the border.
+                SectorRect rect;
+                if (!TryGetBoxRect(chunk.GetComponent<BoxCollider>(), out rect))
+                    continue;
+
+                float extra = 0f;
+                foreach (KeyValuePair<Vector3, float> spot in deepSpots)
+                {
+                    if (rect.Contains(spot.Key.x, spot.Key.z, SeamTolerance))
+                        extra = Mathf.Max(extra, spot.Value);
+                }
+
+                _walkableChunks.Add(ClampToWorld(ExtendAwayFromCore(rect, extra)));
+                _hasBorderSkirts = true;
+            }
+        }
+
+        /// <summary>
+        /// Points inside the strips that hold deep border scenes, each with the extra depth it needs. A border scene's
+        /// root sits at the centre of its grid cell, which is the middle of the strip's outer edge.
+        /// </summary>
+        private static List<KeyValuePair<Vector3, float>> FindDeepBorderSpots(WorldGenerator generator, float extraMargin)
+        {
+            List<KeyValuePair<Vector3, float>> spots = new List<KeyValuePair<Vector3, float>>();
+            if (generator.locations == null)
+                return spots;
+
+            foreach (Location location in generator.locations)
+            {
+                if (location == null)
+                    continue;
+                string sceneId;
+                float needed;
+                Transform root = FindBorderScene(location.transform, out sceneId);
+                if (root != null && DeepBorderScenes.TryGetValue(sceneId, out needed))
+                    spots.Add(new KeyValuePair<Vector3, float>(root.position, Mathf.Max(extraMargin, needed)));
+            }
+
+            return spots;
+        }
+
+        /// <summary>The "border_main_*" scene root an object belongs to, or null. Works on inactive objects.</summary>
+        internal static Transform FindBorderScene(Transform transform, out string sceneId)
+        {
+            for (Transform current = transform; current != null; current = current.parent)
+            {
+                string id = CleanName(current.name);
+                if (id.StartsWith(BorderScenePrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    sceneId = id;
+                    return current;
+                }
+            }
+
+            sceneId = string.Empty;
+            return null;
+        }
+
+        private SectorRect ExtendAwayFromCore(SectorRect rect, float extra)
+        {
+            if (extra <= 0f)
+                return rect;
+
+            float minX = float.PositiveInfinity, maxX = float.NegativeInfinity;
+            float minZ = float.PositiveInfinity, maxZ = float.NegativeInfinity;
+            foreach (SectorRect core in _chunks)
+            {
+                minX = Mathf.Min(minX, core.MinX);
+                maxX = Mathf.Max(maxX, core.MaxX);
+                minZ = Mathf.Min(minZ, core.MinZ);
+                maxZ = Mathf.Max(maxZ, core.MaxZ);
+            }
+
+            if (rect.CenterX < minX) rect.MinX -= extra;
+            else if (rect.CenterX > maxX) rect.MaxX += extra;
+            if (rect.CenterZ < minZ) rect.MinZ -= extra;
+            else if (rect.CenterZ > maxZ) rect.MaxZ += extra;
+            return rect;
+        }
+
+        private static SectorRect ClampToWorld(SectorRect rect)
+        {
+            rect.MinX = Mathf.Clamp(rect.MinX, -WorldLimit, WorldLimit);
+            rect.MaxX = Mathf.Clamp(rect.MaxX, -WorldLimit, WorldLimit);
+            rect.MinZ = Mathf.Clamp(rect.MinZ, -WorldLimit, WorldLimit);
+            rect.MaxZ = Mathf.Clamp(rect.MaxZ, -WorldLimit, WorldLimit);
+            return rect;
         }
 
         private void CacheLocations(WorldGenerator generator, List<WorldChunk> chunks, RaidDefinition raid)
@@ -359,20 +507,30 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
 
             Vector3 position = location.transform.position;
+            SectorRect footprint;
+            bool hasFootprint = TryGetFootprint(location, out footprint);
+
+            string sceneId = string.Empty;
+            bool isBorderLocation = _hasBorderSkirts && FindBorderScene(location.transform, out sceneId) != null;
+            // Some of these have their pivot on the outer edge of the skirt, far from the buildings.
+            if (isBorderLocation && hasFootprint)
+                position = new Vector3(footprint.CenterX, position.y, footprint.CenterZ);
             if (!Contains(position.x, position.z))
                 return;
 
             SectorLocation entry = new SectorLocation
             {
-                Id = id,
-                DisplayName = GetDisplayName(id),
+                Id = isBorderLocation ? sceneId : id,
+                NativeId = id,
+                DisplayName = isBorderLocation ? GetBorderDisplayName(id, sceneId) : GetDisplayName(id),
                 Position = position,
                 Source = location,
                 Hidden = location.playerBase || location.isUnderground,
                 Sealed = isSealed
             };
 
-            entry.HasBounds = TryGetFootprint(location, out entry.Bounds);
+            entry.HasBounds = hasFootprint;
+            entry.Bounds = footprint;
             if (!entry.HasBounds && (entry.Hidden || entry.Sealed))
             {
                 // Still keep clear of it when it has no usable collider.
@@ -397,44 +555,72 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (collider == null)
                 return false;
 
+            // A disabled or inactive collider reports empty bounds; a box's own shape is still readable.
             Bounds bounds = collider.bounds;
-            BoxCollider box = collider as BoxCollider;
-            if ((bounds.size.x <= 1f || bounds.size.z <= 1f) && box != null)
-            {
-                // A disabled or inactive collider reports empty bounds; its own shape is still readable.
-                Vector3 half = box.size * 0.5f;
-                bounds = new Bounds(box.transform.TransformPoint(box.center), Vector3.zero);
-                for (int corner = 0; corner < 8; corner++)
-                {
-                    bounds.Encapsulate(box.transform.TransformPoint(box.center + new Vector3(
-                        (corner & 1) == 0 ? -half.x : half.x,
-                        (corner & 2) == 0 ? -half.y : half.y,
-                        (corner & 4) == 0 ? -half.z : half.z)));
-                }
-            }
-
-            if (bounds.size.x <= 1f || bounds.size.z <= 1f)
-                return false;
-            rect = new SectorRect { MinX = bounds.min.x, MaxX = bounds.max.x, MinZ = bounds.min.z, MaxZ = bounds.max.z };
-            return true;
+            return TryGetRect(bounds, out rect) || TryGetBoxRect(collider as BoxCollider, out rect);
         }
 
-        private static string CleanName(string name)
+        /// <summary>The world footprint from the box's own centre and size, so it also works on disabled colliders.</summary>
+        private static bool TryGetBoxRect(BoxCollider box, out SectorRect rect)
+        {
+            rect = new SectorRect();
+            if (box == null)
+                return false;
+
+            Vector3 half = box.size * 0.5f;
+            Bounds bounds = new Bounds(box.transform.TransformPoint(box.center), Vector3.zero);
+            for (int corner = 0; corner < 8; corner++)
+            {
+                bounds.Encapsulate(box.transform.TransformPoint(box.center + new Vector3(
+                    (corner & 1) == 0 ? -half.x : half.x,
+                    (corner & 2) == 0 ? -half.y : half.y,
+                    (corner & 4) == 0 ? -half.z : half.z)));
+            }
+
+            return TryGetRect(bounds, out rect);
+        }
+
+        private static bool TryGetRect(Bounds bounds, out SectorRect rect)
+        {
+            rect = new SectorRect { MinX = bounds.min.x, MaxX = bounds.max.x, MinZ = bounds.min.z, MaxZ = bounds.max.z };
+            return bounds.size.x > 1f && bounds.size.z > 1f;
+        }
+
+        internal static string CleanName(string name)
         {
             return Core.getTrueLocationName(name.Replace("(Clone)", string.Empty).Trim());
         }
 
-        private static string GetDisplayName(string id)
+        /// <summary>The native name of either the Location or its border scene, else the readable part of the scene name.</summary>
+        private static string GetBorderDisplayName(string nativeId, string sceneId)
         {
+            string localised;
+            if (TryLocalise(nativeId, out localised) || TryLocalise(sceneId, out localised))
+                return localised;
+            return GetDisplayName(sceneId.Substring(BorderScenePrefix.Length));
+        }
+
+        private static bool TryLocalise(string id, out string text)
+        {
+            text = null;
             try
             {
                 if (Language.HasKey(id, "UI"))
-                    return Language.Get(id, "UI");
+                    text = Language.Get(id, "UI");
             }
             catch (Exception)
             {
-                // Localisation not loaded; fall through to the readable form of the asset name.
+                // Localisation not loaded; callers use the readable form of the asset name.
             }
+
+            return text != null;
+        }
+
+        private static string GetDisplayName(string id)
+        {
+            string localised;
+            if (TryLocalise(id, out localised))
+                return localised;
 
             List<string> words = new List<string>();
             foreach (string part in id.Split('_'))
@@ -500,7 +686,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     // Distance from the centre to the rectangle's edge in this direction.
                     float edge = Mathf.Min(halfX / Mathf.Max(Mathf.Abs(cos), 0.001f), halfZ / Mathf.Max(Mathf.Abs(sin), 0.001f));
                     Vector3 probe = new Vector3(bounds.CenterX + cos * (edge + gap), 0f, bounds.CenterZ + sin * (edge + gap));
-                    if (TrySnapToWalkable(probe, false, out approach))
+                    if (TrySnapToWalkable(probe, false, false, out approach))
                         return true;
                 }
             }
@@ -524,11 +710,27 @@ namespace DarkwoodExtraction.Plugin.Raid
             return reachable * 2 >= _anchors.Count;
         }
 
-        private bool ContainsAny(float x, float z, float margin)
+        private static bool Contains(List<SectorRect> rects, float x, float z, float margin)
         {
-            for (int i = 0; i < _chunks.Count; i++)
+            if (margin >= 0f)
+                return ContainsAny(rects, x, z, margin + SeamTolerance);
+
+            // Insetting each chunk on its own would turn shared seams into "outside", so probe around the point.
+            if (!ContainsAny(rects, x, z, SeamTolerance))
+                return false;
+            float r = -margin;
+            float d = r * 0.7071f;
+            return ContainsAny(rects, x + r, z, SeamTolerance) && ContainsAny(rects, x - r, z, SeamTolerance)
+                && ContainsAny(rects, x, z + r, SeamTolerance) && ContainsAny(rects, x, z - r, SeamTolerance)
+                && ContainsAny(rects, x + d, z + d, SeamTolerance) && ContainsAny(rects, x + d, z - d, SeamTolerance)
+                && ContainsAny(rects, x - d, z + d, SeamTolerance) && ContainsAny(rects, x - d, z - d, SeamTolerance);
+        }
+
+        private static bool ContainsAny(List<SectorRect> rects, float x, float z, float margin)
+        {
+            for (int i = 0; i < rects.Count; i++)
             {
-                if (_chunks[i].Contains(x, z, margin))
+                if (rects[i].Contains(x, z, margin))
                     return true;
             }
 
@@ -537,7 +739,8 @@ namespace DarkwoodExtraction.Plugin.Raid
     }
 
     /// <summary>
-    /// Keeps a raid inside the chunks of its biome (Dry Meadow, Silent Forest or Old Woods). Chunk bounds are cached
+    /// Keeps a raid inside the chunks of its biome (Dry Meadow, Silent Forest or Old Woods) and, on custom map layouts,
+    /// the border skirts around them. Chunk bounds are cached
     /// once per session, so every containment test afterwards is plain rectangle arithmetic.
     /// </summary>
     public sealed class BiomeRaidSector : ISectorContainment
@@ -664,7 +867,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             IsInitialized = true;
 
             _diagnostics?.RecordCheck("sector", biome + "_chunks", true,
-                chunkCount + " chunks, " + _layout.Locations.Count + " locations, " + _layout.AnchorCount + " walkable anchors, "
+                chunkCount + " chunks, " + (_layout.WalkableChunks.Count - chunkCount) + " border skirts, " + _layout.Locations.Count + " locations, " + _layout.AnchorCount + " walkable anchors, "
                 + _disabledEvents.Count + " exits and " + _disabledTriggers.Count + " entrance triggers sealed");
             return true;
         }
@@ -705,7 +908,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 PlayerSpawn nativeSpawn = WorldGenerator.Instance != null
                     ? WorldGenerator.Instance.getRandomPlayerSpawn(_layout.BiomeType)
                     : null;
-                if (nativeSpawn == null || !IsPointInSector(nativeSpawn.transform.position.x, nativeSpawn.transform.position.z)
+                if (nativeSpawn == null || !IsPointInCoreSector(nativeSpawn.transform.position.x, nativeSpawn.transform.position.z)
                     || _layout.IsInForbiddenLocation(nativeSpawn.transform.position.x, nativeSpawn.transform.position.z))
                 {
                     _diagnostics?.LogError(_label + ": no walkable spawn point found for seed " + seed + ".");
@@ -729,9 +932,10 @@ namespace DarkwoodExtraction.Plugin.Raid
             return _layout != null && _layout.Contains(x, z, margin);
         }
 
+        /// <summary>Like <see cref="IsPointInSector"/>, but without the border skirts.</summary>
         public bool IsPointInCoreSector(float x, float z, float margin = 0f)
         {
-            return _layout != null && _layout.Contains(x, z, margin);
+            return _layout != null && _layout.ContainsCore(x, z, margin);
         }
 
         /// <summary>In the sector and clear of every sealed or hidden location. The one test for placing things.</summary>
@@ -986,7 +1190,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
         }
 
-        private static bool IsTransition(GameEvent.Type type)
+        internal static bool IsTransition(GameEvent.Type type)
         {
             return type == GameEvent.Type.transportToOutsideLocation
                 || type == GameEvent.Type.transportPlayerToObject
@@ -1015,14 +1219,14 @@ namespace DarkwoodExtraction.Plugin.Raid
             int side = rng.Next(4);
             point = _layout.RandomEdgePoint(rng, rect, side);
 
-            // Only sides that face out of the sector count as perimeter.
+            // Only sides that face out of the core count as perimeter; a border skirt may lie beyond them.
             float probeX = rect.CenterX;
             float probeZ = rect.CenterZ;
             if (side == 0) probeX = rect.MinX - 200f;
             else if (side == 1) probeX = rect.MaxX + 200f;
             else if (side == 2) probeZ = rect.MinZ - 200f;
             else probeZ = rect.MaxZ + 200f;
-            return !_layout.IsInAnyChunk(probeX, probeZ);
+            return !_layout.IsInAnyCoreChunk(probeX, probeZ);
         }
 
         // ---- Runtime containment ----

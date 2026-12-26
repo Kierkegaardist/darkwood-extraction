@@ -209,7 +209,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _conditions.text = "THREAT: TIER " + raid.ThreatTier + "\n"
                 + "LOOT: " + raid.LootTierLabel + "\n"
                 + "DAYLIGHT: " + SovietUiStyle.Clock(raid.DaylightDurationSeconds) + "\n"
-                + "AREA: " + raid.ExpectedChunkCount + " BLOCKS";
+                + "AREA: " + AreaText(raid) + StashText(raid);
             _exits.text = ExitText(raid, profile);
             _description.text = raid.Description;
             _vault.text = VaultText(raid);
@@ -249,6 +249,24 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _recovery.interactable = recovery.Eligible;
             _deploy.interactable = profile != null && SectorUnlockPolicy.IsUnlocked(profile, raid);
             FillHeat(profile);
+        }
+
+        /// <summary>Sectors with a fixed layout are a rectangle, so their sides can be given too.</summary>
+        private static string AreaText(RaidDefinition raid)
+        {
+            string blocks = raid.ExpectedChunkCount + " BLOCKS";
+            var layout = raid.MapLayout;
+            if (layout == null || !layout.Enabled)
+                return blocks;
+            int width = layout.PlayableColMax - layout.PlayableColMin + 1;
+            int height = layout.PlayableRowMax - layout.PlayableRowMin + 1;
+            return width + "\u00d7" + height + " (" + blocks + ")";
+        }
+
+        private static string StashText(RaidDefinition raid)
+        {
+            var caches = raid.FieldCaches;
+            return caches != null && caches.Enabled && caches.Count > 0 ? "\nSTASHES: " + caches.Count + " UNMARKED" : string.Empty;
         }
 
         private void FillHeat(CampaignProfile profile)

@@ -176,6 +176,12 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
                     case GameEvent.Type.endDream:
                         Report("story event " + __instance.type);
                         break;
+                    case GameEvent.Type.transportPlayerToObject:
+                        // It blacks out the screen and locks input before it moves the player. The hideout keeps its own.
+                        if (!PluginServices.IsInExtractionRun)
+                            return true;
+                        Report("story event " + __instance.type);
+                        break;
                     // transportToOutsideLocation must reach TransportPatch so RestorePlayerControl() clears any blackout/input lock.
                     default:
                         return true;
@@ -259,6 +265,27 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
                 catch (Exception)
                 {
                     return false;
+                }
+            }
+        }
+
+        /// <summary>Per-chunk Biome clones have distinct object references; sync before WhereAmI checks so the biome banner never repeats at chunk seams.</summary>
+        [HarmonyPatch(typeof(WhereAmI), "checkWhereAmI", new Type[0])]
+        internal static class WhereAmIBiomeClonePatch
+        {
+            private static void Prefix(WhereAmI __instance)
+            {
+                if (!PluginServices.IsInExtractionRun || __instance == null || __instance.currentInfoBiome == null)
+                    return;
+                var player = Player.Instance;
+                if (player == null || player._transform == null)
+                    return;
+                var chunk = WorldChunk.getChunkAtPos(player._transform.position, false);
+                if (chunk != null && !chunk.isBorderChunk && chunk.biome != null
+                    && chunk.biome != __instance.currentInfoBiome
+                    && chunk.biome.type == __instance.currentInfoBiome.type)
+                {
+                    __instance.currentInfoBiome = chunk.biome;
                 }
             }
         }

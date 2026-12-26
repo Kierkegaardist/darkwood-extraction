@@ -20,9 +20,10 @@ namespace DarkwoodExtraction.Plugin.Extraction
     using WorldGrid = global::WorldGrid;
 
     /// <summary>
-    /// Places the raid's two field radios and runs the transmit countdown. Setup only succeeds when both radios
-    /// stand in different sector chunks and each one, once placed, has a standing spot that is walkable, reachable from the
-    /// spawn without leaving the sector, and in clear view of the radio. A third exit, the shortcut, passes the same
+    /// Places the raid's field radios (two to four) and runs the transmit countdown. The radios stand in different
+    /// sector chunks and each one, once placed, has a standing spot that is walkable, reachable from the spawn without
+    /// leaving the sector, and in clear view of the radio. Setup accepts fewer radios than the raid asks for when the
+    /// sector has no room, but never fewer than two. One more exit, the shortcut, passes the same
     /// checks and costs a consumable to use. Setup still succeeds without it, but <see cref="MandatoryShortcutPlaced"/>
     /// then tells the coordinator to call off a raid that promised one.
     /// </summary>
@@ -30,7 +31,13 @@ namespace DarkwoodExtraction.Plugin.Extraction
     {
         private const string RadioPrefabPath = "Prefabs/Furnitures/Cottage/radio";
         private const int SeedSalt = 0x2E87AC1D;
+        private const int MinRadios = 2;
+        private const int MaxRadios = 4;
         private const int CandidatesPerChunk = 16;
+
+        // Large sectors offer plenty of positions already; fewer per chunk keeps the total under a hundred.
+        private const int LargeSectorChunks = 9;
+        private const int CandidatesPerLargeSectorChunk = 8;
         private const int AttemptsPerChunk = 60;
 
         /// <summary>Id of the shortcut exit, also its owner name in the landmark registry.</summary>
@@ -55,12 +62,19 @@ namespace DarkwoodExtraction.Plugin.Extraction
         private const float MinGasolineFraction = 0.5f;
 
         // Hard limits for one setup, so world generation never stalls. The shortcut has its own budget and can
-        // never use up the checks of the two guaranteed radios.
-        private const int MaxPathChecks = 24;
-        private const int MaxPlacements = 24;
+        // never use up the checks of the field radios. The radio budget grows with the number of radios.
+        private const int PathChecksPerTarget = 16;
+        private const int PlacementsPerTarget = 14;
         private const int MaxShortcutPathChecks = 16;
         private const int MaxShortcutPlacements = 16;
         private const int MaxPathChecksPerRadio = 2;
+
+        // Search limits per relax step: branches followed from the first and from every later radio, positions one
+        // chunk may offer before the others get a turn, and search steps in all.
+        private const int FirstRadioBranches = 8;
+        private const int NextRadioBranches = 6;
+        private const int RadioSpotsPerRound = 2;
+        private const int SearchStepsPerTarget = 40;
 
         private const int StandAngles = 8;
         private const float StandCheckRadius = 20f;
@@ -76,6 +90,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
 
         // Each step relaxes the configured distances; distinct chunks and valid paths are never relaxed.
         private static readonly float[] RelaxSteps = { 1f, 0.8f, 0.6f, 0.4f, 0.2f };
+        private static readonly string[] RadioIds = { "extract_a", "extract_b", "extract_c", "extract_d" };
         private static readonly float[] StandRings = { 0.7f, 0.95f };
 
         private sealed class Candidate
@@ -83,12 +98,15 @@ namespace DarkwoodExtraction.Plugin.Extraction
             public Vector3 Position;
             public int Chunk;
             public float SpawnDistance;
+            public float SpawnBearing;
             public bool NearEdge;
             public bool Checked;
             public float PathLength;
 
-            /// <summary>Shortcut only: the landmark it stands near, and how well the spot suits.</summary>
+            /// <summary>Shortcut only: the landmark it stands near.</summary>
             public string LandmarkId;
+
+            /// <summary>How well the spot suits, and its turn among its neighbours. Only valid while sorting.</summary>
             public float Score;
             public int Round;
 
@@ -96,11 +114,18 @@ namespace DarkwoodExtraction.Plugin.Extraction
             public ExtractSite Site;
         }
 
-        private struct CandidatePair
+        /// <summary>One attempt to place a number of radios at one relax step.</summary>
+        private sealed class RadioSearch
         {
-            public Candidate A;
-            public Candidate B;
-            public float Score;
+            public RaidDefinition Raid;
+            public Vector3 Spawn;
+            public PlacementStats Stats;
+            public List<List<Candidate>> Chunks;
+            public int TargetCount;
+            public float MinDistance;
+            public float MinSeparation;
+            public int StepsLeft;
+            public readonly List<Candidate> Placed = new List<Candidate>();
         }
 
         private sealed class PlacementStats
@@ -203,20 +228,21 @@ namespace DarkwoodExtraction.Plugin.Extraction
             _raid = raid;
             _sessionId = sessionGenerationId;
 
-            if (raid.RequiredExtractionCount > 2)
+            int targetCount = raid.RequiredExtractionCount;
+            if (targetCount < MinRadios || targetCount > MaxRadios)
             {
-                error = "The raid asks for " + raid.RequiredExtractionCount + " extraction radios, but only two can be placed.";
-                _diagnostics?.RecordCheck("extracts", "two_reachable_exits", false, error);
+                error = "The raid asks for " + targetCount + " extraction radios, but only " + MinRadios + " to " + MaxRadios + " are supported.";
+                _diagnostics?.RecordCheck("extracts", "reachable_exits", false, error);
                 Cleanup();
                 return false;
             }
 
             int seed = worldSeed ^ SeedSalt;
             Stopwatch stopwatch = Stopwatch.StartNew();
-            PlacementStats stats = new PlacementStats(MaxPathChecks, MaxPlacements);
+            PlacementStats stats = new PlacementStats(PathChecksPerTarget * targetCount, PlacementsPerTarget * targetCount);
             int candidateCount = 0;
-            Candidate first = null;
-            Candidate second = null;
+            List<Candidate> radios = null;
+            List<ExtractSite> radioSites = new List<ExtractSite>();
             try
             {
                 bool placed;
@@ -224,24 +250,25 @@ namespace DarkwoodExtraction.Plugin.Extraction
                 {
                     List<Candidate> candidates = GatherCandidates(spawn, new System.Random(seed));
                     candidateCount = candidates.Count;
-                    placed = TryPlacePair(raid, spawn, candidates, stats, out first, out second);
+                    placed = TryPlaceRadios(raid, spawn, targetCount, candidates, stats, out radios);
                 }
 
                 if (placed)
                 {
-                    DiscardSitesExcept(first.Site, second.Site);
+                    foreach (Candidate radio in radios)
+                        radioSites.Add(radio.Site);
+                    DiscardSitesExcept(radioSites);
 
-                    int firstCardinal = PrimaryCardinal(spawn, first.Position);
-                    int secondCardinal = PrimaryCardinal(spawn, second.Position);
-                    if (secondCardinal == firstCardinal)
-                        secondCardinal = SecondaryCardinal(spawn, second.Position);
-
-                    FinishSite(first.Site, "extract_a", CardinalName(firstCardinal));
-                    FinishSite(second.Site, "extract_b", CardinalName(secondCardinal));
+                    bool[] usedCardinals = new bool[4];
+                    for (int i = 0; i < radios.Count; i++)
+                    {
+                        int cardinal = TakeCardinal(spawn, radios[i].Position, usedCardinals);
+                        FinishSite(radioSites[i], RadioIds[i], CardinalName(cardinal));
+                    }
                 }
                 else
                 {
-                    error = "Could not place two reachable extraction radios inside " + raid.DisplayName + " (" + candidateCount + " candidate positions).";
+                    error = "Could not place " + Math.Min(MinRadios, targetCount) + " reachable extraction radios inside " + raid.DisplayName + " (" + candidateCount + " candidate positions).";
                 }
             }
             catch (Exception ex)
@@ -258,17 +285,14 @@ namespace DarkwoodExtraction.Plugin.Extraction
 
             if (error != null)
             {
-                _diagnostics?.RecordCheck("extracts", "two_reachable_exits", false, error);
+                _diagnostics?.RecordCheck("extracts", "reachable_exits", false, error);
                 Cleanup();
                 return false;
             }
 
-            _diagnostics?.RecordCheck("extracts", "two_reachable_exits", true, string.Format(
-                "{0} path {1:0}, {2} path {3:0}, separation {4:0}",
-                _points[0].DisplayName, first.PathLength, _points[1].DisplayName, second.PathLength,
-                RaidWorldUtil.FlatDistance(first.Position, second.Position)));
+            _diagnostics?.RecordCheck("extracts", "reachable_exits", true, DescribeRadios(radios, targetCount));
 
-            SetupShortcut(raid, spawn, worldSeed ^ ShortcutSeedSalt, first.Site, second.Site);
+            SetupShortcut(raid, spawn, worldSeed ^ ShortcutSeedSalt, radioSites);
             UpdateNavigation();
             return true;
         }
@@ -375,7 +399,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
         public void Cleanup()
         {
             StopSignal();
-            DiscardSitesExcept(null, null);
+            DiscardSitesExcept(null);
             _points.Clear();
             _raid = null;
             _sector = null;
@@ -393,11 +417,12 @@ namespace DarkwoodExtraction.Plugin.Extraction
 
         private List<Candidate> GatherCandidates(Vector3 spawn, System.Random rng)
         {
+            int perChunk = _layout.Chunks.Count >= LargeSectorChunks ? CandidatesPerLargeSectorChunk : CandidatesPerChunk;
             List<Candidate> candidates = new List<Candidate>();
             for (int chunk = 0; chunk < _layout.Chunks.Count; chunk++)
             {
                 int accepted = 0;
-                for (int attempt = 0; attempt < AttemptsPerChunk && accepted < CandidatesPerChunk; attempt++)
+                for (int attempt = 0; attempt < AttemptsPerChunk && accepted < perChunk; attempt++)
                 {
                     // Two thirds near chunk edges, away from the big location in the middle of each chunk.
                     bool nearEdge = attempt % 3 != 2;
@@ -417,6 +442,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
                         Position = position,
                         Chunk = chunk,
                         NearEdge = nearEdge,
+                        SpawnBearing = RaidWorldUtil.Bearing(spawn, position),
                         SpawnDistance = RaidWorldUtil.FlatDistance(spawn, position)
                     });
                     accepted++;
@@ -426,62 +452,190 @@ namespace DarkwoodExtraction.Plugin.Extraction
             return candidates;
         }
 
-        /// <summary>Works down the best-scoring pairs, placing and checking real radios until two of them hold up.</summary>
-        private bool TryPlacePair(RaidDefinition raid, Vector3 spawn, List<Candidate> candidates, PlacementStats stats, out Candidate first, out Candidate second)
+        /// <summary>
+        /// Places as many verified radios as asked for. When the sector has no room for all of them it settles for
+        /// fewer, down to two. Radios that were verified along the way are reused, so settling costs few extra checks.
+        /// </summary>
+        private bool TryPlaceRadios(
+            RaidDefinition raid, Vector3 spawn, int targetCount, List<Candidate> candidates, PlacementStats stats, out List<Candidate> placed)
         {
-            first = null;
-            second = null;
-            foreach (float relax in RelaxSteps)
+            List<List<Candidate>> chunks = GroupByChunk(candidates);
+            int minRequired = Math.Min(MinRadios, targetCount);
+            for (int count = targetCount; count >= minRequired; count--)
             {
-                float minDistance = raid.MinExtractDistanceFromSpawn * relax;
-                float minSeparation = raid.MinExtractSeparation * relax;
+                // Distinct chunks are never negotiable, so more radios than chunks cannot work.
+                if (chunks.Count < count)
+                    continue;
 
-                List<CandidatePair> pairs = new List<CandidatePair>();
-                for (int i = 0; i < candidates.Count; i++)
+                foreach (float relax in RelaxSteps)
                 {
-                    Candidate a = candidates[i];
-                    if (a.SpawnDistance < minDistance)
-                        continue;
-                    for (int j = i + 1; j < candidates.Count; j++)
+                    RadioSearch search = new RadioSearch
                     {
-                        Candidate b = candidates[j];
-                        if (a.Chunk == b.Chunk || b.SpawnDistance < minDistance)
-                            continue;
-                        float separation = RaidWorldUtil.FlatDistance(a.Position, b.Position);
-                        if (separation >= minSeparation)
-                            pairs.Add(new CandidatePair { A = a, B = b, Score = ScorePair(a, b, separation, spawn) });
-                    }
-                }
-
-                pairs.Sort((x, y) => y.Score.CompareTo(x.Score));
-                foreach (CandidatePair pair in pairs)
-                {
-                    if (stats.Exhausted && (!pair.A.Checked || !pair.B.Checked))
-                        continue;
-                    if (!IsPlaced(raid, spawn, pair.A, stats, ExtractionPointKind.StandardRadio)
-                        || !IsPlaced(raid, spawn, pair.B, stats, ExtractionPointKind.StandardRadio))
+                        Raid = raid,
+                        Spawn = spawn,
+                        Stats = stats,
+                        Chunks = chunks,
+                        TargetCount = count,
+                        MinDistance = raid.MinExtractDistanceFromSpawn * relax,
+                        MinSeparation = raid.MinExtractSeparation * relax,
+                        StepsLeft = SearchStepsPerTarget * count
+                    };
+                    if (!PlaceNextRadio(search))
                         continue;
 
-                    first = pair.A;
-                    second = pair.B;
+                    placed = search.Placed;
                     if (relax < 1f)
                         _diagnostics?.LogWarning("Extraction: sector geometry forced radio distances down to " + (int)(relax * 100f) + "%.");
+                    if (count < targetCount)
+                        _diagnostics?.LogWarning("Extraction: only " + count + " of " + targetCount + " radios could be placed in "
+                            + raid.DisplayName + "; the raid continues with " + count + ".");
                     return true;
                 }
+            }
+
+            placed = null;
+            return false;
+        }
+
+        /// <summary>One list per chunk that has any candidates, best candidate first.</summary>
+        private static List<List<Candidate>> GroupByChunk(List<Candidate> candidates)
+        {
+            SortedDictionary<int, List<Candidate>> byChunk = new SortedDictionary<int, List<Candidate>>();
+            foreach (Candidate candidate in candidates)
+            {
+                List<Candidate> list;
+                if (!byChunk.TryGetValue(candidate.Chunk, out list))
+                    byChunk[candidate.Chunk] = list = new List<Candidate>();
+                list.Add(candidate);
+            }
+
+            foreach (List<Candidate> list in byChunk.Values)
+                list.Sort((x, y) => BaseScore(y).CompareTo(BaseScore(x)));
+            return new List<List<Candidate>>(byChunk.Values);
+        }
+
+        /// <summary>Distance is capped so the radios stay a real choice rather than always sitting in the far corners.</summary>
+        private static float BaseScore(Candidate candidate)
+        {
+            return Mathf.Min(candidate.SpawnDistance, 6000f) + (candidate.NearEdge ? 600f : 0f);
+        }
+
+        /// <summary>Adds radios to the search until it has enough. Takes its own radio back when the rest do not fit.</summary>
+        private bool PlaceNextRadio(RadioSearch search)
+        {
+            int depth = search.Placed.Count;
+            if (depth == search.TargetCount)
+                return true;
+            if (search.StepsLeft-- <= 0)
+                return false;
+
+            // A rejected position is never checked again, so only the branches that hold up count here;
+            // the placement budget limits the rejections.
+            int branches = depth == 0 ? FirstRadioBranches : NextRadioBranches;
+            foreach (Candidate candidate in RankNextRadio(search))
+            {
+                if (branches == 0 || search.StepsLeft <= 0)
+                    return false;
+
+                // Distances are cheap and radios are not: skip a position that leaves no room for the others.
+                search.Placed.Add(candidate);
+                if (HasRoomForRest(search) && IsPlaced(search.Raid, search.Spawn, candidate, search.Stats, ExtractionPointKind.StandardRadio))
+                {
+                    branches--;
+                    if (PlaceNextRadio(search))
+                        return true;
+                }
+
+                search.Placed.RemoveAt(depth);
             }
 
             return false;
         }
 
-        private static float ScorePair(Candidate a, Candidate b, float separation, Vector3 spawn)
+        /// <summary>Everything that fits next to the radios placed so far, best first, with the chunks taking turns.</summary>
+        private static List<Candidate> RankNextRadio(RadioSearch search)
         {
-            float angle = Mathf.Abs(Mathf.DeltaAngle(RaidWorldUtil.Bearing(spawn, a.Position), RaidWorldUtil.Bearing(spawn, b.Position)));
-            // Distances are capped so the radios stay a real choice rather than always sitting in the far corners.
-            float score = Mathf.Min(a.SpawnDistance, 4500f) + Mathf.Min(b.SpawnDistance, 4500f);
-            score += Mathf.Min(separation, 6000f) * 1.2f;
-            score += angle * 12f;
-            score += (a.NearEdge ? 600f : 0f) + (b.NearEdge ? 600f : 0f);
-            return score;
+            List<Candidate> ranked = new List<Candidate>();
+            foreach (List<Candidate> chunk in search.Chunks)
+            {
+                List<Candidate> fitting = new List<Candidate>();
+                foreach (Candidate candidate in chunk)
+                {
+                    if (!Fits(search, candidate))
+                        continue;
+                    candidate.Score = ScoreNextRadio(search.Placed, candidate);
+                    fitting.Add(candidate);
+                }
+
+                // Neighbours tend to fail for the same reason; one blocked chunk must not use up the budget.
+                fitting.Sort((x, y) => y.Score.CompareTo(x.Score));
+                for (int i = 0; i < fitting.Count; i++)
+                    fitting[i].Round = i / RadioSpotsPerRound;
+                ranked.AddRange(fitting);
+            }
+
+            ranked.Sort((x, y) => x.Round != y.Round ? x.Round.CompareTo(y.Round) : y.Score.CompareTo(x.Score));
+            return ranked;
+        }
+
+        private static float ScoreNextRadio(List<Candidate> placed, Candidate candidate)
+        {
+            if (placed.Count == 0)
+                return BaseScore(candidate);
+
+            float distance = float.MaxValue;
+            float angle = 180f;
+            foreach (Candidate other in placed)
+            {
+                distance = Mathf.Min(distance, RaidWorldUtil.FlatDistance(candidate.Position, other.Position));
+                angle = Mathf.Min(angle, Mathf.Abs(Mathf.DeltaAngle(candidate.SpawnBearing, other.SpawnBearing)));
+            }
+
+            return distance * 1.2f + angle * 12f + Mathf.Min(candidate.SpawnDistance, 6000f) * 0.5f + (candidate.NearEdge ? 600f : 0f);
+        }
+
+        /// <summary>Whether the candidate may join the placed radios, going by distances and earlier checks only.</summary>
+        private static bool Fits(RadioSearch search, Candidate candidate)
+        {
+            if (candidate.SpawnDistance < search.MinDistance || (candidate.Checked ? candidate.Site == null : search.Stats.Exhausted))
+                return false;
+            foreach (Candidate other in search.Placed)
+            {
+                if (other.Chunk == candidate.Chunk || RaidWorldUtil.FlatDistance(other.Position, candidate.Position) < search.MinSeparation)
+                    return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>Whether enough other chunks still have a fitting position. Exact for the last radio, a quick filter before that.</summary>
+        private static bool HasRoomForRest(RadioSearch search)
+        {
+            int missing = search.TargetCount - search.Placed.Count;
+            foreach (List<Candidate> chunk in search.Chunks)
+            {
+                if (missing <= 0)
+                    break;
+                if (chunk.Exists(candidate => Fits(search, candidate)))
+                    missing--;
+            }
+
+            return missing <= 0;
+        }
+
+        private static string DescribeRadios(List<Candidate> radios, int targetCount)
+        {
+            float separation = float.MaxValue;
+            List<string> parts = new List<string>();
+            for (int i = 0; i < radios.Count; i++)
+            {
+                parts.Add(string.Format("{0} path {1:0}", radios[i].Site.Info.DisplayName, radios[i].PathLength));
+                for (int j = i + 1; j < radios.Count; j++)
+                    separation = Mathf.Min(separation, RaidWorldUtil.FlatDistance(radios[i].Position, radios[j].Position));
+            }
+
+            return string.Format("{0}/{1} standard radios placed: {2}; min separation {3:0}",
+                radios.Count, targetCount, string.Join(", ", parts.ToArray()), separation);
         }
 
         /// <summary>Places a radio at the candidate and verifies it, once. A radio that fails is removed again at once.</summary>
@@ -696,12 +850,12 @@ namespace DarkwoodExtraction.Plugin.Extraction
             RaidWorldUtil.MakeInteractable(site.Radio, displayName, InteractionKind.ExtractionRadio, id, _sessionId, "TRANSMIT EXTRACT SIGNAL");
         }
 
-        private void DiscardSitesExcept(ExtractSite keepA, ExtractSite keepB)
+        private void DiscardSitesExcept(ICollection<ExtractSite> keep)
         {
             for (int i = _sites.Count - 1; i >= 0; i--)
             {
                 ExtractSite site = _sites[i];
-                if (site == keepA || site == keepB)
+                if (keep != null && keep.Contains(site))
                     continue;
                 DestroySite(site);
                 _sites.RemoveAt(i);
@@ -729,6 +883,27 @@ namespace DarkwoodExtraction.Plugin.Extraction
             return Mathf.Abs(to.x - from.x) > Mathf.Abs(to.z - from.z) ? NorthOrSouth(from, to) : EastOrWest(from, to);
         }
 
+        /// <summary>Claims a direction no other radio has: the main one, else the lesser one, else the closest one left.</summary>
+        private static int TakeCardinal(Vector3 from, Vector3 to, bool[] used)
+        {
+            int cardinal = PrimaryCardinal(from, to);
+            if (used[cardinal])
+                cardinal = SecondaryCardinal(from, to);
+            if (used[cardinal])
+            {
+                float[] alignment = { to.z - from.z, to.x - from.x, from.z - to.z, from.x - to.x };
+                cardinal = -1;
+                for (int i = 0; i < used.Length; i++)
+                {
+                    if (!used[i] && (cardinal < 0 || alignment[i] > alignment[cardinal]))
+                        cardinal = i;
+                }
+            }
+
+            used[cardinal] = true;
+            return cardinal;
+        }
+
         private static int EastOrWest(Vector3 from, Vector3 to)
         {
             return to.x >= from.x ? 1 : 3;
@@ -753,10 +928,10 @@ namespace DarkwoodExtraction.Plugin.Extraction
         // ---- Shortcut placement ----
 
         /// <summary>
-        /// Adds the paid third exit: near a landmark if possible, otherwise on open ground. Failure is logged and
+        /// Adds the paid extra exit: near a landmark if possible, otherwise on open ground. Failure is logged and
         /// leaves <see cref="MandatoryShortcutPlaced"/> false, on which the coordinator refunds the deployment.
         /// </summary>
-        private void SetupShortcut(RaidDefinition raid, Vector3 spawn, int seed, ExtractSite radioA, ExtractSite radioB)
+        private void SetupShortcut(RaidDefinition raid, Vector3 spawn, int seed, IReadOnlyList<ExtractSite> standardSites)
         {
             ShortcutExtractConfig config = raid.ShortcutExtract;
             if (config == null || !config.Enabled)
@@ -780,7 +955,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
                     List<Candidate> candidates;
                     using (new UnityRandomScope(seed))
                     {
-                        candidates = GatherShortcutCandidates(raid, spawn, radioA, radioB, new System.Random(seed));
+                        candidates = GatherShortcutCandidates(raid, spawn, standardSites, new System.Random(seed));
                         chosen = PlaceFirstShortcut(raid, spawn, candidates, stats);
                     }
 
@@ -795,7 +970,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
                         int fallbackSeed = seed ^ ShortcutFallbackSeedSalt;
                         using (new UnityRandomScope(fallbackSeed))
                         {
-                            candidates = GatherFallbackCandidates(raid, spawn, radioA, radioB, new System.Random(fallbackSeed));
+                            candidates = GatherFallbackCandidates(raid, spawn, standardSites, new System.Random(fallbackSeed));
                             chosen = PlaceFirstShortcut(raid, spawn, candidates, stats);
                         }
 
@@ -821,7 +996,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
             _diagnostics?.RecordTiming("shortcut_placement", (float)stopwatch.Elapsed.TotalSeconds);
             if (failure != null)
             {
-                DiscardSitesExcept(radioA, radioB);
+                DiscardSitesExcept(new List<ExtractSite>(standardSites));
                 _diagnostics?.LogError("Extraction: the shortcut exit could not be placed: " + failure + ".");
                 _diagnostics?.RecordCheck("extracts", "shortcut_exit", false, failure);
                 return;
@@ -837,6 +1012,14 @@ namespace DarkwoodExtraction.Plugin.Extraction
                 chosen.LandmarkId != null ? "near " + chosen.LandmarkId : "on open ground", chosen.PathLength, stats.PathChecks, stopwatch.ElapsedMilliseconds));
         }
 
+        private static float DistanceToNearest(IReadOnlyList<ExtractSite> sites, Vector3 position)
+        {
+            float nearest = float.MaxValue;
+            for (int i = 0; i < sites.Count; i++)
+                nearest = Mathf.Min(nearest, RaidWorldUtil.FlatDistance(position, sites[i].Position));
+            return nearest;
+        }
+
         private Candidate PlaceFirstShortcut(RaidDefinition raid, Vector3 spawn, List<Candidate> candidates, PlacementStats stats)
         {
             foreach (Candidate candidate in candidates)
@@ -850,8 +1033,8 @@ namespace DarkwoodExtraction.Plugin.Extraction
             return null;
         }
 
-        /// <summary>Spots anywhere in the sector, away from the spawn and both radios. The chunks take turns.</summary>
-        private List<Candidate> GatherFallbackCandidates(RaidDefinition raid, Vector3 spawn, ExtractSite radioA, ExtractSite radioB, System.Random rng)
+        /// <summary>Spots anywhere in the sector, away from the spawn and all radios. The chunks take turns.</summary>
+        private List<Candidate> GatherFallbackCandidates(RaidDefinition raid, Vector3 spawn, IReadOnlyList<ExtractSite> standardSites, System.Random rng)
         {
             float minSeparation = Mathf.Max(FallbackMinRadioDistance, raid.ExtractionZoneRadius * 2f + ShortcutZoneGap);
             List<Candidate> candidates = new List<Candidate>();
@@ -871,8 +1054,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
                         continue;
 
                     float spawnDistance = RaidWorldUtil.FlatDistance(spawn, position);
-                    float separation = Mathf.Min(
-                        RaidWorldUtil.FlatDistance(position, radioA.Position), RaidWorldUtil.FlatDistance(position, radioB.Position));
+                    float separation = DistanceToNearest(standardSites, position);
                     if (spawnDistance < FallbackMinSpawnDistance || separation < minSeparation || !Core.canWalkFromTo(spawn, position))
                         continue;
 
@@ -896,10 +1078,10 @@ namespace DarkwoodExtraction.Plugin.Extraction
         }
 
         /// <summary>
-        /// Spots on the outskirts of landmarks, best first. They may share a chunk with a radio, because Dry Meadow
-        /// only has three chunks, but the signal zones never overlap.
+        /// Spots on the outskirts of landmarks, best first. They may share a chunk with a radio, because small
+        /// sectors have few chunks, but the signal zones never overlap.
         /// </summary>
-        private List<Candidate> GatherShortcutCandidates(RaidDefinition raid, Vector3 spawn, ExtractSite radioA, ExtractSite radioB, System.Random rng)
+        private List<Candidate> GatherShortcutCandidates(RaidDefinition raid, Vector3 spawn, IReadOnlyList<ExtractSite> standardSites, System.Random rng)
         {
             ILandmarkReservationRegistry reservations = PluginServices.Reservations;
             float reach = Mathf.Max(150f, raid.ShortcutExtract.MaxDistanceFromLandmark);
@@ -927,8 +1109,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
                         continue;
 
                     float spawnDistance = RaidWorldUtil.FlatDistance(spawn, position);
-                    float separation = Mathf.Min(
-                        RaidWorldUtil.FlatDistance(position, radioA.Position), RaidWorldUtil.FlatDistance(position, radioB.Position));
+                    float separation = DistanceToNearest(standardSites, position);
                     float landmarkDistance = bounds.DistanceTo(position.x, position.z);
                     if (landmarkDistance > reach || spawnDistance < minSpawnDistance || separation < minSeparation
                         || !Core.canWalkFromTo(spawn, position))

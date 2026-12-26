@@ -43,6 +43,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
         private float _activatedAt;
         private int _activatedFrame;
         private int _worldSeed;
+        private string _worldGenFailure;
 
         public DarkwoodWorldSession(IDiagnosticsService diagnostics, MonoBehaviour runner)
         {
@@ -59,6 +60,11 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
         public bool UsingFallbackHideout { get; private set; }
         public float LastHideoutLoadSeconds { get; private set; }
         public float LastRaidLoadSeconds { get; private set; }
+
+        /// <summary>The raid being generated. Null for every other load, including the chapter1 fallback hideout.</summary>
+        internal RaidDefinition PendingRaid { get; private set; }
+
+        internal int WorldSeed { get { return _worldSeed; } }
 
         /// <summary>True while this session is itself loading a scene.</summary>
         public bool IsLoading { get; private set; }
@@ -83,6 +89,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
         {
             if (!TryBegin(generationId, onFailed))
                 return;
+            PendingRaid = null;
             UsingFallbackHideout = false;
             _activeRoutine = _runner.StartCoroutine(HideoutRoutine(generationId, onReady, onFailed));
         }
@@ -105,12 +112,14 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
             if (!TryBegin(generationId, onFailed))
                 return;
             _worldSeed = worldSeed;
+            PendingRaid = raid;
             _activeRoutine = _runner.StartCoroutine(RaidRoutine(generationId, raid, onReady, onFailed));
         }
 
         public void ReturnToMainMenu(Action onComplete)
         {
             StopActiveRoutine();
+            PendingRaid = null;
             CurrentGenerationId++;
             _activeRoutine = _runner.StartCoroutine(MainMenuRoutine(CurrentGenerationId, onComplete));
         }
@@ -119,7 +128,16 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
         public void CancelPendingLoad()
         {
             StopActiveRoutine();
+            PendingRaid = null;
+            _worldGenFailure = null;
             CurrentGenerationId++;
+        }
+
+        /// <summary>Makes the raid load in flight fail on its next frame instead of waiting for the timeout.</summary>
+        internal void FailWorldGeneration(string reason)
+        {
+            _worldGenFailure = string.IsNullOrEmpty(reason) ? "Custom world layout failed." : reason;
+            PendingRaid = null;
         }
 
         internal void MarkWorldGenerationStarted()
@@ -232,6 +250,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
         private IEnumerator FallbackHideoutRoutine(long gen, Action onReady, Action<string> onFailed)
         {
             string error;
+            PendingRaid = null;
             UsingFallbackHideout = true;
             _worldSeed = unchecked((int)(gen * 7919L) + 17);
             if (!TryStartSceneLoad(ChapterScene, out error))
@@ -273,6 +292,11 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
                 yield return null;
                 if (!IsCurrent(gen))
                     yield break;
+                if (!string.IsNullOrEmpty(_worldGenFailure))
+                {
+                    Fail(onFailed, _worldGenFailure);
+                    yield break;
+                }
             }
 
             if (!IsChapterReady())
@@ -288,6 +312,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
                 yield break;
             }
 
+            PendingRaid = null;
             LastRaidLoadSeconds = StopLoadWatch("raid.load");
             IsLoading = false;
             onReady?.Invoke();
@@ -337,6 +362,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
         private bool TryStartSceneLoad(string scene, out string error)
         {
             error = null;
+            _worldGenFailure = null;
             if (!Application.CanStreamedLevelBeLoaded(scene))
             {
                 error = "Scene '" + scene + "' is not in this build.";
@@ -459,6 +485,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
 
         private void Fail(Action<string> onFailed, string reason)
         {
+            PendingRaid = null;
             StopLoadWatch("load.failed");
             IsLoading = false;
             _diagnostics.LogError("[World] " + reason);

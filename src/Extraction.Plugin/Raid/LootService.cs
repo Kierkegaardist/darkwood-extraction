@@ -11,6 +11,7 @@ using UnityEngine;
 namespace DarkwoodExtraction.Plugin.Raid
 {
     using Character = global::Character;
+    using Core = global::Core;
     using Inventory = global::Inventory;
     using InventoryRandom = global::InventoryRandom;
     using InvItem = global::InvItem;
@@ -39,13 +40,19 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Also covers containers a player can reach during the boundary grace period.</summary>
         private const float SweepMargin = 1500f;
 
+        /// <summary>Containers this close to a hot-zone landmark belong to it, even when they are not its children.</summary>
+        private const float HotZoneRadius = 900f;
+
         private const string DefaultStandardTierId = "forest_standard";
         private const string DefaultHighValueTierId = "forest_high_value";
 
         private readonly ContentCatalog _catalog;
         private readonly IDiagnosticsService _diagnostics;
         private readonly HashSet<string> _reportedUnknownItems = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> _hotZoneIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<Vector3> _hotZonePositions = new List<Vector3>();
 
+        private RaidDefinition _raid;
         private System.Random _rng;
 
         /// <summary>Separate from _rng, so key rolls never change what else a container holds.</summary>
@@ -77,14 +84,48 @@ namespace DarkwoodExtraction.Plugin.Raid
             ISectorContainment sector = PluginServices.SectorContainment;
             if (sector != null && sector.IsInitialized && sector.ActiveRaid != null)
                 ConfigureForSector(sector.ActiveRaid);
+            if (_hotZonePositions.Count == 0)
+                ResolveHotZonePositions();
             PopulateAlreadyRolledContainers();
         }
 
-        /// <summary>Selects the sector's container tiers. A tier missing from the loot table falls back to the forest one.</summary>
+        /// <summary>
+        /// Selects the sector's container tiers and hot zones. A tier missing from the loot table falls back to the
+        /// forest one.
+        /// </summary>
         public void ConfigureForSector(RaidDefinition raid)
         {
             _standardTierId = ResolveTierId(raid != null ? raid.StandardLootTierId : null, DefaultStandardTierId);
             _highValueTierId = ResolveTierId(raid != null ? raid.HighValueLootTierId : null, DefaultHighValueTierId);
+
+            _raid = raid;
+            _hotZoneIds.Clear();
+            if (raid != null && raid.HotZoneLandmarks != null)
+            {
+                foreach (string id in raid.HotZoneLandmarks)
+                {
+                    if (!string.IsNullOrEmpty(id))
+                        _hotZoneIds.Add(id.Trim());
+                }
+            }
+
+            ResolveHotZonePositions();
+        }
+
+        /// <summary>Some hot zones exist only in certain border variants, so a missing landmark is not an error.</summary>
+        private void ResolveHotZonePositions()
+        {
+            _hotZonePositions.Clear();
+            ISectorContainment sector = PluginServices.SectorContainment;
+            if (sector == null || !sector.IsInitialized)
+                return;
+
+            foreach (string id in _hotZoneIds)
+            {
+                float x, y, z;
+                if (sector.TryGetLandmarkPosition(id, out x, out y, out z))
+                    _hotZonePositions.Add(new Vector3(x, y, z));
+            }
         }
 
         private string ResolveTierId(string wanted, string fallback)
@@ -130,8 +171,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 if (PluginServices.Vaults != null && PluginServices.Vaults.IsVaultInventory(inventory))
                     return;
 
-                bool highValue;
-                LootTierConfig tier = PickContainerTier(out highValue);
+                bool highValue, inHotZone;
+                LootTierConfig tier = PickContainerTier(source.transform, out highValue, out inHotZone);
                 if (tier == null)
                     return;
 
@@ -145,7 +186,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Fill(inventory, tier, pool, _rng, false);
                 _populatedCount++;
                 if (highValue && inventory.invType == Inventory.InvType.itemInv)
-                    TryDropContainerKey(inventory);
+                    TryDropContainerKey(inventory, inHotZone);
             }
             catch (Exception ex)
             {
@@ -197,6 +238,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             if (_rng != null)
                 _diagnostics?.LogInfo("Loot: filled " + _populatedCount + " containers this session.");
+            _raid = null;
+            _hotZoneIds.Clear();
+            _hotZonePositions.Clear();
             _rng = null;
             _keyDropRng = null;
             _containerKeysDroppedThisRaid = 0;
@@ -270,17 +314,60 @@ namespace DarkwoodExtraction.Plugin.Raid
             return false;
         }
 
+        /// <summary>True for a container that is part of a hot-zone landmark or stands close to one.</summary>
+        private bool IsInHotZone(Transform sourceTransform)
+        {
+            if (_hotZoneIds.Count == 0 || sourceTransform == null)
+                return false;
+
+            // GetComponentInParent skips inactive parents, and distant locations are inactive.
+            for (Transform current = sourceTransform; current != null; current = current.parent)
+            {
+                string objectName = StripCloneSuffix(current.name);
+                // Grid objects can carry the landmark's name on a wrapper without a Location.
+                if (_hotZoneIds.Contains(objectName))
+                    return true;
+                if (current.GetComponent<Location>() != null && _hotZoneIds.Contains(Core.getTrueLocationName(objectName)))
+                    return true;
+            }
+
+            foreach (Vector3 position in _hotZonePositions)
+            {
+                if (RaidWorldUtil.FlatDistance(sourceTransform.position, position) <= HotZoneRadius)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static string StripCloneSuffix(string name)
+        {
+            return name.Replace("(Clone)", string.Empty).Trim();
+        }
+
         /// <param name="highValue">True when the high-value tier was drawn and exists.</param>
-        private LootTierConfig PickContainerTier(out bool highValue)
+        /// <param name="inHotZone">Always false in a sector without hot zones.</param>
+        private LootTierConfig PickContainerTier(Transform sourceTransform, out bool highValue, out bool inHotZone)
         {
             highValue = false;
+            inHotZone = false;
             LootTableConfig table = _catalog != null ? _catalog.Loot : null;
             if (table == null)
                 return null;
 
-            int standard = Math.Max(0, table.StandardContainerWeight);
-            int high = Math.Max(0, table.HighValueContainerWeight);
-            bool pickHigh = standard + high > 0 && _rng.Next(standard + high) >= standard;
+            bool pickHigh;
+            if (_hotZoneIds.Count > 0 && _raid != null)
+            {
+                inHotZone = IsInHotZone(sourceTransform);
+                pickHigh = _rng.Next(100) < Mathf.Clamp(inHotZone ? _raid.HotZoneHighValueWeight : _raid.OutskirtsHighValueWeight, 0, 100);
+            }
+            else
+            {
+                int standard = Math.Max(0, table.StandardContainerWeight);
+                int high = Math.Max(0, table.HighValueContainerWeight);
+                pickHigh = standard + high > 0 && _rng.Next(standard + high) >= standard;
+            }
+
             LootTierConfig tier = pickHigh ? FindTier(_highValueTierId) : null;
             highValue = tier != null;
             return tier ?? FindTier(_standardTierId);
@@ -401,15 +488,18 @@ namespace DarkwoodExtraction.Plugin.Raid
         // ---- Vault keys ----
 
         /// <summary>A small extra chance for this sector's key in a high-value container that still has room.</summary>
-        private void TryDropContainerKey(Inventory inventory)
+        private void TryDropContainerKey(Inventory inventory, bool inHotZone)
         {
             ISectorContainment sector = PluginServices.SectorContainment;
-            KeyDropConfig keys = sector != null && sector.ActiveRaid != null ? sector.ActiveRaid.KeyDrops : null;
+            RaidDefinition activeRaid = sector != null ? sector.ActiveRaid : null;
+            KeyDropConfig keys = activeRaid != null ? activeRaid.KeyDrops : null;
             if (keys == null || _keyDropRng == null || string.IsNullOrEmpty(keys.OwnSectorKeyTypeId)
                 || keys.HighValueContainerOwnKeyChance <= 0f || _containerKeysDroppedThisRaid >= keys.MaxContainerKeysPerRaid)
                 return;
 
-            if (_keyDropRng.NextDouble() < keys.HighValueContainerOwnKeyChance
+            float chance = keys.HighValueContainerOwnKeyChance
+                * (inHotZone ? Mathf.Max(0f, activeRaid.HotZoneKeyChanceMultiplier) : 1f);
+            if (_keyDropRng.NextDouble() < chance
                 && TryPlaceSingleItem(inventory, keys.OwnSectorKeyTypeId, false))
             {
                 _containerKeysDroppedThisRaid++;

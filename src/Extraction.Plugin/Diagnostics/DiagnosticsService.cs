@@ -133,8 +133,15 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
                     .Concat(r.NightfallWaves.OrEmpty().SelectMany(w => w.EnemyPrefabs.OrEmpty()))
                     .Concat(r.DaytimePatrols.OrEmpty().SelectMany(p => p.Prefabs.OrEmpty()))
                     .Concat(r.HvtBoss != null && !string.IsNullOrEmpty(r.HvtBoss.BossPrefab) ? new[] { r.HvtBoss.BossPrefab } : Enumerable.Empty<string>())
-                    .Concat(r.HvtBoss != null ? r.HvtBoss.GuardPrefabs.OrEmpty() : Enumerable.Empty<string>()));
+                    .Concat(r.HvtBoss != null ? r.HvtBoss.GuardPrefabs.OrEmpty() : Enumerable.Empty<string>())
+                    .Concat(r.PoiDefenders.OrEmpty().SelectMany(p => p.Prefabs.OrEmpty()))
+                    .Concat(r.FieldCaches != null && r.FieldCaches.Enabled ? r.FieldCaches.GuardPrefabs.OrEmpty() : Enumerable.Empty<string>()));
             Report("raids.json enemies", enemies, EnemyPrefabExists);
+
+            var tierIds = new HashSet<string>((catalog.Loot?.Tiers).OrEmpty().Select(t => t.TierId), StringComparer.Ordinal);
+            Report("raids.json field cache loot tiers", (catalog.Raids?.Raids).OrEmpty()
+                .Where(r => r.FieldCaches != null && r.FieldCaches.Enabled)
+                .SelectMany(r => new[] { r.FieldCaches.LootTierId, r.FieldCaches.GuardDropTierId }), tierIds.Contains);
 
             Report("runtime prefabs", new[]
             {

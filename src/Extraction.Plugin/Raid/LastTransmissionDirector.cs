@@ -38,7 +38,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const string ClearingName = "UNMARKED CLEARING";
         private const float SpawnInset = -120f;
         private const float MinClearingDistanceFromPlayer = 900f;
-        private const float MaxClearingDistanceFromPlayer = 5000f;
+        private const float MinSearchRadius = 5000f;
+        private const float DefaultSectorSpan = 6000f;
+        private const float SearchRadiusSpanFactor = 0.65f;
         private const float MinClearingDistanceFromExtracts = 450f;
         private const int ClearingAttempts = 200;
         private const int ClearingCandidates = 8;
@@ -87,6 +89,12 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         public TransmissionState State { get; private set; }
+
+        /// <summary>How far from the player the cache search looks. Grows with the sector.</summary>
+        private float MaxSearchRadius
+        {
+            get { return Mathf.Max(MinSearchRadius, (_sector != null ? _sector.SectorSpan : DefaultSectorSpan) * SearchRadiusSpanFactor); }
+        }
 
         public void InitializeForSession(long sessionGenerationId, RaidDefinition raid, int worldSeed, ISectorContainment sector, IExtractionService extracts, ILootService loot)
         {
@@ -301,10 +309,11 @@ namespace DarkwoodExtraction.Plugin.Raid
         private void AddClearings(Vector3 player)
         {
             int added = 0;
+            float maxRadius = MaxSearchRadius;
             for (int attempt = 0; attempt < ClearingAttempts && added < ClearingCandidates; attempt++)
             {
                 float angle = RaidWorldUtil.Range(_rng, 0f, Mathf.PI * 2f);
-                float radius = RaidWorldUtil.Range(_rng, MinClearingDistanceFromPlayer, MaxClearingDistanceFromPlayer);
+                float radius = RaidWorldUtil.Range(_rng, MinClearingDistanceFromPlayer, maxRadius);
                 Vector3 position = new Vector3(player.x + Mathf.Cos(angle) * radius, 0f, player.z + Mathf.Sin(angle) * radius);
                 if (!IsClearingAllowed(position, player) || !Core.isPointWalkable(position) || !Core.canSpawnHere(position))
                     continue;
@@ -317,6 +326,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private bool IsClearingAllowed(Vector3 position, Vector3 player)
         {
             return RaidWorldUtil.FlatDistance(position, player) >= MinClearingDistanceFromPlayer
+                && _sector.IsPointInCoreSector(position.x, position.z, SpawnInset)
                 && RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z, SpawnInset)
                 && NearestExtractDistance(position) >= MinClearingDistanceFromExtracts
                 && !IsExcluded(position);
@@ -349,7 +359,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             float nearestExtract = NearestExtractDistance(position);
             if (float.IsInfinity(nearestExtract))
                 nearestExtract = 0f;
-            return nearestExtract + Mathf.Min(RaidWorldUtil.FlatDistance(position, player), 5000f) * 0.4f;
+            return nearestExtract + Mathf.Min(RaidWorldUtil.FlatDistance(position, player), MaxSearchRadius) * 0.4f;
         }
 
         /// <summary>Infinite when the raid has no exits.</summary>
@@ -377,6 +387,8 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             float pathLength;
             if (position == Vector3.zero
+                // A landmark can sit in a border skirt; the cache never does.
+                || !_sector.IsPointInCoreSector(position.x, position.z)
                 || !RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z)
                 // Snapping to walkable ground can move the spot, also into an exclusion.
                 || IsExcluded(position)
@@ -536,6 +548,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     _cachePosition.z + Mathf.Sin(angle) * radius);
 
                 if (RaidWorldUtil.FlatDistance(position, player) >= MinGuardDistanceFromPlayer
+                    && _sector.IsPointInCoreSector(position.x, position.z, SpawnInset)
                     && RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z)
                     && IsClearOfGuards(position)
                     && Core.isPointWalkable(position)

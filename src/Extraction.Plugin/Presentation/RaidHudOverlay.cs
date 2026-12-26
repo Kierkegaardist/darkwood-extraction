@@ -14,6 +14,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float UnitsPerMetre = 20f;
         private const float CompassWidth = 620f;
         private const float CompassRange = 180f;
+        private const float CompassHeight = 70f;
+        private const float MarkerTop = -24f;
+        private const float MarkerRowHeight = 21f;
+        private const float MarkerGap = 10f;
         private const float NoteWidth = 430f;
         private const float NoteHeight = 48f;
         private const float VaultUnlockingHeight = 78f;
@@ -30,6 +34,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             internal GameObject Root;
             internal RectTransform Rect;
             internal Text Label;
+            internal Image Tick;
+            internal float BearingX;
+            internal float X;
+            internal float Width;
+            internal int Row;
             internal int LastMetres = -1;
             internal string LastName;
         }
@@ -41,6 +50,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Image _clockRule;
         private readonly RectTransform _compass;
         private readonly List<Marker> _markers = new List<Marker>();
+        private readonly List<Marker> _markerOrder = new List<Marker>();
         private readonly GameObject _signal;
         private readonly Text _signalText;
         private readonly RectTransform _signalBar;
@@ -132,7 +142,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.FitText(_caseText, 11);
 
             var compass = CreateCard("Compass", root, SovietUiStyle.SurfaceDeep, 0.68f);
-            _compass = SovietUiStyle.Anchor(compass.rectTransform, top, new Vector2(0f, -108f), new Vector2(CompassWidth, 48f));
+            _compass = SovietUiStyle.Anchor(compass.rectTransform, top, new Vector2(0f, -108f), new Vector2(CompassWidth, CompassHeight));
             SovietUiStyle.CreateFrame("Rule", compass.transform, SovietUiStyle.BorderDim);
             AddCardinal("W", -90f);
             AddCardinal("N", 0f);
@@ -535,14 +545,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private static void PlaceOnCompass(RectTransform rect, float bearing, float y, float width, float height)
         {
-            float x = bearing / CompassRange * (CompassWidth * 0.5f - 34f);
-            SovietUiStyle.Anchor(rect, new Vector2(0.5f, 1f), new Vector2(x, y), new Vector2(width, height));
+            SovietUiStyle.Anchor(rect, new Vector2(0.5f, 1f), new Vector2(CompassX(bearing), y), new Vector2(width, height));
+        }
+
+        private static float CompassX(float bearing)
+        {
+            return bearing / CompassRange * (CompassWidth * 0.5f - 34f);
         }
 
         private void UpdateCompass(RaidHudSnapshot snapshot)
         {
             int used = 0;
-            int radios = 0;
             if (snapshot.Extracts != null)
             {
                 for (int i = 0; i < snapshot.Extracts.Count; i++)
@@ -551,29 +564,107 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     if (point == null)
                         continue;
                     var color = point.IsActiveSignal || point.PlayerInsideZone ? SovietUiStyle.Ember : SovietUiStyle.Bone;
-                    string name = point.Kind == ExtractionPointKind.ConditionalShortcut ? "[SC]" : "[R" + ++radios + "]";
-                    SetMarker(used++, name, point.BearingDegrees, point.DistanceFromPlayer, color);
+                    SetMarker(used++, MarkerName(point), point.BearingDegrees, point.DistanceFromPlayer, color);
                 }
             }
             var transmission = snapshot.LastTransmission;
             if (transmission != null && transmission.Triggered && !transmission.Looted)
-                SetMarker(used++, "[TX]", transmission.BearingDegrees, transmission.DistanceFromPlayer, SovietUiStyle.BloodBright);
+                SetMarker(used++, "SIGNAL", transmission.BearingDegrees, transmission.DistanceFromPlayer, SovietUiStyle.BloodBright);
             for (int i = used; i < _markers.Count; i++)
+            {
                 SetActive(_markers[i].Root, false);
+                SetActive(_markers[i].Tick.gameObject, false);
+            }
+            LayOutMarkers(used);
+        }
+
+        /// <summary>Short form of the exit's name; the map and the prompts show it in full.</summary>
+        private static string MarkerName(ExtractionPointInfo point)
+        {
+            if (point.Kind == ExtractionPointKind.ConditionalShortcut)
+                return "EVAC";
+            string name = point.DisplayName ?? string.Empty;
+            if (name.StartsWith("NORTH", System.StringComparison.Ordinal))
+                return "N-EXT";
+            if (name.StartsWith("EAST", System.StringComparison.Ordinal))
+                return "E-EXT";
+            if (name.StartsWith("SOUTH", System.StringComparison.Ordinal))
+                return "S-EXT";
+            return name.StartsWith("WEST", System.StringComparison.Ordinal) ? "W-EXT" : "EXT";
+        }
+
+        /// <summary>
+        /// Spreads the labels over two rows wherever they would touch. When both rows are taken a label moves sideways;
+        /// its tick keeps showing the true bearing.
+        /// </summary>
+        private void LayOutMarkers(int count)
+        {
+            _markerOrder.Clear();
+            for (int i = 0; i < count; i++)
+                _markerOrder.Add(_markers[i]);
+            _markerOrder.Sort((a, b) => a.BearingX.CompareTo(b.BearingX));
+
+            const float edge = CompassWidth * 0.5f - 6f;
+            float upperEnd = -edge;
+            float lowerEnd = -edge;
+            for (int i = 0; i < count; i++)
+            {
+                var marker = _markerOrder[i];
+                float half = marker.Width * 0.5f;
+                bool alone = (i == 0 || !Crowds(_markerOrder[i - 1], marker)) && (i == count - 1 || !Crowds(marker, _markerOrder[i + 1]));
+                if (alone)
+                    marker.Row = 0;
+                float upper = Mathf.Max(marker.BearingX, upperEnd + half);
+                float lower = Mathf.Max(marker.BearingX, lowerEnd + half);
+                // Stay in the same row unless the other is clearly better, so labels do not flip back and forth.
+                if (marker.Row == 0 ? upper > lower + 8f : lower > upper + 8f)
+                    marker.Row = 1 - marker.Row;
+                marker.X = marker.Row == 0 ? upper : lower;
+                if (marker.Row == 0)
+                    upperEnd = marker.X + half + MarkerGap;
+                else
+                    lowerEnd = marker.X + half + MarkerGap;
+            }
+
+            // Back from the right edge, for labels that were pushed past it.
+            upperEnd = edge;
+            lowerEnd = edge;
+            for (int i = count - 1; i >= 0; i--)
+            {
+                var marker = _markerOrder[i];
+                float half = marker.Width * 0.5f;
+                marker.X = Mathf.Min(marker.X, (marker.Row == 0 ? upperEnd : lowerEnd) - half);
+                if (marker.Row == 0)
+                    upperEnd = marker.X - half - MarkerGap;
+                else
+                    lowerEnd = marker.X - half - MarkerGap;
+                SovietUiStyle.Anchor(marker.Rect, new Vector2(0.5f, 1f),
+                    new Vector2(marker.X, MarkerTop - marker.Row * MarkerRowHeight), new Vector2(marker.Width, MarkerRowHeight));
+            }
+        }
+
+        private static bool Crowds(Marker left, Marker right)
+        {
+            return right.BearingX - left.BearingX < (left.Width + right.Width) * 0.5f + MarkerGap * 2f;
         }
 
         private void SetMarker(int index, string name, float bearing, float distance, Color color)
         {
             while (_markers.Count <= index)
             {
-                var label = CreateLabel("Marker", _compass, string.Empty, 15, SovietUiStyle.Bone, TextAnchor.LowerCenter);
-                _markers.Add(new Marker { Root = label.gameObject, Rect = label.rectTransform, Label = label });
+                var label = CreateLabel("Marker", _compass, string.Empty, 15, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
+                label.horizontalOverflow = HorizontalWrapMode.Overflow;
+                var tick = SovietUiStyle.CreatePanel("MarkerTick", _compass, SovietUiStyle.Bone, false);
+                _markers.Add(new Marker { Root = label.gameObject, Rect = label.rectTransform, Label = label, Tick = tick });
             }
 
             var marker = _markers[index];
             SetActive(marker.Root, true);
             bearing = Mathf.Repeat(bearing + 180f, 360f) - 180f;
-            PlaceOnCompass(marker.Rect, bearing, -22f, 150f, 22f);
+            marker.BearingX = CompassX(bearing);
+            SetActive(marker.Tick.gameObject, true);
+            PlaceOnCompass(marker.Tick.rectTransform, bearing, -20f, 3f, 5f);
+            marker.Tick.color = color;
             marker.Label.color = color;
             int metres = Mathf.RoundToInt(distance / UnitsPerMetre);
             if (metres == marker.LastMetres && name == marker.LastName)
@@ -581,6 +672,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             marker.LastMetres = metres;
             marker.LastName = name;
             marker.Label.text = name + " " + Direction(bearing) + " " + metres + "m";
+            marker.Width = marker.Label.preferredWidth;
         }
 
         private static string Direction(float bearing)

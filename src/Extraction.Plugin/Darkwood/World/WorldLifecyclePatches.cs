@@ -20,14 +20,25 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
         [HarmonyPatch(typeof(WorldGenerator), "generateWorld", new Type[0])]
         internal static class GenerateWorldPatch
         {
-            private static void Prefix()
+            /// <summary>Skips native generation when an enabled custom layout cannot be used, so the raid load fails.</summary>
+            private static bool Prefix(WorldGenerator __instance)
             {
                 var session = LoadingSession;
                 if (session == null)
-                    return;
+                    return true;
                 SaveIsolationState.ApplyWritePolicy(Singleton<SaveManager>.Instance);
                 session.MarkWorldGenerationStarted();
                 PluginServices.Diagnostics?.LogInfo("[World] World generation started.");
+
+                var raid = session.PendingRaid;
+                if (raid == null || raid.MapLayout == null || !raid.MapLayout.Enabled)
+                    return true;
+                if (PluginServices.WorldLayout != null
+                    && PluginServices.WorldLayout.TryPrepareCustomWorldGeneration(__instance, raid, session.WorldSeed))
+                    return true;
+
+                session.FailWorldGeneration("Custom map layout failed for " + raid.DisplayName + ".");
+                return false;
             }
         }
 

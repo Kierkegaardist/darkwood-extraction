@@ -19,8 +19,8 @@ namespace DarkwoodExtraction.Plugin.Raid
     using WorldGrid = global::WorldGrid;
 
     /// <summary>
-    /// Fills the sector with patrols at the start of a raid and puts one named boss at a landmark. Nothing respawns,
-    /// so every kill and every drop of the day is finite.
+    /// Fills the sector with patrols and compound defenders at the start of a raid and puts one named boss at a
+    /// landmark. Nothing respawns, so every kill and every drop of the day is finite.
     /// </summary>
     public sealed class EncounterDirector : IEncounterDirector
     {
@@ -41,11 +41,32 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>The boss never camps on an exit.</summary>
         private const float MinHvtDistanceFromExtracts = 500f;
         private const int HvtPostsPerLandmark = 3;
+
+        // Compound defenders stand close enough to their landmark to be met on the way in.
+        private const float MinPoiPostRadius = 150f;
+        private const float MaxPoiPostRadius = 750f;
+        private const float MinPoiDistanceFromSpawn = 1100f;
+        private const float MinPoiDistanceFromExtracts = 450f;
+        private const float MinPoiDistanceFromHvt = 500f;
+        private const int PoiPostTries = 12;
+
+        private const float MinOpenGroundRadius = 5000f;
+        private const float OpenGroundSpanFactor = 0.65f;
+        private const float LargeSectorSpan = 12000f;
         private const int DeepSectorTriesPerRing = 6;
         internal const string DeepSectorName = "DEEP SECTOR";
 
         /// <summary>Outer radii for the last-resort search, near to far, so small sectors do not waste their attempts.</summary>
-        private static readonly float[] DeepSectorRings = { 3000f, 6000f, 14000f };
+        private float[] DeepSectorRings
+        {
+            get
+            {
+                float span = _sector.SectorSpan;
+                return span > LargeSectorSpan
+                    ? new[] { 4000f, 8000f, Mathf.Max(14000f, span) }
+                    : new[] { 3000f, 6000f, 14000f };
+            }
+        }
 
         /// <summary>Keeps group members from standing inside each other.</summary>
         private const float MinMemberSpacing = 60f;
@@ -159,6 +180,15 @@ namespace DarkwoodExtraction.Plugin.Raid
                 catch (Exception ex)
                 {
                     _diagnostics?.LogError("Encounters: placing the boss failed: " + ex);
+                }
+
+                try
+                {
+                    SpawnPoiDefenders(spawn, sites);
+                }
+                catch (Exception ex)
+                {
+                    _diagnostics?.LogError("Encounters: placing compound defenders failed: " + ex);
                 }
 
                 try
@@ -488,6 +518,65 @@ namespace DarkwoodExtraction.Plugin.Raid
             return text.Length > 0 ? text.ToString() : "UNKNOWN AREA";
         }
 
+        // ---- Compound defenders ----
+
+        /// <summary>Puts each configured group at its own landmark. A landmark missing from this map is skipped.</summary>
+        private void SpawnPoiDefenders(Vector3 spawn, List<GroupSite> sites)
+        {
+            if (_raid.PoiDefenders == null || _raid.PoiDefenders.Count == 0)
+                return;
+
+            int groups = 0;
+            int defenders = 0;
+            foreach (PoiDefenderGroupConfig config in _raid.PoiDefenders)
+            {
+                if (config == null || string.IsNullOrEmpty(config.LandmarkId) || config.MaxCount <= 0
+                    || config.Prefabs == null || config.Prefabs.Count == 0)
+                    continue;
+
+                float x, y, z;
+                if (!_sector.TryGetLandmarkPosition(config.LandmarkId, out x, out y, out z))
+                {
+                    _diagnostics?.LogInfo("Encounters: landmark '" + config.LandmarkId + "' of defenders '" + config.GroupId + "' is not in this sector.");
+                    continue;
+                }
+
+                Vector3 post;
+                if (!TryFindPoiPost(new Vector3(x, 0f, z), spawn, out post))
+                {
+                    _diagnostics?.LogWarning("Encounters: no room for defenders '" + config.GroupId + "' at " + config.LandmarkId + ".");
+                    continue;
+                }
+
+                bool isHuman = IsScavRole(config.Role);
+                int spawned = SpawnGroup(post, config.Prefabs, config.MinCount, config.MaxCount, config.GroupId,
+                    EncounterOrigin.PoiDefender, config.DropTierId, isHuman, config.RangedArmed);
+                if (spawned == 0)
+                    continue;
+
+                sites.Add(new GroupSite { Center = post, IsHuman = isHuman });
+                groups++;
+                defenders += spawned;
+            }
+
+            _diagnostics?.RecordCheck("encounters", "poi_defenders_placed", true,
+                groups + "/" + _raid.PoiDefenders.Count + " compounds, " + defenders + " defenders");
+        }
+
+        private bool TryFindPoiPost(Vector3 landmark, Vector3 spawn, out Vector3 post)
+        {
+            for (int i = 0; i < PoiPostTries; i++)
+            {
+                if (!TryFindSpot(landmark, MinPoiPostRadius, MaxPoiPostRadius, spawn, MinPoiDistanceFromSpawn, null, 0f, 60, out post, MinPoiDistanceFromExtracts))
+                    return false;
+                if (IsClearOfHvt(post, MinPoiDistanceFromHvt))
+                    return true;
+            }
+
+            post = Vector3.zero;
+            return false;
+        }
+
         // ---- Patrols ----
 
         private void SpawnPatrols(Vector3 spawn, List<GroupSite> sites)
@@ -507,25 +596,20 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             // The boss's surroundings are kept free, but it never serves as the rival of a clash.
             List<GroupSite> patrolSites = new List<GroupSite>();
-            bool clashPlanned = false;
+            HashSet<GroupSite> clashingSites = new HashSet<GroupSite>();
+            int clashesPlanned = 0;
+            int maxClashes = Math.Max(1, _raid.MaxPlannedClashes);
             int groups = 0;
             for (int i = 0; i < _raid.MaxDaytimePatrolGroups; i++)
             {
                 DaytimePatrolGroupConfig config = configs[i % configs.Count];
-                bool isHuman = IsScavGroup(config);
-                Vector3 center;
-                bool found = false;
-                if (!clashPlanned && TryFindRivalSpot(isHuman, patrolSites, spawn, out center))
-                {
-                    clashPlanned = true;
-                    found = true;
-                }
-                else
-                {
-                    found = TryFindPatrolSpot(spawn, sites, out center);
-                }
-
-                if (!found)
+                bool isHuman = IsScavRole(config.Role);
+                Vector3 center = Vector3.zero;
+                GroupSite rival = null;
+                bool clashes = clashesPlanned < maxClashes
+                    // A lone clash may start anywhere next to its rival. Several must stay apart, or they become one brawl.
+                    && TryFindRivalSpot(isHuman, patrolSites, clashingSites, maxClashes > 1 ? sites : null, spawn, out rival, out center);
+                if (!clashes && !TryFindPatrolSpot(spawn, sites, out center))
                 {
                     _diagnostics?.LogWarning("Encounters: no room for patrol '" + config.GroupId + "'.");
                     continue;
@@ -537,47 +621,71 @@ namespace DarkwoodExtraction.Plugin.Raid
                 sites.Add(site);
                 patrolSites.Add(site);
                 groups++;
+                if (clashes)
+                {
+                    clashingSites.Add(rival);
+                    clashingSites.Add(site);
+                    clashesPlanned++;
+                }
             }
 
             _diagnostics?.RecordCheck("encounters", "patrols_placed", groups > 0,
-                groups + "/" + _raid.MaxDaytimePatrolGroups + " groups, " + ActiveDaytimeCount + " enemies in total" + (clashPlanned ? ", one clash" : string.Empty));
+                groups + "/" + _raid.MaxDaytimePatrolGroups + " groups, " + ActiveDaytimeCount + " enemies in total, planned clashes " + clashesPlanned + "/" + maxClashes);
         }
 
         private int SpawnPatrolGroup(DaytimePatrolGroupConfig config, int groupIndex, Vector3 center, bool isHuman)
         {
-            int min = Math.Max(1, config.MinCount);
-            int count = _rng.Next(min, Math.Max(min, config.MaxCount) + 1);
-            string encounterId = config.GroupId + "#" + groupIndex;
+            return SpawnGroup(center, config.Prefabs, config.MinCount, config.MaxCount, config.GroupId + "#" + groupIndex,
+                EncounterOrigin.DaytimePatrol, config.DropTierId, isHuman, config.RangedArmed);
+        }
+
+        private int SpawnGroup(
+            Vector3 center, List<string> prefabs, int minCount, int maxCount, string encounterId, EncounterOrigin origin,
+            string dropTierId, bool isHuman, bool rangedArmed)
+        {
+            int min = Math.Max(1, minCount);
+            int count = _rng.Next(min, Math.Max(min, maxCount) + 1);
             int spawned = 0;
             for (int i = 0; i < count; i++)
             {
                 // Armed groups go through the list in order: its first entry is the prefab that can shoot.
-                int pick = config.RangedArmed ? i % config.Prefabs.Count : _rng.Next(config.Prefabs.Count);
+                int pick = rangedArmed ? i % prefabs.Count : _rng.Next(prefabs.Count);
                 Vector3 position = center;
                 if (i > 0 && !TryFindMemberSpot(center, out position))
                     continue;
-                if (Spawn(position, config.Prefabs[pick], encounterId, EncounterOrigin.DaytimePatrol, config.DropTierId, isHuman, config.RangedArmed) != null)
+                if (Spawn(position, prefabs[pick], encounterId, origin, dropTierId, isHuman, rangedArmed) != null)
                     spawned++;
             }
 
             return spawned;
         }
 
-        private static bool IsScavGroup(DaytimePatrolGroupConfig config)
+        private static bool IsScavRole(string role)
         {
-            return string.Equals(config.Role, RaidEncounterIdentity.ScavCategory, StringComparison.OrdinalIgnoreCase);
+            return string.Equals(role, RaidEncounterIdentity.ScavCategory, StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>One scav and one mutant group start as neighbours, so their patrols run into each other.</summary>
-        private bool TryFindRivalSpot(bool isHuman, List<GroupSite> patrolSites, Vector3 spawn, out Vector3 position)
+        /// <summary>
+        /// One scav and one mutant group start as neighbours, so their patrols run into each other. A group clashes at
+        /// most once. Every site in <paramref name="avoid"/> except the rival's own keeps the normal separation.
+        /// </summary>
+        private bool TryFindRivalSpot(
+            bool isHuman, List<GroupSite> patrolSites, HashSet<GroupSite> clashingSites, List<GroupSite> avoid, Vector3 spawn,
+            out GroupSite rival, out Vector3 position)
         {
-            foreach (GroupSite rival in patrolSites)
+            foreach (GroupSite candidate in patrolSites)
             {
-                if (rival.IsHuman != isHuman
-                    && TryFindSpot(rival.Center, ClashMinDistance, ClashMaxDistance, spawn, MinPatrolDistanceFromSpawn, null, 0f, 40, out position))
+                if (candidate.IsHuman == isHuman || clashingSites.Contains(candidate))
+                    continue;
+                List<GroupSite> others = avoid != null ? avoid.FindAll(site => site != candidate) : null;
+                if (TryFindSpot(candidate.Center, ClashMinDistance, ClashMaxDistance, spawn, MinPatrolDistanceFromSpawn, others, MinGroupSeparation, 40, out position))
+                {
+                    rival = candidate;
                     return true;
+                }
             }
 
+            rival = null;
             position = Vector3.zero;
             return false;
         }
@@ -587,6 +695,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             List<string> landmarks = new List<string>(_sector.GetAllLandmarkNames());
             landmarks.Sort(StringComparer.Ordinal);
             RaidWorldUtil.Shuffle(landmarks, _rng);
+            float openGroundRadius = Mathf.Max(MinOpenGroundRadius, _sector.SectorSpan * OpenGroundSpanFactor);
 
             foreach (float separation in new[] { MinGroupSeparation, RelaxedGroupSeparation })
             {
@@ -599,7 +708,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 }
 
                 // A sector with few landmarks still has open ground around the player.
-                if (TryFindSpot(spawn, MinPatrolDistanceFromSpawn, 5000f, spawn, MinPatrolDistanceFromSpawn, sites, separation, 60, out position))
+                if (TryFindSpot(spawn, MinPatrolDistanceFromSpawn, openGroundRadius, spawn, MinPatrolDistanceFromSpawn, sites, separation, 60, out position))
                     return true;
             }
 
@@ -659,9 +768,16 @@ namespace DarkwoodExtraction.Plugin.Raid
             return true;
         }
 
+        private bool IsClearOfHvt(Vector3 position, float minDistance)
+        {
+            return !_hasHvtPosition || RaidWorldUtil.FlatDistance(position, _hvtPosition) >= minDistance;
+        }
+
+        /// <summary>Core chunks only: in the narrow border skirts a group would be stranded.</summary>
         private bool IsUsable(Vector3 position, Vector3 reachableFrom)
         {
-            return RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z, SectorInset)
+            return _sector.IsPointInCoreSector(position.x, position.z, SectorInset)
+                && RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z, SectorInset)
                 && Core.isPointWalkable(position)
                 && Core.canSpawnHere(position)
                 && Core.canWalkFromTo(position, reachableFrom);

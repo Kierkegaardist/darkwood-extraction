@@ -332,6 +332,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (RaidWorldUtil.FlatDistance(position, context.Spawn) < MinSpawnDistance
                 || (context.HasHvt && RaidWorldUtil.FlatDistance(position, context.Hvt) < MinHvtDistance)
                 || !IsClearOfExtracts(position)
+                // Core chunks only; a landmark in a border skirt fails here without costing a path check.
+                || !context.Sector.IsPointInCoreSector(position.x, position.z, SectorInset)
                 || !RaidWorldUtil.IsValidSpawnPosition(context.Sector, position.x, position.z, SectorInset)
                 || (context.Reservations != null && context.Reservations.IsExcluded(position.x, position.z, ReservationOwner)))
                 return false;

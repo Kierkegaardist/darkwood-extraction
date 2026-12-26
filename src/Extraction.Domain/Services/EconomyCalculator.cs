@@ -109,6 +109,7 @@ namespace DarkwoodExtraction.Domain.Services
             var issues = new List<EconomyValidationIssue>();
             CheckItemIds(catalog, issues);
             CheckOtherIds(catalog, issues);
+            CheckMapLayouts(catalog, issues);
             CheckOffers(catalog, issues);
             CheckRecipes(catalog, issues);
             CheckVaultsAndKeys(catalog, issues);
@@ -492,9 +493,82 @@ namespace DarkwoodExtraction.Domain.Services
                 used.AddRange((raid.DaytimePatrols ?? new List<DaytimePatrolGroupConfig>()).Where(p => p != null).Select(p => p.DropTierId));
                 if (raid.HvtBoss?.Enabled == true)
                     used.Add(raid.HvtBoss.DropTierId);
+                if (raid.FieldCaches?.Enabled == true)
+                {
+                    used.Add(raid.FieldCaches.LootTierId);
+                    used.Add(raid.FieldCaches.GuardDropTierId);
+                }
+                used.AddRange((raid.PoiDefenders ?? new List<PoiDefenderGroupConfig>())
+                    .Where(p => !string.IsNullOrEmpty(p?.DropTierId)).Select(p => p.DropTierId));
                 foreach (var tierId in used.Where(t => !tiers.Contains(t ?? string.Empty)).Distinct())
                     Add(issues, "LootTierId", $"raids.json '{raid.SectorId}' references unknown loot tier '{tierId}'.", 0);
             }
+        }
+
+        /// <summary>The playable rectangle, the border around it and the places inside it must fit together.</summary>
+        private static void CheckMapLayouts(ContentCatalog catalog, List<EconomyValidationIssue> issues)
+        {
+            foreach (var raid in Raids(catalog))
+            {
+                var layout = raid.MapLayout;
+                if (layout == null || !layout.Enabled)
+                    continue;
+
+                var where = $"raids.json '{raid.SectorId}' mapLayout";
+                if (layout.GridSide < 5)
+                    Add(issues, "MapLayout", $"{where} gridSide is {layout.GridSide}, less than 5.", 0);
+                var width = Span("columns", layout.PlayableColMin, layout.PlayableColMax);
+                var height = Span("rows", layout.PlayableRowMin, layout.PlayableRowMax);
+                if (width > 0 && height > 0)
+                {
+                    if ((long)width * height != raid.ExpectedChunkCount)
+                        Add(issues, "MapLayout", $"{where} has {width}x{height} playable chunks, but expectedChunkCount is {raid.ExpectedChunkCount}.", 0);
+                    CheckBorders(width, height);
+                }
+
+                var placed = new HashSet<string>((layout.GridObjects ?? new List<RaidGridObjectConfig>())
+                    .Select(g => g?.PresetName).Where(n => !string.IsNullOrEmpty(n)), StringComparer.OrdinalIgnoreCase);
+                foreach (var name in (layout.MajorLocationPool ?? new List<string>()).Where(n => n != null && placed.Contains(n)).Distinct(StringComparer.OrdinalIgnoreCase))
+                    Add(issues, "MapLayout", $"{where} lists '{name}' in both majorLocationPool and gridObjects.", 0);
+
+                // Zero when the range is invalid.
+                int Span(string axis, int min, int max)
+                {
+                    if (min >= 0 && min <= max && max < layout.GridSide)
+                        return max - min + 1;
+                    Add(issues, "MapLayout", $"{where} playable {axis} {min}..{max} do not fit a grid of {layout.GridSide}.", 0);
+                    return 0;
+                }
+
+                void CheckBorders(int columns, int rows)
+                {
+                    var variants = layout.BorderVariants ?? new List<RaidBorderVariantConfig>();
+                    for (var i = 0; i < variants.Count; i++)
+                    {
+                        CheckSide(i, "south", variants[i]?.South, columns);
+                        CheckSide(i, "north", variants[i]?.North, columns);
+                        CheckSide(i, "west", variants[i]?.West, rows);
+                        CheckSide(i, "east", variants[i]?.East, rows);
+                    }
+                }
+
+                void CheckSide(int variant, string side, List<string> entries, int expected)
+                {
+                    var names = entries ?? new List<string>();
+                    if (names.Count != expected)
+                        Add(issues, "MapLayout", $"{where} border variant {variant} {side} has {names.Count} entries instead of {expected}.", 0);
+                    foreach (var name in names.Select(n => n ?? string.Empty))
+                    {
+                        if (Has(name, "cottageTrailer") || name.StartsWith("border_gate_", StringComparison.OrdinalIgnoreCase))
+                            Add(issues, "MapLayout", $"{where} border variant {variant} {side} uses '{name}', which cannot stand on an outer border.", 0);
+                        // This far south, their skirts reach the edge of the pathfinding grid. "_road_" spares the railroad.
+                        else if (side == "south" && layout.PlayableRowMin <= 1 && (Has(name, "_road_") || Has(name, "wolfmanHideout")))
+                            Add(issues, "MapLayout", $"{where} border variant {variant} south uses '{name}', which leaves the pathfinding grid there.", 0);
+                    }
+                }
+            }
+
+            bool Has(string text, string part) => text.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         /// <summary>Every offer in the game: all merchants and the legacy trader.</summary>
