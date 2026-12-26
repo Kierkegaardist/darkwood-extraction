@@ -21,7 +21,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const string NamePrefix = "DWX_";
         private const string MerchantNamePrefix = "DWX_Merchant_";
 
-        private const string CratePrefab = "Loot_Containers/_Locations/LootContainer_MetalCrate_big_2A";
         private const string SmallCratePrefab = "Loot_Containers/_Locations/LootContainer_MetalCrate_big_1A";
         private const string RadioDeskPrefab = "Furnitures/Cottage/tableradio";
         private const string TablePrefab = "Furnitures/Cottage/table_metal_01";
@@ -452,16 +451,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private void BuildSmugglerStash(FamilyState state)
         {
-            var primary = SpawnFurniture(state.Props, CratePrefab, "SmugglerCrate1", state.Base, FurnitureY, 0f);
-            MarkStation(primary, InteractionKind.StashTrunk, "stash_trunk", "OPEN STASH");
-            if (state.Level >= 2)
-            {
-                SpawnDecoration(state.Props, CandlePrefab, "SmugglerCandle", state.Base + new Vector2(18f, 18f), OnTopY, 0f);
-                var secondary = SpawnFurniture(state.Props, SmallCratePrefab, "SmugglerCrate2", state.Base + new Vector2(0f, -114f), FurnitureY, 0f);
-                MarkStation(secondary, InteractionKind.StashTrunk, "stash_trunk", "OPEN STASH");
-            }
-            if (state.Level >= 3)
-                SpawnDecoration(state.Props, CandlesPrefab, "SmugglerCandles", state.Base + new Vector2(-28f, -114f), OnTopY, 0f);
+            // Keep a single stash trunk (DWX_StashTrunk from HideoutController); do not spawn duplicate trunks.
         }
 
         private void BuildFieldRadio(FamilyState state)
@@ -504,15 +494,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private void BuildPackRig(FamilyState state)
         {
-            var first = SpawnFurniture(state.Props, SmallCratePrefab, "PackRigCrate1", state.Base, FurnitureY, 0f);
-            MarkStation(first, InteractionKind.StashTrunk, "stash_trunk", "OPEN STASH");
-            if (state.Level >= 2)
-                SpawnDecoration(state.Props, CandlePrefab, "PackRigCandle", state.Base, OnTopY, 0f);
-            if (state.Level >= 3)
-            {
-                var second = SpawnFurniture(state.Props, SmallCratePrefab, "PackRigCrate2", state.Base + new Vector2(0f, 110f), FurnitureY, 0f);
-                MarkStation(second, InteractionKind.StashTrunk, "stash_trunk", "OPEN STASH");
-            }
+            // Keep a single stash trunk (DWX_StashTrunk from HideoutController); do not spawn duplicate trunks.
         }
 
         /// <summary>Kept per family, so that buying a level never moves a station.</summary>
