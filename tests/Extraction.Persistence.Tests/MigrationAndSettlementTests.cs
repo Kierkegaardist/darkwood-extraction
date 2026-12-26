@@ -426,6 +426,8 @@ namespace DarkwoodExtraction.Persistence.Tests
                 p.SecurePouch = SerializedInventory.Empty(2);
                 Put(p.SecurePouch, 0, Item("pills", 2));
                 Put(p.SecurePouch, 1, Item("key_treeVillage_granny_01"));
+                while (RaidConditionService.RollForSector(p, "silent_forest").ConditionId != RaidConditionService.ClearId)
+                    p.ConditionEpoch++;
                 return p;
             }, store.Current.CampaignRevision);
             var before = store.Current;

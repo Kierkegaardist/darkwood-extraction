@@ -23,6 +23,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float PlayerCreditWindowSeconds = 10f;
         private const string BansheeBabyName = "BansheeBaby";
         private const int NightBonusSeedSalt = 0x4E524E52;
+        private const int SecondNightBonusSeedSalt = NightBonusSeedSalt ^ 0x5A3C9E1B;
 
         /// <summary>One running getHit call.</summary>
         internal sealed class PendingHit
@@ -420,8 +421,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>
-        /// Staying out after dark pays: one item of the sector's high-value tier on top of the ordinary salvage. Only
-        /// the raid's finite enemies qualify; endless night pursuers never do.
+        /// Staying out after dark pays: one item of the sector's high-value tier on top of the ordinary salvage, or
+        /// two when the raid's condition doubles it. Only the raid's finite enemies qualify; endless night pursuers never do.
         /// </summary>
         private static void TryAddNightBonus(RaidEncounterIdentity identity, EncounterDropService drops)
         {
@@ -430,11 +431,18 @@ namespace DarkwoodExtraction.Plugin.Raid
                 || identity.Origin == EncounterOrigin.NightPursuit || identity.LootPolicy == EncounterLootPolicy.DenyAll)
                 return;
 
+            AddNightBonus(identity, drops, coordinator.ActiveRaid.HighValueLootTierId, NightBonusSeedSalt);
+            if ((coordinator as RaidCoordinator)?.ActiveCondition.DoubleNightSalvage == true)
+                AddNightBonus(identity, drops, coordinator.ActiveRaid.HighValueLootTierId, SecondNightBonusSeedSalt);
+        }
+
+        private static void AddNightBonus(RaidEncounterIdentity identity, EncounterDropService drops, string tierId, int salt)
+        {
             try
             {
                 // The loot service mixes the world seed in itself; an offset that contained it would cancel it out.
-                int seedOffset = EncounterDropService.StableHash(identity.SpawnId) ^ NightBonusSeedSalt;
-                List<SerializedItem> rolled = PluginServices.LootService?.RollRewardManifest(coordinator.ActiveRaid.HighValueLootTierId, null, seedOffset);
+                int seedOffset = EncounterDropService.StableHash(identity.SpawnId) ^ salt;
+                List<SerializedItem> rolled = PluginServices.LootService?.RollRewardManifest(tierId, null, seedOffset);
                 if (rolled == null || rolled.Count == 0)
                     return;
                 if (drops.TryAddBonusItemToLastPouch(identity.SpawnId, rolled[0]))

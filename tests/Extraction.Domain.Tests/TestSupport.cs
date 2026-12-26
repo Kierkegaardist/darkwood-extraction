@@ -126,6 +126,7 @@ namespace DarkwoodExtraction.Domain.Tests
                 var home = currentHome.Clone();
                 var entryKey = RaidSettlementCalculator.TakeEntryKey(home, p.SecurePouch, sectorId, catalog);
                 var insurance = RaidInsurancePolicy.Underwrite(p, home, options, catalog);
+                var condition = RaidConditionService.RollForSector(p, sectorId);
                 p.ActiveRun = new ActiveRunLedger
                 {
                     RunId = Guid.NewGuid().ToString("N"),
@@ -136,7 +137,11 @@ namespace DarkwoodExtraction.Domain.Tests
                     SecurePouchFloor = p.SecurePouch.Clone(),
                     EmergencyTreatmentDeployed = p.Hideout.PreparedEmergencyTreatment,
                     EntryKeyEscrow = entryKey,
-                    Insurance = insurance
+                    Insurance = insurance,
+                    ConditionId = condition.ConditionId,
+                    ConditionEssenceBonus = condition.ExtractEssenceBonus,
+                    ConditionHeatBonus = condition.HeatBonus,
+                    ConditionCreditBonus = condition.ExtractCreditBonus
                 };
                 p.Hideout.PreparedEmergencyTreatment = false;
                 home.PlayerInventory = SerializedInventory.Empty(home.PlayerInventory.Capacity);

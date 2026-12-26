@@ -39,6 +39,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             internal UButton Button;
             internal Text Name;
             internal Text Threat;
+            internal Text Condition;
             internal Text Detail;
             internal GameObject Lock;
         }
@@ -245,10 +246,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             _sectorId = raid.SectorId;
             _sector.text = raid.DisplayName;
-            _conditions.text = "THREAT: TIER " + raid.ThreatTier + "\n"
-                + "LOOT: " + raid.LootTierLabel + "\n"
-                + "DAYLIGHT: " + SovietUiStyle.Clock(raid.DaylightDurationSeconds) + "\n"
-                + "AREA: " + AreaText(raid) + StashText(raid);
+            // The same roll the deployment makes, so what is shown here is what will be played.
+            var condition = RaidConditionService.RollForSector(profile, raid.SectorId);
+            raid = RaidConditionService.ApplyToRaid(raid, condition);
+            _conditions.text = OverviewText(raid, condition);
             FillEntryKey(profile, raid);
             _exits.text = ExitText(raid, profile);
             _description.text = raid.Description;
@@ -469,6 +470,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return "MISSING: " + string.Join(", ", parts.ToArray()) + more + " \u2014 CLICK AGAIN TO EQUIP WHAT IS AVAILABLE";
         }
 
+        /// <summary>A special condition needs up to three lines, so the usual ones move closer together then.</summary>
+        private static string OverviewText(RaidDefinition raid, RaidConditionDefinition condition)
+        {
+            bool special = ConditionText.IsSpecial(condition.DisplayName);
+            string text = "THREAT: TIER " + raid.ThreatTier + (special ? "  \u2022  " : "\n")
+                + "LOOT: " + raid.LootTierLabel + "\n"
+                + "DAYLIGHT: " + SovietUiStyle.Clock(raid.DaylightDurationSeconds) + "\n"
+                + "AREA: " + AreaText(raid) + StashText(raid);
+            return special ? text + "\nCONDITION: " + condition.DisplayName + "\n" + condition.Summary : text;
+        }
+
         private static string AreaText(RaidDefinition raid)
         {
             string blocks = raid.ExpectedChunkCount + " BLOCKS";
@@ -593,8 +605,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 card.Button.interactable = unlocked;
                 bool chosen = selected && unlocked;
                 SovietUiStyle.SetButtonChosen(card.Button, chosen);
+                var condition = RaidConditionService.RollForSector(profile, raid.SectorId);
+                float daylight = RaidConditionService.ApplyToRaid(raid, condition).DaylightDurationSeconds;
+                card.Condition.text = ConditionText.IsSpecial(condition.DisplayName) ? condition.ShortTag : string.Empty;
                 card.Name.text = raid.DisplayName;
-                card.Threat.text = "TIER " + raid.ThreatTier + " \u2014 " + SovietUiStyle.Clock(raid.DaylightDurationSeconds) + " DAYLIGHT";
+                card.Threat.text = "TIER " + raid.ThreatTier + " \u2014 " + SovietUiStyle.Clock(daylight) + " DAYLIGHT";
                 card.Detail.text = unlocked ? "LOOT: " + raid.LootTierLabel : SectorUnlockPolicy.FormatRequirement(raid);
                 card.Name.color = unlocked ? SovietUiStyle.Bone : SovietUiStyle.Ash;
                 card.Threat.color = chosen ? SovietUiStyle.Bone : SovietUiStyle.Ash;
@@ -615,6 +630,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             card.Threat = SovietUiStyle.CreateText("Threat", root, string.Empty, 12, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Normal);
             SovietUiStyle.TopLeft(card.Threat.rectTransform, 14f, 34f, width - 118f, 20f);
             SovietUiStyle.FitText(card.Threat, 9);
+            // Below the lock stamp, right of the threat line.
+            card.Condition = SovietUiStyle.CreateText("Condition", root, string.Empty, 12, SovietUiStyle.Ember, TextAnchor.MiddleRight, FontStyle.Bold);
+            SovietUiStyle.TopLeft(card.Condition.rectTransform, width - 100f, 38f, 90f, 18f);
+            SovietUiStyle.FitText(card.Condition, 9);
             card.Detail = SovietUiStyle.CreateText("Detail", root, string.Empty, 12, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
             SovietUiStyle.TopLeft(card.Detail.rectTransform, 14f, 56f, width - 28f, 20f);
             SovietUiStyle.FitText(card.Detail, 9);
@@ -844,6 +863,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private static string Fallback(string message, string fallback)
         {
             return string.IsNullOrEmpty(message) ? fallback : message;
+        }
+    }
+
+    internal static class ConditionText
+    {
+        /// <summary>False for ordinary weather, which is not worth a mention.</summary>
+        internal static bool IsSpecial(string displayName)
+        {
+            return !string.IsNullOrEmpty(displayName) && displayName != RaidConditionService.Find(RaidConditionService.ClearId).DisplayName;
         }
     }
 

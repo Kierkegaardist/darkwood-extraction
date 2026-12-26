@@ -540,7 +540,13 @@ namespace DarkwoodExtraction.Persistence.Tests
         public void RecoveryReturnsTheTreatmentOnlyIfTheRaidNeverStarted(bool active)
         {
             var store = Open();
-            store.ApplyProfileMutation(p => { p.Hideout.PreparedEmergencyTreatment = true; return p; }, 1);
+            store.ApplyProfileMutation(p =>
+            {
+                p.Hideout.PreparedEmergencyTreatment = true;
+                while (RaidConditionService.RollForSector(p, "silent_forest").ConditionId != RaidConditionService.ClearId)
+                    p.ConditionEpoch++;
+                return p;
+            }, 1);
             var runId = PrepareRun(store);
             if (active)
                 store.CommitRaidActive(runId, store.Current.CampaignRevision);
@@ -560,7 +566,13 @@ namespace DarkwoodExtraction.Persistence.Tests
         public void AnExtractionEarnsRawEssenceOnce(int expected, bool hvt, bool transmission, int vaults, bool nightfall)
         {
             var store = Open();
-            store.ApplyProfileMutation(p => { p.Hideout.RawEssence = 10; return p; }, 1);
+            store.ApplyProfileMutation(p =>
+            {
+                p.Hideout.RawEssence = 10;
+                while (RaidConditionService.RollForSector(p, "silent_forest").ConditionId != RaidConditionService.ClearId)
+                    p.ConditionEpoch++;
+                return p;
+            }, 1);
             var runId = StartRun(store);
             var facts = new CapturedRaidFacts { HvtDefeated = hvt, LastTransmissionIntercepted = transmission, VaultsUnlocked = vaults, NightfallReached = nightfall };
             Settle(store, runId, RunOutcomeKind.Extracted, facts, out var report);
@@ -638,7 +650,13 @@ namespace DarkwoodExtraction.Persistence.Tests
         public void ACrashAtEveryStepMovesTheTreatmentAndTheEssenceExactlyOnce(RunOutcomeKind outcome, string boundary)
         {
             var store = Open();
-            store.ApplyProfileMutation(p => { p.Hideout.PreparedEmergencyTreatment = true; return p; }, 1);
+            store.ApplyProfileMutation(p =>
+            {
+                p.Hideout.PreparedEmergencyTreatment = true;
+                while (RaidConditionService.RollForSector(p, "silent_forest").ConditionId != RaidConditionService.ClearId)
+                    p.ConditionEpoch++;
+                return p;
+            }, 1);
 
             Crash(() => PrepareRun(store));
             store = Open();

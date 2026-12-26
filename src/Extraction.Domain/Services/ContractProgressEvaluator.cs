@@ -70,7 +70,8 @@ namespace DarkwoodExtraction.Domain.Services
                 case ContractObjectiveKind.EliminateHvt:
                     return facts.HvtDefeated ? 1 : 0;
                 case ContractObjectiveKind.LootLastTransmission:
-                    return facts.LastTransmissionIntercepted ? 1 : 0;
+                    // The count is missing from older facts, and only a raid with two transmissions can exceed the flag.
+                    return Math.Max(facts.LastTransmissionIntercepted ? 1 : 0, facts.TransmissionsLooted);
                 case ContractObjectiveKind.OpenVault:
                     return Math.Max(0, facts.VaultsUnlocked);
                 case ContractObjectiveKind.ExtractShortcut:

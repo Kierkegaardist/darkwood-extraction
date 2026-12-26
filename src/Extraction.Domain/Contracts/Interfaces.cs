@@ -83,7 +83,7 @@ namespace DarkwoodExtraction.Domain.Contracts
         void NotifyPlayerDamaged(long sessionGenerationId);
         void NotifyPlayerDeathReadyToSettle(long sessionGenerationId);
         void NotifyLightPhaseChanged(long sessionGenerationId, LightPhase phase);
-        void NotifyLastTransmissionLooted(long sessionGenerationId);
+        void NotifyLastTransmissionLooted(long sessionGenerationId, string cacheId);
         void NotifyEnemyKilled(long sessionGenerationId, string category, bool isHvt, string hvtName);
         void NotifyVaultUnlocked(long sessionGenerationId, string vaultId, string vaultName);
         void NotifyFieldCacheLooted(long sessionGenerationId, string cacheId);
@@ -225,7 +225,11 @@ namespace DarkwoodExtraction.Domain.Contracts
 
     public interface ILastTransmissionService
     {
+        /// <summary>The first drop.</summary>
         TransmissionState State { get; }
+
+        /// <summary>Every drop of this raid in order, including those that have not been announced yet.</summary>
+        IReadOnlyList<TransmissionState> GetAllStates();
         void InitializeForSession(long sessionGenerationId, RaidDefinition raid, int worldSeed, ISectorContainment sector, IExtractionService extracts, ILootService loot);
         void Tick(long sessionGenerationId, float elapsedRaidSeconds, float deltaTime);
         void OnCacheInteracted(long sessionGenerationId, string targetId);

@@ -212,6 +212,8 @@ namespace DarkwoodExtraction.Persistence
                 // Before the loadout is taken, so that a carried key is not deployed as well.
                 var entryKey = RaidSettlementCalculator.TakeEntryKey(home, pouch, sectorId, _catalog);
                 var insurance = RaidInsurancePolicy.Underwrite(profile, home, options, _catalog);
+                // Settlement pays what was rolled here, even if the definitions change in between.
+                var condition = RaidConditionService.RollForSector(profile, sectorId);
                 pouch.Capacity = Math.Max(pouch.Capacity, pouchSlots);
                 var now = DateTime.UtcNow;
                 profile.ActiveRun = new ActiveRunLedger
@@ -226,6 +228,10 @@ namespace DarkwoodExtraction.Persistence
                     EmergencyTreatmentDeployed = profile.Hideout.PreparedEmergencyTreatment,
                     EntryKeyEscrow = entryKey,
                     Insurance = insurance,
+                    ConditionId = condition.ConditionId,
+                    ConditionEssenceBonus = condition.ExtractEssenceBonus,
+                    ConditionHeatBonus = condition.HeatBonus,
+                    ConditionCreditBonus = condition.ExtractCreditBonus,
                     StartedUtc = now,
                     UpdatedUtc = now
                 };

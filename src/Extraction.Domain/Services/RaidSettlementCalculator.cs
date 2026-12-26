@@ -48,6 +48,7 @@ namespace DarkwoodExtraction.Domain.Services
             var updated = profile.Clone();
             updated.ActiveRun = null;
             var facts = ResolveFacts(run);
+            var condition = RaidConditionService.Find(run.ConditionId);
             report = new RaidSummaryReport
             {
                 RunId = run.RunId,
@@ -65,12 +66,18 @@ namespace DarkwoodExtraction.Domain.Services
                 HvtName = facts.HvtName,
                 VaultsUnlocked = facts.VaultsUnlocked,
                 VaultIdsUnlocked = facts.VaultIdsUnlocked,
+                ConditionId = condition.ConditionId,
+                ConditionDisplayName = condition.DisplayName,
                 Notes = run.FailureReason ?? string.Empty
             };
 
             // Before this run can add a delivery of its own, which must not come any closer by the death that caused it.
             if (run.CapturedOutcome == RunOutcomeKind.Extracted || run.CapturedOutcome == RunOutcomeKind.KilledInAction)
+            {
                 RaidInsurancePolicy.Tick(updated);
+                // Abandoning must not double as a free way to change the conditions.
+                updated.ConditionEpoch++;
+            }
 
             var standing = 0;
             switch (run.CapturedOutcome)
@@ -96,7 +103,13 @@ namespace DarkwoodExtraction.Domain.Services
                         + (facts.LastTransmissionIntercepted ? catalog.Trader.StandingBonusLastTransmission : 0)
                         + (facts.NightfallReached ? catalog.Trader.StandingBonusNightExtraction : 0)
                         + (facts.HvtDefeated ? StandingBonusHvt : 0);
+                    // What the ledger promised at deployment counts, on top of the essence limit.
+                    if (!condition.CreditBonusRequiresNight || facts.NightfallReached)
+                        report.CreditsDelta = Math.Max(0, run.ConditionCreditBonus);
+                    updated.Credits = (int)Math.Min(int.MaxValue, (long)updated.Credits + report.CreditsDelta);
                     report.RawEssenceEarned = RawEssenceFor(facts);
+                    if (!condition.EssenceBonusRequiresNight || facts.NightfallReached)
+                        report.RawEssenceEarned += Math.Max(0, run.ConditionEssenceBonus);
                     updated.Hideout.RawEssence += report.RawEssenceEarned;
                     RaiseHeat(updated, run, facts, catalog, report);
                     break;
@@ -207,6 +220,8 @@ namespace DarkwoodExtraction.Domain.Services
                 InsuranceRecoveredCount = report.InsuranceRecoveredCount,
                 InsuranceEligibleCount = report.InsuranceEligibleCount,
                 InsuranceStatus = report.InsuranceStatus,
+                ConditionId = report.ConditionId,
+                CreditsDelta = report.CreditsDelta,
                 CompletedUtc = DateTime.UtcNow
             });
             // At least the latest run must stay: it is what makes a repeated settlement recognisable.
@@ -226,6 +241,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Rebuilds a summary from history. Item lines are not kept there, only totals.</summary>
         public static RaidSummaryReport ReportFromRecord(CompletedRunRecord record, ContentCatalog catalog)
         {
+            var condition = RaidConditionService.Find(record.ConditionId);
             return new RaidSummaryReport
             {
                 RunId = record.RunId,
@@ -254,6 +270,9 @@ namespace DarkwoodExtraction.Domain.Services
                 InsuranceRecoveredCount = record.InsuranceRecoveredCount,
                 InsuranceEligibleCount = record.InsuranceEligibleCount,
                 InsuranceStatus = record.InsuranceStatus ?? string.Empty,
+                ConditionId = condition.ConditionId,
+                ConditionDisplayName = condition.DisplayName,
+                CreditsDelta = record.CreditsDelta,
                 EstimatedHaulValue = record.EstimatedHaulValue,
                 LostKitValue = record.LostKitValue,
                 StandingDelta = record.StandingDelta
@@ -319,7 +338,7 @@ namespace DarkwoodExtraction.Domain.Services
         {
             var hideout = updated.Hideout;
             // The gain itself; HeatAfter shows what was left of it at the limit.
-            report.HeatDelta = HeatFor(run.SectorId, facts);
+            report.HeatDelta = HeatFor(run.SectorId, facts) + Math.Max(0, run.ConditionHeatBonus);
             hideout.Heat = Math.Min(MaxHeat, hideout.Heat + report.HeatDelta);
             if (hideout.Heat < MaxHeat || hideout.PendingSiege != null)
                 return;

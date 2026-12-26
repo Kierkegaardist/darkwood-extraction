@@ -46,6 +46,12 @@ namespace DarkwoodExtraction.Persistence.Tests
         public void AnExtractionRaisesHeat(string sector, bool hvt, int vaults, string kind, int expected)
         {
             var store = Open();
+            store.ApplyProfileMutation(p =>
+            {
+                while (RaidConditionService.RollForSector(p, sector).ConditionId != RaidConditionService.ClearId)
+                    p.ConditionEpoch++;
+                return p;
+            }, store.Current.CampaignRevision);
             var id = Extract(store, sector, new CapturedRaidFacts { HvtDefeated = hvt, VaultsUnlocked = vaults, ExtractionKind = kind }, out var report);
             store.CommitSettlement(id, _catalog, 0, out var again);
             var record = Assert.Single(Open().Current.CompletedRuns);

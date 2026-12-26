@@ -9,6 +9,7 @@ using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Darkwood.SaveIsolation;
 using DarkwoodExtraction.Plugin.Darkwood.World;
+using DarkwoodExtraction.Plugin.Nightfall;
 using DarkwoodExtraction.Plugin.Presentation;
 using DarkwoodExtraction.Plugin.Raid;
 using Newtonsoft.Json;
@@ -29,7 +30,6 @@ namespace DarkwoodExtraction.Plugin.Runtime
         private const float WarningBannerSeconds = 6f;
         private const float TickErrorLogSeconds = 5f;
         private const float PlayerMessageSeconds = 4f;
-        private const float SwampLutBlend = 0.65f;
 
         /// <summary>
         /// One run's outcome. Kept in memory, survivors included, until both ledger writes have succeeded, so a
@@ -82,7 +82,6 @@ namespace DarkwoodExtraction.Plugin.Runtime
         private string _committedHome;
         private long _committedHomeRevision;
         private bool _menuOverlayShown;
-        private bool _lootedLastTransmission;
         private int _worldSeed;
         private float _dyingSince;
         private float _nextHudAt;
@@ -100,10 +99,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
         private int _completionToastFrame = -1;
         private readonly List<string> _unlockedVaultIds = new List<string>();
         private readonly HashSet<string> _lootedFieldCaches = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> _lootedTransmissions = new HashSet<string>(StringComparer.Ordinal);
+        private readonly RaidAtmosphereController _atmosphere;
         private SerializedInventory _frozenPouch;
-        /// <summary>The camera effect and texture tinting a swamp raid; both null while nothing is applied.</summary>
-        private AmplifyColorEffect _swampColorEffect;
-        private Texture _swampLut;
         private float _nextMirrorRetryAt;
         private bool _activationMirrorPending;
         private bool _emergencyTreatmentArmed;
@@ -116,6 +114,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
         public RaidCoordinator(IDiagnosticsService diagnostics)
         {
             _diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
+            _atmosphere = new RaidAtmosphereController(_diagnostics);
         }
 
         public long SessionGenerationId { get; private set; }
@@ -123,7 +122,13 @@ namespace DarkwoodExtraction.Plugin.Runtime
         public LightPhase LightPhase { get; private set; }
         public ExtractionPhase ExtractionPhase { get; private set; }
         public PlayerPhase PlayerPhase { get; private set; }
+
+        /// <summary>The raid as it plays under <see cref="ActiveCondition"/>: a copy, never the catalog's own entry.</summary>
         public RaidDefinition ActiveRaid { get; private set; }
+
+        /// <summary>Never null; the clear condition outside a raid.</summary>
+        internal RaidConditionDefinition ActiveCondition { get; private set; } = RaidConditionService.Find(RaidConditionService.ClearId);
+
         public RaidSummaryReport PendingSummary { get; private set; }
         public SiegeSummaryReport PendingSiegeSummary { get; private set; }
         public string LastError { get; private set; } = string.Empty;
@@ -734,6 +739,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
             }
             _selectedSectorId = raid.SectorId;
 
+            RaidConditionDefinition condition;
+            RaidDefinition derivedRaid;
             SetPhase(SessionPhase.PreparingDeployment);
             try
             {
@@ -753,6 +760,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     home, raid.SectorId, _worldSeed, options, CurrentProfile.CampaignRevision);
                 if (profile == null || profile.ActiveRun == null)
                     throw new InvalidOperationException("The campaign store returned no active run.");
+                // The ledger's own condition, not a new roll: settlement pays by it.
+                condition = RaidConditionService.Find(profile.ActiveRun.ConditionId);
+                derivedRaid = RaidConditionService.ApplyToRaid(raid, condition);
             }
             catch (Exception ex)
             {
@@ -771,7 +781,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
             _homeInventoryLive = false;
             LastError = string.Empty;
             ResetRunState();
-            ActiveRaid = raid;
+            ActiveCondition = condition;
+            ActiveRaid = derivedRaid;
             CleanupHideout();
             Present(p => p.HideAllSessionOverlays());
             NextGeneration();
@@ -781,7 +792,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             SetPhase(SessionPhase.GeneratingRaid);
 
             var gen = SessionGenerationId;
-            PluginServices.WorldSession.LoadRaid(gen, raid, _worldSeed,
+            PluginServices.WorldSession.LoadRaid(gen, derivedRaid, _worldSeed,
                 () => NotifyWorldSessionReady(gen),
                 reason => NotifyWorldSessionFailed(gen, reason));
         }
@@ -829,6 +840,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 PluginServices.InventoryBridge.EnsureLiveInventoryTracking();
                 PluginServices.Vaults?.InitializeForSession(gen, raid, _worldSeed, sector, PluginServices.Reservations, PluginServices.LootService);
                 PluginServices.FieldCaches?.InitializeForSession(gen, raid, _worldSeed, sector, PluginServices.Reservations, PluginServices.LootService);
+                Guarded("atmosphere.ambient", () => _atmosphere.ApplyAmbientCondition(ActiveCondition.ConditionId));
                 PluginServices.RaidClock.StartRaidClock(gen, raid);
                 PluginServices.Threats.InitializeForSession(gen, raid, sector);
                 PluginServices.LastTransmission.InitializeForSession(
@@ -888,44 +900,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
             ReleaseInput();
             SetPhase(SessionPhase.InRaid);
             ReleaseDeploymentHold(true);
-            Guarded("swamp.lut", ApplySwampLut);
-        }
-
-        /// <summary>
-        /// Blends the chapter 2 colours over the chapter 1 world. The world session only reports ready after
-        /// WorldGenerator.activatePlayer has finished, which resets the blend, so once per raid is enough.
-        /// </summary>
-        private void ApplySwampLut()
-        {
-            if (Phase != SessionPhase.InRaid || ActiveRaid == null
-                || !string.Equals(ActiveRaid.SectorId, EncounterDirector.SwampSectorId, StringComparison.OrdinalIgnoreCase))
-                return;
-            var cam = Singleton<CamMain>.Instance;
-            var effect = cam != null && cam.PostFXCam != null ? cam.PostFXCam.GetComponent<AmplifyColorEffect>() : null;
-            if (effect == null || cam.chapter2AmplifyColorLutTexture == null)
-            {
-                _diagnostics.LogWarning("[Coordinator] Swamp colours are unavailable; keeping the native ones.");
-                return;
-            }
-
-            _swampColorEffect = effect;
-            _swampLut = cam.chapter2AmplifyColorLutTexture;
-            effect.LutBlendTexture = _swampLut;
-            effect.BlendAmount = SwampLutBlend;
-        }
-
-        private void ResetSwampLut()
-        {
-            var effect = _swampColorEffect;
-            var lut = _swampLut;
-            _swampColorEffect = null;
-            _swampLut = null;
-            // Also null when the scene, and the camera with it, is already gone.
-            if (effect == null)
-                return;
-            effect.BlendAmount = 0f;
-            if (effect.LutBlendTexture == lut)
-                effect.LutBlendTexture = null;
+            if (Phase == SessionPhase.InRaid)
+                Guarded("atmosphere.start", () => _atmosphere.StartAtmosphere(
+                    ActiveCondition.ConditionId, ActiveRaid, PluginServices.SectorContainment, _worldSeed));
         }
 
         private RaidSummaryReport BuildActivationMirrorReport(ActiveRunLedger run)
@@ -1266,12 +1243,12 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 SetLightPhase(phase);
         }
 
-        public void NotifyLastTransmissionLooted(long sessionGenerationId)
+        public void NotifyLastTransmissionLooted(long sessionGenerationId, string cacheId)
         {
-            if (!IsSessionCurrent(sessionGenerationId) || Phase != SessionPhase.InRaid)
+            if (!IsSessionCurrent(sessionGenerationId) || Phase != SessionPhase.InRaid
+                || string.IsNullOrEmpty(cacheId) || !_lootedTransmissions.Add(cacheId))
                 return;
-            _lootedLastTransmission = true;
-            ToastCompletedContracts(ContractObjectiveKind.LootLastTransmission, 1);
+            ToastCompletedContracts(ContractObjectiveKind.LootLastTransmission, _lootedTransmissions.Count);
         }
 
         public void NotifyEnemyKilled(long sessionGenerationId, string category, bool isHvt, string hvtName)
@@ -2232,8 +2209,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
             var run = CurrentProfile?.ActiveRun;
             var reachedNightfall = LightPhase == LightPhase.Night;
-            var lootedTransmission = _lootedLastTransmission || LastTransmissionLooted();
-            var facts = CollectRaidFacts(reachedNightfall, lootedTransmission);
+            var facts = CollectRaidFacts(reachedNightfall);
             facts.ExtractionKind = outcome == RunOutcomeKind.Extracted
                 ? (PluginServices.Extracts != null && PluginServices.Extracts.ActivePointKind == ExtractionPointKind.ConditionalShortcut
                     ? "shortcut"
@@ -2246,7 +2222,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 Outcome = outcome,
                 SurvivalSeconds = PluginServices.RaidClock.ElapsedSeconds,
                 ReachedNightfall = reachedNightfall,
-                LootedLastTransmission = lootedTransmission,
+                LootedLastTransmission = _lootedTransmissions.Count > 0,
                 ExtractionPointName = extractPointName ?? string.Empty,
                 FailureReason = reason ?? string.Empty,
                 Facts = facts,
@@ -2269,12 +2245,13 @@ namespace DarkwoodExtraction.Plugin.Runtime
         }
 
         /// <summary>The live facts, completed with what only the coordinator tracks. The way out is not known yet.</summary>
-        private CapturedRaidFacts CollectRaidFacts(bool reachedNightfall, bool lootedTransmission)
+        private CapturedRaidFacts CollectRaidFacts(bool reachedNightfall)
         {
             var facts = PluginServices.Encounters?.CapturedFacts?.Clone() ?? new CapturedRaidFacts();
             facts.SectorId = ActiveRaid != null ? ActiveRaid.SectorId : CurrentProfile?.ActiveRun?.SectorId ?? string.Empty;
             facts.NightfallReached |= reachedNightfall;
-            facts.LastTransmissionIntercepted |= lootedTransmission;
+            facts.LastTransmissionIntercepted |= _lootedTransmissions.Count > 0;
+            facts.TransmissionsLooted = _lootedTransmissions.Count;
             facts.VaultIdsUnlocked = new List<string>(_unlockedVaultIds);
             facts.VaultsUnlocked = _unlockedVaultIds.Count;
             facts.FieldCachesLooted = _lootedFieldCaches.Count;
@@ -2454,6 +2431,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 ReachedNightfall = pending.ReachedNightfall,
                 LootedLastTransmission = pending.LootedLastTransmission,
                 ExtractionPointName = pending.ExtractionPointName,
+                ConditionId = ActiveCondition.ConditionId,
+                ConditionDisplayName = ActiveCondition.DisplayName,
                 Notes = pending.FailureReason
             };
         }
@@ -2592,6 +2571,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 gen, LightPhase, PluginServices.RaidClock.ElapsedNightSeconds, delta));
             TickWhileInRaid(gen, "transmission", () => PluginServices.LastTransmission.Tick(
                 gen, PluginServices.RaidClock.ElapsedSeconds, delta));
+            TickWhileInRaid(gen, "atmosphere", () => _atmosphere.Tick(LightPhase, delta));
 
             if (Phase == SessionPhase.InRaid && IsSessionCurrent(gen) && Time.realtimeSinceStartup >= _nextHudAt)
             {
@@ -2616,12 +2596,14 @@ namespace DarkwoodExtraction.Plugin.Runtime
             UpdateDaylightBanner(clock.RemainingDaylightSeconds);
 
             var transmission = PluginServices.LastTransmission.State ?? new TransmissionState();
+            var transmissions = PluginServices.LastTransmission.GetAllStates();
             var bannerLeft = Mathf.Max(0f, _bannerUntil - Time.realtimeSinceStartup);
             var banner = bannerLeft > 0f ? _bannerText : string.Empty;
-            if (bannerLeft <= 0f && transmission.BannerRemainingSeconds > 0f)
+            var announced = bannerLeft <= 0f ? transmissions.FirstOrDefault(t => t.BannerRemainingSeconds > 0f) : null;
+            if (announced != null)
             {
-                banner = transmission.Message;
-                bannerLeft = transmission.BannerRemainingSeconds;
+                banner = announced.Message;
+                bannerLeft = announced.BannerRemainingSeconds;
             }
 
             var toastLeft = Mathf.Max(0f, _contractToastUntil - Time.realtimeSinceStartup);
@@ -2656,7 +2638,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 EmergencyTreatmentTriggered = _emergencyTreatmentTriggered,
                 BoundaryDamageActive = (PluginServices.SectorContainment as DarkwoodExtraction.Plugin.Raid.BiomeRaidSector)?.IsBoundaryDamageActive ?? false,
                 Extracts = points,
-                LastTransmission = transmission
+                LastTransmission = transmission,
+                Transmissions = transmissions.ToList(),
+                ActiveConditionName = ActiveCondition.ConditionId == RaidConditionService.ClearId ? string.Empty : ActiveCondition.DisplayName
             };
         }
 
@@ -2821,12 +2805,6 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 return true;
             var player = Player.Instance;
             return player != null && (player.dying || !player.alive || player.Health <= 0f);
-        }
-
-        private static bool LastTransmissionLooted()
-        {
-            var state = PluginServices.LastTransmission?.State;
-            return state != null && state.Looted;
         }
 
         /// <summary>Ends the vanilla wake-up animation, which holds the player lowered and unable to act.</summary>
@@ -3013,7 +2991,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             var profile = CurrentProfile;
             if (profile == null || PluginServices.Questlines == null)
                 return;
-            var facts = CollectRaidFacts(LightPhase == LightPhase.Night, _lootedLastTransmission);
+            var facts = CollectRaidFacts(LightPhase == LightPhase.Night);
             var completed = PluginServices.Questlines.CheckNewlyCompletedSteps(profile, facts);
             if (completed == null)
                 return;
@@ -3048,7 +3026,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             ReleaseDeploymentHold(false);
             _settlement = null;
             _pendingExtraction = null;
-            _lootedLastTransmission = false;
+            _lootedTransmissions.Clear();
             _bannerText = string.Empty;
             _bannerUntil = 0f;
             _contractToastText = string.Empty;
@@ -3068,6 +3046,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             _pendingSiegeVictoryGen = null;
             _siegeActivationMirrorPending = false;
             _previousDaylight = 0f;
+            ActiveCondition = RaidConditionService.Find(RaidConditionService.ClearId);
             ActiveRaid = null;
             LightPhase = LightPhase.Day;
             ExtractionPhase = ExtractionPhase.Idle;
@@ -3081,7 +3060,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         private void CleanupRaidServices()
         {
-            Guarded("cleanup.swampLut", ResetSwampLut);
+            Guarded("cleanup.atmosphere", _atmosphere.Cleanup);
             Guarded("cleanup.clock", () => PluginServices.RaidClock?.Stop());
             Guarded("cleanup.extracts", () => PluginServices.Extracts?.Cleanup());
             Guarded("cleanup.transmission", () => PluginServices.LastTransmission?.Cleanup());

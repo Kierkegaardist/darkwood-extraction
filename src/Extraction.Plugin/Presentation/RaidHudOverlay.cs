@@ -68,6 +68,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Text _intelText;
         private readonly GameObject _case;
         private readonly Text _caseText;
+        private readonly GameObject _condition;
+        private readonly Text _conditionText;
         private readonly Image _vault;
         private readonly Image _vaultAccent;
         private readonly Text _vaultText;
@@ -143,6 +145,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _caseText = CreateLabel("Text", secure.transform, string.Empty, 12, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
             SovietUiStyle.Stretch(_caseText.rectTransform, 27f, 2f, 6f, 2f);
             SovietUiStyle.FitText(_caseText, 9);
+
+            // Raid condition pill, mirroring the case pill on the left of the watch.
+            var condition = CreateCard("Condition", root, SovietUiStyle.SurfaceDeep, 0.62f);
+            SovietUiStyle.Anchor(condition.rectTransform, top, new Vector2(-185f, -12f), new Vector2(140f, 28f));
+            SovietUiStyle.CreateFrame("Outer", condition.transform, SovietUiStyle.BorderDim);
+            _condition = condition.gameObject;
+            _conditionText = CreateLabel("Text", condition.transform, string.Empty, 12, SovietUiStyle.Ash, TextAnchor.MiddleCenter);
+            SovietUiStyle.Stretch(_conditionText.rectTransform, 6f, 2f, 6f, 2f);
+            SovietUiStyle.FitText(_conditionText, 9);
+            _condition.SetActive(false);
 
             // Subtle translucent compass strip with top/bottom hairlines only.
             var compass = SovietUiStyle.CreatePanel("Compass", root, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.58f), false);
@@ -348,6 +360,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             UpdateClockAndKills(snapshot);
             UpdateIntel(snapshot.HvtIntel);
             UpdateCase(snapshot);
+            UpdateCondition(snapshot.ActiveConditionName);
             UpdateVault(snapshot.Vault);
             UpdateToast(snapshot);
             UpdateTreatment(snapshot);
@@ -525,6 +538,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _caseText.text = "CASE " + _lastCaseUsed + "/" + _lastCaseCapacity + " [" + (pad ? RaidPresentationController.SecureCasePadLabel : "V") + "]";
         }
 
+        private void UpdateCondition(string name)
+        {
+            bool visible = ConditionText.IsSpecial(name);
+            SetActive(_condition, visible);
+            if (visible && _conditionText.text != name)
+                _conditionText.text = name;
+        }
+
         private void UpdateVault(VaultHudState vault)
         {
             SetActive(_vault.gameObject, vault != null);
@@ -623,9 +644,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     SetMarker(used++, MarkerName(point), point.BearingDegrees, point.DistanceFromPlayer, color);
                 }
             }
-            var transmission = snapshot.LastTransmission;
-            if (transmission != null && transmission.Triggered && !transmission.Looted)
-                SetMarker(used++, "SIGNAL", transmission.BearingDegrees, transmission.DistanceFromPlayer, SovietUiStyle.BloodBright);
+            for (int i = 0; snapshot.Transmissions != null && i < snapshot.Transmissions.Count; i++)
+            {
+                var transmission = snapshot.Transmissions[i];
+                if (transmission == null || !transmission.Triggered || transmission.Looted)
+                    continue;
+                string name = snapshot.Transmissions.Count == 1 ? "SIGNAL" : i == 0 ? "SIGNAL A" : "SIGNAL B";
+                SetMarker(used++, name, transmission.BearingDegrees, transmission.DistanceFromPlayer, SovietUiStyle.BloodBright);
+            }
             for (int i = used; i < _markers.Count; i++)
             {
                 SetActive(_markers[i].Root, false);
@@ -780,13 +806,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             string message = null;
             string title = WatchTitle;
-            var transmission = snapshot.LastTransmission;
-            string intercept = transmission != null && transmission.Triggered && transmission.BannerRemainingSeconds > 0f
-                ? transmission.Message
-                : null;
+            string intercept = snapshot.Transmissions?.Find(t => t != null && t.Triggered && t.BannerRemainingSeconds > 0f)?.Message;
             bool warning = snapshot.WarningBannerRemainingSeconds > 0f
                 && !string.IsNullOrEmpty(snapshot.WarningBannerText)
-                && (transmission == null || snapshot.WarningBannerText != transmission.Message);
+                && snapshot.WarningBannerText != intercept;
             if (warning)
             {
                 message = snapshot.WarningBannerText;

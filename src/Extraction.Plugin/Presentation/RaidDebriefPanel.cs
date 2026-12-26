@@ -156,6 +156,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _next.text = string.IsNullOrEmpty(summary.NextMerchantName) ? string.Empty : "NEXT VISITOR: " + summary.NextMerchantName.ToUpperInvariant();
 
             var badges = new List<string>();
+            if (ConditionText.IsSpecial(summary.ConditionDisplayName))
+                badges.Add("CONDITION: " + summary.ConditionDisplayName.ToUpperInvariant());
+            if (summary.CreditsDelta > 0)
+                badges.Add("+" + summary.CreditsDelta + " CR CONDITION BONUS");
             if (summary.ReachedNightfall)
                 badges.Add("NIGHTFALL REACHED");
             if (summary.LootedLastTransmission)

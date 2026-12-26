@@ -5,6 +5,7 @@ using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 
@@ -42,6 +43,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const string SilentForestSector = "silent_forest";
         internal const string OldWoodsSector = "old_woods";
         internal const string SwampSectorId = "swamp";
+        private const string ConvoyGroupId = "convoy/0";
+        private const int ConvoySize = 3;
         private const string CampFirePrefabPath = "Prefabs/Particles/fire_flamesV2_campFire";
         private const string CampLoopId = "fire_loop_01";
         private static readonly Color CampGlow = new Color(1f, 0.62f, 0.26f, 1f);
@@ -208,6 +211,16 @@ namespace DarkwoodExtraction.Plugin.Raid
                 catch (Exception ex)
                 {
                     _diagnostics?.LogError("Encounters: placing patrols failed: " + ex);
+                }
+
+                // Last, so that it never shifts the random stream of the ordinary groups.
+                try
+                {
+                    SpawnConvoy(spawn, sites);
+                }
+                catch (Exception ex)
+                {
+                    _diagnostics?.LogError("Encounters: placing the convoy failed: " + ex);
                 }
             }
         }
@@ -704,6 +717,29 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             _diagnostics?.RecordCheck("encounters", "patrols_placed", groups > 0,
                 groups + "/" + _raid.MaxDaytimePatrolGroups + " groups, " + ActiveDaytimeCount + " enemies in total, planned clashes " + clashesPlanned + "/" + maxClashes);
+        }
+
+        /// <summary>One more armed squad, on days when a convoy passes through.</summary>
+        private void SpawnConvoy(Vector3 spawn, List<GroupSite> sites)
+        {
+            RaidConditionDefinition condition = (PluginServices.Coordinator as RaidCoordinator)?.ActiveCondition;
+            if (condition == null || !condition.ExtraArmedConvoy)
+                return;
+
+            Vector3 center;
+            if (!TryFindPatrolSpot(spawn, sites, out center))
+            {
+                _diagnostics?.RecordCheck("encounters", "convoy_placed", false, "no room");
+                return;
+            }
+
+            // Only Redneck02 can shoot; an armed group goes through the list in order, so it always leads.
+            string archetype = IsSector(DryMeadowSector) ? ArmedScavConfigurator.PistolArchetype : ArmedScavConfigurator.ShotgunArchetype;
+            int spawned = SpawnGroup(center, new List<string> { "Redneck02", "Redneck" }, ConvoySize, ConvoySize, ConvoyGroupId,
+                EncounterOrigin.DaytimePatrol, "scav_drop", true, true, archetype);
+            if (spawned > 0)
+                sites.Add(new GroupSite { Center = center, IsHuman = true });
+            _diagnostics?.RecordCheck("encounters", "convoy_placed", spawned > 0, spawned + "/" + ConvoySize + " scavs, " + archetype);
         }
 
         private int SpawnPatrolGroup(DaytimePatrolGroupConfig config, int groupIndex, Vector3 center, bool isHuman)

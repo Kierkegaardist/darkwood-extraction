@@ -3,6 +3,7 @@ using HarmonyLib;
 
 namespace DarkwoodExtraction.Plugin.Nightfall
 {
+    using CamMain = global::CamMain;
     using CharacterSpawner = global::CharacterSpawner;
     using Controller = global::Controller;
 
@@ -14,6 +15,17 @@ namespace DarkwoodExtraction.Plugin.Nightfall
         {
             if (PluginServices.IsInExtractionRun)
                 PluginServices.RaidClock?.OnNativeRefreshTime(__instance.CurrentTime, (int)__instance.nightTime);
+        }
+    }
+
+    /// <summary>Darkwood rebuilds the ambient curve at nightfall, among others, so the raid's tint has to follow each time.</summary>
+    [HarmonyPatch(typeof(CamMain), "setAmbientColors", new System.Type[0])]
+    internal static class CamMainSetAmbientColorsPatch
+    {
+        private static void Postfix(CamMain __instance)
+        {
+            if (PluginServices.IsInExtractionRun)
+                RaidAtmosphereController.TintAmbientColors(__instance);
         }
     }
 
