@@ -188,7 +188,7 @@ namespace DarkwoodExtraction.Persistence.Tests
         private void AssertSettled(RunOutcomeKind outcome, long epoch, RaidSummaryReport report)
         {
             var extracted = outcome == RunOutcomeKind.Extracted;
-            var (credits, essence) = extracted ? (150, 3) : (0, 0); // one for the extraction, one for the night, one for the dusk
+            var (credits, essence) = extracted ? (150, 2) : (0, 0); // one for the night feat, one for the dusk bonus
             var after = Open().Current;
             Assert.Null(after.ActiveRun);
             Assert.Equal(epoch + (extracted || outcome == RunOutcomeKind.KilledInAction ? 1 : 0), after.ConditionEpoch);

@@ -33,6 +33,7 @@ namespace DarkwoodExtraction.Domain.Economy
         public bool IsMeleeWeapon { get; set; }
         public int MaxStack { get; set; } = 1;
         public bool Sellable { get; set; } = true;
+        public int EssenceValue { get; set; }
     }
 
     public sealed class ItemCatalogConfig

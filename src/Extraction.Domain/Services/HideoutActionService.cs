@@ -585,18 +585,23 @@ namespace DarkwoodExtraction.Domain.Services
 
         public HideoutActionQuote QuoteCookEssenceBatch(CampaignProfile profile)
         {
-            profile = WithHideout(profile);
-            var quote = NewQuote(profile, HideoutActionKind.CookEssenceBatch, GeneratorFuelService.BaseOvenCookFuelCost);
-            quote.EssenceCost = quote.EssenceOutput = _perkService.GetCookBatchCount(profile);
-            return Decide(quote, BusyReason(profile)
-                ?? (quote.EssenceOutput < 1 ? "There is no Raw Essence to cook." : null)
-                ?? GeneratorFuelService.PowerRefusal(_fuelService, profile, quote.ResolvedFuelCost));
+            return QuoteCookEssenceBatch(profile, null);
+        }
+
+        public HideoutActionQuote QuoteCookEssenceBatch(CampaignProfile profile, HomeInventorySnapshot currentHome)
+        {
+            return SimulateCookEssenceBatch(WithHideout(profile), currentHome, out _, out _);
         }
 
         public HideoutActionResult CookEssenceBatch()
         {
+            return CookEssenceBatch(null);
+        }
+
+        public HideoutActionResult CookEssenceBatch(HomeInventorySnapshot currentHome)
+        {
             var profile = WithHideout(_store.Current);
-            var quote = QuoteCookEssenceBatch(profile);
+            var quote = SimulateCookEssenceBatch(profile, currentHome, out var home, out var consumedSpecimens);
             if (!quote.Allowed)
                 return Fail(quote, profile);
 
@@ -604,7 +609,130 @@ namespace DarkwoodExtraction.Domain.Services
             updated.Hideout.RawEssence -= quote.EssenceCost;
             updated.Hideout.CookedEssence += quote.EssenceOutput;
             GeneratorFuelService.Spend(updated, quote.ResolvedFuelCost);
-            return Commit(quote.Action, profile, updated, $"Cooked {quote.EssenceOutput} essence.");
+            return Commit(
+                quote.Action,
+                profile,
+                updated,
+                $"Cooked {quote.EssenceOutput} essence (-{quote.ResolvedFuelCost} fuel).",
+                consumedSpecimens > 0 ? home : null);
+        }
+
+        /// <summary>Total oven essence worth of non-issued organic specimens in carried gear and stash.</summary>
+        public static int CountSpecimenEssence(HomeInventorySnapshot home, ContentCatalog catalog)
+        {
+            if (home == null || catalog == null)
+                return 0;
+            var total = 0;
+            foreach (var inventory in new[] { home.PlayerInventory, home.Hotbar, home.Stash })
+            {
+                foreach (var item in InventoryOperations.EnumerateItems(inventory))
+                {
+                    if (!IsCookableSpecimen(item, catalog, out var value))
+                        continue;
+                    total += value * item.Amount;
+                }
+            }
+            return total;
+        }
+
+        private HideoutActionQuote SimulateCookEssenceBatch(
+            CampaignProfile profile,
+            HomeInventorySnapshot currentHome,
+            out HomeInventorySnapshot home,
+            out int consumedSpecimens)
+        {
+            consumedSpecimens = 0;
+            home = currentHome != null ? CopyHome(profile, currentHome) : null;
+            var quote = NewQuote(profile, HideoutActionKind.CookEssenceBatch, GeneratorFuelService.BaseOvenCookFuelCost);
+
+            var refusal = BusyReason(profile);
+            if (refusal != null)
+                return Decide(quote, refusal);
+
+            // Pick specimens closest to spoiling first, then backpack -> hotbar -> stash.
+            var candidates = new List<(SerializedInventory Inventory, SerializedSlot Slot, int Value, double DurabilityFraction, int Order)>();
+            if (home != null)
+            {
+                var containers = new[] { home.PlayerInventory, home.Hotbar, home.Stash };
+                for (var order = 0; order < containers.Length; order++)
+                {
+                    var inventory = containers[order];
+                    if (inventory?.Slots == null)
+                        continue;
+                    foreach (var slot in inventory.Slots)
+                    {
+                        if (!IsCookableSpecimen(slot?.Item, _catalog, out var value))
+                            continue;
+                        var entry = _catalog.FindItem(slot.Item.TypeId);
+                        var nominal = entry != null && entry.NominalDurability > 0f ? entry.NominalDurability : 100f;
+                        var frac = slot.Item.Durability < 0f
+                            ? 1.0
+                            : Math.Max(0.0, Math.Min(1.0, slot.Item.Durability / nominal));
+                        candidates.Add((inventory, slot, value, frac, order));
+                    }
+                }
+            }
+
+            var ordered = candidates
+                .OrderBy(c => c.DurabilityFraction)
+                .ThenBy(c => c.Order)
+                .ThenBy(c => c.Slot.Index)
+                .ToList();
+
+            var specimenTotal = 0;
+            var usedByType = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var candidate in ordered)
+            {
+                var amount = candidate.Slot.Item.Amount;
+                var taken = 0;
+                for (var i = 0; i < amount; i++)
+                {
+                    var remaining = OvenPerkService.MaxCookBatch - specimenTotal;
+                    if (specimenTotal == 0 && candidate.Value > OvenPerkService.MaxCookBatch)
+                    {
+                        specimenTotal += candidate.Value;
+                        taken = 1;
+                        break;
+                    }
+                    if (candidate.Value > remaining)
+                        break;
+                    specimenTotal += candidate.Value;
+                    taken++;
+                }
+                if (taken <= 0)
+                    continue;
+                consumedSpecimens += taken;
+                usedByType[candidate.Slot.Item.TypeId] = (usedByType.TryGetValue(candidate.Slot.Item.TypeId, out var prev) ? prev : 0) + taken;
+                if (taken >= amount)
+                    candidate.Inventory.Slots.Remove(candidate.Slot);
+                else
+                    candidate.Slot.Item.Amount -= taken;
+
+                if (specimenTotal >= OvenPerkService.MaxCookBatch)
+                    break;
+            }
+
+            var bankedRaw = Math.Max(0, profile?.Hideout?.RawEssence ?? 0);
+            var rawUsed = Math.Min(bankedRaw, Math.Max(0, OvenPerkService.MaxCookBatch - specimenTotal));
+            foreach (var kv in usedByType.OrderBy(k => k.Key, StringComparer.Ordinal))
+                quote.MaterialDeltas.Add(new HideoutMaterialDelta { TypeId = kv.Key, Amount = -kv.Value });
+            quote.EssenceCost = rawUsed;
+            quote.EssenceOutput = specimenTotal + rawUsed;
+
+            return Decide(quote, (quote.EssenceOutput < 1 ? "Forage mushrooms or mutant meat in raids to cook essence." : null)
+                ?? GeneratorFuelService.PowerRefusal(_fuelService, profile, quote.ResolvedFuelCost));
+        }
+
+        private static bool IsCookableSpecimen(SerializedItem item, ContentCatalog catalog, out int essenceValue)
+        {
+            essenceValue = 0;
+            if (InventoryOperations.IsEmpty(item) || InventoryOperations.IsIssued(item) || item.IsRecipe)
+                return false;
+            var entry = catalog?.FindItem(item.TypeId);
+            if (entry == null || entry.EssenceValue <= 0)
+                return false;
+            essenceValue = entry.EssenceValue;
+            return true;
         }
 
         public HideoutActionQuote QuoteUnlockPerk(CampaignProfile profile, string branchId, int rank)

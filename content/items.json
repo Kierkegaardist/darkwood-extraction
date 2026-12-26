@@ -89,6 +89,20 @@
     { "typeId": "antidote_poison", "displayName": "Antidote", "category": "medical", "baseBuyPrice": 95, "baseSellPrice": 44, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
     { "typeId": "soup_01", "displayName": "Jar of Meat", "category": "medical", "baseBuyPrice": 260, "baseSellPrice": 125, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
     { "typeId": "bread", "displayName": "Stale Bread", "category": "medical", "baseBuyPrice": 65, "baseSellPrice": 30, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
-    { "typeId": "armor_light", "displayName": "Padded Vest", "category": "utility", "baseBuyPrice": 540, "baseSellPrice": 250, "ignoreDurabilityInValue": false, "nominalDurability": 100, "maxStack": 1, "sellable": true }
+    { "typeId": "armor_light", "displayName": "Padded Vest", "category": "utility", "baseBuyPrice": 540, "baseSellPrice": 250, "ignoreDurabilityInValue": false, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+
+    { "typeId": "exp_mushroom", "displayName": "Odd Mushroom", "category": "essence", "baseBuyPrice": 0, "baseSellPrice": 0, "ignoreDurabilityInValue": true, "nominalDurability": 900, "maxStack": 1, "sellable": false, "essenceValue": 1 },
+    { "typeId": "exp_meat_mutated", "displayName": "Odd Meat", "category": "essence", "baseBuyPrice": 0, "baseSellPrice": 0, "ignoreDurabilityInValue": true, "nominalDurability": 900, "maxStack": 1, "sellable": false, "essenceValue": 1 },
+    { "typeId": "exp_nightMushroom", "displayName": "Glowing Mushroom", "category": "essence", "baseBuyPrice": 0, "baseSellPrice": 0, "ignoreDurabilityInValue": true, "nominalDurability": 900, "maxStack": 1, "sellable": false, "essenceValue": 2 },
+    { "typeId": "exp_bio2_mushroom_01", "displayName": "Forest Mushroom", "category": "essence", "baseBuyPrice": 0, "baseSellPrice": 0, "ignoreDurabilityInValue": true, "nominalDurability": 900, "maxStack": 1, "sellable": false, "essenceValue": 2 },
+    { "typeId": "exp_bio2_meat_mutated", "displayName": "Forest Odd Meat", "category": "essence", "baseBuyPrice": 0, "baseSellPrice": 0, "ignoreDurabilityInValue": true, "nominalDurability": 900, "maxStack": 1, "sellable": false, "essenceValue": 2 },
+    { "typeId": "exp_bio2_nightMushroom_01", "displayName": "Large Forest Mushroom", "category": "essence", "baseBuyPrice": 0, "baseSellPrice": 0, "ignoreDurabilityInValue": true, "nominalDurability": 900, "maxStack": 1, "sellable": false, "essenceValue": 3 },
+    { "typeId": "exp_bio3_mushroom_meat_01", "displayName": "Large Odd Mushroom", "category": "essence", "baseBuyPrice": 0, "baseSellPrice": 0, "ignoreDurabilityInValue": true, "nominalDurability": 900, "maxStack": 1, "sellable": false, "essenceValue": 3 },
+    { "typeId": "exp_bio3_meat_mutated", "displayName": "Swamp Odd Meat", "category": "essence", "baseBuyPrice": 0, "baseSellPrice": 0, "ignoreDurabilityInValue": true, "nominalDurability": 900, "maxStack": 1, "sellable": false, "essenceValue": 3 },
+    { "typeId": "exp_bio3_nightMushroom_01", "displayName": "Swamp Night Mushroom", "category": "essence", "baseBuyPrice": 0, "baseSellPrice": 0, "ignoreDurabilityInValue": true, "nominalDurability": 900, "maxStack": 1, "sellable": false, "essenceValue": 4 },
+    { "typeId": "exp_cockroach_mutated", "displayName": "Mutated Insect", "category": "essence", "baseBuyPrice": 0, "baseSellPrice": 0, "ignoreDurabilityInValue": true, "nominalDurability": 900, "maxStack": 1, "sellable": false, "essenceValue": 2 },
+    { "typeId": "chicken_egg_red", "displayName": "Red Egg", "category": "essence", "baseBuyPrice": 0, "baseSellPrice": 0, "ignoreDurabilityInValue": true, "nominalDurability": 100, "maxStack": 1, "sellable": false, "essenceValue": 2 },
+    { "typeId": "fish", "displayName": "Dead Fish", "category": "essence", "baseBuyPrice": 0, "baseSellPrice": 0, "ignoreDurabilityInValue": true, "nominalDurability": 100, "maxStack": 1, "sellable": false, "essenceValue": 2 },
+    { "typeId": "mushroom_rotten", "displayName": "Rotten Mushroom", "category": "essence", "baseBuyPrice": 0, "baseSellPrice": 0, "ignoreDurabilityInValue": true, "nominalDurability": 100, "maxStack": 5, "sellable": false, "essenceValue": 0 }
   ]
 }

@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Inventory;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 using UnityEngine.UI;
@@ -156,9 +159,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             _nextPoll = Time.unscaledTime + PollSeconds;
             var profile = PluginServices.Coordinator?.CurrentProfile;
+            var home = profile != null ? Home(profile) : null;
+            int specimens = HideoutActionService.CountSpecimenEssence(home, PluginServices.Catalog);
 
             string signature = new StringBuilder().Append(profile != null ? profile.CampaignRevision : -1L).Append('/').Append(Raw(profile))
-                .Append('/').Append(Cooked(profile)).Append('/').Append(HideoutPower.Fuel(profile)).Append('/').Append(HideoutPower.MaxFuel(profile))
+                .Append('/').Append(specimens).Append('/').Append(Cooked(profile)).Append('/').Append(HideoutPower.Fuel(profile)).Append('/').Append(HideoutPower.MaxFuel(profile))
                 .Append(HideoutPower.IsOn(profile) ? '+' : '-').ToString();
             if (!force && signature == _shown)
                 return;
@@ -166,33 +171,62 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             bool on = HideoutPower.IsOn(profile);
             _portrait.ShowPortrait(on ? PortraitOnPath : PortraitOffPath);
-            _raw.text = "RAW ESSENCE: " + Raw(profile);
+            _raw.text = "SPECIMENS: +" + specimens + "  \u2022  RAW: " + Raw(profile);
             _cooked.text = "COOKED ESSENCE: " + Cooked(profile);
             _cooked.color = SovietUiStyle.Ember;
             _power.text = "GEN " + (on ? "ON" : "OFF") + " \u2022 " + HideoutPower.Fuel(profile) + "/" + HideoutPower.MaxFuel(profile) + " FUEL";
             _power.color = on ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright;
-            FillCooking(profile);
+            FillCooking(profile, home);
             FillTree(profile);
             HideoutPower.KeepPadSelection(FirstSelected);
         }
 
-        private void FillCooking(CampaignProfile profile)
+        private static HomeInventorySnapshot Home(CampaignProfile profile)
         {
-            var service = PluginServices.OvenPerks;
-            int batch = profile == null ? 0 : service != null ? service.GetCookBatchCount(profile) : Math.Min(MaxBatch, Raw(profile));
-            var quote = profile != null ? PluginServices.HideoutActions?.QuoteCookEssenceBatch(profile) : null;
-            int cost = quote != null && quote.Allowed ? quote.ResolvedFuelCost : HideoutPower.Cost(profile, HideoutPower.OvenBatchCost);
+            try
+            {
+                string unstable;
+                var bridge = PluginServices.InventoryBridge;
+                if (bridge != null && bridge.IsInventoryStateStable(out unstable))
+                    return bridge.CaptureHomeInventory() ?? profile.HomeInventory;
+            }
+            catch (Exception ex)
+            {
+                PluginServices.Diagnostics?.LogWarning("[Oven] Showing the saved inventory: " + ex.Message);
+            }
+            return profile.HomeInventory;
+        }
+
+        private void FillCooking(CampaignProfile profile, HomeInventorySnapshot home)
+        {
+            var quote = profile != null ? PluginServices.HideoutActions?.QuoteCookEssenceBatch(profile, home) : null;
+            int cost = quote != null ? quote.ResolvedFuelCost : HideoutPower.Cost(profile, HideoutPower.OvenBatchCost);
+            int output = quote != null ? quote.EssenceOutput : 0;
 
             string refusal;
-            if (batch <= 0)
+            if (output <= 0)
             {
-                _cookText.text = "NO RAW ESSENCE \u2014 EXTRACT FROM RAIDS TO HARVEST (MAX 4/RAID)";
+                _cookText.text = "FORAGE MUSHROOMS & MUTANT MEAT IN RAIDS TO COOK ESSENCE";
                 refusal = "NOTHING TO COOK";
             }
             else
             {
-                int output = quote != null && quote.Allowed && quote.EssenceOutput > 0 ? quote.EssenceOutput : batch;
-                _cookText.text = "COOK " + batch + " RAW \u2192 +" + output + " COOKED ESSENCE (" + cost + " FUEL)";
+                var parts = new List<string>();
+                if (quote != null)
+                {
+                    foreach (var delta in quote.MaterialDeltas)
+                    {
+                        int count = Math.Abs(delta.Amount);
+                        if (count <= 0)
+                            continue;
+                        string name = PluginServices.Catalog?.FindItem(delta.TypeId)?.DisplayName ?? delta.TypeId;
+                        parts.Add(count + "x " + name.ToUpperInvariant());
+                    }
+                    if (quote.EssenceCost > 0)
+                        parts.Add(quote.EssenceCost + " RAW");
+                }
+                string inputText = parts.Count > 0 ? string.Join(" + ", parts.ToArray()) : output + " RAW";
+                _cookText.text = "COOK " + inputText + " \u2192 +" + output + " COOKED (" + cost + " FUEL)";
                 if (!HideoutPower.IsOn(profile))
                     refusal = "GENERATOR OFF \u2014 TURN IT ON FIRST";
                 else if (HideoutPower.Fuel(profile) < cost)
@@ -200,8 +234,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 else
                     refusal = HideoutPower.Refusal(quote);
             }
-            _cookText.color = batch > 0 ? SovietUiStyle.Bone : SovietUiStyle.Ash;
-            _cookHint.text = refusal ?? "UP TO " + MaxBatch + " RAW PER BATCH. THE FUEL COST IS PER BATCH.";
+            _cookText.color = output > 0 ? SovietUiStyle.Bone : SovietUiStyle.Ash;
+            _cookHint.text = refusal ?? "SPECIMENS CLOSEST TO SPOILING COOK FIRST. UP TO " + MaxBatch + " PER BATCH.";
             _cookHint.color = refusal != null ? SovietUiStyle.BloodBright : SovietUiStyle.Ash;
             _cook.interactable = refusal == null;
         }

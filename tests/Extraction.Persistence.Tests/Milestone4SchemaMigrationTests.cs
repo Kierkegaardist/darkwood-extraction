@@ -556,13 +556,13 @@ namespace DarkwoodExtraction.Persistence.Tests
         // ---- raw essence ----
 
         [Theory]
-        [InlineData(1, false, false, 0, false)]
-        [InlineData(2, true, false, 0, false)]
-        [InlineData(2, false, true, 0, false)]
-        [InlineData(2, false, false, 3, false)]
-        [InlineData(2, false, false, 0, true)]
-        [InlineData(4, true, true, 1, false)]
-        [InlineData(4, true, true, 2, true)]
+        [InlineData(0, false, false, 0, false)]
+        [InlineData(1, true, false, 0, false)]
+        [InlineData(0, false, true, 0, false)]
+        [InlineData(1, false, false, 3, false)]
+        [InlineData(1, false, false, 0, true)]
+        [InlineData(2, true, true, 1, false)]
+        [InlineData(2, true, true, 2, true)]
         public void AnExtractionEarnsRawEssenceOnce(int expected, bool hvt, bool transmission, int vaults, bool nightfall)
         {
             var store = Open();
@@ -634,7 +634,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             profile = _open.RecoverInterruptedRun(_catalog, out var report);
             Assert.NotNull(report);
             Assert.Null(profile.ActiveRun);
-            Assert.Equal(status == RunLedgerStatus.OutcomeCaptured ? 1 : 0, profile.Hideout.RawEssence);
+            Assert.Equal(0, profile.Hideout.RawEssence); // plain extraction without feats grants no passive essence
             Assert.False(profile.Hideout.PreparedEmergencyTreatment); // none was ever deployed
         }
 
@@ -684,7 +684,7 @@ namespace DarkwoodExtraction.Persistence.Tests
                 store.CommitSettlement(runId, _catalog, store.Current.CampaignRevision, out report);
 
             var profile = Open().Current;
-            var essence = outcome == RunOutcomeKind.Extracted ? 4 : 0;
+            var essence = outcome == RunOutcomeKind.Extracted ? 2 : 0;
             Assert.Null(profile.ActiveRun);
             Assert.Equal(outcome == RunOutcomeKind.Refunded, profile.Hideout.PreparedEmergencyTreatment);
             Assert.Equal((essence, essence, essence), (profile.Hideout.RawEssence, Assert.Single(profile.CompletedRuns).RawEssenceEarned, report.RawEssenceEarned));

@@ -246,7 +246,9 @@
         { "typeId": "shovel_edge", "weight": 6, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "wire", "weight": 10, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "chitin", "weight": 10, "minAmount": 1, "maxAmount": 2 },
-        { "typeId": "pigHead", "weight": 5, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "pigHead", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "exp_meat_mutated", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "exp_mushroom", "weight": 6, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -271,7 +273,8 @@
         { "typeId": "soup_01", "weight": 6, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "armor_light", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 0.95 },
         { "typeId": "weapon_submachine_01_full", "weight": 2, "minAmount": 1, "maxAmount": 1, "minAmmo": 5, "maxAmmo": 20, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
-        { "typeId": "weapon_assault_01_burst", "weight": 1, "minAmount": 1, "maxAmount": 1, "minAmmo": 5, "maxAmmo": 20, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 }
+        { "typeId": "weapon_assault_01_burst", "weight": 1, "minAmount": 1, "maxAmount": 1, "minAmmo": 5, "maxAmmo": 20, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
+        { "typeId": "exp_bio2_mushroom_01", "weight": 6, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -576,7 +579,9 @@
         { "typeId": "chitin", "weight": 8, "minAmount": 2, "maxAmount": 3 },
         { "typeId": "pills_02", "weight": 10, "minAmount": 1, "maxAmount": 3 },
         { "typeId": "soup_01", "weight": 8, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "armor_light", "weight": 8, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 0.95 }
+        { "typeId": "armor_light", "weight": 8, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 0.95 },
+        { "typeId": "exp_bio3_mushroom_meat_01", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "exp_bio3_meat_mutated", "weight": 5, "minAmount": 1, "maxAmount": 1 }
       ]
     }
   ]

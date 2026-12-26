@@ -1505,31 +1505,13 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         public void RequestCookEssenceBatch()
         {
-            if (Phase != SessionPhase.Hideout || SettlementRetryPending)
+            var result = RunHomeAction(HideoutActionKind.CookEssenceBatch, "cook essence",
+                (actions, home) => actions.CookEssenceBatch(home));
+            if (result.Success)
             {
-                ExplainHideoutRefusal();
-                return;
+                Guarded("projection.gen", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(CurrentProfile));
+                Guarded("bench.refresh", () => PluginServices.InventoryBridge?.RefreshCraftingAndRepairUi());
             }
-            try
-            {
-                var result = PluginServices.HideoutActions?.CookEssenceBatch();
-                if (result == null || !result.Success)
-                {
-                    SetError(result != null ? result.Feedback : "Essence cooking refused.");
-                }
-                else
-                {
-                    LastError = string.Empty;
-                    Guarded("projection.gen", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(CurrentProfile));
-                    Guarded("bench.refresh", () => PluginServices.InventoryBridge?.RefreshCraftingAndRepairUi());
-                    TellPlayer(result.Feedback);
-                }
-            }
-            catch (Exception ex)
-            {
-                SetError("Essence cooking failed: " + ex.Message);
-            }
-            RefreshOpenPanels();
         }
 
         public void RequestUnlockPerk(string branchId, int rank)

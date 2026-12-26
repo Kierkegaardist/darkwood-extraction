@@ -11,7 +11,7 @@ namespace DarkwoodExtraction.Domain.Services
     public static class RaidSettlementCalculator
     {
         private const int StandingBonusHvt = 1;
-        private const int MaxRawEssencePerExtraction = 4;
+        private const int MaxRawEssencePerExtraction = 2;
         private const int MaxHeat = 100;
         private const int DefaultSectorHeat = 25;
         private const int HeatBonus = 10;
@@ -319,12 +319,11 @@ namespace DarkwoodExtraction.Domain.Services
                 && string.Equals(item.TypeId, typeId, StringComparison.Ordinal);
         }
 
-        /// <summary>One for getting out alive, and one for each notable feat, up to the limit.</summary>
+        /// <summary>Passive essence comes only from notable feats (HVT, vault, nightfall), up to 2. Forage mushrooms for the rest.</summary>
         private static int RawEssenceFor(CapturedRaidFacts facts)
         {
-            return Math.Min(MaxRawEssencePerExtraction, 1
-                + (facts.HvtDefeated ? 1 : 0)
-                + (facts.LastTransmissionIntercepted ? 1 : 0)
+            return Math.Min(MaxRawEssencePerExtraction,
+                (facts.HvtDefeated ? 1 : 0)
                 + (facts.VaultsUnlocked > 0 ? 1 : 0)
                 + (facts.NightfallReached ? 1 : 0));
         }

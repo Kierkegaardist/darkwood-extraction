@@ -432,6 +432,7 @@ namespace DarkwoodExtraction.Domain.Contracts
         HideoutActionQuote QuotePoweredWeaponUpgrade(CampaignProfile profile, HomeInventorySnapshot currentHome, PoweredWeaponUpgradeSpec upgrade);
         HideoutActionQuote QuotePrepareEmergencyTreatment(CampaignProfile profile);
         HideoutActionQuote QuoteCookEssenceBatch(CampaignProfile profile);
+        HideoutActionQuote QuoteCookEssenceBatch(CampaignProfile profile, HomeInventorySnapshot currentHome);
         HideoutActionQuote QuoteSawLogs(CampaignProfile profile, HomeInventorySnapshot currentHome, int logCount);
         HideoutActionQuote QuoteUnlockPerk(CampaignProfile profile, string branchId, int rank);
         HideoutActionQuote QuoteBarricadeFixture(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId);
@@ -449,6 +450,7 @@ namespace DarkwoodExtraction.Domain.Contracts
         HideoutActionResult ExecutePoweredWeaponUpgrade(HomeInventorySnapshot currentHome, PoweredWeaponUpgradeSpec upgrade);
         HideoutActionResult PrepareEmergencyTreatment();
         HideoutActionResult CookEssenceBatch();
+        HideoutActionResult CookEssenceBatch(HomeInventorySnapshot currentHome);
         HideoutActionResult SawLogs(HomeInventorySnapshot currentHome, int logCount);
         HideoutActionResult UnlockPerk(string branchId, int rank);
         HideoutActionResult BarricadeFixture(HomeInventorySnapshot currentHome, string fixtureId);

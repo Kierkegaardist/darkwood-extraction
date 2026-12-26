@@ -283,7 +283,7 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var profile = Run(id, RunOutcomeKind.Extracted, new CapturedRaidFacts { NightfallReached = night });
             var after = RaidSettlementCalculator.Settle(profile, profile.ActiveRun.RunId, _catalog, out var report);
-            var earned = 1 + (night ? 1 : 0) + essence;
+            var earned = (night ? 1 : 0) + essence;
             Assert.Equal((profile.Credits + credits, earned, 30 + heat), (after.Credits, after.Hideout.RawEssence, after.Hideout.Heat));
             Assert.Equal((credits, earned, 30 + heat, 30 + heat), (report.CreditsDelta, report.RawEssenceEarned, report.HeatDelta, report.HeatAfter));
         }
@@ -294,7 +294,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var profile = Run(RaidConditionService.EarlyDuskId, RunOutcomeKind.Extracted);
             profile.ActiveRun.ReachedNightfall = true;
             RaidSettlementCalculator.Settle(profile, profile.ActiveRun.RunId, _catalog, out var report);
-            Assert.Equal((150, 3), (report.CreditsDelta, report.RawEssenceEarned));
+            Assert.Equal((150, 2), (report.CreditsDelta, report.RawEssenceEarned));
         }
 
         [Theory]
@@ -307,7 +307,7 @@ namespace DarkwoodExtraction.Domain.Tests
                 HvtDefeated = true, LastTransmissionIntercepted = true, VaultsUnlocked = 1, NightfallReached = true
             });
             var after = RaidSettlementCalculator.Settle(profile, profile.ActiveRun.RunId, _catalog, out var report);
-            Assert.Equal((5, 5, 5), (report.RawEssenceEarned, after.Hideout.RawEssence, after.CompletedRuns.Single().RawEssenceEarned));
+            Assert.Equal((3, 3, 3), (report.RawEssenceEarned, after.Hideout.RawEssence, after.CompletedRuns.Single().RawEssenceEarned));
         }
 
         [Theory]
@@ -342,7 +342,7 @@ namespace DarkwoodExtraction.Domain.Tests
             profile.ActiveRun.ConditionEssenceBonus = -5;
             profile.ActiveRun.ConditionHeatBonus = -5;
             RaidSettlementCalculator.Settle(profile, profile.ActiveRun.RunId, _catalog, out var report);
-            Assert.Equal((77, 1, 30), (report.CreditsDelta, report.RawEssenceEarned, report.HeatDelta));
+            Assert.Equal((77, 0, 30), (report.CreditsDelta, report.RawEssenceEarned, report.HeatDelta));
 
             profile.Credits = int.MaxValue - 10;
             Assert.Equal(int.MaxValue, RaidSettlementCalculator.Settle(profile, profile.ActiveRun.RunId, _catalog, out _).Credits);
@@ -388,7 +388,7 @@ namespace DarkwoodExtraction.Domain.Tests
                 return RaidSettlementCalculator.Settle(profile, profile.ActiveRun.RunId, _catalog, out _);
             }).ToList();
             Assert.Equal(new[] { 1, 2 }, settled.Select(p => p.Contracts.ActiveContracts.Single().Progress));
-            Assert.All(settled, p => Assert.Equal((2, 2), (p.Standing, p.Hideout.RawEssence)));
+            Assert.All(settled, p => Assert.Equal((2, 0), (p.Standing, p.Hideout.RawEssence)));
         }
 
         // ---- helpers ----
