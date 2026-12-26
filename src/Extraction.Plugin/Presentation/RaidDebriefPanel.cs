@@ -9,14 +9,17 @@ using UButton = UnityEngine.UI.Button;
 
 namespace DarkwoodExtraction.Plugin.Presentation
 {
-    /// <summary>Stamped field report shown after every run and every siege.</summary>
+    /// <summary>Stark monochrome debrief report shown after every run and siege.</summary>
     internal sealed class RaidDebriefPanel
     {
+        private const float Width = 1060f;
+        private const float Height = 890f;
+        private const float Inner = Width - 48f;
         private const int MaxContractLines = 4;
-        private const float ContractLineHeight = 21f;
-        private const float ListTop = 286f;
-        private const float ListBottom = 636f;
-        private const float ButtonOffset = 240f;
+        private const float ContractLineHeight = 19f;
+        private const float ListTop = 232f;
+        private const float ListBottom = 610f;
+        private const float ButtonOffset = 206f;
 
         private readonly GameObject _root;
         private readonly Text _title;
@@ -45,65 +48,74 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal RaidDebriefPanel(Transform parent)
         {
-            var card = SovietUiStyle.CreateDocumentCard("Debrief", parent, new Vector2(1100f, 940f), "RAID SUMMARY", "");
+            var card = SovietUiStyle.CreateDocumentCard("Debrief", parent, new Vector2(Width, Height), "RAID SUMMARY", string.Empty);
             _root = card.gameObject;
             _title = card.Find("Title").GetComponent<Text>();
 
-            _stamp = SovietUiStyle.CreateStamp("Outcome", card, "EXTRACTED", 36, SovietUiStyle.MossBright, new Vector2(430f, 82f), -5f);
-            SovietUiStyle.Anchor((RectTransform)_stamp.transform.parent, new Vector2(1f, 1f), new Vector2(-56f, -112f), new Vector2(430f, 82f));
+            _stamp = SovietUiStyle.CreateStamp("Outcome", card, "EXTRACTED", 22, SovietUiStyle.MossBright, new Vector2(340f, 54f), 0f);
+            SovietUiStyle.Anchor((RectTransform)_stamp.transform.parent, new Vector2(1f, 1f), new Vector2(-24f, -68f), new Vector2(340f, 54f));
 
-            _facts = SovietUiStyle.CreateText("Facts", card, string.Empty, 20, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Normal);
-            SovietUiStyle.FitText(_facts, 13);
-            SovietUiStyle.TopLeft(_facts.rectTransform, 40f, 104f, 550f, 110f);
-            _badges = SovietUiStyle.CreateText("Badges", card, string.Empty, 18, SovietUiStyle.Ember, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_badges, 12);
-            SovietUiStyle.TopLeft(_badges.rectTransform, 40f, 254f, 1020f, 26f);
-            _combat = SovietUiStyle.CreateText("Combat", card, string.Empty, 19, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_combat, 12);
-            SovietUiStyle.TopLeft(_combat.rectTransform, 40f, 220f, 520f, 28f);
-            var hvt = SovietUiStyle.CreatePanel("HvtBadge", card, SovietUiStyle.Moss, false);
-            SovietUiStyle.TopLeft(hvt.rectTransform, 580f, 219f, 480f, 30f);
+            _facts = SovietUiStyle.CreateText("Facts", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Normal);
+            SovietUiStyle.FitText(_facts, 10);
+            _facts.lineSpacing = 1.25f;
+            SovietUiStyle.TopLeft(_facts.rectTransform, 24f, 68f, 620f, 96f);
+
+            _combat = SovietUiStyle.CreateText("Combat", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_combat, 10);
+            SovietUiStyle.TopLeft(_combat.rectTransform, 24f, 170f, 500f, 24f);
+
+            var hvt = SovietUiStyle.CreatePanel("HvtBadge", card, SovietUiStyle.Rgb(0x1E, 0x26, 0x1C), false);
+            SovietUiStyle.TopLeft(hvt.rectTransform, 540f, 168f, 496f, 26f);
             _hvtBadge = hvt.gameObject;
-            SovietUiStyle.CreateFrame("Rule", hvt.transform, SovietUiStyle.Alpha(SovietUiStyle.MossBright, 0.7f));
-            _hvtText = SovietUiStyle.CreateText("Text", hvt.transform, string.Empty, 16, SovietUiStyle.Bone, TextAnchor.MiddleCenter, FontStyle.Bold);
-            SovietUiStyle.FitText(_hvtText, 11);
+            SovietUiStyle.CreateFrame("Rule", hvt.transform, SovietUiStyle.Alpha(SovietUiStyle.MossBright, 0.72f));
+            _hvtText = SovietUiStyle.CreateText("Text", hvt.transform, string.Empty, 12, SovietUiStyle.MossBright, TextAnchor.MiddleCenter, FontStyle.Bold);
+            SovietUiStyle.FitText(_hvtText, 9);
             SovietUiStyle.Stretch(_hvtText.rectTransform, 8f, 2f, 8f, 2f);
-            _contracts = SovietUiStyle.CreateText("Contracts", card, string.Empty, 17, SovietUiStyle.MossBright, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_contracts, 11);
 
-            _listHeading = SovietUiStyle.CreateHeading("ListHeading", card, string.Empty, 20, SovietUiStyle.Ember, TextAnchor.UpperLeft);
-            _items = SovietUiStyle.CreateScrollArea("Items", card, 40f, ListTop + 32f, 1020f, ListBottom - ListTop - 32f, 2f);
+            _badges = SovietUiStyle.CreateText("Badges", card, string.Empty, 12, SovietUiStyle.Ember, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_badges, 9);
+            SovietUiStyle.TopLeft(_badges.rectTransform, 24f, 200f, Inner, 24f);
 
-            _totals = SovietUiStyle.CreateText("Totals", card, string.Empty, 21, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_totals, 13);
-            SovietUiStyle.TopLeft(_totals.rectTransform, 40f, 646f, 1020f, 100f);
+            _contracts = SovietUiStyle.CreateText("Contracts", card, string.Empty, 12, SovietUiStyle.MossBright, TextAnchor.UpperLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_contracts, 9);
+
+            _listHeading = SovietUiStyle.CreateHeading("ListHeading", card, string.Empty, 14, SovietUiStyle.Ember, TextAnchor.UpperLeft);
+            _items = SovietUiStyle.CreateScrollArea("Items", card, 24f, ListTop + 28f, Inner, ListBottom - ListTop - 28f, 2f);
+
+            _totals = SovietUiStyle.CreateText("Totals", card, string.Empty, 14, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_totals, 10);
+            SovietUiStyle.TopLeft(_totals.rectTransform, 24f, 622f, Inner, 90f);
+
             var essence = SovietUiStyle.CreatePanel("EssenceBadge", card, SovietUiStyle.EmberDeep, false);
-            SovietUiStyle.TopLeft(essence.rectTransform, 760f, 648f, 300f, 46f);
+            SovietUiStyle.TopLeft(essence.rectTransform, 756f, 622f, 280f, 38f);
             _essenceBadge = essence.gameObject;
-            SovietUiStyle.CreateFrame("Rule", essence.transform, SovietUiStyle.Alpha(SovietUiStyle.Ember, 0.8f));
-            _essenceText = SovietUiStyle.CreateHeading("Text", essence.transform, string.Empty, 23, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
-            SovietUiStyle.FitText(_essenceText, 13);
+            SovietUiStyle.CreateFrame("Rule", essence.transform, SovietUiStyle.Alpha(SovietUiStyle.Ember, 0.78f));
+            _essenceText = SovietUiStyle.CreateHeading("Text", essence.transform, string.Empty, 15, SovietUiStyle.Ember, TextAnchor.MiddleCenter);
+            SovietUiStyle.FitText(_essenceText, 11);
             SovietUiStyle.Stretch(_essenceText.rectTransform, 8f, 2f, 8f, 2f);
-            _next = SovietUiStyle.CreateText("NextVisitor", card, string.Empty, 18, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_next, 12);
-            SovietUiStyle.TopLeft(_next.rectTransform, 40f, 750f, 410f, 26f);
-            _heat = SovietUiStyle.CreateText("Heat", card, string.Empty, 20, SovietUiStyle.Bone, TextAnchor.MiddleRight, FontStyle.Bold);
-            SovietUiStyle.FitText(_heat, 12);
-            SovietUiStyle.TopLeft(_heat.rectTransform, 460f, 748f, 600f, 30f);
-            _credits = SovietUiStyle.CreateText("Credits", card, string.Empty, 23, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_credits, 14);
-            SovietUiStyle.TopLeft(_credits.rectTransform, 40f, 644f, 700f, 30f);
 
-            var banner = SovietUiStyle.CreatePanel("ErrorBanner", card, SovietUiStyle.Blood, false);
-            SovietUiStyle.TopLeft(banner.rectTransform, 40f, 784f, 1020f, 46f);
+            _next = SovietUiStyle.CreateText("NextVisitor", card, string.Empty, 12, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_next, 9);
+            SovietUiStyle.TopLeft(_next.rectTransform, 24f, 718f, 420f, 24f);
+            _heat = SovietUiStyle.CreateText("Heat", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleRight, FontStyle.Bold);
+            SovietUiStyle.FitText(_heat, 10);
+            SovietUiStyle.TopLeft(_heat.rectTransform, 454f, 718f, 582f, 24f);
+
+            _credits = SovietUiStyle.CreateText("Credits", card, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_credits, 12);
+            SovietUiStyle.TopLeft(_credits.rectTransform, 24f, 622f, 700f, 28f);
+
+            var banner = SovietUiStyle.CreatePanel("ErrorBanner", card, SovietUiStyle.Rgb(0x4E, 0x12, 0x12), false);
+            SovietUiStyle.TopLeft(banner.rectTransform, 24f, 750f, Inner, 42f);
             _errorBanner = banner.gameObject;
             SovietUiStyle.CreateFrame("Rule", banner.transform, SovietUiStyle.BloodBright);
-            _error = SovietUiStyle.CreateText("Error", banner.transform, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_error, 11);
+            _error = SovietUiStyle.CreateText("Error", banner.transform, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.AddOutline(_error);
+            SovietUiStyle.FitText(_error, 10);
             SovietUiStyle.Stretch(_error.rectTransform, 12f, 2f, 12f, 2f);
 
-            _action = SovietUiStyle.CreateButton("Action", card, string.Empty, 23, SovietUiStyle.Moss, SovietUiStyle.Bone, OnAction);
-            _abandon = SovietUiStyle.CreateButton("Abandon", card, "[ABANDON RAID]", 23, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OnAbandon);
+            _action = SovietUiStyle.CreateButton("Action", card, string.Empty, 15, SovietUiStyle.Moss, SovietUiStyle.Bone, OnAction);
+            _abandon = SovietUiStyle.CreateButton("Abandon", card, "ABANDON RAID", 15, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OnAbandon);
             PlaceButton(_action, 0f);
             PlaceButton(_abandon, ButtonOffset);
             _abandon.gameObject.SetActive(false);
@@ -128,7 +140,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             bool extracted = summary.Outcome == RunOutcomeKind.Extracted;
             bool refunded = summary.Outcome == RunOutcomeKind.Refunded;
             bool kept = extracted || refunded;
-            SovietUiStyle.SetStamp(_stamp, OutcomeText(summary.Outcome), extracted ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright);
+            SovietUiStyle.SetStamp(_stamp, OutcomeText(summary.Outcome), extracted ? SovietUiStyle.MossBright : refunded ? SovietUiStyle.Ember : SovietUiStyle.BloodBright);
 
             string facts = "SECTOR: " + summary.SectorDisplayName + "\nSURVIVED: " + SovietUiStyle.Clock(summary.SurvivalSeconds);
             if (extracted && !string.IsNullOrEmpty(summary.ExtractionPointName))
@@ -145,12 +157,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             var badges = new List<string>();
             if (summary.ReachedNightfall)
-                badges.Add("[NIGHTFALL REACHED]");
+                badges.Add("NIGHTFALL REACHED");
             if (summary.LootedLastTransmission)
-                badges.Add("[LAST TRANSMISSION RECOVERED]");
+                badges.Add("LAST TRANSMISSION RECOVERED");
             if (summary.VaultsUnlocked > 0)
-                badges.Add("[VAULTS UNLOCKED: " + summary.VaultsUnlocked + "]");
-            _badges.text = string.Join("  ", badges.ToArray());
+                badges.Add("VAULTS UNLOCKED: " + summary.VaultsUnlocked);
+            _badges.text = string.Join("  \u2022  ", badges.ToArray());
 
             string heading = extracted ? "BROUGHT BACK" : refunded ? "RETURNED" : "LOST";
             var secured = summary.SecuredItems;
@@ -159,7 +171,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _listHeading.text = heading;
             if (anySecured)
             {
-                // First, because after a death this is all that is left.
                 _listHeading.text = "SECURED (" + (summary.SecuredItemCount > 0 ? summary.SecuredItemCount : secured.Count) + ")";
                 FillItems(secured);
                 AddHeading(heading);
@@ -175,23 +186,20 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!string.IsNullOrEmpty(summary.Notes))
                 totals += "\n" + summary.Notes;
             _totals.text = totals;
-            FillEssence(summary.RawEssenceEarned, 646f, 100f);
+            FillEssence(summary.RawEssenceEarned, 622f, 90f);
 
-            // An unsaved report is provisional and does not know the heat yet.
             _heat.text = retryRequired ? string.Empty
                 : (summary.HeatDelta < 0 ? string.Empty : "+") + summary.HeatDelta + " HEAT \u2192 " + summary.HeatAfter + "/" + SiegeText.MaxHeat
                     + (summary.SiegeTriggered ? "   ATTACK INCOMING" : string.Empty);
             _heat.color = summary.SiegeTriggered ? SovietUiStyle.BloodBright : SiegeText.HeatColor(summary.HeatAfter);
             FillFooter(retryRequired, errorMessage);
 
-            // Only a raid whose backup checkpoint failed can still be given up from here.
             bool canAbandon = retryRequired && (PluginServices.Coordinator as RaidCoordinator)?.ActivationMirrorPending == true;
             _abandon.gameObject.SetActive(canAbandon);
             _abandon.interactable = true;
             PlaceButton(_action, canAbandon ? -ButtonOffset : 0f);
         }
 
-        /// <summary>The same card for a siege; whatever only a raid has is blanked.</summary>
         internal void ShowSiege(SiegeSummaryReport summary, bool retryRequired, string errorMessage)
         {
             summary = summary ?? new SiegeSummaryReport();
@@ -233,7 +241,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!string.IsNullOrEmpty(summary.Notes))
                 totals += "\n" + summary.Notes;
             _totals.text = totals;
-            FillEssence(summary.RawEssenceEarned, 676f, 70f);
+            FillEssence(summary.RawEssenceEarned, 654f, 60f);
             _heat.text = retryRequired ? string.Empty : "HEAT NOW: " + summary.HeatAfter + "/" + SiegeText.MaxHeat;
             _heat.color = SiegeText.HeatColor(summary.HeatAfter);
 
@@ -261,16 +269,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _root.SetActive(true);
         }
 
-        /// <summary>The badge takes the right end of the totals block.</summary>
         private void FillEssence(int earned, float totalsTop, float totalsHeight)
         {
             bool harvested = earned > 0;
             _essenceBadge.SetActive(harvested);
             _essenceText.text = "+" + earned + " RAW ESSENCE";
-            SovietUiStyle.TopLeft(_totals.rectTransform, 40f, totalsTop, harvested ? 700f : 1020f, totalsHeight);
+            SovietUiStyle.TopLeft(_totals.rectTransform, 24f, totalsTop, harvested ? 716f : Inner, totalsHeight);
         }
 
-        /// <summary>Skips an empty section. The first one uses the fixed heading above the list.</summary>
         private void AddSection(string heading, List<SummaryItemLine> lines)
         {
             if (lines == null || lines.Count == 0)
@@ -290,15 +296,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 ? "NOT SAVED YET. RETRY BEFORE LEAVING."
                 : errorMessage;
 
-            SovietUiStyle.SetButtonLabel(_action, retryRequired ? "[RETRY SAVE]" : "[RETURN TO HIDEOUT]");
+            SovietUiStyle.SetButtonLabel(_action, retryRequired ? "RETRY SAVE" : "RETURN TO HIDEOUT");
             SovietUiStyle.SetButtonFill(_action, retryRequired ? SovietUiStyle.Blood : SovietUiStyle.Moss);
-            SovietUiStyle.SetButtonLabel(_abandon, _siege ? "[ABANDON SIEGE]" : "[ABANDON RAID]");
+            SovietUiStyle.SetButtonLabel(_abandon, _siege ? "ABANDON SIEGE" : "ABANDON RAID");
             _action.interactable = true;
         }
 
         private static void PlaceButton(UButton button, float x)
         {
-            SovietUiStyle.Anchor((RectTransform)button.transform, new Vector2(0.5f, 0f), new Vector2(x, 34f), new Vector2(440f, 58f));
+            SovietUiStyle.Anchor((RectTransform)button.transform, new Vector2(0.5f, 0f), new Vector2(x, 26f), new Vector2(380f, 48f));
         }
 
         internal void Hide()
@@ -308,7 +314,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal void Tick()
         {
-            // Double clicks are ignored, but a request that silently went nowhere stays repeatable.
             if (!IsVisible)
                 return;
             bool ready = Time.unscaledTime - _clickedAt > 2f;
@@ -318,14 +323,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private static string MethodText(RaidSummaryReport summary)
         {
-            // The kind is free text in the save; anything that is not the shortcut is a field radio.
             string kind = string.IsNullOrEmpty(summary.ExtractionKind) ? summary.ExtractionPointName : summary.ExtractionKind;
             bool shortcut = kind != null
                 && (kind.IndexOf("shortcut", StringComparison.OrdinalIgnoreCase) >= 0 || kind.IndexOf("flare", StringComparison.OrdinalIgnoreCase) >= 0);
             return shortcut ? "VIA FLARE SHORTCUT" : "VIA RADIO";
         }
 
-        /// <summary>Writes the contract lines and gives the item list whatever height they leave.</summary>
         private void FillContracts(List<string> updates)
         {
             var lines = new List<string>();
@@ -334,7 +337,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 foreach (var update in updates)
                 {
                     if (!string.IsNullOrEmpty(update))
-                        lines.Add("CONTRACT — " + update);
+                        lines.Add("CONTRACT \u2014 " + update);
                 }
             }
             if (lines.Count > MaxContractLines)
@@ -346,18 +349,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _contracts.text = string.Join("\n", lines.ToArray());
 
             float height = lines.Count * ContractLineHeight;
-            float top = ListTop + (lines.Count > 0 ? height + 8f : 0f);
-            SovietUiStyle.TopLeft(_contracts.rectTransform, 40f, ListTop, 1020f, height + 4f);
-            SovietUiStyle.TopLeft(_listHeading.rectTransform, 40f, top, 1020f, 26f);
-            // The list root is the content's grandparent (root / viewport / content).
-            SovietUiStyle.TopLeft((RectTransform)_items.parent.parent, 40f, top + 32f, 1020f, ListBottom - top - 32f);
+            float top = ListTop + (lines.Count > 0 ? height + 12f : 0f);
+            SovietUiStyle.TopLeft(_contracts.rectTransform, 24f, ListTop, Inner, height + 4f);
+            SovietUiStyle.TopLeft(_listHeading.rectTransform, 24f, top, Inner, 24f);
+            SovietUiStyle.TopLeft((RectTransform)_items.parent.parent, 24f, top + 28f, Inner, ListBottom - top - 28f);
         }
 
         private void FillItems(List<SummaryItemLine> lines)
         {
             if (lines == null || lines.Count == 0)
             {
-                AddLine("— NONE —", string.Empty);
+                AddLine(null, "\u2014 NONE \u2014", string.Empty);
                 return;
             }
             foreach (var line in lines)
@@ -369,26 +371,32 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     name += " x" + line.Amount;
                 name += ItemText.Condition(line.TypeId, line.Durability, line.Ammo);
                 if (line.Origin == ItemOrigin.FoundInRaid)
-                    name += "  [FOUND]";
-                AddLine(name, line.Origin == ItemOrigin.IssuedRecovery ? "ISSUED" : line.EstimatedValue + " CR");
+                    name += "  \u2022  FOUND";
+                AddLine(line.TypeId, name, line.Origin == ItemOrigin.IssuedRecovery ? "ISSUED" : line.EstimatedValue + " CR");
             }
         }
 
         private void AddHeading(string text)
         {
-            var row = SovietUiStyle.CreateRow(_items, 40f, Color.clear);
-            var label = SovietUiStyle.CreateHeading("Heading", row, text, 20, SovietUiStyle.Ember, TextAnchor.LowerLeft);
-            SovietUiStyle.Stretch(label.rectTransform, 4f, 0f, 4f, 4f);
+            var row = SovietUiStyle.CreateRow(_items, 32f, Color.clear);
+            var label = SovietUiStyle.CreateHeading("Heading", row, text, 14, SovietUiStyle.Ember, TextAnchor.LowerLeft);
+            SovietUiStyle.Stretch(label.rectTransform, 4f, 0f, 4f, 3f);
         }
 
-        private void AddLine(string left, string right)
+        private void AddLine(string typeId, string left, string right)
         {
-            var row = SovietUiStyle.CreateRow(_items, 32f, SovietUiStyle.RowTint);
-            var name = SovietUiStyle.CreateText("Name", row, left, 18, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Normal);
-            SovietUiStyle.FitText(name, 12);
-            SovietUiStyle.Stretch(name.rectTransform, 10f, 0f, 150f, 0f);
-            var value = SovietUiStyle.CreateText("Value", row, right, 18, SovietUiStyle.Bone, TextAnchor.MiddleRight, FontStyle.Bold);
-            SovietUiStyle.Anchor(value.rectTransform, new Vector2(1f, 0.5f), new Vector2(-10f, 0f), new Vector2(140f, 32f));
+            var row = SovietUiStyle.CreateRow(_items, 38f, SovietUiStyle.RowTint);
+            float nameLeft = 10f;
+            if (!string.IsNullOrEmpty(typeId))
+            {
+                SovietUiStyle.CreateItemSlot(row, typeId, 8f, 5f, 28f);
+                nameLeft = 46f;
+            }
+            var name = SovietUiStyle.CreateText("Name", row, left, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Normal);
+            SovietUiStyle.FitText(name, 10);
+            SovietUiStyle.Stretch(name.rectTransform, nameLeft, 0f, 136f, 0f);
+            var value = SovietUiStyle.CreateText("Value", row, right, 13, right == "ISSUED" ? SovietUiStyle.Ash : SovietUiStyle.Ember, TextAnchor.MiddleRight, FontStyle.Bold);
+            SovietUiStyle.Anchor(value.rectTransform, new Vector2(1f, 0.5f), new Vector2(-10f, 0f), new Vector2(124f, 38f));
         }
 
         private static string OutcomeText(RunOutcomeKind outcome)

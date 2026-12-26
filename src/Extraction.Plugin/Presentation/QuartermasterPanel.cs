@@ -12,7 +12,7 @@ using UButton = UnityEngine.UI.Button;
 
 namespace DarkwoodExtraction.Plugin.Presentation
 {
-    /// <summary>Merchant and hideout dossier: trade, contracts, station upgrades and the call-in radio.</summary>
+    /// <summary>Merchant and hideout panel styled after Darkwood's dialogue, trade, and workbench UI.</summary>
     internal sealed class QuartermasterPanel
     {
         internal enum Tab
@@ -24,8 +24,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Radio = 4
         }
 
-        private const float Width = 1320f;
-        private const float RowHeight = 62f;
+        private const float Width = 1260f;
+        private const float Height = 880f;
+        private const float Inner = Width - 48f;
+        private const float RowHeight = 56f;
         private const int MaxBuyQuantity = 20;
         private const int CallInRadioLevel = 2;
         private const string RadioUpgradeId = "field_radio";
@@ -35,6 +37,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private readonly GameObject _root;
         private readonly Text _title;
+        private readonly DarkwoodPortraitView _portrait;
+        private readonly Text _greeting;
         private readonly Text _specialty;
         private readonly Text _next;
         private readonly Text _credits;
@@ -47,36 +51,50 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal QuartermasterPanel(Transform parent, Action onClose)
         {
-            var card = SovietUiStyle.CreateDocumentCard("Quartermaster", parent, new Vector2(Width, 920f), "TRADING", "");
+            var card = SovietUiStyle.CreateDocumentCard("Quartermaster", parent, new Vector2(Width, Height), "TRADING", string.Empty);
             _root = card.gameObject;
             _title = card.Find("Title").GetComponent<Text>();
 
-            _specialty = SovietUiStyle.CreateText("Specialty", card, string.Empty, 18, SovietUiStyle.MossBright, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_specialty, 12);
-            SovietUiStyle.TopLeft(_specialty.rectTransform, 40f, 90f, 790f, 26f);
-            _next = SovietUiStyle.CreateText("Next", card, string.Empty, 16, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_next, 12);
-            SovietUiStyle.TopLeft(_next.rectTransform, 40f, 117f, 790f, 24f);
+            // Merchant banner: animated B&W dialogue portrait + info + credits/standing.
+            _portrait = DarkwoodPortraitView.Create(card, "Portrait", 24f, 62f, 128f, 96f);
 
-            _credits = SovietUiStyle.CreateHeading("Credits", card, string.Empty, 24, SovietUiStyle.Ember, TextAnchor.MiddleRight);
-            SovietUiStyle.TopLeft(_credits.rectTransform, 850f, 88f, 430f, 30f);
-            _standing = SovietUiStyle.CreateText("Standing", card, string.Empty, 18, SovietUiStyle.MossBright, TextAnchor.MiddleRight, FontStyle.Bold);
-            SovietUiStyle.TopLeft(_standing.rectTransform, 850f, 118f, 430f, 24f);
+            _greeting = SovietUiStyle.CreateText("Greeting", card, string.Empty, 13, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Italic);
+            SovietUiStyle.FitText(_greeting, 10);
+            SovietUiStyle.TopLeft(_greeting.rectTransform, 166f, 64f, 710f, 38f);
+            _specialty = SovietUiStyle.CreateText("Specialty", card, string.Empty, 13, SovietUiStyle.MossBright, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_specialty, 10);
+            SovietUiStyle.TopLeft(_specialty.rectTransform, 166f, 104f, 710f, 24f);
+            _next = SovietUiStyle.CreateText("Next", card, string.Empty, 12, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_next, 9);
+            SovietUiStyle.TopLeft(_next.rectTransform, 166f, 130f, 710f, 22f);
 
+            _credits = SovietUiStyle.CreateHeading("Credits", card, string.Empty, 19, SovietUiStyle.Ember, TextAnchor.MiddleRight);
+            SovietUiStyle.TopLeft(_credits.rectTransform, 890f, 70f, 346f, 30f);
+            _standing = SovietUiStyle.CreateText("Standing", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleRight, FontStyle.Bold);
+            SovietUiStyle.TopLeft(_standing.rectTransform, 890f, 104f, 346f, 24f);
+
+            // Tab strip.
+            const float tabGap = 8f;
+            float tabWidth = (Inner - tabGap * (TabLabels.Length - 1)) / TabLabels.Length;
             for (int i = 0; i < TabLabels.Length; i++)
             {
                 var tab = (Tab)i;
-                _tabs[i] = SovietUiStyle.CreateButton(TabLabels[i] + "Tab", card, TabLabels[i], 21, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => SetTab(tab));
-                SovietUiStyle.TopLeft((RectTransform)_tabs[i].transform, 40f + i * 250f, 150f, 240f, 46f);
+                _tabs[i] = SovietUiStyle.CreateButton(TabLabels[i] + "Tab", card, TabLabels[i], 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () =>
+                {
+                    DarkwoodAssetBridge.PlayTab();
+                    SetTab(tab);
+                }, true);
+                SovietUiStyle.TopLeft((RectTransform)_tabs[i].transform, 24f + i * (tabWidth + tabGap), 170f, tabWidth, 36f);
             }
 
-            _rows = SovietUiStyle.CreateScrollArea("Rows", card, 40f, 206f, Width - 80f, 608f, 3f);
+            _rows = SovietUiStyle.CreateScrollArea("Rows", card, 24f, 214f, Inner, 594f, 3f);
 
-            _status = SovietUiStyle.CreateText("Status", card, string.Empty, 19, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_status, 12);
-            SovietUiStyle.TopLeft(_status.rectTransform, 40f, 828f, 1030f, 48f);
-            var close = SovietUiStyle.CreateButton("Close", card, "[CLOSE]", 19, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, onClose);
-            SovietUiStyle.TopLeft((RectTransform)close.transform, 1090f, 828f, 190f, 48f);
+            _status = SovietUiStyle.CreateText("Status", card, string.Empty, 14, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.AddOutline(_status);
+            SovietUiStyle.FitText(_status, 10);
+            SovietUiStyle.TopLeft(_status.rectTransform, 24f, 818f, 1040f, 42f);
+            var close = SovietUiStyle.CreateButton("Close", card, "CLOSE", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, onClose);
+            SovietUiStyle.TopLeft((RectTransform)close.transform, Width - 174f, 818f, 150f, 40f);
             _root.SetActive(false);
         }
 
@@ -113,17 +131,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal void Hide()
         {
+            _portrait.StopPortrait();
             _root.SetActive(false);
         }
 
-        /// <summary>Re-reads the campaign after a coordinator action; tab and status line stay.</summary>
         internal void RefreshIfOpen()
         {
             if (IsVisible)
                 Refresh();
         }
-
-        // ---- merchant --------------------------------------------------------------------
 
         private static MerchantProfileConfig ActiveMerchant(CampaignProfile profile)
         {
@@ -139,6 +155,20 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return merchant.DisplayName.ToUpperInvariant();
             var trader = PluginServices.Catalog?.Trader;
             return trader == null || string.IsNullOrEmpty(trader.TraderName) ? "THE WOLFMAN" : trader.TraderName.ToUpperInvariant();
+        }
+
+        private static string MerchantPortraitPath(MerchantProfileConfig merchant)
+        {
+            string id = merchant != null ? merchant.MerchantId : null;
+            if (string.Equals(id, "wolfman", StringComparison.OrdinalIgnoreCase))
+                return "DialoguePortraits/wolf";
+            if (string.Equals(id, "trader", StringComparison.OrdinalIgnoreCase))
+                return "DialoguePortraits/nighttrader";
+            if (string.Equals(id, "piotrek", StringComparison.OrdinalIgnoreCase))
+                return "DialoguePortraits/piotrek";
+            if (string.Equals(id, "the_three", StringComparison.OrdinalIgnoreCase))
+                return "DialoguePortraits/thethree";
+            return "DialoguePortraits/wolf";
         }
 
         private static string BonusTag(MerchantProfileConfig merchant)
@@ -177,7 +207,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void FillHeader(CampaignProfile profile, MerchantProfileConfig merchant)
         {
             string role = merchant != null ? merchant.RoleTag : null;
-            _title.text = MerchantName(merchant) + (string.IsNullOrEmpty(role) ? string.Empty : " — " + role.ToUpperInvariant());
+            _title.text = MerchantName(merchant) + (string.IsNullOrEmpty(role) ? string.Empty : " \u2014 " + role.ToUpperInvariant());
+            _portrait.ShowPortrait(MerchantPortraitPath(merchant));
+            _greeting.text = merchant != null && !string.IsNullOrEmpty(merchant.Greeting) ? "\"" + merchant.Greeting + "\"" : string.Empty;
             _specialty.text = merchant != null ? "PAYS " + BonusTag(merchant) + ": " + Specialties(merchant) : string.Empty;
 
             var next = RadioLevel(profile) >= 1 ? PluginServices.MerchantRotation?.GetNextMerchant(profile) : null;
@@ -185,8 +217,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _credits.text = "CREDITS " + profile.Credits;
             _standing.text = "STANDING " + profile.Standing;
         }
-
-        // ---- tabs ------------------------------------------------------------------------
 
         private void SetTab(Tab tab)
         {
@@ -203,7 +233,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var trade = PluginServices.TradeService;
             var profile = coordinator != null ? coordinator.CurrentProfile : null;
             SovietUiStyle.Clear(_rows);
-            // The rows just removed may have held the gamepad selection.
             if (UiInput.ControllerMode && EventSystem.current != null)
                 EventSystem.current.SetSelectedGameObject(FirstSelected);
             if (profile == null || trade == null)
@@ -237,22 +266,21 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void AddEmptyRow(string text)
         {
             var row = SovietUiStyle.CreateRow(_rows, RowHeight, Color.clear);
-            var empty = SovietUiStyle.CreateText("Empty", row, text, 20, SovietUiStyle.Ash, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var empty = SovietUiStyle.CreateText("Empty", row, text, 14, SovietUiStyle.Ash, TextAnchor.MiddleCenter, FontStyle.Bold);
             SovietUiStyle.Stretch(empty.rectTransform, 0f, 0f, 0f, 0f);
         }
 
-        /// <summary>One clipped line or block of text placed inside a row.</summary>
         private static Text AddText(RectTransform row, string content, int size, Color color, FontStyle style, float x, float y, float width, float height)
         {
             var text = SovietUiStyle.CreateText("Text", row, content, size, color, TextAnchor.UpperLeft, style);
-            SovietUiStyle.FitText(text, 10);
+            SovietUiStyle.FitText(text, 9);
             SovietUiStyle.TopLeft(text.rectTransform, x, y, width, height);
             return text;
         }
 
-        private static UButton AddButton(RectTransform row, string label, Color fill, Color textColor, bool enabled, float x, float y, float width, float height, Action onClick)
+        private static UButton AddButton(RectTransform row, string label, Color fill, Color textColor, bool enabled, float x, float y, float width, float height, Action onClick, bool suppressClickSound = false)
         {
-            var button = SovietUiStyle.CreateButton("Action", row, label, 17, fill, textColor, onClick);
+            var button = SovietUiStyle.CreateButton("Action", row, label, 13, fill, textColor, onClick, suppressClickSound);
             SovietUiStyle.TopLeft((RectTransform)button.transform, x, y, width, height);
             button.interactable = enabled;
             return button;
@@ -265,7 +293,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var active = ContractText.Active(profile);
             if (active.Count == 0)
             {
-                AddEmptyRow("— NO CONTRACTS —");
+                AddEmptyRow("\u2014 NO CONTRACTS \u2014");
                 return;
             }
 
@@ -279,27 +307,28 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 bool ready = ContractText.CanTurnIn(profile, entry, out reason);
                 int progress = ContractText.Progress(profile, entry, ready);
 
-                var row = SovietUiStyle.CreateRow(_rows, 190f, SovietUiStyle.RowTint);
-                AddText(row, title, 22, SovietUiStyle.Bone, FontStyle.Bold, 16f, 10f, priority ? 640f : 880f, 30f);
+                var row = SovietUiStyle.CreateRow(_rows, 146f, SovietUiStyle.RowTint);
+                AddText(row, title, 16, SovietUiStyle.Bone, FontStyle.Bold, 14f, 10f, priority ? 620f : 860f, 24f);
                 if (priority)
-                    AddText(row, "[PRIORITY]", 20, SovietUiStyle.Ember, FontStyle.Bold, 676f, 11f, 240f, 28f);
-                AddText(row, definition != null ? definition.Description : ContractText.Objective(entry), 17, SovietUiStyle.Ash, FontStyle.Normal, 16f, 42f, 880f, 24f);
+                {
+                    var pTag = SovietUiStyle.CreateStamp("Priority", row, "PRIORITY", 11, SovietUiStyle.Ember, new Vector2(96f, 24f), 0f);
+                    SovietUiStyle.TopLeft((RectTransform)pTag.transform.parent, 646f, 9f, 96f, 24f);
+                }
+                AddText(row, definition != null ? definition.Description : ContractText.Objective(entry), 13, SovietUiStyle.Ash, FontStyle.Normal, 14f, 36f, 860f, 22f);
 
-                var bar = SovietUiStyle.CreateProgressBar("Progress", row, SovietUiStyle.SurfaceDeep, ready ? SovietUiStyle.MossBright : SovietUiStyle.Ember);
-                SovietUiStyle.TopLeft(bar, 16f, 76f, 640f, 26f);
+                var bar = SovietUiStyle.CreateProgressBar("Progress", row, BarStyle.Neutral);
+                SovietUiStyle.TopLeft(bar, 14f, 64f, 620f, 20f);
                 SovietUiStyle.SetProgress(bar, progress / (float)Mathf.Max(1, entry.Target));
-                AddText(row, progress + " / " + entry.Target, 20, SovietUiStyle.Bone, FontStyle.Bold, 676f, 76f, 220f, 28f);
+                AddText(row, progress + " / " + entry.Target, 14, SovietUiStyle.Bone, FontStyle.Bold, 648f, 64f, 180f, 22f);
 
-                AddText(row, "REWARD: " + RewardText(definition), 18, SovietUiStyle.MossBright, FontStyle.Bold, 16f, 116f, 880f, 26f);
+                AddText(row, "REWARD: " + RewardText(definition), 13, SovietUiStyle.MossBright, FontStyle.Bold, 14f, 94f, 860f, 22f);
                 if (!ready && !string.IsNullOrEmpty(reason))
-                    AddText(row, reason, 15, SovietUiStyle.Ash, FontStyle.Normal, 16f, 152f, 880f, 22f);
+                    AddText(row, reason, 12, SovietUiStyle.Ash, FontStyle.Normal, 14f, 118f, 860f, 20f);
 
                 string instanceId = entry.InstanceId;
-                AddButton(row, "[TURN IN]", SovietUiStyle.Moss, SovietUiStyle.Bone, ready, 940f, 24f, 250f, 62f,
-                    () => Request(c => c.RequestTurnInContract(instanceId), p => HasContract(p, instanceId), "CONTRACT CLOSED: " + title, "TURN-IN REFUSED"));
-                // A finished contract is a reward waiting to be collected, so it cannot be thrown away.
-                // Priority contracts gate the campaign and come straight back, so they cannot be either.
-                AddButton(row, "[REROLL (" + rerollCost + " CR)]", SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, !priority && !entry.Completed && profile.Credits >= rerollCost, 940f, 106f, 250f, 50f,
+                AddButton(row, "TURN IN", SovietUiStyle.Moss, SovietUiStyle.Bone, ready, 946f, 20f, 228f, 46f,
+                    () => Request(c => c.RequestTurnInContract(instanceId), p => HasContract(p, instanceId), "CONTRACT CLOSED: " + title, "TURN-IN REFUSED", true), true);
+                AddButton(row, "REROLL (" + rerollCost + " CR)", SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, !priority && !entry.Completed && profile.Credits >= rerollCost, 946f, 80f, 228f, 40f,
                     () => Request(c => c.RequestRerollContract(instanceId), p => HasContract(p, instanceId), "CONTRACT REPLACED (-" + rerollCost + " CR)", "REROLL REFUSED"));
             }
         }
@@ -331,7 +360,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var definitions = service != null ? service.GetDefinitions() : null;
             if (definitions == null || definitions.Count == 0)
             {
-                AddEmptyRow("— NO UPGRADES —");
+                AddEmptyRow("\u2014 NO UPGRADES \u2014");
                 return;
             }
 
@@ -350,45 +379,44 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var next = level >= definition.MaxLevel ? null : FindLevel(definition, level + 1);
             string name = definition.DisplayName.ToUpperInvariant();
 
-            var row = SovietUiStyle.CreateRow(_rows, 116f, SovietUiStyle.RowTint);
-            AddText(row, name, 20, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 440f, 26f);
-            AddText(row, "LV " + level + " / " + definition.MaxLevel, 18, SovietUiStyle.MossBright, FontStyle.Bold, 470f, 9f, 180f, 24f);
-            AddText(row, definition.Summary, 15, SovietUiStyle.Ash, FontStyle.Italic, 14f, 36f, 650f, 22f);
-            AddText(row, "NOW:  " + (current != null ? current.Description : "No bonus"), 15, SovietUiStyle.Bone, FontStyle.Normal, 14f, 60f, 650f, 22f);
+            var row = SovietUiStyle.CreateRow(_rows, 102f, SovietUiStyle.RowTint);
+            AddText(row, name, 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 430f, 22f);
+            AddText(row, "LV " + level + " / " + definition.MaxLevel, 13, SovietUiStyle.MossBright, FontStyle.Bold, 456f, 9f, 160f, 20f);
+            AddText(row, definition.Summary, 12, SovietUiStyle.Ash, FontStyle.Italic, 14f, 32f, 620f, 20f);
+            AddText(row, "NOW:  " + (current != null ? current.Description : "No bonus"), 12, SovietUiStyle.Bone, FontStyle.Normal, 14f, 54f, 620f, 20f);
 
             if (next == null)
             {
-                var mark = SovietUiStyle.CreateStamp("Maxed", row, "MAXED", 24, SovietUiStyle.MossBright, new Vector2(170f, 54f), -4f);
-                SovietUiStyle.Anchor((RectTransform)mark.transform.parent, new Vector2(1f, 0.5f), new Vector2(-24f, 0f), new Vector2(170f, 54f));
+                var mark = SovietUiStyle.CreateStamp("Maxed", row, "MAXED", 14, SovietUiStyle.MossBright, new Vector2(140f, 34f), 0f);
+                SovietUiStyle.Anchor((RectTransform)mark.transform.parent, new Vector2(1f, 0.5f), new Vector2(-20f, 0f), new Vector2(140f, 34f));
                 return;
             }
 
-            AddText(row, "NEXT: " + next.Description, 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 84f, 650f, 22f);
-            AddText(row, "COST: " + next.Credits + " CR", 17, profile.Credits >= next.Credits ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright, FontStyle.Bold, 680f, 8f, 320f, 24f);
+            AddText(row, "NEXT: " + next.Description, 12, SovietUiStyle.Bone, FontStyle.Bold, 14f, 76f, 620f, 20f);
+            AddText(row, "COST: " + next.Credits + " CR", 13, profile.Credits >= next.Credits ? SovietUiStyle.Ember : SovietUiStyle.BloodBright, FontStyle.Bold, 650f, 8f, 286f, 20f);
             if (next.Materials != null)
             {
                 var home = profile.HomeInventory ?? new HomeInventorySnapshot();
-                float y = 34f;
+                float y = 30f;
                 foreach (var material in next.Materials)
                 {
                     if (material == null)
                         continue;
                     int owned = ItemText.CountOwned(material.TypeId, home.Stash, home.PlayerInventory, home.Hotbar);
-                    AddText(row, owned + "/" + material.Amount + " " + ItemText.Name(material.TypeId).ToUpperInvariant(), 15,
-                        owned >= material.Amount ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright, FontStyle.Bold, 680f, y, 320f, 22f);
-                    y += 25f;
+                    AddText(row, owned + "/" + material.Amount + " " + ItemText.Name(material.TypeId).ToUpperInvariant(), 12,
+                        owned >= material.Amount ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright, FontStyle.Bold, 650f, y, 286f, 20f);
+                    y += 22f;
                 }
             }
 
             string reason;
             bool allowed = service.CanUpgrade(profile, upgradeId, out reason);
-            AddButton(row, "[UPGRADE]", SovietUiStyle.Moss, SovietUiStyle.Bone, allowed, 1020f, 14f, 176f, 48f,
-                () => Request(c => c.RequestPurchaseUpgrade(upgradeId), p => UpgradeLevel(p, upgradeId), name + " NOW LV " + (level + 1), "UPGRADE REFUSED"));
+            AddButton(row, "UPGRADE", SovietUiStyle.Moss, SovietUiStyle.Bone, allowed, 974f, 12f, 200f, 40f,
+                () => Request(c => c.RequestPurchaseUpgrade(upgradeId), p => UpgradeLevel(p, upgradeId), name + " NOW LV " + (level + 1), "UPGRADE REFUSED", true), true);
             if (!allowed && !string.IsNullOrEmpty(reason))
-                AddText(row, reason, 14, SovietUiStyle.BloodBright, FontStyle.Normal, 1020f, 66f, 180f, 46f);
+                AddText(row, reason, 11, SovietUiStyle.BloodBright, FontStyle.Normal, 974f, 56f, 200f, 38f);
         }
 
-        /// <summary>One treatment can be prepared at a time; it leaves with the next deployment.</summary>
         private void AddTreatmentRow(CampaignProfile profile)
         {
             var service = PluginServices.Upgrades;
@@ -397,51 +425,50 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var modifiers = HideoutPower.Modifiers(profile);
             int cost = HideoutPower.Cost(profile, HideoutPower.TreatmentCost);
 
-            var row = SovietUiStyle.CreateRow(_rows, 116f, prepared ? SovietUiStyle.Alpha(SovietUiStyle.Moss, 0.5f) : SovietUiStyle.RowTint);
-            AddText(row, "MED STATION \u2014 EMERGENCY TREATMENT", 20, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 800f, 26f);
+            var row = SovietUiStyle.CreateRow(_rows, 92f, prepared ? SovietUiStyle.Rgb(0x1E, 0x26, 0x1C) : SovietUiStyle.RowTint);
+            AddText(row, "MED STATION \u2014 EMERGENCY TREATMENT", 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 760f, 22f);
             AddText(row, "TRIGGERS AT " + Percent(modifiers.EmergencyTriggerHealthFraction) + " HP, HEALS +" + Percent(modifiers.EmergencyHealFraction),
-                17, SovietUiStyle.MossBright, FontStyle.Bold, 14f, 38f, 800f, 24f);
+                13, SovietUiStyle.MossBright, FontStyle.Bold, 14f, 34f, 760f, 20f);
             AddText(row, "Carried into your next raid. Used on entry; refunded only if launch fails.",
-                15, SovietUiStyle.Ash, FontStyle.Italic, 14f, 66f, 800f, 42f);
+                12, SovietUiStyle.Ash, FontStyle.Italic, 14f, 58f, 760f, 26f);
 
             if (level < 1 || prepared)
             {
-                var status = SovietUiStyle.CreateText("Status", row, prepared ? "PREPARED FOR NEXT RAID" : "LOCKED \u2014 MED STATION LV 1", 18,
+                var status = SovietUiStyle.CreateText("Status", row, prepared ? "PREPARED FOR NEXT RAID" : "LOCKED \u2014 MED STATION LV 1", 13,
                     prepared ? SovietUiStyle.MossBright : SovietUiStyle.Ember, TextAnchor.MiddleRight, FontStyle.Bold);
-                SovietUiStyle.FitText(status, 12);
-                SovietUiStyle.TopLeft(status.rectTransform, 830f, 14f, 366f, 48f);
+                SovietUiStyle.FitText(status, 10);
+                SovietUiStyle.TopLeft(status.rectTransform, 810f, 16f, 364f, 40f);
                 return;
             }
 
             string refusal = HideoutPower.PowerRefusal(profile, cost)
                 ?? HideoutPower.Refusal(PluginServices.HideoutActions?.QuotePrepareEmergencyTreatment(profile));
-            AddButton(row, "[PREPARE (" + cost + " FUEL)]", SovietUiStyle.Moss, SovietUiStyle.Bone, refusal == null, 940f, 14f, 256f, 48f,
-                () => Request(c => c.RequestPrepareEmergencyTreatment(), p => IsTreatmentPrepared(p).ToString(), "EMERGENCY TREATMENT PREPARED (-" + cost + " FUEL)", "TREATMENT REFUSED"));
+            AddButton(row, "PREPARE (" + cost + " FUEL)", SovietUiStyle.Moss, SovietUiStyle.Bone, refusal == null, 946f, 12f, 228f, 40f,
+                () => Request(c => c.RequestPrepareEmergencyTreatment(), p => IsTreatmentPrepared(p).ToString(), "EMERGENCY TREATMENT PREPARED (-" + cost + " FUEL)", "TREATMENT REFUSED", true), true);
             if (refusal != null)
-                AddText(row, refusal, 15, SovietUiStyle.BloodBright, FontStyle.Bold, 940f, 68f, 256f, 40f).alignment = TextAnchor.UpperCenter;
+                AddText(row, refusal, 11, SovietUiStyle.BloodBright, FontStyle.Bold, 946f, 56f, 228f, 28f).alignment = TextAnchor.UpperCenter;
         }
 
         // ---- defense ---------------------------------------------------------------------
 
-        /// <summary>Heat, perimeter and traps at a glance, with one more row for every fixture that needs work.</summary>
         private void AddDefenseRows(CampaignProfile profile)
         {
             var hideout = profile.Hideout;
             if (hideout == null)
                 return;
             bool pending = hideout.PendingSiege != null;
-            var row = SovietUiStyle.CreateRow(_rows, 76f, pending ? SovietUiStyle.Alpha(SovietUiStyle.Blood, 0.45f) : SovietUiStyle.RowTint);
+            var row = SovietUiStyle.CreateRow(_rows, 68f, pending ? SovietUiStyle.Alpha(SovietUiStyle.Blood, 0.45f) : SovietUiStyle.RowTint);
             string note = pending
                 ? SiegeText.Kind(hideout.PendingSiege.Kind) + " TIER " + hideout.PendingSiege.ThreatTier + " INCOMING"
                 : SiegeText.HeatNote(hideout);
-            AddText(row, "HIDEOUT DEFENSE" + (note.Length > 0 ? " \u2014 " + note : string.Empty), 20, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 900f, 26f);
-            AddText(row, "HEAT: " + SiegeText.Heat(hideout) + "/" + SiegeText.MaxHeat, 17, SiegeText.HeatColor(hideout), FontStyle.Bold, 14f, 42f, 180f, 24f);
+            AddText(row, "HIDEOUT DEFENSE" + (note.Length > 0 ? " \u2014 " + note : string.Empty), 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 900f, 22f);
+            AddText(row, "HEAT: " + SiegeText.Heat(hideout) + "/" + SiegeText.MaxHeat, 13, SiegeText.HeatColor(hideout), FontStyle.Bold, 14f, 36f, 180f, 22f);
 
             var perimeter = PluginServices.Fortifications;
             int total = perimeter != null ? perimeter.TotalPerimeterCount : 0;
             int fortified = perimeter != null ? perimeter.FortifiedPerimeterCount : 0;
-            AddText(row, "PERIMETER FORTIFIED: " + fortified + "/" + total, 17, total > 0 && fortified >= total ? SovietUiStyle.MossBright : SovietUiStyle.Bone,
-                FontStyle.Bold, 210f, 42f, 330f, 24f);
+            AddText(row, "PERIMETER FORTIFIED: " + fortified + "/" + total, 13, total > 0 && fortified >= total ? SovietUiStyle.MossBright : SovietUiStyle.Bone,
+                FontStyle.Bold, 210f, 36f, 330f, 22f);
             int armed = 0;
             if (hideout.PlacedTraps != null)
             {
@@ -451,10 +478,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
                         armed++;
                 }
             }
-            AddText(row, "TRAPS ARMED: " + armed + "/" + HideoutFortificationCatalog.MaxPlacedTraps, 17, armed > 0 ? SovietUiStyle.MossBright : SovietUiStyle.Bone,
-                FontStyle.Bold, 560f, 42f, 330f, 24f);
+            AddText(row, "TRAPS ARMED: " + armed + "/" + HideoutFortificationCatalog.MaxPlacedTraps, 13, armed > 0 ? SovietUiStyle.MossBright : SovietUiStyle.Bone,
+                FontStyle.Bold, 560f, 36f, 330f, 22f);
             if (pending)
-                AddButton(row, "[DEFEND HIDEOUT]", SovietUiStyle.Blood, SovietUiStyle.Bone, true, 940f, 14f, 256f, 48f, OnDefend);
+                AddButton(row, "DEFEND HIDEOUT", SovietUiStyle.Blood, SovietUiStyle.Bone, true, 946f, 14f, 228f, 40f, OnDefend);
 
             float mult = PluginServices.OvenPerks?.ResolveModifiers(profile).BarricadeHpMultiplier ?? 1f;
             foreach (var spec in HideoutFortificationCatalog.GetSpecs(hideout.LayoutId, hideout.LayoutVersion))
@@ -473,16 +500,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
             string price = HideoutFortificationCatalog.RepairWoodCost + "W " + HideoutFortificationCatalog.RepairNailCost + "N";
             string refusal = RepairRefusal(profile, fixtureId);
 
-            var row = SovietUiStyle.CreateRow(_rows, 48f, SovietUiStyle.RowTint);
-            AddText(row, name, 17, SovietUiStyle.Bone, FontStyle.Bold, 34f, 13f, 270f, 24f);
-            AddText(row, damage, 16, SovietUiStyle.BloodBright, FontStyle.Bold, 314f, 13f, 320f, 24f);
+            var row = SovietUiStyle.CreateRow(_rows, 44f, SovietUiStyle.RowTint);
+            AddText(row, name, 13, SovietUiStyle.Bone, FontStyle.Bold, 28f, 12f, 270f, 22f);
+            AddText(row, damage, 12, SovietUiStyle.BloodBright, FontStyle.Bold, 308f, 12f, 320f, 22f);
             if (refusal != null)
-                AddText(row, refusal, 14, SovietUiStyle.Ash, FontStyle.Normal, 644f, 5f, 280f, 38f).alignment = TextAnchor.MiddleRight;
-            AddButton(row, "[REPAIR (" + price + ")]", SovietUiStyle.Moss, SovietUiStyle.Bone, refusal == null, 940f, 5f, 256f, 38f,
-                () => Request(c => c.RequestRepairFixture(fixtureId), p => FixtureState(p, fixtureId), name + " REPAIRED (-" + price + ")", "REPAIR REFUSED"));
+                AddText(row, refusal, 11, SovietUiStyle.Ash, FontStyle.Normal, 640f, 6f, 290f, 32f).alignment = TextAnchor.MiddleRight;
+            AddButton(row, "REPAIR (" + price + ")", SovietUiStyle.Moss, SovietUiStyle.Bone, refusal == null, 946f, 6f, 228f, 32f,
+                () => Request(c => c.RequestRepairFixture(fixtureId), p => FixtureState(p, fixtureId), name + " REPAIRED (-" + price + ")", "REPAIR REFUSED", true), true);
         }
 
-        /// <summary>Empty for a sound fixture. A door that was never hung counts as sound.</summary>
         private static string DescribeDamage(FixtureBaselineSpec spec, HideoutFortificationRecord fixture, float barricadeHpMultiplier)
         {
             if (fixture == null)
@@ -513,7 +539,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return fixture == null ? string.Empty : fixture.DoorHealth + "/" + fixture.BarricadeHealth + "/" + fixture.Barricaded + "/" + fixture.DoorDestroyed;
         }
 
-        /// <summary>Why the fixture cannot be repaired now, or null when it can. A quote that fails costs only its own button.</summary>
         private static string RepairRefusal(CampaignProfile profile, string fixtureId)
         {
             var service = PluginServices.HideoutActions;
@@ -566,16 +591,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var plan = PluginServices.Upgrades?.ResolveCapacityPlan(profile);
             if (plan == null || !plan.MerchantCallInUnlocked)
             {
-                var locked = SovietUiStyle.CreateRow(_rows, 220f, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.92f));
-                var mark = SovietUiStyle.CreateStamp("Locked", locked, "REQUIRES FIELD RADIO DESK LV " + CallInRadioLevel, 30, SovietUiStyle.Ember, new Vector2(720f, 84f), -3f);
-                SovietUiStyle.Anchor((RectTransform)mark.transform.parent, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(720f, 84f));
+                var locked = SovietUiStyle.CreateRow(_rows, 140f, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.90f));
+                var mark = SovietUiStyle.CreateStamp("Locked", locked, "REQUIRES FIELD RADIO DESK LV " + CallInRadioLevel, 16, SovietUiStyle.Ember, new Vector2(460f, 44f), 0f);
+                SovietUiStyle.Anchor((RectTransform)mark.transform.parent, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(460f, 44f));
                 return;
             }
 
             var catalog = PluginServices.Catalog?.Merchants;
             if (catalog == null || catalog.Merchants == null || catalog.Merchants.Count == 0)
             {
-                AddEmptyRow("— NO MERCHANTS —");
+                AddEmptyRow("\u2014 NO MERCHANTS \u2014");
                 return;
             }
 
@@ -591,21 +616,21 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 string name = MerchantName(merchant);
                 bool visiting = active != null && string.Equals(active.MerchantId, merchantId, StringComparison.OrdinalIgnoreCase);
 
-                var row = SovietUiStyle.CreateRow(_rows, 144f, SovietUiStyle.RowTint);
-                AddText(row, name + " — " + merchant.RoleTag, 21, SovietUiStyle.Bone, FontStyle.Bold, 16f, 12f, 880f, 30f);
-                AddText(row, "PAYS " + BonusTag(merchant) + ": " + Specialties(merchant), 17, SovietUiStyle.MossBright, FontStyle.Bold, 16f, 50f, 880f, 26f);
-                AddText(row, "\"" + merchant.Greeting + "\"", 16, SovietUiStyle.Ash, FontStyle.Italic, 16f, 84f, 880f, 44f);
+                var row = SovietUiStyle.CreateRow(_rows, 114f, SovietUiStyle.RowTint);
+                AddText(row, name + " \u2014 " + merchant.RoleTag, 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 10f, 880f, 24f);
+                AddText(row, "PAYS " + BonusTag(merchant) + ": " + Specialties(merchant), 13, SovietUiStyle.MossBright, FontStyle.Bold, 14f, 38f, 880f, 22f);
+                AddText(row, "\"" + merchant.Greeting + "\"", 12, SovietUiStyle.Ash, FontStyle.Italic, 14f, 64f, 880f, 38f);
                 string refusal = null;
                 if (!visiting)
                 {
                     refusal = unpowered ?? (profile.Credits < cost ? "NOT ENOUGH CREDITS" : null)
                         ?? HideoutPower.Refusal(PluginServices.HideoutActions?.QuoteRadioCallIn(profile, merchantId));
                 }
-                AddButton(row, visiting ? "[VISITING NOW]" : "[SUMMON]\n" + price, visiting ? SovietUiStyle.SurfaceRow : SovietUiStyle.Moss,
-                    SovietUiStyle.Bone, !visiting && refusal == null, 940f, 24f, 250f, 60f,
-                    () => Request(c => c.RequestCallMerchant(merchantId), ActiveMerchantId, name + " IS ON THE WAY (-" + cost + " CR, -" + fuel + " FUEL)", "CALL FAILED"));
+                AddButton(row, visiting ? "VISITING NOW" : "SUMMON\n" + price, visiting ? SovietUiStyle.SurfaceRow : SovietUiStyle.Moss,
+                    SovietUiStyle.Bone, !visiting && refusal == null, 946f, 18f, 228f, 48f,
+                    () => Request(c => c.RequestCallMerchant(merchantId), ActiveMerchantId, name + " IS ON THE WAY (-" + cost + " CR, -" + fuel + " FUEL)", "CALL FAILED", true), true);
                 if (!visiting)
-                    AddText(row, refusal ?? "GEN ON", 15, refusal != null ? SovietUiStyle.BloodBright : SovietUiStyle.MossBright, FontStyle.Bold, 940f, 90f, 250f, 40f).alignment = TextAnchor.UpperCenter;
+                    AddText(row, refusal ?? "GEN ON", 11, refusal != null ? SovietUiStyle.BloodBright : SovietUiStyle.MossBright, FontStyle.Bold, 946f, 72f, 228f, 28f).alignment = TextAnchor.UpperCenter;
             }
         }
 
@@ -615,11 +640,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return merchant != null ? merchant.MerchantId : string.Empty;
         }
 
-        /// <summary>
-        /// Runs a coordinator request. Requests return nothing, so success is read from the campaign:
-        /// <paramref name="probe"/> has to change.
-        /// </summary>
-        private void Request(Action<IRaidCoordinator> request, Func<CampaignProfile, string> probe, string success, string refused)
+        private void Request(Action<IRaidCoordinator> request, Func<CampaignProfile, string> probe, string success, string refused, bool confirmSound = false)
         {
             var coordinator = PluginServices.Coordinator;
             if (coordinator == null)
@@ -629,6 +650,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 string before = probe(coordinator.CurrentProfile);
                 request(coordinator);
                 bool changed = probe(coordinator.CurrentProfile) != before;
+                if (changed && confirmSound)
+                    DarkwoodAssetBridge.PlayConfirm();
                 Refresh();
                 string error = coordinator.LastError;
                 SetStatus(changed ? success : string.IsNullOrEmpty(error) ? refused : error.ToUpperInvariant(), changed);
@@ -657,7 +680,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 }
             }
             if (count == 0)
-                AddEmptyRow("— NO STOCK —");
+                AddEmptyRow("\u2014 NO STOCK \u2014");
         }
 
         private void FillSell(ITradeService trade, CampaignProfile profile, MerchantProfileConfig merchant)
@@ -671,7 +694,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 count += AddSellRows(trade, merchant, "HOTBAR", home.Hotbar);
             }
             if (count == 0)
-                AddEmptyRow("— NOTHING TO SELL —");
+                AddEmptyRow("\u2014 NOTHING TO SELL \u2014");
         }
 
         private void AddBuyRow(ITradeService trade, TraderOfferEntry offer, int credits)
@@ -680,9 +703,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             int price = trade.GetBuyPrice(offer);
             string detail = ItemText.Category(offer.TypeId)
                 + ItemText.Condition(offer.TypeId, offer.InitialDurability, offer.InitialAmmo)
-                + (string.IsNullOrEmpty(offer.Note) ? string.Empty : "  — " + offer.Note);
+                + (string.IsNullOrEmpty(offer.Note) ? string.Empty : "  \u2014 " + offer.Note);
             string title = offer.BundleAmount > 1 ? name + " x" + offer.BundleAmount : name;
-            BuildRow("buy:" + offer.TypeId, title, detail, price, MaxBuyQuantity, credits, "[BUY]", SovietUiStyle.Moss,
+            BuildRow("buy:" + offer.TypeId, offer.TypeId, title, detail, price, MaxBuyQuantity, credits, "BUY", SovietUiStyle.Moss,
                 quantity => Trade(() => trade.BuyOffer(offer.TypeId, quantity), "BOUGHT", name, quantity));
         }
 
@@ -704,7 +727,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
                 if (item.Origin == ItemOrigin.IssuedRecovery)
                 {
-                    BuildStampRow(title, detail, "ISSUED");
+                    BuildStampRow(item.TypeId, title, detail, "ISSUED");
                     continue;
                 }
                 var unit = item.Clone();
@@ -712,56 +735,57 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 int unitPrice = merchant != null ? trade.GetSellPriceForMerchant(unit, merchant) : trade.GetSellPrice(unit);
                 if (unitPrice <= 0)
                 {
-                    BuildStampRow(title, detail, "NO VALUE");
+                    BuildStampRow(item.TypeId, title, detail, "NO VALUE");
                     continue;
                 }
                 string instanceId = item.InstanceId;
-                var row = BuildRow("sell:" + instanceId, title, detail, unitPrice, Mathf.Max(1, item.Amount), int.MaxValue, "[SELL]", SovietUiStyle.Blood,
+                var row = BuildRow("sell:" + instanceId, item.TypeId, title, detail, unitPrice, Mathf.Max(1, item.Amount), int.MaxValue, "SELL", SovietUiStyle.Blood,
                     quantity => Trade(() => trade.SellItemInstance(instanceId, quantity), "SOLD", name, quantity));
                 if (IsSpecialty(item.TypeId, merchant))
                 {
-                    var badge = SovietUiStyle.CreateStamp("Bonus", row, BonusTag(merchant), 18, SovietUiStyle.MossBright, new Vector2(88f, 36f), -3f);
-                    SovietUiStyle.Anchor((RectTransform)badge.transform.parent, new Vector2(0f, 0.5f), new Vector2(566f, 0f), new Vector2(88f, 36f));
+                    var badge = SovietUiStyle.CreateStamp("Bonus", row, BonusTag(merchant), 12, SovietUiStyle.MossBright, new Vector2(68f, 26f), 0f);
+                    SovietUiStyle.TopLeft((RectTransform)badge.transform.parent, 646f, 15f, 68f, 26f);
                 }
             }
             return count;
         }
 
-        private RectTransform BuildStampRow(string title, string detail, string stamp)
+        private RectTransform BuildStampRow(string typeId, string title, string detail, string stamp)
         {
-            var row = BuildRowText(title, detail);
-            var mark = SovietUiStyle.CreateStamp("Stamp", row, stamp, 18, SovietUiStyle.BloodBright, new Vector2(150f, 38f), -3f);
-            SovietUiStyle.Anchor((RectTransform)mark.transform.parent, new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(150f, 38f));
+            var row = BuildRowText(typeId, title, detail);
+            var mark = SovietUiStyle.CreateStamp("Stamp", row, stamp, 12, SovietUiStyle.BloodBright, new Vector2(120f, 28f), 0f);
+            SovietUiStyle.Anchor((RectTransform)mark.transform.parent, new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(120f, 28f));
             return row;
         }
 
-        private RectTransform BuildRowText(string title, string detail)
+        private RectTransform BuildRowText(string typeId, string title, string detail)
         {
             var row = SovietUiStyle.CreateRow(_rows, RowHeight, SovietUiStyle.RowTint);
-            var name = SovietUiStyle.CreateText("Name", row, title.ToUpperInvariant(), 20, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(name, 13);
-            SovietUiStyle.TopLeft(name.rectTransform, 12f, 4f, 546f, 28f);
-            var info = SovietUiStyle.CreateText("Detail", row, detail, 15, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Normal);
-            SovietUiStyle.FitText(info, 11);
-            SovietUiStyle.TopLeft(info.rectTransform, 12f, 34f, 546f, 22f);
+            SovietUiStyle.CreateItemSlot(row, typeId, 10f, 7f, 42f);
+            var name = SovietUiStyle.CreateText("Name", row, title.ToUpperInvariant(), 15, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(name, 11);
+            SovietUiStyle.TopLeft(name.rectTransform, 62f, 6f, 574f, 24f);
+            var info = SovietUiStyle.CreateText("Detail", row, detail, 12, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Normal);
+            SovietUiStyle.FitText(info, 9);
+            SovietUiStyle.TopLeft(info.rectTransform, 62f, 31f, 574f, 19f);
             return row;
         }
 
-        private RectTransform BuildRow(string key, string title, string detail, int unitPrice, int maxQuantity, int credits, string verb, Color color, Action<int> onTrade)
+        private RectTransform BuildRow(string key, string typeId, string title, string detail, int unitPrice, int maxQuantity, int credits, string verb, Color color, Action<int> onTrade)
         {
-            var row = BuildRowText(title, detail);
+            var row = BuildRowText(typeId, title, detail);
 
             int stored;
             int quantity = _quantities.TryGetValue(key, out stored) ? Mathf.Clamp(stored, 1, maxQuantity) : 1;
 
-            var price = SovietUiStyle.CreateText("Price", row, string.Empty, 18, SovietUiStyle.Bone, TextAnchor.MiddleRight, FontStyle.Bold);
-            SovietUiStyle.FitText(price, 11);
-            SovietUiStyle.TopLeft(price.rectTransform, 660f, 6f, 190f, 50f);
-            var amount = SovietUiStyle.CreateText("Quantity", row, string.Empty, 20, SovietUiStyle.Bone, TextAnchor.MiddleCenter, FontStyle.Bold);
-            SovietUiStyle.TopLeft(amount.rectTransform, 920f, 10f, 46f, 42f);
+            var price = SovietUiStyle.CreateText("Price", row, string.Empty, 14, SovietUiStyle.Ember, TextAnchor.MiddleRight, FontStyle.Bold);
+            SovietUiStyle.FitText(price, 10);
+            SovietUiStyle.TopLeft(price.rectTransform, 728f, 6f, 190f, 44f);
+            var amount = SovietUiStyle.CreateText("Quantity", row, string.Empty, 14, SovietUiStyle.Bone, TextAnchor.MiddleCenter, FontStyle.Bold);
+            SovietUiStyle.TopLeft(amount.rectTransform, 970f, 11f, 36f, 34f);
 
-            var action = SovietUiStyle.CreateButton("Action", row, verb, 18, color, SovietUiStyle.Bone, () => onTrade(quantity));
-            SovietUiStyle.TopLeft((RectTransform)action.transform, 1046f, 10f, 150f, 42f);
+            var action = SovietUiStyle.CreateButton("Action", row, verb, 13, color, SovietUiStyle.Bone, () => onTrade(quantity), true);
+            SovietUiStyle.TopLeft((RectTransform)action.transform, 1056f, 11f, 120f, 34f);
 
             UButton minus = null;
             UButton plus = null;
@@ -774,10 +798,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 plus.interactable = quantity < maxQuantity;
                 action.interactable = (long)unitPrice * quantity <= credits;
             };
-            minus = SovietUiStyle.CreateButton("Minus", row, "-1", 18, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => { quantity = Mathf.Max(1, quantity - 1); refresh(); });
-            SovietUiStyle.TopLeft((RectTransform)minus.transform, 866f, 10f, 50f, 42f);
-            plus = SovietUiStyle.CreateButton("Plus", row, "+1", 18, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => { quantity = Mathf.Min(maxQuantity, quantity + 1); refresh(); });
-            SovietUiStyle.TopLeft((RectTransform)plus.transform, 970f, 10f, 50f, 42f);
+            minus = SovietUiStyle.CreateButton("Minus", row, "-", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => { quantity = Mathf.Max(1, quantity - 1); refresh(); });
+            SovietUiStyle.TopLeft((RectTransform)minus.transform, 930f, 11f, 36f, 34f);
+            plus = SovietUiStyle.CreateButton("Plus", row, "+", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => { quantity = Mathf.Min(maxQuantity, quantity + 1); refresh(); });
+            SovietUiStyle.TopLeft((RectTransform)plus.transform, 1010f, 11f, 36f, 34f);
             refresh();
             return row;
         }
@@ -788,11 +812,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 var result = execute();
                 if (result == null)
+                {
                     SetStatus("NO ANSWER FROM " + MerchantName(ActiveMerchant(PluginServices.Coordinator?.CurrentProfile)), false);
+                }
                 else if (result.Success)
+                {
+                    DarkwoodAssetBridge.PlayConfirm();
                     SetStatus(verb + " " + name.ToUpperInvariant() + (quantity > 1 ? " x" + quantity : string.Empty) + " (" + SovietUiStyle.Signed(result.CreditsDelta) + " CR)", true);
+                }
                 else
+                {
                     SetStatus(string.IsNullOrEmpty(result.Message) ? "REFUSED" : result.Message.ToUpperInvariant(), false);
+                }
             }
             catch (Exception ex)
             {

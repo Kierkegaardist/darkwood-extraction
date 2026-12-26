@@ -15,16 +15,17 @@ using UButton = UnityEngine.UI.Button;
 
 namespace DarkwoodExtraction.Plugin.Presentation
 {
-    /// <summary>Annotated sector map and kit check shown before a raid.</summary>
+    /// <summary>Sector briefing and carried gear check styled after Darkwood's dark monochrome panels.</summary>
     internal sealed class DeployBriefingPanel
     {
-        private const float Width = 1320f;
-        private const float StripWidth = Width - 80f;
-        private const float StripGap = 14f;
+        private const float Width = 1260f;
+        private const float Height = 900f;
+        private const float Inner = Width - 48f;
+        private const float StripGap = 10f;
         private const int ContractLines = 3;
-        private const float KitTop = 244f;
-        private const float KitHeight = 326f;
-        private const float KitHeightUnderSiege = 258f;
+        private const float KitTop = 190f;
+        private const float KitHeight = 336f;
+        private const float KitHeightUnderSiege = 276f;
         private const string ForestLocked = "HIDEOUT UNDER THREAT \u2014 DEFEND FIRST";
 
         private sealed class SectorCard
@@ -59,7 +60,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Text _heat;
         private readonly Text _heatNote;
         private readonly RectTransform _heatBar;
-        private readonly Image _heatFill;
         private readonly Image _heatRule;
         private readonly UButton _defend;
         private string _sectorId;
@@ -67,100 +67,100 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal DeployBriefingPanel(Transform parent, Action onClose)
         {
-            var card = SovietUiStyle.CreateDocumentCard("DeployBriefing", parent, new Vector2(Width, 958f), "MAP & DEPLOY", "");
+            var card = SovietUiStyle.CreateDocumentCard("DeployBriefing", parent, new Vector2(Width, Height), "MAP & DEPLOY", string.Empty);
             _root = card.gameObject;
 
-            _strip = SovietUiStyle.TopLeft(SovietUiStyle.NewRect("Sectors", card), 40f, 96f, StripWidth, 102f);
+            _strip = SovietUiStyle.TopLeft(SovietUiStyle.NewRect("Sectors", card), 24f, 64f, Inner, 86f);
 
-            // Left column: the selected sector and what to do there.
+            // Left column: selected sector map and details.
             var map = SovietUiStyle.CreatePanel("Map", card, Color.white, false);
             map.sprite = SovietUiStyle.MapSprite;
-            SovietUiStyle.TopLeft(map.rectTransform, 40f, 212f, 206f, 206f);
-            SovietUiStyle.CreateFrame("Rule", map.transform, SovietUiStyle.BorderMid);
+            SovietUiStyle.TopLeft(map.rectTransform, 24f, 162f, 186f, 186f);
+            SovietUiStyle.CreateFrame("Rule", map.transform, SovietUiStyle.BorderDim);
 
-            _sector = SovietUiStyle.CreateHeading("Sector", card, string.Empty, 24, SovietUiStyle.Bone, TextAnchor.UpperLeft);
-            SovietUiStyle.FitText(_sector, 16);
-            SovietUiStyle.TopLeft(_sector.rectTransform, 262f, 212f, 280f, 60f);
-            _conditions = SovietUiStyle.CreateText("Conditions", card, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Normal);
-            SovietUiStyle.FitText(_conditions, 12);
-            _conditions.lineSpacing = 1.25f;
-            SovietUiStyle.TopLeft(_conditions.rectTransform, 262f, 278f, 280f, 140f);
+            _sector = SovietUiStyle.CreateHeading("Sector", card, string.Empty, 18, SovietUiStyle.Bone, TextAnchor.UpperLeft);
+            SovietUiStyle.FitText(_sector, 13);
+            SovietUiStyle.TopLeft(_sector.rectTransform, 224f, 162f, 312f, 52f);
+            _conditions = SovietUiStyle.CreateText("Conditions", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Normal);
+            SovietUiStyle.FitText(_conditions, 10);
+            _conditions.lineSpacing = 1.28f;
+            SovietUiStyle.TopLeft(_conditions.rectTransform, 224f, 218f, 312f, 130f);
 
-            _exits = SovietUiStyle.CreateText("Exits", card, string.Empty, 16, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_exits, 12);
-            SovietUiStyle.TopLeft(_exits.rectTransform, 40f, 430f, 502f, 64f);
-            _description = SovietUiStyle.CreateText("Description", card, string.Empty, 16, SovietUiStyle.Ash, TextAnchor.UpperLeft, FontStyle.Normal);
-            SovietUiStyle.FitText(_description, 12);
-            SovietUiStyle.TopLeft(_description.rectTransform, 40f, 500f, 502f, 66f);
-            _vault = SovietUiStyle.CreateText("Vault", card, string.Empty, 15, SovietUiStyle.Ember, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_vault, 12);
-            SovietUiStyle.TopLeft(_vault.rectTransform, 40f, 572f, 502f, 56f);
+            _exits = SovietUiStyle.CreateText("Exits", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_exits, 10);
+            SovietUiStyle.TopLeft(_exits.rectTransform, 24f, 360f, 512f, 58f);
+            _description = SovietUiStyle.CreateText("Description", card, string.Empty, 13, SovietUiStyle.Ash, TextAnchor.UpperLeft, FontStyle.Normal);
+            SovietUiStyle.FitText(_description, 10);
+            SovietUiStyle.TopLeft(_description.rectTransform, 24f, 424f, 512f, 60f);
+            _vault = SovietUiStyle.CreateText("Vault", card, string.Empty, 12, SovietUiStyle.Ember, TextAnchor.UpperLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_vault, 10);
+            SovietUiStyle.TopLeft(_vault.rectTransform, 24f, 490f, 512f, 50f);
 
-            var contractHeading = SovietUiStyle.CreateHeading("ContractHeading", card, "ACTIVE CONTRACTS", 18, SovietUiStyle.Ember, TextAnchor.UpperLeft);
-            SovietUiStyle.TopLeft(contractHeading.rectTransform, 40f, 632f, 502f, 24f);
+            var contractHeading = SovietUiStyle.CreateHeading("ContractHeading", card, "ACTIVE CONTRACTS", 13, SovietUiStyle.Ember, TextAnchor.UpperLeft);
+            SovietUiStyle.TopLeft(contractHeading.rectTransform, 24f, 548f, 512f, 24f);
             for (int i = 0; i < ContractLines; i++)
             {
-                _contracts[i] = SovietUiStyle.CreateText("Contract" + i, card, string.Empty, 16, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Normal);
-                SovietUiStyle.FitText(_contracts[i], 11);
-                SovietUiStyle.TopLeft(_contracts[i].rectTransform, 40f, 658f + i * 24f, 502f, 23f);
+                _contracts[i] = SovietUiStyle.CreateText("Contract" + i, card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Normal);
+                SovietUiStyle.FitText(_contracts[i], 10);
+                SovietUiStyle.TopLeft(_contracts[i].rectTransform, 24f, 574f + i * 23f, 512f, 22f);
             }
 
-            // Right column: what is carried in.
-            var heading = SovietUiStyle.CreateHeading("KitHeading", card, "CARRIED GEAR (LOST ON DEATH)", 20, SovietUiStyle.BloodBright, TextAnchor.UpperLeft);
-            SovietUiStyle.FitText(heading, 14);
-            SovietUiStyle.TopLeft(heading.rectTransform, 566f, 212f, 714f, 28f);
-            _kit = SovietUiStyle.CreateScrollArea("Kit", card, 566f, KitTop, 714f, KitHeight, 2f);
+            // Right column: carried gear with native Darkwood item slots + heat gauge.
+            var heading = SovietUiStyle.CreateHeading("KitHeading", card, "CARRIED GEAR \u2014 LOST ON DEATH", 14, SovietUiStyle.BloodBright, TextAnchor.UpperLeft);
+            SovietUiStyle.FitText(heading, 11);
+            SovietUiStyle.TopLeft(heading.rectTransform, 556f, 162f, 680f, 24f);
+            _kit = SovietUiStyle.CreateScrollArea("Kit", card, 556f, KitTop, 680f, KitHeight, 2f);
 
-            // Only there while a siege is pending; the kit list then gives up the room.
-            _defend = SovietUiStyle.CreateButton("Defend", card, string.Empty, 22, SovietUiStyle.Blood, SovietUiStyle.Bone, OnDefend);
-            SovietUiStyle.TopLeft((RectTransform)_defend.transform, 566f, 510f, 714f, 60f);
-            SovietUiStyle.Stretch(SovietUiStyle.CreateFrame("Alarm", _defend.transform, SovietUiStyle.Ember).rectTransform, 4f, 4f, 4f, 4f);
+            _defend = SovietUiStyle.CreateButton("Defend", card, string.Empty, 15, SovietUiStyle.Blood, SovietUiStyle.Bone, OnDefend);
+            SovietUiStyle.TopLeft((RectTransform)_defend.transform, 556f, 474f, 680f, 50f);
             _defend.gameObject.SetActive(false);
 
-            _heat = SovietUiStyle.CreateHeading("Heat", card, string.Empty, 19, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
-            SovietUiStyle.FitText(_heat, 13);
-            SovietUiStyle.TopLeft(_heat.rectTransform, 566f, 578f, 300f, 26f);
-            _heatNote = SovietUiStyle.CreateText("HeatNote", card, string.Empty, 17, SovietUiStyle.Ember, TextAnchor.MiddleRight, FontStyle.Bold);
-            SovietUiStyle.FitText(_heatNote, 12);
-            SovietUiStyle.TopLeft(_heatNote.rectTransform, 880f, 578f, 400f, 26f);
-            _heatBar = SovietUiStyle.CreateProgressBar("HeatBar", card, SovietUiStyle.SurfaceDeep, SovietUiStyle.Ember);
-            SovietUiStyle.TopLeft(_heatBar, 566f, 606f, 714f, 22f);
-            _heatFill = _heatBar.Find("Fill").GetComponent<Image>();
+            _heat = SovietUiStyle.CreateHeading("Heat", card, string.Empty, 14, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
+            SovietUiStyle.FitText(_heat, 11);
+            SovietUiStyle.TopLeft(_heat.rectTransform, 556f, 534f, 280f, 22f);
+            _heatNote = SovietUiStyle.CreateText("HeatNote", card, string.Empty, 12, SovietUiStyle.Ember, TextAnchor.MiddleRight, FontStyle.Bold);
+            SovietUiStyle.FitText(_heatNote, 10);
+            SovietUiStyle.TopLeft(_heatNote.rectTransform, 846f, 534f, 390f, 22f);
+            _heatBar = SovietUiStyle.CreateProgressBar("HeatBar", card, BarStyle.Crimson);
+            SovietUiStyle.TopLeft(_heatBar, 556f, 558f, 680f, 18f);
             _heatRule = _heatBar.Find("Rule").GetComponent<Image>();
 
-            _kitValue = SovietUiStyle.CreateText("KitValue", card, string.Empty, 22, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_kitValue, 14);
-            SovietUiStyle.TopLeft(_kitValue.rectTransform, 566f, 638f, 714f, 28f);
-            _liquidity = SovietUiStyle.CreateText("Liquidity", card, string.Empty, 17, SovietUiStyle.Ash, TextAnchor.UpperLeft, FontStyle.Normal);
-            SovietUiStyle.FitText(_liquidity, 12);
-            SovietUiStyle.TopLeft(_liquidity.rectTransform, 566f, 670f, 714f, 62f);
+            _kitValue = SovietUiStyle.CreateText("KitValue", card, string.Empty, 15, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_kitValue, 11);
+            SovietUiStyle.TopLeft(_kitValue.rectTransform, 556f, 586f, 680f, 26f);
+            _liquidity = SovietUiStyle.CreateText("Liquidity", card, string.Empty, 12, SovietUiStyle.Ash, TextAnchor.UpperLeft, FontStyle.Normal);
+            SovietUiStyle.FitText(_liquidity, 10);
+            SovietUiStyle.TopLeft(_liquidity.rectTransform, 556f, 614f, 680f, 58f);
 
+            // Overflow bar.
             var overflowBar = SovietUiStyle.CreatePanel("Overflow", card, SovietUiStyle.EmberDeep, false);
-            SovietUiStyle.TopLeft(overflowBar.rectTransform, 40f, 740f, StripWidth, 50f);
-            SovietUiStyle.CreateFrame("Rule", overflowBar.transform, SovietUiStyle.Ember);
+            SovietUiStyle.TopLeft(overflowBar.rectTransform, 24f, 696f, Inner, 46f);
+            SovietUiStyle.CreateFrame("Rule", overflowBar.transform, SovietUiStyle.Alpha(SovietUiStyle.Ember, 0.72f));
             _overflowBar = overflowBar.gameObject;
-            _overflowText = SovietUiStyle.CreateText("Text", overflowBar.transform, string.Empty, 18, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_overflowText, 12);
-            SovietUiStyle.TopLeft(_overflowText.rectTransform, 14f, 2f, 880f, 46f);
-            _overflow = SovietUiStyle.CreateButton("Claim", overflowBar.transform, string.Empty, 18, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OnClaimOverflow);
-            SovietUiStyle.TopLeft((RectTransform)_overflow.transform, 924f, 5f, 310f, 40f);
+            _overflowText = SovietUiStyle.CreateText("Text", overflowBar.transform, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_overflowText, 10);
+            SovietUiStyle.TopLeft(_overflowText.rectTransform, 14f, 2f, 920f, 42f);
+            _overflow = SovietUiStyle.CreateButton("Claim", overflowBar.transform, string.Empty, 13, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OnClaimOverflow);
+            SovietUiStyle.TopLeft((RectTransform)_overflow.transform, 956f, 6f, 242f, 34f);
 
-            _case = SovietUiStyle.CreateText("SecureCase", card, string.Empty, 18, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_case, 12);
-            SovietUiStyle.TopLeft(_case.rectTransform, 40f, 802f, 270f, 58f);
-            var openCase = SovietUiStyle.CreateButton("OpenCase", card, "[OPEN SECURE CASE]", 17, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OnOpenCase);
-            SovietUiStyle.TopLeft((RectTransform)openCase.transform, 318f, 802f, 230f, 58f);
+            // Action row.
+            _case = SovietUiStyle.CreateText("SecureCase", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_case, 10);
+            SovietUiStyle.TopLeft(_case.rectTransform, 24f, 758f, 250f, 48f);
+            var openCase = SovietUiStyle.CreateButton("OpenCase", card, "SECURE CASE", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OnOpenCase);
+            SovietUiStyle.TopLeft((RectTransform)openCase.transform, 284f, 758f, 210f, 48f);
 
-            _recovery = SovietUiStyle.CreateButton("Recovery", card, "[ISSUE RECOVERY KIT]", 19, SovietUiStyle.Moss, SovietUiStyle.Bone, OnRecovery);
-            SovietUiStyle.TopLeft((RectTransform)_recovery.transform, 566f, 802f, 340f, 58f);
-            _deploy = SovietUiStyle.CreateButton("Deploy", card, "[DEPLOY]", 22, SovietUiStyle.Blood, SovietUiStyle.Bone, OnDeploy);
-            SovietUiStyle.TopLeft((RectTransform)_deploy.transform, 924f, 802f, 356f, 58f);
-            var close = SovietUiStyle.CreateButton("Close", card, "[CLOSE]", 19, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, onClose);
-            SovietUiStyle.TopLeft((RectTransform)close.transform, 1090f, 876f, 190f, 48f);
+            _recovery = SovietUiStyle.CreateButton("Recovery", card, "RECOVERY KIT", 14, SovietUiStyle.Moss, SovietUiStyle.Bone, OnRecovery);
+            SovietUiStyle.TopLeft((RectTransform)_recovery.transform, 556f, 758f, 300f, 48f);
+            _deploy = SovietUiStyle.CreateButton("Deploy", card, "DEPLOY", 16, SovietUiStyle.Blood, SovietUiStyle.Bone, OnDeploy);
+            SovietUiStyle.TopLeft((RectTransform)_deploy.transform, 870f, 758f, 366f, 48f);
 
-            _status = SovietUiStyle.CreateText("Status", card, string.Empty, 18, SovietUiStyle.BloodBright, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_status, 12);
-            SovietUiStyle.TopLeft(_status.rectTransform, 40f, 876f, 1030f, 48f);
+            _status = SovietUiStyle.CreateText("Status", card, string.Empty, 13, SovietUiStyle.BloodBright, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.AddOutline(_status);
+            SovietUiStyle.FitText(_status, 10);
+            SovietUiStyle.TopLeft(_status.rectTransform, 24f, 824f, 1040f, 42f);
+            var close = SovietUiStyle.CreateButton("Close", card, "CLOSE", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, onClose);
+            SovietUiStyle.TopLeft((RectTransform)close.transform, Width - 174f, 824f, 150f, 40f);
             _root.SetActive(false);
         }
 
@@ -186,14 +186,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _root.SetActive(false);
         }
 
-        /// <summary>Re-reads the campaign after a coordinator action; the status line stays.</summary>
         internal void RefreshIfOpen()
         {
             if (IsVisible)
                 RefreshFromServices();
         }
 
-        /// <summary>The coordinator owns the selection; null while it has none.</summary>
         private static RaidDefinition SelectedRaid()
         {
             string selected = PluginServices.Coordinator?.SelectedSectorId;
@@ -219,7 +217,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _overflowBar.SetActive(overflow > 0);
             _overflow.interactable = overflow > 0;
             _overflowText.text = overflow + (overflow == 1 ? " ITEM DID" : " ITEMS DID") + " NOT FIT IN THE STASH";
-            SovietUiStyle.SetButtonLabel(_overflow, "[CLAIM OVERFLOW (" + overflow + ")]");
+            SovietUiStyle.SetButtonLabel(_overflow, "CLAIM OVERFLOW (" + overflow + ")");
 
             SovietUiStyle.Clear(_kit);
             int total = 0;
@@ -231,7 +229,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 count += AddItems("CARRIED", home.PlayerInventory, ref total);
             }
             if (count == 0)
-                AddLine(string.Empty, "— NOTHING EQUIPPED —", string.Empty, SovietUiStyle.BloodBright);
+                AddLine(null, string.Empty, "\u2014 NOTHING EQUIPPED \u2014", string.Empty, SovietUiStyle.BloodBright);
 
             _kitValue.text = "GEAR AT RISK: " + total + " CR";
             var liquidity = new StringBuilder();
@@ -249,7 +247,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             FillHeat(profile);
         }
 
-        /// <summary>Sectors with a fixed layout are a rectangle, so their sides can be given too.</summary>
         private static string AreaText(RaidDefinition raid)
         {
             string blocks = raid.ExpectedChunkCount + " BLOCKS";
@@ -277,19 +274,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _heat.color = color;
             _heatNote.text = SiegeText.HeatNote(hideout);
             _heatNote.color = color;
-            _heatFill.color = color;
-            _heatRule.color = SovietUiStyle.Alpha(color, 0.6f);
+            _heatRule.color = SovietUiStyle.Alpha(color, 0.7f);
             SovietUiStyle.SetProgress(_heatBar, heat / (float)SiegeText.MaxHeat);
 
             _siegePending = siege != null;
             _defend.gameObject.SetActive(_siegePending);
-            // The list root is the content's grandparent (root / viewport / content).
-            SovietUiStyle.TopLeft((RectTransform)_kit.parent.parent, 566f, KitTop, 714f, _siegePending ? KitHeightUnderSiege : KitHeight);
-            SovietUiStyle.SetButtonLabel(_deploy, _siegePending ? "[DEFEND FIRST]" : "[DEPLOY]");
+            SovietUiStyle.TopLeft((RectTransform)_kit.parent.parent, 556f, KitTop, 680f, _siegePending ? KitHeightUnderSiege : KitHeight);
+            SovietUiStyle.SetButtonLabel(_deploy, _siegePending ? "DEFEND FIRST" : "DEPLOY");
             if (_siegePending)
             {
                 _deploy.interactable = false;
-                SovietUiStyle.SetButtonLabel(_defend, "[DEFEND HIDEOUT \u2014 " + SiegeText.Kind(siege.Kind) + " TIER " + siege.ThreatTier + "]");
+                SovietUiStyle.SetButtonLabel(_defend, "DEFEND HIDEOUT \u2014 " + SiegeText.Kind(siege.Kind) + " TIER " + siege.ThreatTier);
                 if (_status.text.Length == 0)
                     SetStatus(string.Empty, false);
             }
@@ -309,17 +304,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private static string ExitText(RaidDefinition raid, CampaignProfile profile)
         {
             float radioHold = DarkwoodExtraction.Plugin.Extraction.ExtractionService.ResolveHoldDuration(raid.ExtractionDurationSeconds, profile);
-            string text = "EXITS\n" + raid.RequiredExtractionCount + "x FIELD RADIO [" + radioHold.ToString("0.#", CultureInfo.InvariantCulture) + "s]";
+            string text = "EXITS\n" + raid.RequiredExtractionCount + "x FIELD RADIO \u2022 " + radioHold.ToString("0.#", CultureInfo.InvariantCulture) + "s";
             var shortcut = raid.ShortcutExtract;
             if (shortcut != null && shortcut.Enabled)
             {
                 float shortcutHold = DarkwoodExtraction.Plugin.Extraction.ExtractionService.ResolveHoldDuration(shortcut.DurationSeconds, profile);
-                text += "\n1x FLARE/GAS SHORTCUT [" + shortcutHold.ToString("0.#", CultureInfo.InvariantCulture) + "s, LOUDER!]";
+                text += "\n1x FLARE/GAS SHORTCUT \u2022 " + shortcutHold.ToString("0.#", CultureInfo.InvariantCulture) + "s (LOUD)";
             }
             return text;
         }
 
-        /// <summary>Never a promise: a raid may turn out to have no room for its vault.</summary>
         private static string VaultText(RaidDefinition raid)
         {
             var vault = raid.Vault;
@@ -335,7 +329,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             try
             {
                 coordinator.RequestOpenSecurePouch();
-                if (IsVisible) // opening the case replaces this sheet
+                if (IsVisible)
                     SetStatus(Fallback(coordinator.LastError, "SECURE CASE UNAVAILABLE"), false);
             }
             catch (Exception ex)
@@ -357,12 +351,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 }
             }
 
-            // Cards are kept between refreshes so a gamepad does not lose its selection.
             if (_sectorCards.Count != raids.Count)
             {
                 SovietUiStyle.Clear(_strip);
                 _sectorCards.Clear();
-                float width = (StripWidth - StripGap * (raids.Count - 1)) / Mathf.Max(1, raids.Count);
+                float width = (Inner - StripGap * (raids.Count - 1)) / Mathf.Max(1, raids.Count);
                 for (int i = 0; i < raids.Count; i++)
                     _sectorCards.Add(CreateSectorCard(i * (width + StripGap), width));
             }
@@ -378,12 +371,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 bool chosen = selected && unlocked;
                 SovietUiStyle.SetButtonChosen(card.Button, chosen);
                 card.Name.text = raid.DisplayName;
-                card.Threat.text = "TIER " + raid.ThreatTier + " — " + SovietUiStyle.Clock(raid.DaylightDurationSeconds) + " DAYLIGHT";
+                card.Threat.text = "TIER " + raid.ThreatTier + " \u2014 " + SovietUiStyle.Clock(raid.DaylightDurationSeconds) + " DAYLIGHT";
                 card.Detail.text = unlocked ? "LOOT: " + raid.LootTierLabel : SectorUnlockPolicy.FormatRequirement(raid);
-                // Ash is too faint on the lit card.
                 card.Name.color = unlocked ? SovietUiStyle.Bone : SovietUiStyle.Ash;
                 card.Threat.color = chosen ? SovietUiStyle.Bone : SovietUiStyle.Ash;
-                card.Detail.color = unlocked ? SovietUiStyle.Bone : SovietUiStyle.BloodBright;
+                card.Detail.color = unlocked ? (chosen ? SovietUiStyle.Bone : SovietUiStyle.Ember) : SovietUiStyle.BloodBright;
                 card.Lock.SetActive(!unlocked);
             }
         }
@@ -391,21 +383,21 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private SectorCard CreateSectorCard(float x, float width)
         {
             var card = new SectorCard();
-            card.Button = SovietUiStyle.CreateButton("Sector", _strip, string.Empty, 18, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => OnSelectSector(card.SectorId));
+            card.Button = SovietUiStyle.CreateButton("Sector", _strip, string.Empty, 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => OnSelectSector(card.SectorId));
             var root = (RectTransform)card.Button.transform;
-            SovietUiStyle.TopLeft(root, x, 0f, width, 102f);
-            card.Name = SovietUiStyle.CreateHeading("Name", root, string.Empty, 21, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
-            SovietUiStyle.TopLeft(card.Name.rectTransform, 14f, 8f, width - 160f, 30f);
-            SovietUiStyle.FitText(card.Name, 13);
-            card.Threat = SovietUiStyle.CreateText("Threat", root, string.Empty, 15, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Normal);
-            SovietUiStyle.TopLeft(card.Threat.rectTransform, 14f, 40f, width - 160f, 22f);
-            SovietUiStyle.FitText(card.Threat, 11);
-            card.Detail = SovietUiStyle.CreateText("Detail", root, string.Empty, 15, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.TopLeft(card.Detail.rectTransform, 14f, 68f, width - 28f, 24f);
-            SovietUiStyle.FitText(card.Detail, 10);
-            var stamp = SovietUiStyle.CreateStamp("Lock", root, "LOCKED", 20, SovietUiStyle.BloodBright, new Vector2(124f, 38f), -5f);
+            SovietUiStyle.TopLeft(root, x, 0f, width, 86f);
+            card.Name = SovietUiStyle.CreateHeading("Name", root, string.Empty, 15, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
+            SovietUiStyle.TopLeft(card.Name.rectTransform, 14f, 8f, width - 118f, 24f);
+            SovietUiStyle.FitText(card.Name, 11);
+            card.Threat = SovietUiStyle.CreateText("Threat", root, string.Empty, 12, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Normal);
+            SovietUiStyle.TopLeft(card.Threat.rectTransform, 14f, 34f, width - 118f, 20f);
+            SovietUiStyle.FitText(card.Threat, 9);
+            card.Detail = SovietUiStyle.CreateText("Detail", root, string.Empty, 12, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.TopLeft(card.Detail.rectTransform, 14f, 56f, width - 28f, 20f);
+            SovietUiStyle.FitText(card.Detail, 9);
+            var stamp = SovietUiStyle.CreateStamp("Lock", root, "LOCKED", 12, SovietUiStyle.BloodBright, new Vector2(90f, 26f), 0f);
             card.Lock = stamp.transform.parent.gameObject;
-            SovietUiStyle.Anchor((RectTransform)card.Lock.transform, new Vector2(1f, 1f), new Vector2(-12f, -14f), new Vector2(124f, 38f));
+            SovietUiStyle.Anchor((RectTransform)card.Lock.transform, new Vector2(1f, 1f), new Vector2(-10f, -10f), new Vector2(90f, 26f));
             return card;
         }
 
@@ -416,13 +408,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 var line = _contracts[i];
                 line.color = SovietUiStyle.Ash;
-                line.text = i == 0 && active.Count == 0 ? "— NO CONTRACTS —" : string.Empty;
+                line.text = i == 0 && active.Count == 0 ? "\u2014 NO CONTRACTS \u2014" : string.Empty;
                 if (i >= active.Count)
                     continue;
                 string reason;
                 bool ready = ContractText.CanTurnIn(profile, active[i], out reason);
                 line.color = ready ? SovietUiStyle.MossBright : SovietUiStyle.Bone;
-                line.text = (ready ? "[READY] " : "[" + ContractText.Progress(profile, active[i], false) + "/" + active[i].Target + "] ")
+                line.text = (ready ? "READY \u2022 " : ContractText.Progress(profile, active[i], false) + "/" + active[i].Target + " \u2022 ")
                     + ContractText.Objective(active[i]);
             }
         }
@@ -457,9 +449,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 int left = OverflowCount(coordinator.CurrentProfile);
                 RefreshFromServices();
                 if (left < before)
-                    SetStatus(left == 0 ? "OVERFLOW CLAIMED" : "OVERFLOW PARTLY CLAIMED — " + left + " LEFT", true);
+                    SetStatus(left == 0 ? "OVERFLOW CLAIMED" : "OVERFLOW PARTLY CLAIMED \u2014 " + left + " LEFT", true);
                 else
-                    SetStatus(Fallback(coordinator.LastError, "NO ROOM — FREE SOME STASH SLOTS FIRST"), false);
+                    SetStatus(Fallback(coordinator.LastError, "NO ROOM \u2014 FREE SOME STASH SLOTS FIRST"), false);
             }
             catch (Exception ex)
             {
@@ -467,7 +459,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
         }
 
-        /// <summary>Counts single items, not stacks, so claiming a part of a stack shows as progress.</summary>
         private static int OverflowCount(CampaignProfile profile)
         {
             return profile?.OverflowItems != null ? InventoryOperations.CountItems(profile.OverflowItems) : 0;
@@ -475,7 +466,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void SetStatus(string text, bool ok)
         {
-            // While the forest is closed, an otherwise empty line says why.
             if (_siegePending && string.IsNullOrEmpty(text))
             {
                 text = ForestLocked;
@@ -500,6 +490,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 count++;
                 bool issued = item.Origin == ItemOrigin.IssuedRecovery;
                 AddLine(
+                    item.TypeId,
                     place,
                     ItemText.Name(item.TypeId) + (item.Amount > 1 ? " x" + item.Amount : string.Empty) + ItemText.Condition(item),
                     issued ? "ISSUED" : value + " CR",
@@ -508,21 +499,26 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return count;
         }
 
-        private void AddLine(string place, string left, string right, Color color)
+        private void AddLine(string typeId, string place, string left, string right, Color color)
         {
-            var row = SovietUiStyle.CreateRow(_kit, 32f, SovietUiStyle.RowTint);
+            var row = SovietUiStyle.CreateRow(_kit, 42f, SovietUiStyle.RowTint);
             float nameLeft = 10f;
+            if (!string.IsNullOrEmpty(typeId))
+            {
+                SovietUiStyle.CreateItemSlot(row, typeId, 8f, 5f, 32f);
+                nameLeft = 48f;
+            }
             if (place.Length > 0)
             {
-                var origin = SovietUiStyle.CreateText("Place", row, place, 14, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Normal);
-                SovietUiStyle.TopLeft(origin.rectTransform, 10f, 0f, 84f, 32f);
-                nameLeft = 100f;
+                var origin = SovietUiStyle.CreateText("Place", row, place, 11, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Normal);
+                SovietUiStyle.TopLeft(origin.rectTransform, nameLeft, 0f, 64f, 42f);
+                nameLeft += 68f;
             }
-            var name = SovietUiStyle.CreateText("Name", row, left, 18, color, TextAnchor.MiddleLeft, FontStyle.Normal);
-            SovietUiStyle.FitText(name, 12);
-            SovietUiStyle.Stretch(name.rectTransform, nameLeft, 0f, 130f, 0f);
-            var price = SovietUiStyle.CreateText("Value", row, right, 18, color, TextAnchor.MiddleRight, FontStyle.Bold);
-            SovietUiStyle.Anchor(price.rectTransform, new Vector2(1f, 0.5f), new Vector2(-10f, 0f), new Vector2(120f, 32f));
+            var name = SovietUiStyle.CreateText("Name", row, left, 13, color, TextAnchor.MiddleLeft, FontStyle.Normal);
+            SovietUiStyle.FitText(name, 10);
+            SovietUiStyle.Stretch(name.rectTransform, nameLeft, 0f, 116f, 0f);
+            var price = SovietUiStyle.CreateText("Value", row, right, 13, right == "ISSUED" ? SovietUiStyle.Ash : SovietUiStyle.Ember, TextAnchor.MiddleRight, FontStyle.Bold);
+            SovietUiStyle.Anchor(price.rectTransform, new Vector2(1f, 0.5f), new Vector2(-10f, 0f), new Vector2(104f, 42f));
         }
 
         private void OnRecovery()
@@ -589,7 +585,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         }
     }
 
-    /// <summary>Consistent item wording across the paper surfaces.</summary>
+    /// <summary>Consistent item wording across the presentation surfaces.</summary>
     internal static class ItemText
     {
         internal static string Name(string typeId)
@@ -605,13 +601,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return entry == null || string.IsNullOrEmpty(entry.Category) ? "MISC" : entry.Category.ToUpperInvariant();
         }
 
-        /// <summary>Sale value of the whole stack.</summary>
         internal static int Value(SerializedItem item)
         {
             return Mathf.Max(0, EconomyCalculator.GetStackSellValue(item, PluginServices.Catalog));
         }
 
-        /// <summary>Durability and ammunition, or empty when neither applies.</summary>
         internal static string Condition(SerializedItem item)
         {
             return Condition(item.TypeId, item.Durability, item.Ammo);
@@ -628,7 +622,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return text;
         }
 
-        /// <summary>Units held in the given inventories that may be spent; issued recovery gear never counts.</summary>
         internal static int CountOwned(string typeId, params SerializedInventory[] inventories)
         {
             var entry = PluginServices.Catalog != null ? PluginServices.Catalog.FindItem(typeId) : null;
@@ -656,7 +649,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         }
     }
 
-    /// <summary>Heat and siege wording shared by the briefing, the dossier, the siege readout and the debrief.</summary>
+    /// <summary>Heat and siege wording shared by the briefing, trader panel, siege readout, and debrief.</summary>
     internal static class SiegeText
     {
         internal const int MaxHeat = 100;
@@ -667,7 +660,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return hideout != null ? Mathf.Clamp(hideout.Heat, 0, MaxHeat) : 0;
         }
 
-        /// <summary>A siege that is already waiting outranks whatever the gauge says.</summary>
         internal static Color HeatColor(HideoutState hideout)
         {
             return hideout?.PendingSiege != null ? SovietUiStyle.BloodBright : HeatColor(Heat(hideout));
@@ -707,7 +699,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
         }
 
-        /// <summary>Asks for the pending siege. The request returns nothing, so leaving the hideout phase means it began.</summary>
         internal static bool TryStartSiege(out string error)
         {
             error = "THE SIEGE COULD NOT BE STARTED";
@@ -731,10 +722,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
         }
     }
 
-    /// <summary>Contract wording shared by the briefing and the merchant dossier.</summary>
+    /// <summary>Contract wording shared by the briefing and the merchant panel.</summary>
     internal static class ContractText
     {
-        /// <summary>Unclaimed contracts. A failing board is logged and reads as empty, so it cannot block a deployment.</summary>
         internal static List<ContractProgressEntry> Active(CampaignProfile profile)
         {
             var result = new List<ContractProgressEntry>();
@@ -771,7 +761,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return PluginServices.Catalog?.FindContract(entry.ContractId);
         }
 
-        /// <summary>Recorded progress, or for deliveries the matching goods already in the stash.</summary>
         internal static int Progress(CampaignProfile profile, ContractProgressEntry entry, bool ready)
         {
             if (ready || entry.Completed)

@@ -14,15 +14,16 @@ using UButton = UnityEngine.UI.Button;
 
 namespace DarkwoodExtraction.Plugin.Presentation
 {
-    /// <summary>The hideout generator: its switch, its tank, the cans that can fill it and what the power is spent on.</summary>
+    /// <summary>The hideout generator styled after Darkwood's workbench and dialogue portrait UI.</summary>
     internal sealed class GeneratorPanel
     {
-        private const float Width = 900f;
-        private const float Height = 800f;
-        private const float Inner = Width - 80f;
-        private const float RowHeight = 56f;
+        private const float Width = 860f;
+        private const float Height = 760f;
+        private const float Inner = Width - 48f;
+        private const float RowHeight = 52f;
         private const float PollSeconds = 0.25f;
         private const string GasolineType = "gasoline";
+        private const string PortraitPath = "DialoguePortraits/generator";
 
         private static readonly string[] CostNames =
         {
@@ -36,6 +37,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         };
 
         private readonly GameObject _root;
+        private readonly DarkwoodPortraitView _portrait;
         private readonly Image _badge;
         private readonly Image _badgeRule;
         private readonly Text _badgeText;
@@ -58,50 +60,63 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _root = card.gameObject;
             _close = HideoutPower.CreateCloseButton(card, onClose);
 
+            // Top banner: animated B&W generator portrait + tank readout + power switch.
+            _portrait = DarkwoodPortraitView.Create(card, "Portrait", 24f, 64f, 128f, 96f);
+
+            const float infoX = 166f;
+            const float infoW = Width - 24f - infoX;
+
             _badge = SovietUiStyle.CreatePanel("Power", card, SovietUiStyle.EmberDeep, false);
-            SovietUiStyle.TopLeft(_badge.rectTransform, 40f, 98f, 170f, 44f);
+            SovietUiStyle.TopLeft(_badge.rectTransform, infoX, 64f, 88f, 30f);
             _badgeRule = SovietUiStyle.CreateFrame("Rule", _badge.transform, SovietUiStyle.BloodBright);
-            _badgeText = SovietUiStyle.CreateHeading("Text", _badge.transform, string.Empty, 24, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
-            SovietUiStyle.Stretch(_badgeText.rectTransform, 6f, 2f, 6f, 2f);
-            SovietUiStyle.FitText(_badgeText, 14);
-            _tank = SovietUiStyle.CreateHeading("Tank", card, string.Empty, 28, SovietUiStyle.Ember, TextAnchor.MiddleRight);
-            SovietUiStyle.FitText(_tank, 16);
-            SovietUiStyle.TopLeft(_tank.rectTransform, 230f, 98f, Inner - 190f, 44f);
-            _tankBar = SovietUiStyle.CreateProgressBar("TankBar", card, SovietUiStyle.SurfaceDeep, SovietUiStyle.Ember);
-            SovietUiStyle.TopLeft(_tankBar, 40f, 150f, Inner, 28f);
-            var idle = SovietUiStyle.CreateText("Idle", card, "0 IDLE DRAIN \u2014 FUEL IS SPENT ONLY ON POWERED ACTIONS", 16, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(idle, 11);
-            SovietUiStyle.TopLeft(idle.rectTransform, 40f, 183f, Inner, 24f);
+            _badgeText = SovietUiStyle.CreateHeading("Text", _badge.transform, string.Empty, 14, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
+            SovietUiStyle.Stretch(_badgeText.rectTransform, 4f, 2f, 4f, 2f);
+            SovietUiStyle.FitText(_badgeText, 10);
 
-            _toggle = SovietUiStyle.CreateButton("Toggle", card, "[TURN ON]", 22, SovietUiStyle.Moss, SovietUiStyle.Bone, Toggle);
-            SovietUiStyle.TopLeft((RectTransform)_toggle.transform, 40f, 215f, 280f, 52f);
-            _toggleHint = SovietUiStyle.CreateText("ToggleHint", card, string.Empty, 17, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_toggleHint, 11);
-            SovietUiStyle.TopLeft(_toggleHint.rectTransform, 340f, 215f, Inner - 300f, 52f);
+            _tank = SovietUiStyle.CreateHeading("Tank", card, string.Empty, 19, SovietUiStyle.Ember, TextAnchor.MiddleRight);
+            SovietUiStyle.FitText(_tank, 12);
+            SovietUiStyle.TopLeft(_tank.rectTransform, infoX + 98f, 64f, infoW - 98f, 30f);
 
-            var reserves = SovietUiStyle.CreateHeading("Reserves", card, "GASOLINE RESERVES", 20, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
-            SovietUiStyle.TopLeft(reserves.rectTransform, 40f, 280f, Inner, 28f);
-            _cans = SovietUiStyle.CreateScrollArea("Cans", card, 40f, 312f, Inner, 4f * RowHeight + 21f, 3f);
+            _tankBar = SovietUiStyle.CreateProgressBar("TankBar", card, BarStyle.Generator);
+            SovietUiStyle.TopLeft(_tankBar, infoX, 102f, infoW, 22f);
 
-            var costs = SovietUiStyle.CreateHeading("Costs", card, "POWERED ACTION COSTS", 20, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
-            SovietUiStyle.TopLeft(costs.rectTransform, 40f, 570f, 460f, 28f);
-            _costNote = SovietUiStyle.CreateText("CostNote", card, string.Empty, 16, SovietUiStyle.MossBright, TextAnchor.MiddleRight, FontStyle.Bold);
-            SovietUiStyle.FitText(_costNote, 11);
-            SovietUiStyle.TopLeft(_costNote.rectTransform, 500f, 570f, Inner - 460f, 28f);
-            float cell = (Inner - 12f) * 0.5f;
+            var idle = SovietUiStyle.CreateText("Idle", card, "0 IDLE DRAIN \u2014 FUEL IS SPENT ONLY ON POWERED ACTIONS", 11, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(idle, 9);
+            SovietUiStyle.TopLeft(idle.rectTransform, infoX, 126f, infoW, 18f);
+
+            _toggle = SovietUiStyle.CreateButton("Toggle", card, "TURN ON", 14, SovietUiStyle.Moss, SovietUiStyle.Bone, Toggle);
+            SovietUiStyle.TopLeft((RectTransform)_toggle.transform, infoX, 148f, 180f, 40f);
+            _toggleHint = SovietUiStyle.CreateText("ToggleHint", card, string.Empty, 12, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_toggleHint, 10);
+            SovietUiStyle.TopLeft(_toggleHint.rectTransform, infoX + 194f, 148f, infoW - 194f, 40f);
+
+            // Gasoline reserves scroll list with real Darkwood item icons.
+            var reserves = SovietUiStyle.CreateHeading("Reserves", card, "GASOLINE RESERVES", 14, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
+            SovietUiStyle.TopLeft(reserves.rectTransform, 24f, 208f, Inner, 24f);
+            _cans = SovietUiStyle.CreateScrollArea("Cans", card, 24f, 236f, Inner, 232f, 3f);
+
+            // Powered action costs 2-column table.
+            var costs = SovietUiStyle.CreateHeading("Costs", card, "POWERED ACTION COSTS", 14, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
+            SovietUiStyle.TopLeft(costs.rectTransform, 24f, 480f, 460f, 24f);
+            _costNote = SovietUiStyle.CreateText("CostNote", card, string.Empty, 12, SovietUiStyle.MossBright, TextAnchor.MiddleRight, FontStyle.Bold);
+            SovietUiStyle.FitText(_costNote, 10);
+            SovietUiStyle.TopLeft(_costNote.rectTransform, 484f, 480f, 352f, 24f);
+
+            float cell = (Inner - 10f) * 0.5f;
             for (int i = 0; i < CostNames.Length; i++)
             {
                 var plate = SovietUiStyle.CreatePanel("Cost", card, SovietUiStyle.RowTint, false);
-                SovietUiStyle.TopLeft(plate.rectTransform, 40f + i % 2 * (cell + 12f), 602f + i / 2 * 34f, cell, 31f);
-                var name = SovietUiStyle.CreateText("Name", plate.transform, CostNames[i], 16, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
-                SovietUiStyle.FitText(name, 11);
-                SovietUiStyle.TopLeft(name.rectTransform, 12f, 2f, 220f, 27f);
-                _costs[i] = SovietUiStyle.CreateText("Fuel", plate.transform, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.MiddleRight, FontStyle.Bold);
-                SovietUiStyle.FitText(_costs[i], 11);
-                SovietUiStyle.TopLeft(_costs[i].rectTransform, 236f, 2f, cell - 248f, 27f);
+                SovietUiStyle.TopLeft(plate.rectTransform, 24f + (i % 2) * (cell + 10f), 510f + (i / 2) * 31f, cell, 28f);
+                SovietUiStyle.CreateFrame("Rule", plate.transform, SovietUiStyle.Rgb(0x28, 0x28, 0x2A));
+                var name = SovietUiStyle.CreateText("Name", plate.transform, CostNames[i], 12, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
+                SovietUiStyle.FitText(name, 9);
+                SovietUiStyle.TopLeft(name.rectTransform, 10f, 2f, 200f, 24f);
+                _costs[i] = SovietUiStyle.CreateText("Fuel", plate.transform, string.Empty, 12, SovietUiStyle.Bone, TextAnchor.MiddleRight, FontStyle.Bold);
+                SovietUiStyle.FitText(_costs[i], 9);
+                SovietUiStyle.TopLeft(_costs[i].rectTransform, 214f, 2f, cell - 224f, 24f);
             }
 
-            _feedback = new HideoutFeedback(card, "Generator", 40f, 716f, Inner, 46f);
+            _feedback = new HideoutFeedback(card, "Generator", 24f, 688f, Inner, 42f);
             _root.SetActive(false);
         }
 
@@ -123,11 +138,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _cans.anchoredPosition = Vector2.zero;
                 _root.SetActive(true);
             }
+            _portrait.ShowPortrait(PortraitPath);
             Refresh(true);
         }
 
         internal void Hide()
         {
+            _portrait.StopPortrait();
             _root.SetActive(false);
         }
 
@@ -137,7 +154,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 Refresh(true);
         }
 
-        /// <summary>Follows fuel and cans that change without this panel.</summary>
         internal void Tick()
         {
             if (!IsVisible || Time.unscaledTime < _nextPoll)
@@ -148,13 +164,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             catch (Exception ex)
             {
-                _nextPoll = Time.unscaledTime + 2f; // do not flood the log every frame
+                _nextPoll = Time.unscaledTime + 2f;
                 _feedback.Set("GENERATOR UNAVAILABLE", false);
                 PluginServices.Diagnostics?.LogError("[Generator] Refresh failed: " + ex);
             }
         }
-
-        // ---- contents --------------------------------------------------------------------
 
         private void Refresh(bool force)
         {
@@ -162,7 +176,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var profile = PluginServices.Coordinator?.CurrentProfile;
             var cans = OwnedCans();
 
-            // Rebuilding destroys the button under the pointer, so polling only does it when something changed.
             string signature = Signature(profile, cans);
             if (!force && signature == _shown)
                 return;
@@ -204,7 +217,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             int fuel = HideoutPower.Fuel(profile);
             int max = HideoutPower.MaxFuel(profile);
             _badge.color = on ? SovietUiStyle.Moss : SovietUiStyle.EmberDeep;
-            _badgeRule.color = SovietUiStyle.Alpha(on ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright, 0.7f);
+            _badgeRule.color = SovietUiStyle.Alpha(on ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright, 0.75f);
             _badgeText.text = on ? "ON" : "OFF";
             _badgeText.color = on ? SovietUiStyle.MossBright : SovietUiStyle.Ember;
             _tank.text = fuel + " / " + max + " FUEL";
@@ -218,7 +231,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 refusal = "TANK EMPTY \u2014 POUR GASOLINE FIRST";
             else
                 refusal = HideoutPower.Refusal(PluginServices.HideoutActions?.QuoteToggleGenerator(profile, !on));
-            SovietUiStyle.SetButtonLabel(_toggle, on ? "[TURN OFF]" : "[TURN ON]");
+            SovietUiStyle.SetButtonLabel(_toggle, on ? "TURN OFF" : "TURN ON");
             SovietUiStyle.SetButtonFill(_toggle, on ? SovietUiStyle.Blood : SovietUiStyle.Moss);
             _toggle.interactable = refusal == null;
             _toggleHint.text = refusal ?? (on ? "RADIO, MED STATION, OVEN AND WORKBENCH HAVE POWER" : "POWERED ACTIONS NEED THE GENERATOR RUNNING");
@@ -244,7 +257,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (cans.Count == 0 || profile == null)
             {
                 var empty = SovietUiStyle.CreateRow(_cans, RowHeight, Color.clear);
-                AddText(empty, "\u2014 NO GASOLINE IN STASH, BACKPACK OR HOTBAR \u2014", 18, SovietUiStyle.Ash, 12f, 14f, 760f, 28f);
+                AddText(empty, "\u2014 NO GASOLINE IN STASH, BACKPACK OR HOTBAR \u2014", 13, SovietUiStyle.Ash, 12f, 12f, 760f, 28f);
                 return;
             }
 
@@ -255,7 +268,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             catch (InvalidOperationException ex)
             {
-                // Without the live contents the cans are listed, but none can be poured.
                 PluginServices.Diagnostics?.LogWarning("[Generator] Can contents are unavailable: " + ex.Message);
             }
             foreach (var can in cans)
@@ -286,21 +298,20 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 detail = HideoutPower.Refusal(quote) ?? "EMPTY";
 
             var row = SovietUiStyle.CreateRow(_cans, RowHeight, SovietUiStyle.RowTint);
+            SovietUiStyle.CreateItemSlot(row, can.TypeId, 8f, 6f, 40f);
             string title = ItemText.Name(can.TypeId).ToUpperInvariant() + (can.Amount > 1 ? " x" + can.Amount : string.Empty)
                 + (item != null ? ItemText.Condition(item) : string.Empty) + "  \u2014  " + (can.ContainerKind ?? string.Empty).ToUpperInvariant();
-            AddText(row, title, 18, allowed ? SovietUiStyle.Bone : SovietUiStyle.Ash, 12f, 5f, 590f, 24f);
-            AddText(row, detail, 16, allowed ? SovietUiStyle.MossBright : full ? SovietUiStyle.Ember : SovietUiStyle.BloodBright, 12f, 30f, 590f, 22f);
-            var pour = SovietUiStyle.CreateButton("Pour", row, "[POUR]", 18, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => Pour(can));
-            SovietUiStyle.TopLeft((RectTransform)pour.transform, 620f, 8f, 154f, 40f);
+            AddText(row, title, 13, allowed ? SovietUiStyle.Bone : SovietUiStyle.Ash, 56f, 5f, 594f, 22f);
+            AddText(row, detail, 12, allowed ? SovietUiStyle.MossBright : full ? SovietUiStyle.Ember : SovietUiStyle.BloodBright, 56f, 27f, 594f, 20f);
+            var pour = SovietUiStyle.CreateButton("Pour", row, "POUR", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => Pour(can));
+            SovietUiStyle.TopLeft((RectTransform)pour.transform, 668f, 9f, 120f, 34f);
             pour.interactable = allowed;
         }
 
-        /// <summary>What stays in the can after pouring, and why anything stays at all.</summary>
         private static string Remainder(CampaignProfile profile, SerializedItem item, HideoutActionQuote quote)
         {
             var entry = PluginServices.Catalog?.FindItem(item.TypeId);
             float nominal = entry != null && entry.NominalDurability > 0f ? entry.NominalDurability : 100f;
-            // A negative durability means an untouched, full can.
             float before = item.Durability >= 0f ? item.Durability : nominal;
             float poured = 0f;
             if (quote.MaterialDeltas != null)
@@ -325,11 +336,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private static void AddText(RectTransform row, string content, int size, Color color, float x, float y, float width, float height)
         {
             var text = SovietUiStyle.CreateText("Text", row, content, size, color, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(text, 11);
+            SovietUiStyle.FitText(text, 9);
             SovietUiStyle.TopLeft(text.rectTransform, x, y, width, height);
         }
-
-        // ---- actions ---------------------------------------------------------------------
 
         private void Toggle()
         {
@@ -348,7 +357,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
     /// <summary>Generator readouts shared by every surface that spends fuel. Safe before the services are composed.</summary>
     internal static class HideoutPower
     {
-        // Before perks.
         internal const int RadioCost = 8;
         internal const int Tier2CraftCost = 3;
         internal const int Tier3CraftCost = 6;
@@ -390,13 +398,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return modifiers ?? HideoutPerkModifiers.Default;
         }
 
-        /// <summary>Short reason why an action has no power, or null when it has.</summary>
         internal static string PowerRefusal(CampaignProfile profile, int cost)
         {
             return !IsOn(profile) ? "GEN OFF" : Fuel(profile) < cost ? "LOW FUEL" : null;
         }
 
-        /// <summary>Why the service refuses, or null when it allows the action or has no opinion.</summary>
         internal static string Refusal(HideoutActionQuote quote)
         {
             if (quote == null || quote.Allowed)
@@ -406,14 +412,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal static UButton CreateCloseButton(RectTransform card, Action onClose)
         {
-            var hint = SovietUiStyle.CreateText("CloseHint", card, "ESC", 15, SovietUiStyle.Ash, TextAnchor.MiddleRight, FontStyle.Bold);
-            SovietUiStyle.Anchor(hint.rectTransform, new Vector2(1f, 1f), new Vector2(-104f, -32f), new Vector2(60f, 40f));
-            var close = SovietUiStyle.CreateButton("Close", card, "[X]", 20, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, onClose);
-            SovietUiStyle.Anchor((RectTransform)close.transform, new Vector2(1f, 1f), new Vector2(-40f, -32f), new Vector2(54f, 40f));
+            var hint = SovietUiStyle.CreateText("CloseHint", card, "ESC", 11, SovietUiStyle.Ash, TextAnchor.MiddleRight, FontStyle.Bold);
+            SovietUiStyle.AddOutline(hint);
+            SovietUiStyle.Anchor(hint.rectTransform, new Vector2(1f, 1f), new Vector2(-64f, -10f), new Vector2(44f, 34f));
+            var close = SovietUiStyle.CreateButton("Close", card, "\u00d7", 18, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, onClose);
+            SovietUiStyle.Anchor((RectTransform)close.transform, new Vector2(1f, 1f), new Vector2(-20f, -10f), new Vector2(36f, 34f));
             return close;
         }
 
-        /// <summary>Moves the gamepad selection only when a rebuild took away or disabled what it was on.</summary>
         internal static void KeepPadSelection(GameObject fallback)
         {
             var events = EventSystem.current;
@@ -440,8 +446,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _banner = SovietUiStyle.CreatePanel("Feedback", parent, SovietUiStyle.Moss, false);
             SovietUiStyle.TopLeft(_banner.rectTransform, x, y, width, height);
             _rule = SovietUiStyle.CreateFrame("Rule", _banner.transform, SovietUiStyle.MossBright);
-            _text = SovietUiStyle.CreateText("Text", _banner.transform, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_text, 11);
+            _text = SovietUiStyle.CreateText("Text", _banner.transform, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.AddOutline(_text);
+            SovietUiStyle.FitText(_text, 10);
             SovietUiStyle.Stretch(_text.rectTransform, 12f, 2f, 12f, 2f);
             Clear();
         }
@@ -455,15 +462,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             _text.text = text;
             _banner.color = ok ? SovietUiStyle.Moss : SovietUiStyle.Blood;
-            _rule.color = SovietUiStyle.Alpha(ok ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright, 0.7f);
+            _rule.color = SovietUiStyle.Alpha(ok ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright, 0.72f);
             _banner.gameObject.SetActive(true);
         }
 
-        /// <summary>
-        /// Requests return nothing, so success is read from the campaign: <paramref name="probe"/> has to change.
-        /// <paramref name="success"/> receives the difference.
-        /// </summary>
         internal void Run(Action<IRaidCoordinator> request, Func<CampaignProfile, int> probe, Func<int, string> success, string refused, Action refresh)
+        {
+            Run(request, probe, success, refused, refresh, null);
+        }
+
+        internal void Run(Action<IRaidCoordinator> request, Func<CampaignProfile, int> probe, Func<int, string> success, string refused, Action refresh, Action onSuccessSound)
         {
             var coordinator = PluginServices.Coordinator;
             if (coordinator == null)
@@ -474,6 +482,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 request(coordinator);
                 int change = probe(coordinator.CurrentProfile) - before;
                 string error = coordinator.LastError;
+                if (change != 0 && onSuccessSound != null)
+                    onSuccessSound();
                 Set(change != 0 ? success(change) : string.IsNullOrEmpty(error) ? refused : error.ToUpperInvariant(), change != 0);
                 refresh();
             }

@@ -8,13 +8,12 @@ using UButton = UnityEngine.UI.Button;
 
 namespace DarkwoodExtraction.Plugin.Presentation
 {
-    /// <summary>Dossier card docked on the native title screen.</summary>
+    /// <summary>Borderless floating menu buttons styled directly after Darkwood's native title screen.</summary>
     internal sealed class ExtractionMainMenuOverlay
     {
         private readonly GameObject _root;
         private readonly UButton _enter;
         private readonly UButton _settings;
-        private readonly Text _stamp;
         private readonly Text _note;
         private bool _requested;
         private bool _saveIsolationOk;
@@ -24,36 +23,38 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal ExtractionMainMenuOverlay(Transform parent)
         {
-            var size = new Vector2(520f, 640f);
-            var card = SovietUiStyle.CreateDocumentCard("MainMenuDossier", parent, size, "EXTRACTION", "");
-            SovietUiStyle.Anchor(card, new Vector2(0f, 0.5f), new Vector2(70f, 0f), size);
-            _root = card.gameObject;
+            var root = SovietUiStyle.NewRect("MainMenuOverlay", parent);
+            SovietUiStyle.Stretch(root, 0f, 0f, 0f, 0f);
+            _root = root.gameObject;
 
-            var lead = SovietUiStyle.CreateText("Lead", card,
-                "Go out before dusk.\nBring back what you can.\nLose everything if you die.", 18, SovietUiStyle.Ash, TextAnchor.UpperLeft, FontStyle.Normal);
-            SovietUiStyle.TopLeft(lead.rectTransform, 40f, 98f, 440f, 80f);
+            // Floating centered column right below Darkwood's native logo — no card, no borders.
+            var column = SovietUiStyle.NewRect("Buttons", root);
+            SovietUiStyle.Anchor(column, new Vector2(0.5f, 0.5f), new Vector2(0f, -34f), new Vector2(460f, 210f));
 
-            _enter = SovietUiStyle.CreateButton("Extraction", card, "EXTRACTION MODE", 28, SovietUiStyle.Blood, SovietUiStyle.Bone, OnEnter);
-            SovietUiStyle.TopLeft((RectTransform)_enter.transform, 40f, 192f, 440f, 74f);
-            _settings = SovietUiStyle.CreateButton("Settings", card, "SETTINGS", 22, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OnSettings);
-            SovietUiStyle.TopLeft((RectTransform)_settings.transform, 40f, 282f, 440f, 54f);
-            var quit = SovietUiStyle.CreateButton("Quit", card, "QUIT", 22, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => Core.quitGame());
-            SovietUiStyle.TopLeft((RectTransform)quit.transform, 40f, 350f, 440f, 54f);
-            foreach (var button in new[] { _enter, _settings, quit })
-                button.transform.Find("Label").GetComponent<Text>().font = SovietUiStyle.DisplayFont;
+            _enter = SovietUiStyle.CreateTitleMenuButton("Extraction", column, "EXTRACTION", 42, OnEnter);
+            SovietUiStyle.TopLeft((RectTransform)_enter.transform, 0f, 0f, 460f, 58f);
 
-            _stamp = SovietUiStyle.CreateStamp("Stamp", card, "READY", 24, SovietUiStyle.MossBright, new Vector2(300f, 54f), -4f);
-            SovietUiStyle.Anchor((RectTransform)_stamp.transform.parent, new Vector2(0.5f, 1f), new Vector2(0f, -424f), new Vector2(300f, 54f));
+            _settings = SovietUiStyle.CreateTitleMenuButton("Settings", column, "OPTIONS", 30, OnSettings);
+            SovietUiStyle.TopLeft((RectTransform)_settings.transform, 0f, 72f, 460f, 46f);
 
-            _note = SovietUiStyle.CreateText("Note", card, string.Empty, 16, SovietUiStyle.BloodBright, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_note, 12);
-            SovietUiStyle.TopLeft(_note.rectTransform, 40f, 494f, 440f, 64f);
+            var quit = SovietUiStyle.CreateTitleMenuButton("Quit", column, "EXIT", 30, () => Core.quitGame());
+            SovietUiStyle.TopLeft((RectTransform)quit.transform, 0f, 128f, 460f, 46f);
 
-            SovietUiStyle.CreateDivider(card, 40f, 564f, 440f, 1f, SovietUiStyle.BorderMid);
-            var footer = SovietUiStyle.CreateText("Footer", card,
-                "SEPARATE SAVE: 1_4Save_Extraction — Disable mod for vanilla game", 14, SovietUiStyle.Ash, TextAnchor.UpperLeft, FontStyle.Normal);
-            SovietUiStyle.FitText(footer, 11);
-            SovietUiStyle.TopLeft(footer.rectTransform, 40f, 572f, 440f, 40f);
+            // Minimal bottom status strip.
+            var statusArea = SovietUiStyle.NewRect("StatusArea", root);
+            SovietUiStyle.Anchor(statusArea, new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(960f, 52f));
+
+            _note = SovietUiStyle.CreateText("Note", statusArea, string.Empty, 13, SovietUiStyle.BloodBright, TextAnchor.MiddleCenter, FontStyle.Bold);
+            SovietUiStyle.AddOutline(_note);
+            SovietUiStyle.FitText(_note, 10);
+            SovietUiStyle.TopLeft(_note.rectTransform, 0f, 0f, 960f, 26f);
+
+            var footer = SovietUiStyle.CreateText("Footer", statusArea,
+                "Extraction Save: 1_4Save_Extraction  \u2022  Disable plugin for vanilla game", 11, SovietUiStyle.Rgb(0x86, 0x86, 0x82), TextAnchor.MiddleCenter, FontStyle.Normal);
+            SovietUiStyle.AddOutline(footer);
+            SovietUiStyle.FitText(footer, 9);
+            SovietUiStyle.TopLeft(footer.rectTransform, 0f, 26f, 960f, 22f);
+
             _root.SetActive(false);
         }
 
@@ -62,12 +63,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _requested = true;
             _saveIsolationOk = saveIsolationOk;
             _enterClickedAt = -100f;
-            // Null keeps whatever the coordinator last reported.
             if (statusNote != null)
+            {
+                _note.color = SovietUiStyle.Rgb(0xD0, 0x30, 0x30);
                 _note.text = statusNote;
-            SovietUiStyle.SetStamp(_stamp, saveIsolationOk ? "READY" : "SAVE NOT ISOLATED", saveIsolationOk ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright);
+            }
             if (!saveIsolationOk && _note.text.Length == 0)
+            {
+                _note.color = SovietUiStyle.Rgb(0xD0, 0x30, 0x30);
                 _note.text = "LOCKED TO PROTECT YOUR VANILLA SAVE.";
+            }
             Tick(false);
         }
 
@@ -99,7 +104,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             else if (_nativeButtonsHidden && menu != null)
             {
-                // The pause menu is this same object and needs its buttons back.
                 SetNativeButtons(menu, true);
             }
         }
@@ -115,8 +119,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _titlePageShielded = false;
                 return;
             }
-            // The pause menu is the same object during a run and must keep its page.
-            // Exception: crash-recovery RaidSummary opens on the Darkwood title scene and must shield native Options/Quit.
             bool recoverySummaryOnTitle = string.Equals(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name, "Darkwood", StringComparison.OrdinalIgnoreCase)
                 && PluginServices.Coordinator != null
                 && PluginServices.Coordinator.Phase == SessionPhase.RaidSummary;
@@ -167,7 +169,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 && (Controller.Instance == null || !Controller.Instance.inCredits);
         }
 
-        /// <summary>Stops pad presses from also reaching the hidden native buttons.</summary>
         private void TakeOverPad()
         {
             if (!UiInput.ControllerMode)
@@ -189,6 +190,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _nativeButtonsHidden = !active;
             Toggle(menu.playBtn, active && !IsPauseMenu(menu));
             Toggle(menu.optionsBtn, active);
+            Toggle(menu.creditsBtn, active && !IsPauseMenu(menu));
             Toggle(menu.quitBtn, active);
         }
 
@@ -203,20 +205,26 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var coordinator = PluginServices.Coordinator;
             if (!_saveIsolationOk || !PluginServices.SaveIsolationVerified || coordinator == null)
             {
+                _note.color = SovietUiStyle.Rgb(0xD0, 0x30, 0x30);
                 _note.text = "EXTRACTION IS NOT READY. SEE THE BEPINEX LOG.";
                 return;
             }
             _enterClickedAt = Time.unscaledTime;
             _enter.interactable = false;
+            _note.color = SovietUiStyle.Bone;
             _note.text = "ENTERING HIDEOUT...";
             try
             {
                 coordinator.EnterExtractionMode();
                 if (!string.IsNullOrEmpty(coordinator.LastError))
+                {
+                    _note.color = SovietUiStyle.Rgb(0xD0, 0x30, 0x30);
                     _note.text = coordinator.LastError;
+                }
             }
             catch (Exception ex)
             {
+                _note.color = SovietUiStyle.Rgb(0xD0, 0x30, 0x30);
                 _note.text = "COULD NOT START: " + ex.Message;
                 PluginServices.Diagnostics?.LogError("[MainMenu] EnterExtractionMode failed: " + ex);
             }

@@ -4,38 +4,48 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using UButton = UnityEngine.UI.Button;
 using UObject = UnityEngine.Object;
+using UOutline = UnityEngine.UI.Outline;
 using UShadow = UnityEngine.UI.Shadow;
 
 namespace DarkwoodExtraction.Plugin.Presentation
 {
-    /// <summary>Shared look of every surface: bone ink on soot-stained wood and parchment, lit by a candle.</summary>
+    internal enum BarStyle
+    {
+        Neutral = 0,
+        Crimson = 1,
+        Generator = 2
+    }
+
+    /// <summary>Shared look of every surface: Darkwood obsidian concrete, dried oxblood crimson, and crisp Tahoma type.</summary>
     internal static class SovietUiStyle
     {
-        // Surfaces, darkest first.
-        internal static readonly Color SurfaceDeep = Rgb(0x0B, 0x0A, 0x08);
-        internal static readonly Color SurfaceCard = Rgb(0x14, 0x12, 0x0F);
-        internal static readonly Color SurfaceInset = Rgb(0x1C, 0x19, 0x15);
-        internal static readonly Color SurfaceRow = Rgb(0x25, 0x21, 0x1C);
-        internal static readonly Color BorderDim = Rgb(0x3D, 0x37, 0x2E);
-        internal static readonly Color BorderMid = Rgb(0x5F, 0x55, 0x46);
+        // Cold monochrome surfaces, darkest first.
+        internal static readonly Color SurfaceDeep = Rgb(0x09, 0x09, 0x0A);
+        internal static readonly Color SurfaceCard = Rgb(0x14, 0x14, 0x15);
+        internal static readonly Color SurfaceInset = Rgb(0x1C, 0x1C, 0x1E);
+        internal static readonly Color SurfaceRow = Rgb(0x25, 0x25, 0x27);
+        internal static readonly Color SurfaceHover = Rgb(0x35, 0x35, 0x38);
+        internal static readonly Color BorderDim = Rgb(0x06, 0x06, 0x06);
+        internal static readonly Color BorderMid = Rgb(0x3E, 0x3E, 0x40);
+        internal static readonly Color BorderLit = Rgb(0x6E, 0x6E, 0x6C);
 
-        // Inks. AshDim is for decoration only: it is too faint for anything the player has to read.
-        internal static readonly Color Bone = Rgb(0xD8, 0xCE, 0xBA);
-        internal static readonly Color Ash = Rgb(0x93, 0x89, 0x76);
-        internal static readonly Color AshDim = Rgb(0x66, 0x5E, 0x50);
+        // Inks.
+        internal static readonly Color Bone = Rgb(0xE4, 0xE4, 0xE0);
+        internal static readonly Color Ash = Rgb(0x96, 0x96, 0x92);
+        internal static readonly Color AshDim = Rgb(0x5E, 0x5E, 0x5B);
 
-        // Accents. The plain tone is a fill under bone text, the bright one is an ink.
-        internal static readonly Color Ember = Rgb(0xC7, 0x8E, 0x43);
-        internal static readonly Color EmberDeep = Rgb(0x4A, 0x35, 0x1D);
-        internal static readonly Color Blood = Rgb(0x6B, 0x1E, 0x17);
-        internal static readonly Color BloodBright = Rgb(0xCB, 0x4D, 0x3E);
-        internal static readonly Color Moss = Rgb(0x2C, 0x3A, 0x27);
-        internal static readonly Color MossBright = Rgb(0x88, 0xA6, 0x76);
+        // Accents (dried oxblood crimson, restrained warm ochre from help_01, desaturated sage).
+        internal static readonly Color Ember = Rgb(0xCC, 0xA3, 0x6A);
+        internal static readonly Color EmberDeep = Rgb(0x2A, 0x24, 0x1E);
+        internal static readonly Color Blood = Rgb(0x6E, 0x19, 0x19);
+        internal static readonly Color BloodBright = Rgb(0xC4, 0x2A, 0x2A);
+        internal static readonly Color Moss = Rgb(0x22, 0x2B, 0x20);
+        internal static readonly Color MossBright = Rgb(0x82, 0x99, 0x78);
 
         /// <summary>Tint of a list row lying in a scroll trough.</summary>
-        internal static readonly Color RowTint = Alpha(SurfaceRow, 0.6f);
+        internal static readonly Color RowTint = Alpha(SurfaceRow, 0.72f);
 
-        // Names of the former paper palette, kept for callers outside this folder.
+        // Names of the former palette, kept for callers outside this folder.
         internal static readonly Color Manila = Bone;
         internal static readonly Color Newsprint = Ash;
         internal static readonly Color Charcoal = SurfaceDeep;
@@ -47,12 +57,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal static readonly Color CrimsonBright = BloodBright;
         internal static readonly Color Amber = Ember;
 
+        internal const float HeaderHeight = 54f;
+
         private static Font _displayFont;
+        private static Font _headerFont;
         private static Font _documentFont;
         private static Sprite _paper;
         private static Sprite _grime;
         private static Sprite _frame;
         private static Sprite _stampFrame;
+        private static Sprite _fadeLeft;
         private static Sprite _map;
 
         internal static Color Rgb(byte r, byte g, byte b)
@@ -67,25 +81,36 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         // ---- resources -------------------------------------------------------------------
 
-        /// <summary>Titles, headings, stamps and the clock.</summary>
+        /// <summary>Condensed uppercase display face used only for floating Main Menu buttons.</summary>
         internal static Font DisplayFont
         {
             get
             {
                 return _displayFont != null
                     ? _displayFont
-                    : (_displayFont = LoadFont(24, "Palatino Linotype", "Georgia", "Cambria", "Times New Roman"));
+                    : (_displayFont = LoadFont(36, "Impact", "Haettenschweiler", "Arial Narrow", "Tahoma"));
             }
         }
 
-        /// <summary>Body text.</summary>
+        /// <summary>Crisp Tahoma face for headings, readouts, and the HUD clock.</summary>
+        internal static Font UiHeaderFont
+        {
+            get
+            {
+                return _headerFont != null
+                    ? _headerFont
+                    : (_headerFont = LoadFont(18, "Tahoma", "Segoe UI", "Arial"));
+            }
+        }
+
+        /// <summary>Crisp Tahoma body face matching Darkwood's native bitmap font.</summary>
         internal static Font DocumentFont
         {
             get
             {
                 return _documentFont != null
                     ? _documentFont
-                    : (_documentFont = LoadFont(20, "Georgia Pro Cond", "Constantia", "Georgia", "Cambria"));
+                    : (_documentFont = LoadFont(15, "Tahoma", "Segoe UI", "Arial"));
             }
         }
 
@@ -108,20 +133,26 @@ namespace DarkwoodExtraction.Plugin.Presentation
             get { return _paper != null ? _paper : (_paper = BuildPaper()); }
         }
 
-        /// <summary>Candlelight, fibres and corner soot, laid untinted over a finished card.</summary>
-        private static Sprite GrimeSprite
+        /// <summary>Cold obsidian corner vignette laid untinted over weathered stone slabs and portraits.</summary>
+        internal static Sprite GrimeSprite
         {
             get { return _grime != null ? _grime : (_grime = BuildGrime()); }
         }
 
         internal static Sprite FrameSprite
         {
-            get { return _frame != null ? _frame : (_frame = BuildFrame(64, 2, 0.12f)); }
+            get { return _frame != null ? _frame : (_frame = BuildFrame(32, 1)); }
         }
 
         internal static Sprite StampFrameSprite
         {
-            get { return _stampFrame != null ? _stampFrame : (_stampFrame = BuildFrame(48, 5, 0.38f)); }
+            get { return _stampFrame != null ? _stampFrame : (_stampFrame = BuildFrame(32, 1)); }
+        }
+
+        /// <summary>Horizontal fade-from-left backing matching Darkwood's info_popup_background.</summary>
+        internal static Sprite FadeLeftSprite
+        {
+            get { return _fadeLeft != null ? _fadeLeft : (_fadeLeft = BuildFadeLeft()); }
         }
 
         internal static Sprite MapSprite
@@ -147,13 +178,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return sprite;
         }
 
-        /// <summary>
-        /// Damp grain, multiplied by the Image tint so one texture serves every surface. Kept above 0.78, because the
-        /// tints are nearly black already.
-        /// </summary>
+        /// <summary>Desaturated fine weathered concrete grain for fallback dark slabs and buttons.</summary>
         private static Sprite BuildPaper()
         {
-            const int size = 512;
+            const int size = 256;
             var random = new System.Random(1986);
             var pixels = new Color32[size * size];
             for (int y = 0; y < size; y++)
@@ -162,33 +190,22 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 {
                     float u = x / (float)size;
                     float v = y / (float)size;
-                    float blotch = Mathf.PerlinNoise(u * 5f + 3.1f, v * 5f + 8.4f);
-                    // Long horizontal fibres, like planed wood.
-                    float fibre = Mathf.PerlinNoise(u * 9f + 1.7f, v * 120f);
-                    float value = 1f - (1f - blotch) * 0.09f - fibre * 0.08f - (float)random.NextDouble() * 0.04f;
-
-                    // Damp patches with a slightly darker rim.
-                    float damp = Mathf.PerlinNoise(u * 2.6f + 40f, v * 2.6f + 17f);
-                    if (damp > 0.6f)
-                        value -= damp < 0.625f ? 0.06f : 0.03f;
-
+                    float blotch = Mathf.PerlinNoise(u * 6f + 2.3f, v * 6f + 9.1f);
+                    float fine = Mathf.PerlinNoise(u * 28f + 1.4f, v * 28f + 5.7f);
+                    float speckle = (float)random.NextDouble() * 0.05f;
+                    float value = 1f - (1f - blotch) * 0.10f - fine * 0.06f - speckle;
                     float bruise = Vignette(u, v);
-                    value = Mathf.Clamp(value - bruise * 0.2f, 0.78f, 1f);
-                    // Bruised corners lose their warmth, the middle keeps it.
-                    pixels[y * size + x] = new Color(value, value * (0.985f - bruise * 0.02f), value * (0.955f + bruise * 0.03f), 1f);
+                    value = Mathf.Clamp(value - bruise * 0.14f, 0.76f, 1f);
+                    pixels[y * size + x] = new Color(value, value, value * 0.99f, 1f);
                 }
             }
             return ToSprite(new Texture2D(size, size, TextureFormat.RGBA32, false), pixels, 0f);
         }
 
-        /// <summary>
-        /// Multiplying cannot make grain visible on a nearly black card, so this one is blended on top: faint warm
-        /// light and fibres in the middle, soot in the corners.
-        /// </summary>
+        /// <summary>Cold obsidian edge vignette with zero warm glow.</summary>
         private static Sprite BuildGrime()
         {
-            const int size = 256;
-            var random = new System.Random(7);
+            const int size = 128;
             var pixels = new Color32[size * size];
             for (int y = 0; y < size; y++)
             {
@@ -196,18 +213,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 {
                     float u = x / (float)size;
                     float v = y / (float)size;
-                    float distance = Vector2.Distance(new Vector2(u, v), new Vector2(0.42f, 0.86f));
-                    float glow = 0.045f * Mathf.Clamp01(1f - distance / 0.75f);
-                    float fibre = 0.035f * Mathf.PerlinNoise(u * 7f, v * 70f) * Mathf.PerlinNoise(u * 4f + 9f, v * 4f + 2f)
-                        + 0.012f * (float)random.NextDouble();
-                    float light = glow + fibre;
-                    float soot = 0.55f * Vignette(u, v) * (0.6f + 0.4f * Mathf.PerlinNoise(u * 8f + 5f, v * 8f + 5f));
-
-                    // Soot over light over nothing.
-                    float alpha = soot + light * (1f - soot);
-                    var ink = Color.Lerp(Bone, Ember, glow / Mathf.Max(0.0001f, light));
-                    float lit = light * (1f - soot) / Mathf.Max(0.0001f, alpha);
-                    pixels[y * size + x] = new Color(ink.r * lit, ink.g * lit, ink.b * lit, alpha);
+                    float soot = 0.50f * Vignette(u, v) * (0.72f + 0.28f * Mathf.PerlinNoise(u * 7f + 3f, v * 7f + 5f));
+                    pixels[y * size + x] = new Color(0.02f, 0.02f, 0.024f, Mathf.Clamp01(soot));
                 }
             }
             return ToSprite(new Texture2D(size, size, TextureFormat.RGBA32, false), pixels, 0f);
@@ -218,45 +225,52 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             float x = u * 2f - 1f;
             float y = v * 2f - 1f;
-            float distance = (x * x * x * x + y * y * y * y) * 0.5f;
-            return Mathf.Clamp01(distance);
+            return Mathf.Clamp01((x * x * x * x + y * y * y * y) * 0.5f);
         }
 
-        /// <summary>Hollow sliced border; wear thins it out, as on a worn rule or a rubber stamp.</summary>
-        private static Sprite BuildFrame(int size, int thickness, float wear)
+        /// <summary>Clean crisp hollow sliced border.</summary>
+        private static Sprite BuildFrame(int size, int thickness)
         {
-            var random = new System.Random(size);
             var pixels = new Color32[size * size];
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
                 {
                     int edge = Mathf.Min(Mathf.Min(x, size - 1 - x), Mathf.Min(y, size - 1 - y));
-                    float alpha = 0f;
-                    if (edge < thickness)
-                    {
-                        // The border is stretched along its length, so a soft change here reads as uneven pressure.
-                        alpha = Mathf.Lerp(0.7f, 1f, Mathf.PerlinNoise(x * 0.19f + 3f, y * 0.19f + 7f));
-                        if (random.NextDouble() < wear)
-                            alpha *= 0.45f;
-                    }
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+                    byte a = edge < thickness ? (byte)255 : (byte)0;
+                    pixels[y * size + x] = new Color32(255, 255, 255, a);
                 }
             }
-            return ToSprite(new Texture2D(size, size, TextureFormat.RGBA32, false), pixels, thickness + 3f);
+            return ToSprite(new Texture2D(size, size, TextureFormat.RGBA32, false), pixels, thickness + 2f);
         }
 
-        /// <summary>Hand-drawn forest chart, used in the briefing and as the prop by the exit door.</summary>
+        private static Sprite BuildFadeLeft()
+        {
+            const int width = 64;
+            const int height = 8;
+            var pixels = new Color32[width * height];
+            for (int x = 0; x < width; x++)
+            {
+                float u = x / (float)(width - 1);
+                float alpha = Mathf.Clamp01(u / 0.25f) * 0.90f;
+                var c = new Color(0.05f, 0.05f, 0.055f, alpha);
+                for (int y = 0; y < height; y++)
+                    pixels[y * width + x] = c;
+            }
+            return ToSprite(new Texture2D(width, height, TextureFormat.RGBA32, false), pixels, 0f);
+        }
+
+        /// <summary>Dark charcoal monochrome forest chart with crimson radio marks, also used on the hideout prop.</summary>
         private static Sprite BuildMap()
         {
             const int size = 256;
             var random = new System.Random(41);
             var pixels = new Color32[size * size];
-            Color parchment = Rgb(0x23, 0x1E, 0x18);
-            Color forest = Rgb(0x33, 0x3C, 0x29);
-            Color contour = Color.Lerp(forest, Ash, 0.28f);
-            Color road = Color.Lerp(parchment, Ash, 0.6f);
-            Color blood = Color.Lerp(Blood, BloodBright, 0.55f);
+            Color baseDark = Rgb(0x16, 0x16, 0x17);
+            Color forest = Rgb(0x23, 0x24, 0x23);
+            Color contour = Color.Lerp(forest, Ash, 0.22f);
+            Color road = Color.Lerp(baseDark, Ash, 0.48f);
+            Color mark = BloodBright;
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
@@ -264,9 +278,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     float u = x / (float)size;
                     float v = y / (float)size;
                     float height = Mathf.PerlinNoise(u * 4.2f + 11f, v * 4.2f + 2f);
-                    var color = Color.Lerp(parchment, forest, Mathf.Clamp01((height - 0.44f) / 0.1f));
+                    var color = Color.Lerp(baseDark, forest, Mathf.Clamp01((height - 0.44f) / 0.1f));
 
-                    // Charcoal hatching for the deep woods.
                     if (height > 0.6f && Mathf.Repeat(x + y * 0.5f, 6f) < 1f)
                         color = Color.Lerp(color, SurfaceDeep, 0.45f);
                     if (Mathf.Repeat(height * 11f, 1f) < 0.09f)
@@ -276,22 +289,25 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     if (Mathf.Abs(v - (0.42f + wobble + 0.12f * Mathf.Sin(u * 7f))) < 0.008f)
                         color = road;
 
-                    // Four sectors.
                     if (Mathf.Abs(x - size / 2) < 1 || Mathf.Abs(y - size / 2) < 1)
-                        color = Color.Lerp(color, Ash, 0.35f);
+                        color = Color.Lerp(color, Ash, 0.28f);
 
-                    // Two radio posts, ringed in something that dried brown.
                     if (IsRing(u, v, 0.24f, 0.76f) || IsRing(u, v, 0.77f, 0.27f))
-                        color = blood;
+                        color = mark;
 
                     float shade = (1f - (float)random.NextDouble() * 0.12f) * (1f - 0.45f * Vignette(u, v));
                     shade *= 0.88f + 0.24f * Mathf.PerlinNoise(u * 6f + 20f, v * 6f + 31f);
 
                     int edge = Mathf.Min(Mathf.Min(x, size - 1 - x), Mathf.Min(y, size - 1 - y));
-                    if (edge < 3 || edge == 7)
+                    if (edge < 2)
+                    {
+                        color = BorderDim;
+                        shade = 1f;
+                    }
+                    else if (edge == 2)
                     {
                         color = BorderMid;
-                        shade = Mathf.Max(shade, 0.8f);
+                        shade = 1f;
                     }
                     pixels[y * size + x] = new Color(color.r * shade, color.g * shade, color.b * shade, 1f);
                 }
@@ -348,7 +364,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             for (int i = parent.childCount - 1; i >= 0; i--)
             {
                 var child = parent.GetChild(i).gameObject;
-                // Destroy is deferred; hiding first keeps old rows out of this frame's layout.
                 child.SetActive(false);
                 UObject.Destroy(child);
             }
@@ -392,7 +407,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             EnsureInputModule(go.AddComponent<EventSystem>());
         }
 
-        /// <summary>An event system without an enabled input module silently ignores every click.</summary>
         private static void EnsureInputModule(EventSystem system)
         {
             foreach (var existing in system.GetComponents<BaseInputModule>())
@@ -429,52 +443,61 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return image;
         }
 
-        /// <summary>Smoked card on a soot shadow, with a double rule and form header.</summary>
+        /// <summary>Darkwood weathered concrete panel with crisp 1px outer black edge and compact header bar.</summary>
         internal static RectTransform CreateDocumentCard(string name, Transform parent, Vector2 size, string title, string formNumber)
         {
             var root = NewRect(name, parent);
             Anchor(root, new Vector2(0.5f, 0.5f), Vector2.zero, size);
 
-            var backing = CreatePanel("Backing", root, Alpha(SurfaceDeep, 0.94f), true);
-            Stretch(backing.rectTransform, -10f, -10f, -14f, -16f);
-            CreateFrame("BackingRule", backing.transform, BorderDim);
+            var shadow = CreatePanel("Backing", root, Alpha(Color.black, 0.85f), true);
+            Stretch(shadow.rectTransform, -5f, -5f, -7f, -7f);
 
-            var paper = CreatePanel("Paper", root, SurfaceCard, true);
-            paper.sprite = PaperSprite;
-            Stretch(paper.rectTransform, 0f, 0f, 0f, 0f);
+            var nativeBg = DarkwoodAssetBridge.PanelBackground;
+            var slab = CreatePanel("Paper", root, nativeBg != null ? new Color(0.86f, 0.86f, 0.86f, 0.98f) : SurfaceCard, true);
+            slab.sprite = nativeBg != null ? nativeBg : PaperSprite;
+            Stretch(slab.rectTransform, 0f, 0f, 0f, 0f);
+
             var grime = CreatePanel("Grime", root, Color.white, false);
             grime.sprite = GrimeSprite;
             Stretch(grime.rectTransform, 0f, 0f, 0f, 0f);
 
-            var outer = CreateFrame("OuterRule", root, BorderMid);
-            Stretch(outer.rectTransform, 14f, 14f, 14f, 14f);
-            var inner = CreateFrame("InnerRule", root, BorderDim);
-            Stretch(inner.rectTransform, 20f, 20f, 20f, 20f);
+            // Compact 54px top header strip matching Darkwood's itemPopup_upperBar.
+            var headerSprite = DarkwoodAssetBridge.HeaderBar;
+            var header = CreatePanel("Header", root, headerSprite != null ? new Color(0.92f, 0.92f, 0.92f, 0.98f) : Rgb(0x0C, 0x0C, 0x0D), false);
+            TopLeft(header.rectTransform, 0f, 0f, size.x, HeaderHeight);
+            if (headerSprite != null)
+            {
+                header.sprite = headerSprite;
+                header.type = headerSprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+            }
 
-            // A narrow card only carries a short form tag, so its title may come closer.
-            var heading = CreateHeading("Title", root, title, 34, Bone, TextAnchor.MiddleLeft);
-            TopLeft(heading.rectTransform, 40f, 27f, size.x - (size.x < 600f ? 240f : 310f), 50f);
-            FitText(heading, 18);
-            var form = CreateText("Form", root, formNumber, 15, AshDim, TextAnchor.UpperRight, FontStyle.Normal);
-            Anchor(form.rectTransform, new Vector2(1f, 1f), new Vector2(-40f, -34f), new Vector2(210f, 42f));
+            var heading = CreateHeading("Title", root, title, 19, Bone, TextAnchor.MiddleLeft);
+            float titleWidth = size.x - (size.x < 600f ? 210f : 270f);
+            TopLeft(heading.rectTransform, 24f, 7f, titleWidth, 40f);
+            FitText(heading, 13);
+
+            var form = CreateText("Form", root, formNumber, 12, AshDim, TextAnchor.MiddleRight, FontStyle.Bold);
+            AddOutline(form);
+            Anchor(form.rectTransform, new Vector2(1f, 1f), new Vector2(-24f, -7f), new Vector2(210f, 40f));
             form.horizontalOverflow = HorizontalWrapMode.Overflow;
-            CreateDivider(root, 40f, 80f, size.x - 80f, 2f, Ember);
-            CreateDivider(root, 40f, 84f, size.x - 80f, 1f, BorderMid);
+
+            CreateDivider(root, 0f, HeaderHeight, size.x, 1f, Rgb(0x34, 0x34, 0x36));
+
+            var inner = CreateFrame("InnerRule", root, Alpha(BorderMid, 0.85f));
+            Stretch(inner.rectTransform, 1f, 1f, 1f, 1f);
+            CreateFrame("OuterRule", root, BorderDim);
             return root;
         }
 
-        /// <summary>Bold display type with a shadow.</summary>
+        /// <summary>Bold Tahoma heading with crisp 1px black outline.</summary>
         internal static Text CreateHeading(string name, Transform parent, string content, int size, Color color, TextAnchor anchor)
         {
             var text = CreateText(name, parent, content, size, color, anchor, FontStyle.Bold);
-            text.font = DisplayFont;
-            AddShadow(text);
+            text.font = UiHeaderFont;
+            AddOutline(text);
             return text;
         }
 
-        /// <summary>
-        /// Shrinks text that would not fit its rect instead of clipping it. The current font size becomes the upper limit.
-        /// </summary>
         internal static Text FitText(Text text, int minSize)
         {
             text.resizeTextForBestFit = true;
@@ -487,8 +510,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal static void AddShadow(Graphic graphic)
         {
             var shadow = graphic.gameObject.AddComponent<UShadow>();
-            shadow.effectColor = new Color(0f, 0f, 0f, 0.75f);
-            shadow.effectDistance = new Vector2(1.5f, -1.5f);
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.88f);
+            shadow.effectDistance = new Vector2(1f, -1f);
+        }
+
+        internal static void AddOutline(Graphic graphic)
+        {
+            var outline = graphic.gameObject.AddComponent<UOutline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.92f);
+            outline.effectDistance = new Vector2(1f, -1f);
         }
 
         internal static Text CreateText(string name, Transform parent, string content, int size, Color color, TextAnchor anchor, FontStyle style)
@@ -507,77 +537,231 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return text;
         }
 
-        /// <summary>Rotated rubber stamp; takes a bright ink. The returned Text sits inside the inked frame.</summary>
+        /// <summary>Flat unrotated Darkwood status tag with crisp 1px border.</summary>
         internal static Text CreateStamp(string name, Transform parent, string content, int size, Color color, Vector2 dimensions, float angle)
         {
-            var frame = CreatePanel(name, parent, Alpha(color, 0.85f), false);
-            frame.sprite = StampFrameSprite;
-            frame.type = Image.Type.Sliced;
-            frame.fillCenter = false;
-            frame.rectTransform.sizeDelta = dimensions;
-            frame.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angle);
-            var text = CreateHeading("Label", frame.transform, content, size, Alpha(color, 0.95f), TextAnchor.MiddleCenter);
+            var plate = CreatePanel(name, parent, Alpha(SurfaceDeep, 0.88f), false);
+            plate.rectTransform.sizeDelta = dimensions;
+            plate.rectTransform.localRotation = Quaternion.identity;
+            var inner = CreateFrame("Rule", plate.transform, Alpha(color, 0.8f));
+            Stretch(inner.rectTransform, 1f, 1f, 1f, 1f);
+            CreateFrame("Outer", plate.transform, BorderDim);
+
+            var text = CreateHeading("Label", plate.transform, content, size, color, TextAnchor.MiddleCenter);
             FitText(text, 10);
-            Stretch(text.rectTransform, 12f, 4f, 12f, 4f);
+            Stretch(text.rectTransform, 8f, 2f, 8f, 2f);
             return text;
         }
 
         internal static void SetStamp(Text stamp, string content, Color color)
         {
             stamp.text = content;
-            stamp.color = Alpha(color, 0.95f);
-            stamp.transform.parent.GetComponent<Image>().color = Alpha(color, 0.85f);
+            stamp.color = color;
+            var rule = stamp.transform.parent.Find("Rule");
+            if (rule != null)
+                rule.GetComponent<Image>().color = Alpha(color, 0.8f);
         }
 
         internal static UButton CreateButton(string name, Transform parent, string label, int fontSize, Color fill, Color textColor, Action onClick)
         {
-            var image = CreatePanel(name, parent, fill, true);
-            image.sprite = PaperSprite;
-            var rule = CreateFrame("Rule", image.transform, ButtonRule(fill, textColor));
+            return CreateButton(name, parent, label, fontSize, fill, textColor, onClick, false);
+        }
+
+        internal static UButton CreateButton(string name, Transform parent, string label, int fontSize, Color fill, Color textColor, Action onClick, bool suppressClickSound)
+        {
+            Sprite bgSprite;
+            Color bgTint;
+            Color ruleColor;
+            ResolveButtonVisual(fill, out bgSprite, out bgTint, out ruleColor);
+
+            var image = CreatePanel(name, parent, bgTint, true);
+            image.sprite = bgSprite;
+            image.type = bgSprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+
+            var inner = CreateFrame("Rule", image.transform, ruleColor);
+            Stretch(inner.rectTransform, 1f, 1f, 1f, 1f);
+            CreateFrame("Outer", image.transform, BorderDim);
 
             var button = image.gameObject.AddComponent<DarkwoodButton>();
             button.targetGraphic = image;
             var colors = button.colors;
-            // Resting below full brightness leaves room for the pointer to light a dark button up.
-            colors.normalColor = new Color(0.84f, 0.82f, 0.78f, 1f);
+            colors.normalColor = new Color(0.86f, 0.86f, 0.86f, 1f);
             colors.highlightedColor = Color.white;
             colors.selectedColor = Color.white;
-            colors.pressedColor = new Color(0.62f, 0.60f, 0.56f, 1f);
-            colors.disabledColor = new Color(0.45f, 0.43f, 0.40f, 0.45f);
-            colors.fadeDuration = 0.06f;
+            colors.pressedColor = new Color(0.66f, 0.66f, 0.66f, 1f);
+            colors.disabledColor = new Color(0.42f, 0.42f, 0.42f, 0.50f);
+            colors.fadeDuration = 0.05f;
             button.colors = colors;
-            if (onClick != null)
-                button.onClick.AddListener(() => onClick());
+
+            if (onClick != null || !suppressClickSound)
+            {
+                button.onClick.AddListener(() =>
+                {
+                    if (!suppressClickSound)
+                        DarkwoodAssetBridge.PlayClick();
+                    if (onClick != null)
+                        onClick();
+                });
+            }
 
             var text = CreateText("Label", image.transform, label, fontSize, textColor, TextAnchor.MiddleCenter, FontStyle.Bold);
-            Stretch(text.rectTransform, 6f, 2f, 6f, 2f);
+            Stretch(text.rectTransform, 8f, 2f, 8f, 2f);
             FitText(text, 10);
-            AddShadow(text);
-            button.Bind(text, rule);
+            AddOutline(text);
+            button.Bind(text, inner, ruleColor, ColorMatches(fill, Blood) ? BloodBright : Bone);
             return button;
         }
 
-        private static Color ButtonRule(Color fill, Color textColor)
+        /// <summary>Borderless floating condensed uppercase button matching Darkwood's native title screen menu.</summary>
+        internal static UButton CreateTitleMenuButton(string name, Transform parent, string label, int fontSize, Action onClick)
         {
-            return Color.Lerp(fill, textColor, 0.35f);
+            var hit = CreatePanel(name, parent, new Color(0f, 0f, 0f, 0f), true);
+            var text = CreateText("Label", hit.transform, label, fontSize, Color.white, TextAnchor.MiddleCenter, FontStyle.Normal);
+            text.font = DisplayFont;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            Stretch(text.rectTransform, 0f, 0f, 0f, 0f);
+            AddShadow(text);
+            AddOutline(text);
+
+            var button = hit.gameObject.AddComponent<DarkwoodButton>();
+            button.targetGraphic = text;
+            var colors = button.colors;
+            colors.normalColor = Rgb(0x9E, 0x9E, 0x9A);
+            colors.highlightedColor = Rgb(0xF5, 0xF3, 0xEE);
+            colors.selectedColor = Rgb(0xF5, 0xF3, 0xEE);
+            colors.pressedColor = Rgb(0xB8, 0xB6, 0xB0);
+            colors.disabledColor = Alpha(Rgb(0x4A, 0x4A, 0x48), 0.55f);
+            colors.fadeDuration = 0.06f;
+            button.colors = colors;
+            if (onClick != null)
+            {
+                button.onClick.AddListener(() =>
+                {
+                    DarkwoodAssetBridge.PlayClick();
+                    onClick();
+                });
+            }
+            button.BindTextOnly(text);
+            return button;
         }
 
-        /// <summary>Marks a tab or card as the chosen one of its group.</summary>
+        /// <summary>Native Darkwood inventory slot square showing the real B&amp;W item sprite when available.</summary>
+        internal static RectTransform CreateItemSlot(Transform parent, string typeId, float x, float y, float size, bool occupied = true)
+        {
+            Sprite slotSprite = occupied ? (DarkwoodAssetBridge.SlotFull ?? DarkwoodAssetBridge.SlotEmpty) : DarkwoodAssetBridge.SlotEmpty;
+            var slot = CreatePanel("Slot", parent, slotSprite != null ? Color.white : SurfaceInset, false);
+            TopLeft(slot.rectTransform, x, y, size, size);
+            if (slotSprite != null)
+            {
+                slot.sprite = slotSprite;
+                slot.type = slotSprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+            }
+            CreateFrame("Outer", slot.transform, BorderDim);
+
+            if (occupied && !string.IsNullOrEmpty(typeId))
+            {
+                var iconSprite = DarkwoodAssetBridge.GetItemIcon(typeId);
+                if (iconSprite != null)
+                {
+                    var icon = CreatePanel("Icon", slot.transform, Color.white, false);
+                    icon.sprite = iconSprite;
+                    icon.preserveAspect = true;
+                    float pad = Mathf.Clamp(size * 0.12f, 2f, 5f);
+                    Stretch(icon.rectTransform, pad, pad, pad, pad);
+                }
+            }
+            return slot.rectTransform;
+        }
+
+        private static void ResolveButtonVisual(Color fill, out Sprite sprite, out Color tint, out Color rule)
+        {
+            bool isCrimson = ColorMatches(fill, Blood);
+            bool isMoss = ColorMatches(fill, Moss);
+            bool isEmber = ColorMatches(fill, EmberDeep);
+
+            var nativeCrimson = DarkwoodAssetBridge.ButtonCrimson;
+            var nativeDark = DarkwoodAssetBridge.ButtonDark;
+
+            if (isCrimson && nativeCrimson != null)
+            {
+                sprite = nativeCrimson;
+                tint = Color.white;
+                rule = Alpha(BloodBright, 0.72f);
+                return;
+            }
+            if (nativeDark != null)
+            {
+                sprite = nativeDark;
+                if (isCrimson)
+                {
+                    tint = new Color(1.0f, 0.65f, 0.65f, 1f);
+                    rule = Alpha(BloodBright, 0.72f);
+                }
+                else if (isMoss)
+                {
+                    tint = new Color(0.84f, 0.96f, 0.82f, 1f);
+                    rule = Alpha(MossBright, 0.65f);
+                }
+                else if (isEmber)
+                {
+                    tint = new Color(1.0f, 0.88f, 0.72f, 1f);
+                    rule = Alpha(Ember, 0.65f);
+                }
+                else
+                {
+                    tint = Color.white;
+                    rule = BorderMid;
+                }
+                return;
+            }
+
+            sprite = PaperSprite;
+            tint = fill;
+            rule = isCrimson ? Alpha(BloodBright, 0.72f) : isMoss ? Alpha(MossBright, 0.65f) : isEmber ? Alpha(Ember, 0.65f) : BorderMid;
+        }
+
+        private static bool ColorMatches(Color a, Color b)
+        {
+            return Mathf.Abs(a.r - b.r) < 0.03f && Mathf.Abs(a.g - b.g) < 0.03f && Mathf.Abs(a.b - b.b) < 0.03f;
+        }
+
+        /// <summary>Marks a tab or sector card as selected using Darkwood's crimson active button.</summary>
         internal static void SetButtonChosen(UButton button, bool chosen)
         {
-            button.targetGraphic.color = chosen ? EmberDeep : SurfaceRow;
-            var styled = button as DarkwoodButton;
-            if (styled != null)
-                styled.SetInk(chosen ? Bone : Ash, chosen ? Ember : BorderMid);
+            var img = button.targetGraphic as Image;
+            if (img != null)
+            {
+                Sprite sprite;
+                Color tint;
+                Color rule;
+                ResolveButtonVisual(chosen ? Blood : SurfaceRow, out sprite, out tint, out rule);
+                img.sprite = sprite;
+                img.type = sprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+                img.color = tint;
+                var styled = button as DarkwoodButton;
+                if (styled != null)
+                    styled.SetInk(chosen ? Bone : Ash, rule, chosen ? BloodBright : BorderLit);
+            }
         }
 
-        /// <summary>Changes the fill of a button together with the border that belongs to it.</summary>
+        /// <summary>Changes the fill of a button together with its native sprite and hairline border.</summary>
         internal static void SetButtonFill(UButton button, Color fill)
         {
-            button.targetGraphic.color = fill;
-            var styled = button as DarkwoodButton;
-            if (styled != null)
-                styled.SetInk(Bone, ButtonRule(fill, Bone));
+            var img = button.targetGraphic as Image;
+            if (img != null)
+            {
+                Sprite sprite;
+                Color tint;
+                Color rule;
+                ResolveButtonVisual(fill, out sprite, out tint, out rule);
+                img.sprite = sprite;
+                img.type = sprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+                img.color = tint;
+                var styled = button as DarkwoodButton;
+                if (styled != null)
+                    styled.SetInk(Bone, rule, ColorMatches(fill, Blood) ? BloodBright : BorderLit);
+            }
         }
 
         internal static void SetButtonLabel(UButton button, string label)
@@ -594,15 +778,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return line;
         }
 
-        /// <summary>Creates a vertical scroll list and returns the content rect that rows go into.</summary>
+        /// <summary>Creates a vertical scroll list with a slim Darkwood scrollbar and returns its content rect.</summary>
         internal static RectTransform CreateScrollArea(string name, Transform parent, float x, float y, float width, float height, float spacing)
         {
-            var root = CreatePanel(name, parent, Alpha(SurfaceDeep, 0.72f), true);
+            var root = CreatePanel(name, parent, Alpha(Rgb(0x0E, 0x0E, 0x0F), 0.82f), true);
             TopLeft(root.rectTransform, x, y, width, height);
+            var inner = CreateFrame("InnerRule", root.transform, Rgb(0x2A, 0x2A, 0x2C));
+            Stretch(inner.rectTransform, 1f, 1f, 1f, 1f);
             CreateFrame("Rule", root.transform, BorderDim);
 
             var viewport = NewRect("Viewport", root.transform);
-            Stretch(viewport, 6f, 6f, 22f, 6f);
+            Stretch(viewport, 5f, 5f, 16f, 5f);
             viewport.gameObject.AddComponent<RectMask2D>();
 
             var content = NewRect("Content", viewport);
@@ -619,13 +805,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
             layout.childForceExpandHeight = false;
             content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            var track = CreatePanel("Scrollbar", root.transform, Alpha(BorderDim, 0.5f), true);
+            var track = CreatePanel("Scrollbar", root.transform, Rgb(0x0C, 0x0C, 0x0D), true);
             track.rectTransform.anchorMin = new Vector2(1f, 0f);
             track.rectTransform.anchorMax = new Vector2(1f, 1f);
             track.rectTransform.pivot = new Vector2(1f, 0.5f);
-            track.rectTransform.sizeDelta = new Vector2(12f, -12f);
+            track.rectTransform.sizeDelta = new Vector2(8f, -10f);
             track.rectTransform.anchoredPosition = new Vector2(-4f, 0f);
-            var handle = CreatePanel("Handle", track.transform, Alpha(Ash, 0.8f), true);
+            var handle = CreatePanel("Handle", track.transform, Rgb(0x48, 0x48, 0x4A), true);
             Stretch(handle.rectTransform, 0f, 0f, 0f, 0f);
             var scrollbar = track.gameObject.AddComponent<Scrollbar>();
             scrollbar.handleRect = handle.rectTransform;
@@ -647,17 +833,69 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return content;
         }
 
-        /// <summary>Adds a fixed-height row to a scroll list.</summary>
         internal static RectTransform CreateRow(Transform content, float height, Color fill)
         {
             var row = CreatePanel("Row", content, fill, false);
+            if (fill.a > 0.05f)
+            {
+                var line = CreatePanel("BottomLine", row.transform, Rgb(0x16, 0x16, 0x18), false);
+                line.rectTransform.anchorMin = Vector2.zero;
+                line.rectTransform.anchorMax = new Vector2(1f, 0f);
+                line.rectTransform.pivot = new Vector2(0.5f, 0f);
+                line.rectTransform.sizeDelta = new Vector2(0f, 1f);
+                line.rectTransform.anchoredPosition = Vector2.zero;
+            }
             var element = row.gameObject.AddComponent<LayoutElement>();
             element.minHeight = height;
             element.preferredHeight = height;
             return row.rectTransform;
         }
 
-        /// <summary>Progress bar whose fill is driven with <see cref="SetProgress"/>.</summary>
+        /// <summary>Native Darkwood progress bar (health, generator, or neutral exp bar) with procedural fallback.</summary>
+        internal static RectTransform CreateProgressBar(string name, Transform parent, BarStyle style)
+        {
+            Sprite empty;
+            Sprite full;
+            Color fallbackFill;
+            switch (style)
+            {
+                case BarStyle.Crimson:
+                    empty = DarkwoodAssetBridge.HealthBarEmpty;
+                    full = DarkwoodAssetBridge.HealthBarFull;
+                    fallbackFill = BloodBright;
+                    break;
+                case BarStyle.Generator:
+                    empty = DarkwoodAssetBridge.GenBarEmpty;
+                    full = DarkwoodAssetBridge.GenBarFull;
+                    fallbackFill = Ember;
+                    break;
+                default:
+                    empty = DarkwoodAssetBridge.ExpBarEmpty;
+                    full = DarkwoodAssetBridge.ExpBarFull;
+                    fallbackFill = Bone;
+                    break;
+            }
+
+            if (empty != null && full != null)
+            {
+                var root = CreatePanel(name, parent, Color.white, false);
+                root.sprite = empty;
+                root.type = Image.Type.Simple;
+                var fillImg = CreatePanel("Fill", root.transform, Color.white, false);
+                fillImg.sprite = full;
+                fillImg.type = Image.Type.Filled;
+                fillImg.fillMethod = Image.FillMethod.Horizontal;
+                fillImg.fillOrigin = (int)Image.OriginHorizontal.Left;
+                fillImg.fillAmount = 1f;
+                Stretch(fillImg.rectTransform, 1f, 1f, 1f, 1f);
+                CreateFrame("Rule", root.transform, Alpha(BorderDim, 0.85f));
+                return root.rectTransform;
+            }
+
+            return CreateProgressBar(name, parent, SurfaceDeep, fallbackFill);
+        }
+
+        /// <summary>Fallback clean 1px-bordered progress bar whose fill is driven with <see cref="SetProgress"/>.</summary>
         internal static RectTransform CreateProgressBar(string name, Transform parent, Color back, Color fill)
         {
             var root = CreatePanel(name, parent, back, false);
@@ -665,20 +903,26 @@ namespace DarkwoodExtraction.Plugin.Presentation
             bar.rectTransform.pivot = new Vector2(0f, 0.5f);
             bar.rectTransform.anchorMin = Vector2.zero;
             bar.rectTransform.anchorMax = new Vector2(0f, 1f);
-            bar.rectTransform.offsetMin = new Vector2(4f, 4f);
-            bar.rectTransform.offsetMax = new Vector2(-4f, -4f);
-            CreateFrame("Rule", root.transform, Alpha(fill, 0.6f));
+            bar.rectTransform.offsetMin = new Vector2(2f, 2f);
+            bar.rectTransform.offsetMax = new Vector2(-2f, -2f);
+            CreateFrame("Rule", root.transform, Alpha(BorderMid, 0.8f));
             return root.rectTransform;
         }
 
         internal static void SetProgress(RectTransform bar, float value01)
         {
-            var fill = (RectTransform)bar.Find("Fill");
+            var fillRect = (RectTransform)bar.Find("Fill");
             float value = Mathf.Clamp01(value01);
-            fill.gameObject.SetActive(value > 0.001f);
-            // Insets are 4px each side, so the anchor alone would overshoot or invert near zero.
-            fill.anchorMax = new Vector2(value, 1f);
-            fill.offsetMax = new Vector2(Mathf.Lerp(4f, -4f, value), -4f);
+            var fillImg = fillRect.GetComponent<Image>();
+            if (fillImg != null && fillImg.type == Image.Type.Filled)
+            {
+                fillRect.gameObject.SetActive(value > 0.001f);
+                fillImg.fillAmount = value;
+                return;
+            }
+            fillRect.gameObject.SetActive(value > 0.001f);
+            fillRect.anchorMax = new Vector2(value, 1f);
+            fillRect.offsetMax = new Vector2(Mathf.Lerp(2f, -2f, value), -2f);
         }
 
         // ---- text formatting -------------------------------------------------------------
@@ -696,47 +940,80 @@ namespace DarkwoodExtraction.Plugin.Presentation
     }
 
     /// <summary>
-    /// Button whose label and border fade along with its fill. A dimmed fill alone is invisible on a dark card.
+    /// Button that fades label and hairline cleanly when disabled, lights up its border on hover/select,
+    /// and plays Darkwood's native UI hover sound.
     /// </summary>
     internal sealed class DarkwoodButton : UButton
     {
-        private const float DisabledAlpha = 0.5f;
+        private const float DisabledAlpha = 0.45f;
 
         private Text _label;
         private Image _rule;
         private Color _labelColor;
         private Color _ruleColor;
+        private Color _hoverRuleColor;
+        private bool _textOnly;
         private bool _disabled;
+        private bool _hovered;
 
-        internal void Bind(Text label, Image rule)
+        internal void Bind(Text label, Image rule, Color ruleColor, Color hoverRuleColor)
         {
+            _textOnly = false;
             _label = label;
             _rule = rule;
-            SetInk(label.color, rule.color);
+            SetInk(label.color, ruleColor, hoverRuleColor);
+        }
+
+        internal void BindTextOnly(Text label)
+        {
+            _textOnly = true;
+            _label = label;
+            _labelColor = Color.white;
         }
 
         internal void SetInk(Color label, Color rule)
         {
+            SetInk(label, rule, _hoverRuleColor.a > 0f ? _hoverRuleColor : SovietUiStyle.BorderLit);
+        }
+
+        internal void SetInk(Color label, Color rule, Color hoverRule)
+        {
             _labelColor = label;
             _ruleColor = rule;
+            _hoverRuleColor = hoverRule;
             ApplyInk();
+        }
+
+        public override void OnPointerEnter(PointerEventData eventData)
+        {
+            base.OnPointerEnter(eventData);
+            if (interactable)
+                DarkwoodAssetBridge.PlayHover();
+        }
+
+        public override void OnSelect(BaseEventData eventData)
+        {
+            base.OnSelect(eventData);
+            if (interactable)
+                DarkwoodAssetBridge.PlayHover();
         }
 
         protected override void DoStateTransition(SelectionState state, bool instant)
         {
             base.DoStateTransition(state, instant);
             _disabled = state == SelectionState.Disabled;
+            _hovered = state == SelectionState.Highlighted || state == SelectionState.Selected;
             ApplyInk();
         }
 
         private void ApplyInk()
         {
-            // The first transition runs while the component is being added, before Bind.
-            if (_label == null || _rule == null)
+            if (_textOnly || _label == null || _rule == null)
                 return;
             float alpha = _disabled ? DisabledAlpha : 1f;
             _label.color = SovietUiStyle.Alpha(_labelColor, _labelColor.a * alpha);
-            _rule.color = SovietUiStyle.Alpha(_ruleColor, _ruleColor.a * alpha);
+            Color targetRule = _hovered && !_disabled ? _hoverRuleColor : _ruleColor;
+            _rule.color = SovietUiStyle.Alpha(targetRule, targetRule.a * alpha);
         }
     }
 
@@ -789,7 +1066,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private static InputScript PadInput()
         {
-            // Action "A" may also be bound to keys, so only trust it while a pad is in use.
             var input = InputScript.Instance;
             return ControllerMode && input != null && input.rewiredPlayer != null ? input : null;
         }

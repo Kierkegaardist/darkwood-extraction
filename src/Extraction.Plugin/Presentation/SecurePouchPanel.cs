@@ -13,14 +13,15 @@ using UnityEngine.UI;
 namespace DarkwoodExtraction.Plugin.Presentation
 {
     /// <summary>
-    /// Contents of the secure case. In the hideout every move is immediate; in a raid it starts a channel that
-    /// moving, damage or closing the case interrupts, and the sheet stands beside the player instead of over them.
+    /// Contents of the secure case styled with native Darkwood inventory slots and item sprites.
+    /// In the hideout every move is instant; in a raid it runs a combat-vulnerable channel off to the right.
     /// </summary>
     internal sealed class SecurePouchPanel
     {
-        private const float Width = 780f;
-        private const float Height = 900f;
-        private const float RowHeight = 54f;
+        private const float Width = 740f;
+        private const float Height = 850f;
+        private const float Inner = Width - 48f;
+        private const float RowHeight = 52f;
         private const float PollSeconds = 0.2f;
 
         private readonly RectTransform _root;
@@ -47,50 +48,50 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             _root = SovietUiStyle.CreateDocumentCard("SecurePouch", parent, new Vector2(Width, Height), "SECURE CASE", "KEPT ON DEATH");
 
-            _mode = SovietUiStyle.CreateText("Mode", _root, string.Empty, 16, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
-            _mode.verticalOverflow = VerticalWrapMode.Truncate;
-            // The raid line only just fits; a wrapped second half would be cut off.
-            _mode.resizeTextForBestFit = true;
-            _mode.resizeTextMinSize = 11;
-            _mode.resizeTextMaxSize = 16;
-            SovietUiStyle.TopLeft(_mode.rectTransform, 40f, 90f, Width - 80f, 24f);
-            var rule = SovietUiStyle.CreatePanel("Restriction", _root, SovietUiStyle.Blood, false);
-            SovietUiStyle.TopLeft(rule.rectTransform, 40f, 120f, Width - 80f, 34f);
-            SovietUiStyle.CreateFrame("Rule", rule.transform, SovietUiStyle.Alpha(SovietUiStyle.BloodBright, 0.7f));
-            var ruleText = SovietUiStyle.CreateText("Text", rule.transform, "NO FIREARMS, MELEE, TORCH, OR ISSUED GEAR", 18, SovietUiStyle.Bone, TextAnchor.MiddleCenter, FontStyle.Bold);
-            SovietUiStyle.FitText(ruleText, 12);
+            _mode = SovietUiStyle.CreateText("Mode", _root, string.Empty, 12, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_mode, 9);
+            SovietUiStyle.TopLeft(_mode.rectTransform, 24f, 62f, Inner, 22f);
+
+            var rule = SovietUiStyle.CreatePanel("Restriction", _root, SovietUiStyle.Rgb(0x52, 0x14, 0x14), false);
+            SovietUiStyle.TopLeft(rule.rectTransform, 24f, 88f, Inner, 28f);
+            SovietUiStyle.CreateFrame("Rule", rule.transform, SovietUiStyle.Alpha(SovietUiStyle.BloodBright, 0.72f));
+            var ruleText = SovietUiStyle.CreateText("Text", rule.transform, "NO FIREARMS, MELEE, TORCH, OR ISSUED GEAR", 12, SovietUiStyle.Bone, TextAnchor.MiddleCenter, FontStyle.Bold);
+            SovietUiStyle.AddOutline(ruleText);
+            SovietUiStyle.FitText(ruleText, 9);
             SovietUiStyle.Stretch(ruleText.rectTransform, 8f, 0f, 8f, 0f);
 
-            _slotHeading = SovietUiStyle.CreateHeading("SlotHeading", _root, string.Empty, 20, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
-            SovietUiStyle.TopLeft(_slotHeading.rectTransform, 40f, 166f, Width - 80f, 28f);
-            _slots = SovietUiStyle.CreateScrollArea("Slots", _root, 40f, 198f, Width - 80f, 2f * RowHeight + 15f, 3f);
+            _slotHeading = SovietUiStyle.CreateHeading("SlotHeading", _root, string.Empty, 14, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
+            SovietUiStyle.TopLeft(_slotHeading.rectTransform, 24f, 126f, Inner, 22f);
+            _slots = SovietUiStyle.CreateScrollArea("Slots", _root, 24f, 152f, Inner, 122f, 3f);
 
-            _carryHeading = SovietUiStyle.CreateHeading("CarryHeading", _root, string.Empty, 20, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
-            SovietUiStyle.TopLeft(_carryHeading.rectTransform, 40f, 334f, Width - 80f, 28f);
-            _carried = SovietUiStyle.CreateScrollArea("Carried", _root, 40f, 366f, Width - 80f, 330f, 3f);
+            _carryHeading = SovietUiStyle.CreateHeading("CarryHeading", _root, string.Empty, 14, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
+            SovietUiStyle.TopLeft(_carryHeading.rectTransform, 24f, 284f, Inner, 22f);
+            _carried = SovietUiStyle.CreateScrollArea("Carried", _root, 24f, 310f, Inner, 370f, 3f);
 
             var channel = SovietUiStyle.CreatePanel("Channel", _root, SovietUiStyle.SurfaceDeep, false);
-            SovietUiStyle.TopLeft(channel.rectTransform, 40f, 708f, Width - 80f, 92f);
+            SovietUiStyle.TopLeft(channel.rectTransform, 24f, 690f, Inner, 84f);
             _channel = channel.gameObject;
             SovietUiStyle.CreateFrame("Rule", channel.transform, SovietUiStyle.BorderMid);
-            _channelText = SovietUiStyle.CreateText("Text", channel.transform, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_channelText, 11);
-            SovietUiStyle.TopLeft(_channelText.rectTransform, 12f, 6f, Width - 104f, 24f);
-            _channelBar = SovietUiStyle.CreateProgressBar("Bar", channel.transform, SovietUiStyle.SurfaceRow, SovietUiStyle.Ember);
-            SovietUiStyle.TopLeft(_channelBar, 12f, 32f, Width - 104f, 24f);
-            var warning = SovietUiStyle.CreateText("Warning", channel.transform, "MOVE OR ESC TO CANCEL. YOU CAN BE ATTACKED.", 17, SovietUiStyle.BloodBright, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(warning, 12);
-            SovietUiStyle.TopLeft(warning.rectTransform, 12f, 62f, Width - 104f, 24f);
+            _channelText = SovietUiStyle.CreateText("Text", channel.transform, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.AddOutline(_channelText);
+            SovietUiStyle.FitText(_channelText, 10);
+            SovietUiStyle.TopLeft(_channelText.rectTransform, 12f, 8f, Inner - 24f, 22f);
+            _channelBar = SovietUiStyle.CreateProgressBar("Bar", channel.transform, BarStyle.Neutral);
+            SovietUiStyle.TopLeft(_channelBar, 12f, 34f, Inner - 24f, 18f);
+            var warning = SovietUiStyle.CreateText("Warning", channel.transform, "MOVE OR ESC TO CANCEL. YOU CAN BE ATTACKED.", 12, SovietUiStyle.BloodBright, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(warning, 9);
+            SovietUiStyle.TopLeft(warning.rectTransform, 12f, 57f, Inner - 24f, 20f);
 
-            _idleHint = SovietUiStyle.CreateText("Hint", _root, string.Empty, 16, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_idleHint, 12);
-            SovietUiStyle.TopLeft(_idleHint.rectTransform, 40f, 708f, Width - 80f, 92f);
+            _idleHint = SovietUiStyle.CreateText("Hint", _root, string.Empty, 12, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_idleHint, 9);
+            SovietUiStyle.TopLeft(_idleHint.rectTransform, 24f, 690f, Inner, 84f);
 
-            _status = SovietUiStyle.CreateText("Status", _root, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_status, 11);
-            SovietUiStyle.TopLeft(_status.rectTransform, 40f, 812f, 490f, 48f);
-            var close = SovietUiStyle.CreateButton("Close", _root, "[CLOSE]", 19, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, onClose);
-            SovietUiStyle.TopLeft((RectTransform)close.transform, Width - 230f, 812f, 190f, 48f);
+            _status = SovietUiStyle.CreateText("Status", _root, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.AddOutline(_status);
+            SovietUiStyle.FitText(_status, 10);
+            SovietUiStyle.TopLeft(_status.rectTransform, 24f, 788f, 520f, 42f);
+            var close = SovietUiStyle.CreateButton("Close", _root, "CLOSE", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, onClose);
+            SovietUiStyle.TopLeft((RectTransform)close.transform, Width - 174f, 788f, 150f, 40f);
             _close = close.gameObject;
             _root.gameObject.SetActive(false);
         }
@@ -110,9 +111,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _raid = inRaid;
             _shown = null;
             _channelWasActive = false;
-            // Off-centre in a raid: the player has to see what is coming.
-            SovietUiStyle.Anchor(_root, new Vector2(inRaid ? 1f : 0.5f, 0.5f), new Vector2(inRaid ? -34f : 0f, 0f), new Vector2(Width, Height));
-            _mode.text = inRaid ? "KEPT ON DEATH (ABANDONING ONLY KEEPS UNMOVED ITEMS)" : "HIDEOUT — INSTANT TRANSFER";
+            SovietUiStyle.Anchor(_root, new Vector2(inRaid ? 1f : 0.5f, 0.5f), new Vector2(inRaid ? -28f : 0f, 0f), new Vector2(Width, Height));
+            _mode.text = inRaid ? "KEPT ON DEATH (ABANDONING ONLY KEEPS UNMOVED ITEMS)" : "HIDEOUT \u2014 INSTANT TRANSFER";
             _idleHint.text = inRaid
                 ? "DEPOSIT 2s, WITHDRAW 1s. STAND STILL.\nMOVE OR ESC TO CANCEL. YOU CAN BE ATTACKED."
                 : "CARRIED INTO EVERY RAID. KEPT ON DEATH.\nABANDONING ONLY KEEPS UNMOVED ITEMS.";
@@ -122,7 +122,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             UpdateChannel();
         }
 
-        /// <summary>Also interrupts a running transfer: nobody can pack a closed case.</summary>
         internal void Hide()
         {
             if (!IsVisible)
@@ -148,7 +147,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 Refresh();
         }
 
-        /// <summary>Follows the running transfer, and items that move without this panel, such as ammunition being spent.</summary>
         internal void Tick()
         {
             if (!IsVisible)
@@ -161,15 +159,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             catch (Exception ex)
             {
-                _nextPoll = Time.unscaledTime + 2f; // do not flood the log every frame
+                _nextPoll = Time.unscaledTime + 2f;
                 SetStatus("CASE UNAVAILABLE", false);
                 PluginServices.Diagnostics?.LogError("[SecurePouch] Refresh failed: " + ex);
             }
         }
 
-        // ---- shared readouts -------------------------------------------------------------
-
-        /// <summary>Slots the campaign has paid for, before a raid freezes them.</summary>
         internal static int PlannedCapacity(CampaignProfile profile)
         {
             int balance = PluginServices.Catalog?.Balance != null ? PluginServices.Catalog.Balance.SecurePouchCapacity : 1;
@@ -185,8 +180,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return used;
         }
 
-        // ---- contents --------------------------------------------------------------------
-
         private SerializedInventory Pouch()
         {
             var snapshot = PluginServices.SecurePouch?.CurrentSnapshot;
@@ -199,7 +192,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             var service = PluginServices.SecurePouch;
             int capacity = _raid ? (service != null ? service.Capacity : pouch.Capacity) : PlannedCapacity(PluginServices.Coordinator?.CurrentProfile);
-            // An item in a slot beyond the capacity must stay reachable.
             return Mathf.Max(1, Mathf.Max(capacity, CapacityPlanResolver.RequiredSlots(pouch)));
         }
 
@@ -212,7 +204,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var service = PluginServices.SecurePouch;
             bool busy = service == null || service.IsFrozen || service.IsChannelActive;
 
-            // Rebuilding destroys the button under the pointer, so it only happens when something changed.
             string signature = Signature(pouch, capacity, carried, busy);
             if (signature == _shown)
                 return;
@@ -236,7 +227,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 count++;
             }
             if (count == 0)
-                AddText(SovietUiStyle.CreateRow(_carried, RowHeight, Color.clear), "— NOTHING TO STORE —", 18, SovietUiStyle.Ash, 12f, 14f, 620f, 26f);
+                AddText(SovietUiStyle.CreateRow(_carried, RowHeight, Color.clear), "\u2014 NOTHING TO STORE \u2014", 13, SovietUiStyle.Ash, 12f, 12f, 620f, 26f);
             SelectForPad();
         }
 
@@ -273,7 +264,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return null;
         }
 
-        /// <summary>Full records of the live items by id. A reference alone says nothing about wear or issued gear.</summary>
         private Dictionary<string, SerializedItem> LiveItems()
         {
             var result = new Dictionary<string, SerializedItem>(StringComparer.Ordinal);
@@ -293,7 +283,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             catch (InvalidOperationException ex)
             {
-                // The transfer itself checks eligibility again, so the list may still be shown.
                 PluginServices.Diagnostics?.LogWarning("[SecurePouch] Item details are unavailable: " + ex.Message);
             }
             return result;
@@ -301,15 +290,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void AddSlotRow(int index, SerializedItem item, bool enabled)
         {
-            var row = SovietUiStyle.CreateRow(_slots, RowHeight, item != null ? SovietUiStyle.Alpha(SovietUiStyle.Moss, 0.5f) : SovietUiStyle.Alpha(SovietUiStyle.SurfaceRow, 0.35f));
+            var row = SovietUiStyle.CreateRow(_slots, RowHeight, item != null ? SovietUiStyle.Rgb(0x1E, 0x26, 0x1C) : SovietUiStyle.Alpha(SovietUiStyle.SurfaceRow, 0.35f));
+            SovietUiStyle.CreateItemSlot(row, item != null ? item.TypeId : null, 8f, 7f, 38f, item != null);
             if (item == null)
             {
-                AddText(row, "SLOT " + (index + 1) + " — EMPTY", 18, SovietUiStyle.Ash, 12f, 14f, 480f, 26f);
+                AddText(row, "SLOT " + (index + 1) + " \u2014 EMPTY", 13, SovietUiStyle.Ash, 54f, 13f, 460f, 26f);
                 return;
             }
-            AddText(row, Title(item.TypeId, item.Amount), 18, SovietUiStyle.Bone, 12f, 5f, 480f, 24f);
-            AddText(row, "SLOT " + (index + 1) + "  " + ItemText.Category(item.TypeId) + ItemText.Condition(item), 14, SovietUiStyle.Ash, 12f, 30f, 480f, 20f);
-            AddButton(row, "[WITHDRAW]", SovietUiStyle.Blood, enabled, () => Withdraw(index));
+            AddText(row, Title(item.TypeId, item.Amount), 14, SovietUiStyle.Bone, 54f, 5f, 470f, 22f);
+            AddText(row, "SLOT " + (index + 1) + "  " + ItemText.Category(item.TypeId) + ItemText.Condition(item), 11, SovietUiStyle.Ash, 54f, 28f, 470f, 18f);
+            AddButton(row, "WITHDRAW", SovietUiStyle.Blood, enabled, () => Withdraw(index));
         }
 
         private void AddCarriedRow(NativeItemReference reference, Dictionary<string, SerializedItem> live, bool hasRoom, bool enabled)
@@ -324,12 +314,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 : SecurePouchEligibilityPolicy.CanStore(item, PluginServices.Catalog, reference, out reason);
 
             var row = SovietUiStyle.CreateRow(_carried, RowHeight, SovietUiStyle.RowTint);
-            AddText(row, Title(reference.TypeId, reference.Amount), 18, allowed ? SovietUiStyle.Bone : SovietUiStyle.Ash, 12f, 5f, 480f, 24f);
+            SovietUiStyle.CreateItemSlot(row, reference.TypeId, 8f, 7f, 38f, true);
+            AddText(row, Title(reference.TypeId, reference.Amount), 14, allowed ? SovietUiStyle.Bone : SovietUiStyle.Ash, 54f, 5f, 470f, 22f);
             string detail = (reference.ContainerKind ?? string.Empty).ToUpperInvariant() + "  "
                 + (allowed ? ItemText.Category(reference.TypeId) + ItemText.Condition(item) : reason);
-            AddText(row, detail, 14, allowed ? SovietUiStyle.Ash : SovietUiStyle.BloodBright, 12f, 30f, allowed ? 480f : 640f, 20f);
+            AddText(row, detail, 11, allowed ? SovietUiStyle.Ash : SovietUiStyle.BloodBright, 54f, 28f, allowed ? 470f : 600f, 18f);
             if (allowed)
-                AddButton(row, hasRoom ? "[DEPOSIT]" : "[CASE FULL]", SovietUiStyle.Moss, enabled && hasRoom, () => Deposit(reference));
+                AddButton(row, hasRoom ? "DEPOSIT" : "CASE FULL", SovietUiStyle.Moss, enabled && hasRoom, () => Deposit(reference));
         }
 
         private static string Title(string typeId, int amount)
@@ -340,26 +331,23 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private static void AddText(RectTransform row, string content, int size, Color color, float x, float y, float width, float height)
         {
             var text = SovietUiStyle.CreateText("Text", row, content, size, color, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(text, 11);
+            SovietUiStyle.FitText(text, 9);
             SovietUiStyle.TopLeft(text.rectTransform, x, y, width, height);
         }
 
         private static void AddButton(RectTransform row, string label, Color fill, bool enabled, Action onClick)
         {
-            var button = SovietUiStyle.CreateButton("Action", row, label, 17, fill, SovietUiStyle.Bone, onClick);
-            SovietUiStyle.TopLeft((RectTransform)button.transform, 510f, 7f, 154f, 40f);
+            var button = SovietUiStyle.CreateButton("Action", row, label, 13, fill, SovietUiStyle.Bone, onClick);
+            SovietUiStyle.TopLeft((RectTransform)button.transform, 538f, 9f, 124f, 34f);
             button.interactable = enabled;
         }
 
-        /// <summary>Rebuilt rows may have held the gamepad selection.</summary>
         private void SelectForPad()
         {
             var events = UnityEngine.EventSystems.EventSystem.current;
             if (UiInput.ControllerMode && events != null)
                 events.SetSelectedGameObject(_close);
         }
-
-        // ---- transfers -------------------------------------------------------------------
 
         private void Deposit(NativeItemReference reference)
         {
@@ -383,7 +371,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return string.IsNullOrEmpty(error) ? "TRANSFER REFUSED" : error;
         }
 
-        /// <summary>Starts a raid transfer. <paramref name="begin"/> returns the reason for a refusal, or null.</summary>
         private void BeginChannel(Func<ISecurePouchService, long, string> begin)
         {
             var service = PluginServices.SecurePouch;
@@ -414,7 +401,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
         }
 
-        /// <summary>The coordinator returns nothing, so success is read from the case: its contents have to change.</summary>
         private void Transfer(Action<IRaidCoordinator> request, string success, string refused)
         {
             var coordinator = PluginServices.Coordinator;

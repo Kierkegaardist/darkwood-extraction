@@ -65,6 +65,10 @@
       <HintPath>$(DarkwoodManagedDir)\UnityEngine.AudioModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="UnityEngine.VideoModule">
+      <HintPath>$(DarkwoodManagedDir)\UnityEngine.VideoModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine.InputLegacyModule">
       <HintPath>$(DarkwoodManagedDir)\UnityEngine.InputLegacyModule.dll</HintPath>
       <Private>false</Private>

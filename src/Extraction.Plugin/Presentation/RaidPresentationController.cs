@@ -424,7 +424,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _mainMenu = new ExtractionMainMenuOverlay(menuCanvas.transform);
 
                 _modalCanvas = SovietUiStyle.CreateCanvas("Modal", root.transform, 5000, true).transform;
-                var backdrop = SovietUiStyle.CreatePanel("Backdrop", _modalCanvas, new Color(0.02f, 0.02f, 0.015f, 0.72f), true);
+                var backdrop = SovietUiStyle.CreatePanel("Backdrop", _modalCanvas, new Color(0f, 0f, 0f, 0.78f), true);
                 SovietUiStyle.Stretch(backdrop.rectTransform, 0f, 0f, 0f, 0f);
                 _backdrop = backdrop.gameObject;
                 _backdrop.SetActive(false);
