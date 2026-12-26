@@ -107,9 +107,9 @@ namespace DarkwoodExtraction.Persistence.Tests
 
         public static IEnumerable<object[]> NewerVersions()
         {
-            yield return new object[] { 5, 410 };
-            yield return new object[] { 4, 420 };
-            yield return new object[] { 3, 420 };
+            yield return new object[] { 5, 420 };
+            yield return new object[] { 4, 430 };
+            yield return new object[] { 3, 430 };
         }
 
         [Theory]
@@ -123,7 +123,7 @@ namespace DarkwoodExtraction.Persistence.Tests
 
             var error = Assert.Throws<InvalidDataException>(() => Open());
             Assert.Contains("newer version of the mod", error.Message);
-            Assert.Contains(schema > 4 ? "schema version 5" : "milestone 420", error.Message);
+            Assert.Contains(schema > 4 ? "schema version 5" : "milestone 430", error.Message);
             Assert.Equal(error.Message, _open.LastError);
             Assert.Throws<InvalidDataException>(() => Open());
             Assert.Equal(newer, File.ReadAllBytes(Main));
@@ -152,7 +152,7 @@ namespace DarkwoodExtraction.Persistence.Tests
         {
             Open().ApplyProfileMutation(AddCredit, 1);
             var json = JObject.Parse(File.ReadAllText(Previous));
-            json["MinimumReaderMilestone"] = 420;
+            json["MinimumReaderMilestone"] = 430;
             File.WriteAllText(Previous, json.ToString());
             var newer = File.ReadAllBytes(Previous);
 
@@ -180,8 +180,170 @@ namespace DarkwoodExtraction.Persistence.Tests
                 Assert.Equal(bytes, File.ReadAllBytes(Main)); // loading alone changes nothing
 
             _open.ApplyProfileMutation(AddCredit, 2);
-            Assert.Equal(410, (int)JObject.Parse(File.ReadAllText(Main))["MinimumReaderMilestone"]);
-            Assert.Equal((4, 410), (Open().Current.SchemaVersion, _open.Current.MinimumReaderMilestone));
+            Assert.Equal(420, (int)JObject.Parse(File.ReadAllText(Main))["MinimumReaderMilestone"]);
+            Assert.Equal((4, 420), (Open().Current.SchemaVersion, _open.Current.MinimumReaderMilestone));
+        }
+
+        [Theory]
+        [InlineData("missing", false)]
+        [InlineData("missing", true)]
+        [InlineData("null", false)]
+        [InlineData("empty", false)]
+        public void AMilestone410CampaignGetsTheNewFieldsAndIsStampedByTheNextWrite(string presets, bool fromBackup)
+        {
+            PrepareRun(Open());
+            Edit(json =>
+            {
+                json["MinimumReaderMilestone"] = 410;
+                foreach (var name in new[] { "LoadoutPresets", "Questlines", "InsuranceDeliveries", "ConditionEpoch" })
+                    json.Remove(name);
+                foreach (var name in new[] { "EntryKeyEscrow", "Insurance", "ConditionId", "ConditionEssenceBonus", "ConditionHeatBonus", "ConditionCreditBonus" })
+                    ((JObject)json["ActiveRun"]).Remove(name);
+                if (presets != "missing")
+                    json["LoadoutPresets"] = presets == "null" ? JValue.CreateNull() : (JToken)new JArray();
+            });
+            var bytes = File.ReadAllBytes(Main);
+            if (fromBackup)
+            {
+                File.WriteAllBytes(Previous, bytes);
+                File.WriteAllText(Main, "damaged");
+            }
+
+            Assert.Equal(fromBackup, Open().RecoveredFromBackup);
+            AssertFreshMilestone5(_open.Current);
+            var run = _open.Current.ActiveRun;
+            Assert.Null(run.EntryKeyEscrow);
+            Assert.Null(run.Insurance);
+            Assert.Equal(string.Empty, run.ConditionId);
+            if (!fromBackup)
+            {
+                Assert.Equal(bytes, File.ReadAllBytes(Main)); // loading alone changes nothing
+                _open.CommitRaidActive(run.RunId, _open.Current.CampaignRevision);
+            }
+
+            var written = JObject.Parse(File.ReadAllText(Main));
+            Assert.Equal(420, (int)written["MinimumReaderMilestone"]);
+            Assert.Equal(3, ((JArray)written["LoadoutPresets"]).Count);
+            Assert.False(Open().RecoveredFromBackup);
+            AssertFreshMilestone5(_open.Current);
+        }
+
+        // ---- milestone 420 content ----
+
+        [Fact]
+        public void TheNewFieldsSurviveSavingAndLoading()
+        {
+            Open().ApplyProfileMutation(p =>
+            {
+                p.LoadoutPresets = new List<LoadoutPreset> { null, new LoadoutPreset { Name = "night", Entries = { new LoadoutPresetEntry { TypeId = "rag", Amount = 2, PreferredSlot = 4, PutInHotbar = true } } } };
+                p.Questlines.Add(new MerchantQuestProgress { MerchantId = "wolfman", CompletedStepIds = { "a" }, ActiveStepId = "b", Progress = 3 });
+                p.InsuranceDeliveries.Add(new InsuranceDelivery { DeliveryId = "d", RemainingOperations = 1, Items = { Gas("gas-insured") } });
+                p.ConditionEpoch = 5000000000;
+                return p;
+            }, 1);
+            var saved = _open.Current;
+            Assert.Equal(3, saved.LoadoutPresets.Count);
+            Assert.Null(saved.LoadoutPresets[0]);
+            Assert.Null(saved.LoadoutPresets[2]);
+
+            var loaded = Open().Current;
+            Assert.False(_open.RecoveredFromBackup);
+            Assert.Equal("night", loaded.LoadoutPresets[1].Name);
+            Assert.Equal(5000000000, loaded.ConditionEpoch);
+            Assert.Equal(Json(saved), Json(loaded));
+        }
+
+        [Theory]
+        [InlineData("[]")]
+        [InlineData("[null]")]
+        [InlineData("[null,null,null,null]")]
+        public void TheWrongNumberOfPresetSlotsIsRepaired(string presets)
+        {
+            Open();
+            Edit(json => json["LoadoutPresets"] = JArray.Parse(presets));
+            Assert.Equal(new LoadoutPreset[] { null, null, null }, Open().Current.LoadoutPresets);
+            Assert.False(_open.RecoveredFromBackup);
+        }
+
+        [Theory]
+        [InlineData("[null]")]
+        [InlineData("[{\"Items\":null}]")]
+        [InlineData("[{\"DeliveryId\":\"d\"}]")]
+        [InlineData("[{\"Items\":[null]}]")]
+        [InlineData("[{\"Items\":[{\"TypeId\":\"rag\",\"Amount\":1}]}]")]
+        [InlineData("[{\"Items\":[{\"TypeId\":\"rag\",\"InstanceId\":\"r\",\"Amount\":0}]}]")]
+        public void AnInvalidInsuranceDeliveryIsRejected(string deliveries)
+        {
+            Open().ApplyProfileMutation(AddCredit, 1);
+            AssertRejected(json => json["InsuranceDeliveries"] = JArray.Parse(deliveries), false);
+            Assert.Contains("insurance delivery", _open.BackupRecoveryDetail);
+        }
+
+        [Fact]
+        public void AnInvalidInsuranceDeliveryIsNotWritten()
+        {
+            var store = Open();
+            foreach (var bad in new[] { null, new InsuranceDelivery { Items = null }, new InsuranceDelivery { Items = { null } }, new InsuranceDelivery { Items = { new SerializedItem() } } })
+                Assert.Throws<InvalidOperationException>(() => store.ApplyProfileMutation(p => { p.InsuranceDeliveries.Add(bad); return p; }, 1));
+            Assert.Throws<InvalidOperationException>(() => store.ApplyProfileMutation(p => { p.InsuranceDeliveries = null; return p; }, 1));
+            Assert.Equal(1, store.Current.CampaignRevision);
+        }
+
+        [Theory]
+        [InlineData("{\"FeePaid\":0,\"InsuredInstanceIds\":[]}", true)]
+        [InlineData("{\"FeePaid\":40,\"InsuredInstanceIds\":[\"gas-run\"]}", true)]
+        [InlineData("{\"FeePaid\":-1,\"InsuredInstanceIds\":[\"gas-run\"]}", false)]
+        [InlineData("{\"FeePaid\":40}", false)]
+        [InlineData("{\"FeePaid\":40,\"InsuredInstanceIds\":[\"\"]}", false)]
+        [InlineData("{\"FeePaid\":40,\"InsuredInstanceIds\":[null]}", false)]
+        [InlineData("{\"FeePaid\":40,\"InsuredInstanceIds\":[\"gas-run\",\"gas-run\"]}", false)]
+        [InlineData("{\"FeePaid\":40,\"InsuredInstanceIds\":[\"elsewhere\"]}", false)]
+        public void RunInsuranceMustCoverDeployedItemsOnce(string insurance, bool valid)
+        {
+            var home = Open().Current.HomeInventory.Clone();
+            home.PlayerInventory = SerializedInventory.Empty(12);
+            Put(home.PlayerInventory, 0, Gas("gas-run"));
+            _open.PrepareDeployment(home, "silent_forest", 1, new DeploymentOptions(), 1);
+            if (!valid)
+            {
+                AssertRejected(json => json["ActiveRun"]["Insurance"] = JObject.Parse(insurance), false);
+                Assert.Contains("run insurance", _open.BackupRecoveryDetail);
+                return;
+            }
+            Edit(json => json["ActiveRun"]["Insurance"] = JObject.Parse(insurance));
+            Assert.False(Open().RecoveredFromBackup);
+            _open.CommitRaidActive(_open.Current.ActiveRun.RunId, 2); // and it can be written again
+            Assert.Equal((int)JObject.Parse(insurance)["FeePaid"], Open().Current.ActiveRun.Insurance.FeePaid);
+        }
+
+        [Fact]
+        public void ItemsAtHomeMayNotTakeTheIdOfAnItemInDelivery()
+        {
+            var store = Open();
+            var home = store.Current.HomeInventory.Clone();
+            home.Stash = SerializedInventory.Empty(24);
+            Put(home.Stash, 0, Gas("shared"));
+            store.SaveHomeInventory(home, 1);
+            // The collision itself is accepted, and the home item gives way when it is next saved.
+            store.ApplyProfileMutation(p => { p.InsuranceDeliveries.Add(new InsuranceDelivery { DeliveryId = "d", Items = { Gas("shared") } }); return p; }, 2);
+            Assert.False(Open().RecoveredFromBackup);
+            _open.SaveHomeInventory(home, 3);
+            Assert.NotEqual("shared", Assert.Single(InventoryOperations.EnumerateItems(_open.Current.HomeInventory.Stash)).InstanceId);
+            Assert.Equal("shared", Assert.Single(InventoryOperations.EnumerateReserved(_open.Current)).InstanceId);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void DeploymentOptionsHaveNoEffectYet(bool insure)
+        {
+            var store = Open();
+            var credits = store.Current.Credits;
+            var options = insure ? new DeploymentOptions { Insure = true, QuotedInsuranceFee = 40 } : null;
+            var profile = store.PrepareDeployment(store.Current.HomeInventory, "silent_forest", 1, options, 1);
+            Assert.Equal(credits, profile.Credits);
+            Assert.Null(profile.ActiveRun.Insurance);
+            Assert.Null(profile.ActiveRun.EntryKeyEscrow);
         }
 
         // ---- validation of version 4 files ----
@@ -193,6 +355,7 @@ namespace DarkwoodExtraction.Persistence.Tests
                        "MinimumReaderMilestone", "Hideout", "CompletedSieges", "Hideout.PerkRanks", "Hideout.Fortifications", "Hideout.PlacedTraps",
                        "Hideout.GeneratorFuelUnits", "Hideout.GeneratorOn", "Hideout.PreparedEmergencyTreatment",
                        "Hideout.RawEssence", "Hideout.CookedEssence", "Hideout.Heat",
+                       "LoadoutPresets", "Questlines", "InsuranceDeliveries", "ConditionEpoch",
                        "ActiveRun.EmergencyTreatmentDeployed"
                    }
                    from damage in new[] { "missing", "null", "wrong type", "camelCase" }
@@ -334,7 +497,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             Assert.Throws<InvalidOperationException>(() => store.ApplyProfileMutation(p => { p.Hideout.GeneratorFuelUnits = 201; return p; }, 1));
             Assert.Throws<InvalidOperationException>(() => store.ApplyProfileMutation(p => { p.Hideout.Heat = 100; return p; }, 1));
             store.ApplyProfileMutation(p => { p.MinimumReaderMilestone = 999; return p; }, 1);
-            Assert.Equal(410, Open().Current.MinimumReaderMilestone);
+            Assert.Equal(420, Open().Current.MinimumReaderMilestone);
             Assert.Equal(2, _open.Current.CampaignRevision);
         }
 
@@ -562,7 +725,7 @@ namespace DarkwoodExtraction.Persistence.Tests
 
         private static void AssertFreshVersion4(CampaignProfile profile)
         {
-            Assert.Equal((4, 410), (profile.SchemaVersion, profile.MinimumReaderMilestone));
+            Assert.Equal((4, 420), (profile.SchemaVersion, profile.MinimumReaderMilestone));
             var hideout = profile.Hideout;
             Assert.Equal(("med_hideout_04", 1, 50, false, false), (hideout.LayoutId, hideout.LayoutVersion, hideout.GeneratorFuelUnits, hideout.GeneratorOn, hideout.PreparedEmergencyTreatment));
             Assert.Equal((0, 0, 0), (hideout.RawEssence, hideout.CookedEssence, hideout.Heat));
@@ -572,6 +735,15 @@ namespace DarkwoodExtraction.Persistence.Tests
             Assert.Empty(hideout.PlacedTraps);
             Assert.Null(profile.ActiveSiege);
             Assert.Empty(profile.CompletedSieges);
+            AssertFreshMilestone5(profile);
+        }
+
+        private static void AssertFreshMilestone5(CampaignProfile profile)
+        {
+            Assert.Equal(new LoadoutPreset[] { null, null, null }, profile.LoadoutPresets);
+            Assert.Empty(profile.Questlines);
+            Assert.Empty(profile.InsuranceDeliveries);
+            Assert.Equal(0, profile.ConditionEpoch);
         }
 
         /// <summary>A campaign at revision 7 with gasoline at home and in the run, and from version 3 on in the pouch too.</summary>
@@ -612,7 +784,7 @@ namespace DarkwoodExtraction.Persistence.Tests
         {
             var json = JObject.FromObject(profile);
             var run = json["ActiveRun"] as JObject;
-            Remove(json, "MinimumReaderMilestone", "Hideout", "ActiveSiege", "CompletedSieges");
+            Remove(json, "MinimumReaderMilestone", "Hideout", "ActiveSiege", "CompletedSieges", "LoadoutPresets", "Questlines", "InsuranceDeliveries", "ConditionEpoch");
             Remove(run, "EmergencyTreatmentDeployed");
             foreach (var record in json["CompletedRuns"].Cast<JObject>())
                 Remove(record, "RawEssenceEarned");

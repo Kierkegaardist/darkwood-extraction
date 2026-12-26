@@ -132,6 +132,13 @@ namespace DarkwoodExtraction.Domain.Raids
         public float MinSpawnDistance { get; set; } = 700f;
         public float MaxSpawnDistance { get; set; } = 1100f;
         public bool RelentlessPursuit { get; set; } = true;
+
+        public NightfallWaveConfig Clone()
+        {
+            var copy = (NightfallWaveConfig)MemberwiseClone();
+            copy.EnemyPrefabs = CloneList.Values(EnemyPrefabs);
+            return copy;
+        }
     }
 
     public sealed class ShortcutExtractConfig
@@ -142,6 +149,13 @@ namespace DarkwoodExtraction.Domain.Raids
         public float AlertRadiusMultiplier { get; set; } = 1.6f;
         public List<string> AcceptedConsumables { get; set; } = new List<string>();
         public float MaxDistanceFromLandmark { get; set; } = 900f;
+
+        public ShortcutExtractConfig Clone()
+        {
+            var copy = (ShortcutExtractConfig)MemberwiseClone();
+            copy.AcceptedConsumables = CloneList.Values(AcceptedConsumables);
+            return copy;
+        }
     }
 
     public sealed class DaytimePatrolGroupConfig
@@ -154,6 +168,13 @@ namespace DarkwoodExtraction.Domain.Raids
         public bool RangedArmed { get; set; }
         public string RangedArchetype { get; set; } = "pistol";
         public string DropTierId { get; set; } = "mutant_drop";
+
+        public DaytimePatrolGroupConfig Clone()
+        {
+            var copy = (DaytimePatrolGroupConfig)MemberwiseClone();
+            copy.Prefabs = CloneList.Values(Prefabs);
+            return copy;
+        }
     }
 
     public sealed class HvtBossConfig
@@ -169,18 +190,30 @@ namespace DarkwoodExtraction.Domain.Raids
         public int GuardCount { get; set; } = 2;
         public string DropTierId { get; set; } = "hvt_jackpot";
         public List<string> PreferredLandmarks { get; set; } = new List<string>();
+
+        public HvtBossConfig Clone()
+        {
+            var copy = (HvtBossConfig)MemberwiseClone();
+            copy.GuardPrefabs = CloneList.Values(GuardPrefabs);
+            copy.PreferredLandmarks = CloneList.Values(PreferredLandmarks);
+            return copy;
+        }
     }
 
     public sealed class RaidGridObjectConfig
     {
         public string PresetName { get; set; } = string.Empty;
         public int Amount { get; set; } = 1;
+
+        public RaidGridObjectConfig Clone() => (RaidGridObjectConfig)MemberwiseClone();
     }
 
     public sealed class RaidAmbientCharacterConfig
     {
         public string PrefabName { get; set; } = string.Empty;
         public int TotalAcrossSector { get; set; }
+
+        public RaidAmbientCharacterConfig Clone() => (RaidAmbientCharacterConfig)MemberwiseClone();
     }
 
     public sealed class RaidBorderVariantConfig
@@ -189,6 +222,16 @@ namespace DarkwoodExtraction.Domain.Raids
         public List<string> West { get; set; } = new List<string>();
         public List<string> North { get; set; } = new List<string>();
         public List<string> East { get; set; } = new List<string>();
+
+        public RaidBorderVariantConfig Clone()
+        {
+            var copy = (RaidBorderVariantConfig)MemberwiseClone();
+            copy.South = CloneList.Values(South);
+            copy.West = CloneList.Values(West);
+            copy.North = CloneList.Values(North);
+            copy.East = CloneList.Values(East);
+            return copy;
+        }
     }
 
     public sealed class RaidMapLayoutConfig
@@ -207,6 +250,18 @@ namespace DarkwoodExtraction.Domain.Raids
         public List<RaidAmbientCharacterConfig> AmbientCharacters { get; set; } = new List<RaidAmbientCharacterConfig>();
         public List<RaidBorderVariantConfig> BorderVariants { get; set; } = new List<RaidBorderVariantConfig>();
         public float BorderSkirtExtraMargin { get; set; } = 200f;
+
+        public RaidMapLayoutConfig Clone()
+        {
+            var copy = (RaidMapLayoutConfig)MemberwiseClone();
+            copy.UnsealLocationIds = CloneList.Values(UnsealLocationIds);
+            copy.MajorLocationPool = CloneList.Values(MajorLocationPool);
+            copy.StripNativeGridObjects = CloneList.Values(StripNativeGridObjects);
+            copy.GridObjects = CloneList.Deep(GridObjects, x => x.Clone());
+            copy.AmbientCharacters = CloneList.Deep(AmbientCharacters, x => x.Clone());
+            copy.BorderVariants = CloneList.Deep(BorderVariants, x => x.Clone());
+            return copy;
+        }
     }
 
     public sealed class PoiDefenderGroupConfig
@@ -220,6 +275,13 @@ namespace DarkwoodExtraction.Domain.Raids
         public bool RangedArmed { get; set; }
         public string RangedArchetype { get; set; } = "pistol";
         public string DropTierId { get; set; } = "mutant_drop";
+
+        public PoiDefenderGroupConfig Clone()
+        {
+            var copy = (PoiDefenderGroupConfig)MemberwiseClone();
+            copy.Prefabs = CloneList.Values(Prefabs);
+            return copy;
+        }
     }
 
     public sealed class FieldCacheConfig
@@ -234,6 +296,13 @@ namespace DarkwoodExtraction.Domain.Raids
         public bool GuardsRangedArmed { get; set; }
         public string GuardsRangedArchetype { get; set; } = "pistol";
         public string GuardDropTierId { get; set; } = "scav_drop";
+
+        public FieldCacheConfig Clone()
+        {
+            var copy = (FieldCacheConfig)MemberwiseClone();
+            copy.GuardPrefabs = CloneList.Values(GuardPrefabs);
+            return copy;
+        }
     }
 
     public sealed class RaidDefinition
@@ -248,6 +317,8 @@ namespace DarkwoodExtraction.Domain.Raids
         public int UnlockMinStanding { get; set; }
         public int UnlockMinExtractions { get; set; }
         public List<string> UnlockRequiredFlags { get; set; } = new List<string>();
+        /// <summary>The key used up by deploying here. Empty means that none is needed.</summary>
+        public string EntryKeyTypeId { get; set; } = string.Empty;
         public VaultDefinitionConfig Vault { get; set; } = new VaultDefinitionConfig();
         public KeyDropConfig KeyDrops { get; set; } = new KeyDropConfig();
         public string StandardLootTierId { get; set; } = "forest_standard";
@@ -283,6 +354,26 @@ namespace DarkwoodExtraction.Domain.Raids
         public int MaxActivePursuers { get; set; } = 5;
         public float RecurringPursuitIntervalSeconds { get; set; } = 60f;
         public List<NightfallWaveConfig> NightfallWaves { get; set; } = new List<NightfallWaveConfig>();
+
+        /// <summary>A fully independent copy, so that a raid can be adjusted without changing the catalog.</summary>
+        public RaidDefinition Clone()
+        {
+            var copy = (RaidDefinition)MemberwiseClone();
+            copy.UnlockRequiredFlags = CloneList.Values(UnlockRequiredFlags);
+            copy.Vault = Vault?.Clone();
+            copy.KeyDrops = KeyDrops?.Clone();
+            copy.SealedTransitionLocations = CloneList.Values(SealedTransitionLocations);
+            copy.MapLayout = MapLayout?.Clone();
+            copy.HotZoneLandmarks = CloneList.Values(HotZoneLandmarks);
+            copy.PoiDefenders = CloneList.Deep(PoiDefenders, x => x.Clone());
+            copy.FieldCaches = FieldCaches?.Clone();
+            copy.LastTransmissionGuards = CloneList.Values(LastTransmissionGuards);
+            copy.ShortcutExtract = ShortcutExtract?.Clone();
+            copy.DaytimePatrols = CloneList.Deep(DaytimePatrols, x => x.Clone());
+            copy.HvtBoss = HvtBoss?.Clone();
+            copy.NightfallWaves = CloneList.Deep(NightfallWaves, x => x.Clone());
+            return copy;
+        }
     }
 
     public sealed class RaidsCatalogConfig
@@ -317,6 +408,7 @@ namespace DarkwoodExtraction.Domain.Raids
         public float DistanceFromPlayer { get; set; }
         public float BearingDegrees { get; set; }
         public float BannerRemainingSeconds { get; set; }
+        public float SecondsUntilTrigger { get; set; }
         public string Message { get; set; } = string.Empty;
     }
 
@@ -360,6 +452,8 @@ namespace DarkwoodExtraction.Domain.Raids
         public bool BoundaryDamageActive { get; set; }
         public List<ExtractionPointInfo> Extracts { get; set; } = new List<ExtractionPointInfo>();
         public TransmissionState LastTransmission { get; set; } = new TransmissionState();
+        public List<TransmissionState> Transmissions { get; set; } = new List<TransmissionState>();
+        public string ActiveConditionName { get; set; } = string.Empty;
     }
 
     public sealed class VaultHudState
@@ -408,6 +502,7 @@ namespace DarkwoodExtraction.Domain.Raids
         public MerchantsCatalogConfig Merchants { get; set; } = new MerchantsCatalogConfig();
         public UpgradesCatalogConfig Upgrades { get; set; } = new UpgradesCatalogConfig();
         public ContractsCatalogConfig Contracts { get; set; } = new ContractsCatalogConfig();
+        public QuestlinesCatalogConfig Questlines { get; set; } = new QuestlinesCatalogConfig();
         public RecipesWhitelistConfig Recipes { get; set; } = new RecipesWhitelistConfig();
         public LootTableConfig Loot { get; set; } = new LootTableConfig();
         public RaidsCatalogConfig Raids { get; set; } = new RaidsCatalogConfig();

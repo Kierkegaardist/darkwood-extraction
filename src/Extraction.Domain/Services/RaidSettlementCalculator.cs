@@ -397,7 +397,7 @@ namespace DarkwoodExtraction.Domain.Services
         private static void RequireOwnId(CampaignProfile profile, SerializedItem item)
         {
             if (string.IsNullOrEmpty(item.InstanceId)
-                || InventoryOperations.EnumerateOwned(profile).Any(i => string.Equals(i.InstanceId, item.InstanceId, StringComparison.Ordinal)))
+                || InventoryOperations.EnumerateOwned(profile).Concat(InventoryOperations.EnumerateReserved(profile)).Any(i => string.Equals(i.InstanceId, item.InstanceId, StringComparison.Ordinal)))
                 item.InstanceId = Guid.NewGuid().ToString("N");
         }
 

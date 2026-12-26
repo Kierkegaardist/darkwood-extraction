@@ -112,6 +112,11 @@ namespace DarkwoodExtraction.Domain.Tests
         public CampaignProfile SaveHomeInventory(HomeInventorySnapshot snapshot, long expectedRevision) => throw new NotSupportedException();
         public CampaignProfile PrepareDeployment(HomeInventorySnapshot currentHome, string sectorId, int worldSeed, long expectedRevision)
         {
+            return PrepareDeployment(currentHome, sectorId, worldSeed, null, expectedRevision);
+        }
+
+        public CampaignProfile PrepareDeployment(HomeInventorySnapshot currentHome, string sectorId, int worldSeed, DeploymentOptions options, long expectedRevision)
+        {
             return Mutate(p =>
             {
                 RequireNoLedger(p);

@@ -166,6 +166,7 @@ namespace DarkwoodExtraction.Persistence
                     // Move the damaged file aside so that the next write cannot rotate it over the good backup.
                     if (mainExists)
                         File.Move(_main, Path.Combine(CampaignDirectory, $"campaign.corrupt-{DateTime.UtcNow:yyyyMMddHHmmssfff}.json"));
+                    backup.MinimumReaderMilestone = CampaignProfile.CurrentReaderMilestone;
                     Write(backup);
                     RecoveredFromBackup = true;
                     BackupRecoveryDetail = detail;
@@ -188,6 +189,12 @@ namespace DarkwoodExtraction.Persistence
         }
 
         public CampaignProfile PrepareDeployment(HomeInventorySnapshot currentHome, string sectorId, int worldSeed, long expectedRevision)
+        {
+            return PrepareDeployment(currentHome, sectorId, worldSeed, null, expectedRevision);
+        }
+
+        /// <summary>As above. The options are accepted but have no effect yet: nothing is insured or charged.</summary>
+        public CampaignProfile PrepareDeployment(HomeInventorySnapshot currentHome, string sectorId, int worldSeed, DeploymentOptions options, long expectedRevision)
         {
             if (currentHome == null) throw new ArgumentNullException(nameof(currentHome));
             if (string.IsNullOrEmpty(sectorId)) throw new ArgumentException("Sector must be specified.", nameof(sectorId));
@@ -679,6 +686,7 @@ namespace DarkwoodExtraction.Persistence
             v4.Hideout = new HideoutState();
             v4.ActiveSiege = null;
             v4.CompletedSieges = new List<CompletedSiegeRecord>();
+            ResetMilestone5(v4);
             var before = v3.ActiveRun;
             var run = v4.ActiveRun;
             if (run != null)
@@ -967,8 +975,11 @@ namespace DarkwoodExtraction.Persistence
                 // Before cloning, which would quietly repair missing lists and entries.
                 if (hideoutError.Length == 0)
                     hideoutError = FindSiegeStateError(changed);
+                if (hideoutError.Length == 0)
+                    hideoutError = FindInsuranceError(changed);
                 if (hideoutError.Length > 0)
                     throw new InvalidOperationException($"The change would make the campaign invalid: {hideoutError}.");
+                updated.LoadoutPresets = CampaignProfile.NormalizeLoadoutPresets(updated.LoadoutPresets);
                 updated.SchemaVersion = CampaignProfile.CurrentSchemaVersion;
                 updated.MinimumReaderMilestone = CampaignProfile.CurrentReaderMilestone;
                 updated.CampaignRevision = _current.CampaignRevision + 1;
@@ -1294,8 +1305,26 @@ namespace DarkwoodExtraction.Persistence
                 : profile.SchemaVersion >= 3 ? FindPouchError(raw, profile.ActiveRun?.Status)
                 : string.Empty;
             if (error.Length == 0 && profile.SchemaVersion >= 4)
+            {
                 error = FindVersion4Error(raw, profile);
+                if (error.Length == 0)
+                {
+                    if (profile.MinimumReaderMilestone < CampaignProfile.TargetMilestone5ReaderMilestone)
+                        ResetMilestone5(profile);
+                    else
+                        profile.LoadoutPresets = CampaignProfile.NormalizeLoadoutPresets(profile.LoadoutPresets);
+                }
+            }
             return error.Length == 0;
+        }
+
+        /// <summary>For files from before milestone 420, which cannot say anything meaningful about these.</summary>
+        private static void ResetMilestone5(CampaignProfile profile)
+        {
+            profile.LoadoutPresets = CampaignProfile.NormalizeLoadoutPresets(null);
+            profile.Questlines = new List<MerchantQuestProgress>();
+            profile.InsuranceDeliveries = new List<InsuranceDelivery>();
+            profile.ConditionEpoch = 0;
         }
 
         /// <summary>
@@ -1342,7 +1371,73 @@ namespace DarkwoodExtraction.Persistence
             if (profile.ActiveRun != null && profile.ActiveSiege != null)
                 return "a run and a siege are active at the same time";
             var error = FindHideoutStateError(profile.Hideout);
-            return error.Length > 0 ? error : FindSiegeStateError(hideout, raw["ActiveSiege"], profile);
+            if (error.Length == 0)
+                error = FindSiegeStateError(hideout, raw["ActiveSiege"], profile);
+            return error.Length > 0 || profile.MinimumReaderMilestone < CampaignProfile.TargetMilestone5ReaderMilestone
+                ? error
+                : FindMilestone5Error(raw, profile);
+        }
+
+        private static string FindMilestone5Error(JObject raw, CampaignProfile profile)
+        {
+            if (!(raw["LoadoutPresets"] is JArray))
+                return "loadout presets are missing";
+            if (!(raw["Questlines"] is JArray))
+                return "questlines are missing";
+            if (!(raw["InsuranceDeliveries"] is JArray))
+                return "insurance deliveries are missing";
+            if (raw["ConditionEpoch"]?.Type != JTokenType.Integer)
+                return "condition epoch is missing";
+            return FindInsuranceError(raw["InsuranceDeliveries"], (raw["ActiveRun"] as JObject)?["Insurance"], profile);
+        }
+
+        /// <summary>The same check for a profile about to be written.</summary>
+        private static string FindInsuranceError(CampaignProfile profile)
+        {
+            var insurance = profile.ActiveRun?.Insurance;
+            return FindInsuranceError(
+                profile.InsuranceDeliveries == null ? null : JArray.Parse(JsonConvert.SerializeObject(profile.InsuranceDeliveries, Json)),
+                insurance == null ? null : JObject.Parse(JsonConvert.SerializeObject(insurance, Json)),
+                profile);
+        }
+
+        /// <summary>
+        /// An item on its way back that shares its id with one at home is fine here; claiming it gives it a new id.
+        /// Refusing it would lock the campaign.
+        /// </summary>
+        private static string FindInsuranceError(JToken deliveries, JToken insurance, CampaignProfile profile)
+        {
+            if (!(deliveries is JArray list))
+                return "insurance deliveries are missing";
+            foreach (var delivery in list)
+            {
+                if (!(delivery is JObject) || !(delivery["Items"] is JArray items) || !items.All(IsItem))
+                    return "an insurance delivery has no valid items";
+            }
+
+            // Read from the model as well, which also accepts a name in the wrong case.
+            if (profile.ActiveRun?.Insurance == null)
+                return string.Empty;
+            if (!(insurance is JObject ledger))
+                return "run insurance is missing";
+            if (!IsInteger(ledger["FeePaid"], 0, out _))
+                return "run insurance has no valid fee";
+            if (!(ledger["InsuredInstanceIds"] is JArray ids))
+                return "run insurance has no item ids";
+            var deployed = new HashSet<string>(
+                InventoryOperations.EnumerateItems(profile.ActiveRun.DeployedLoadout).Select(i => i.InstanceId ?? string.Empty), StringComparer.Ordinal);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var token in ids)
+            {
+                if (!IsText(token))
+                    return "run insurance has an empty item id";
+                var id = (string)token;
+                if (!seen.Add(id))
+                    return $"run insurance lists item '{id}' twice";
+                if (!deployed.Contains(id))
+                    return $"run insurance covers item '{id}', which was not deployed";
+            }
+            return string.Empty;
         }
 
         /// <summary>The same check for a profile about to be written: it looks at exactly what the file would say.</summary>
@@ -1660,6 +1755,7 @@ namespace DarkwoodExtraction.Persistence
             return new HashSet<string>(
                 InventoryOperations.EnumerateItems(profile.SecurePouch)
                     .Concat(profile.OverflowItems.Where(i => !InventoryOperations.IsEmpty(i)))
+                    .Concat(InventoryOperations.EnumerateReserved(profile))
                     .Select(i => i.InstanceId ?? string.Empty),
                 StringComparer.Ordinal);
         }
@@ -1888,7 +1984,8 @@ namespace DarkwoodExtraction.Persistence
                         throw new InvalidRunTransitionException($"Siege '{siege.SiegeId}' is {siege.Status} ({siege.CapturedOutcome}) and cannot end as {capture.Outcome}.");
                     if (capture.SurvivingLoadout != null)
                     {
-                        var stored = new HashSet<string>(InventoryOperations.EnumerateOwned(profile).Select(i => i.InstanceId ?? string.Empty), StringComparer.Ordinal);
+                        var stored = new HashSet<string>(InventoryOperations.EnumerateOwned(profile)
+                            .Concat(InventoryOperations.EnumerateReserved(profile)).Select(i => i.InstanceId ?? string.Empty), StringComparer.Ordinal);
                         var twice = InventoryOperations.EnumerateItems(capture.SurvivingLoadout)
                             .FirstOrDefault(i => !string.IsNullOrEmpty(i.InstanceId) && stored.Contains(i.InstanceId));
                         if (twice != null)

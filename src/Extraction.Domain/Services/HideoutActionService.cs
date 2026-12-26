@@ -22,6 +22,7 @@ namespace DarkwoodExtraction.Domain.Services
         private const string NoProfile = "No campaign is loaded.";
         private const string Busy = "The hideout is closed while a raid or siege is unresolved.";
         private const string NoInventory = "The hideout inventory could not be read.";
+        private const string NotImplemented = "This is not available yet.";
 
         private readonly ICampaignStore _store;
         private readonly ContentCatalog _catalog;
@@ -946,6 +947,29 @@ namespace DarkwoodExtraction.Domain.Services
             typeId = trap.TypeId;
             AddTrapSalvage(quote, trap);
             return Decide(quote, PlaceOutputs(quote, home));
+        }
+
+        // ---- stash and loadout presets -----------------------------------------------------------
+        // Contract only: refused without touching the campaign until stage E.1 fills them in.
+
+        public HideoutActionResult SortStash(HomeInventorySnapshot currentHome)
+        {
+            return Fail(HideoutActionKind.SortStash, _store.Current, NotImplemented);
+        }
+
+        public HideoutActionResult SaveLoadoutPreset(HomeInventorySnapshot currentHome, int slot, string name)
+        {
+            return Fail(HideoutActionKind.SaveLoadoutPreset, _store.Current, NotImplemented);
+        }
+
+        public LoadoutEquipQuote QuoteEquipPreset(CampaignProfile profile, HomeInventorySnapshot currentHome, int slot)
+        {
+            return new LoadoutEquipQuote { Allowed = false, RefusalReason = NotImplemented };
+        }
+
+        public HideoutActionResult EquipLoadoutPreset(HomeInventorySnapshot currentHome, int slot, bool allowPartial)
+        {
+            return Fail(HideoutActionKind.EquipLoadoutPreset, _store.Current, NotImplemented);
         }
 
         /// <summary>Unbroken glass is picked up again. Metal traps become scrap, and less or none once they have gone off.</summary>

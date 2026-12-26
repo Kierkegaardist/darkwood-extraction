@@ -187,6 +187,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
 
         /// <summary>Kind of the running signal. Survives completion, until the next signal or Cleanup.</summary>
         public ExtractionPointKind ActivePointKind { get; private set; }
+        public string ActiveShortcutItem { get { return _activeShortcutItem ?? string.Empty; } }
 
         /// <summary>
         /// True when the raid's shortcut exit is placed and verified, or when the raid does not have one.

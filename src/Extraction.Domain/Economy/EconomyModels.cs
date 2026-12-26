@@ -1,8 +1,23 @@
+using System;
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Inventory;
 
 namespace DarkwoodExtraction.Domain.Economy
 {
+    /// <summary>For cloning configuration: a missing list stays missing, and every other one becomes independent.</summary>
+    internal static class CloneList
+    {
+        public static List<string> Values(List<string> source)
+        {
+            return source == null ? null : new List<string>(source);
+        }
+
+        public static List<T> Deep<T>(List<T> source, Func<T, T> clone) where T : class
+        {
+            return source?.ConvertAll(x => x == null ? null : clone(x));
+        }
+    }
+
     public sealed class ItemCatalogEntry
     {
         public string TypeId { get; set; } = string.Empty;
@@ -35,6 +50,8 @@ namespace DarkwoodExtraction.Domain.Economy
         public int InitialAmmo { get; set; }
         public float InitialDurability { get; set; } = -1f;
         public string Note { get; set; } = string.Empty;
+        /// <summary>The offer is only for campaigns with this unlock flag. Empty means no condition.</summary>
+        public string RequiredFlag { get; set; } = string.Empty;
     }
 
     public sealed class TraderCatalogConfig
@@ -152,6 +169,8 @@ namespace DarkwoodExtraction.Domain.Economy
         public int MaxAmmo { get; set; }
         public float MinDurabilityFraction { get; set; } = 0.75f;
         public float MaxDurabilityFraction { get; set; } = 1.0f;
+
+        public VaultGuaranteedDropSpec Clone() => (VaultGuaranteedDropSpec)MemberwiseClone();
     }
 
     public sealed class VaultDefinitionConfig
@@ -165,6 +184,14 @@ namespace DarkwoodExtraction.Domain.Economy
         public float UnlockAlertRadius { get; set; } = 900f;
         public List<string> PreferredLandmarks { get; set; } = new List<string>();
         public List<VaultGuaranteedDropSpec> GuaranteedItems { get; set; } = new List<VaultGuaranteedDropSpec>();
+
+        public VaultDefinitionConfig Clone()
+        {
+            var copy = (VaultDefinitionConfig)MemberwiseClone();
+            copy.PreferredLandmarks = CloneList.Values(PreferredLandmarks);
+            copy.GuaranteedItems = CloneList.Deep(GuaranteedItems, x => x.Clone());
+            return copy;
+        }
     }
 
     public sealed class KeyDropConfig
@@ -176,6 +203,8 @@ namespace DarkwoodExtraction.Domain.Economy
         public float LastTransmissionOwnKeyChance { get; set; } = 0.20f;
         public float HighValueContainerOwnKeyChance { get; set; } = 0.005f;
         public int MaxContainerKeysPerRaid { get; set; } = 1;
+
+        public KeyDropConfig Clone() => (KeyDropConfig)MemberwiseClone();
     }
 
     public sealed class ContractsCatalogConfig
@@ -184,6 +213,25 @@ namespace DarkwoodExtraction.Domain.Economy
         public int MaxActiveContracts { get; set; } = 3;
         public int RerollCost { get; set; } = 50;
         public List<ContractDefinition> Contracts { get; set; } = new List<ContractDefinition>();
+    }
+
+    /// <summary>One step of a questline: a contract with an essence reward on top.</summary>
+    public sealed class QuestlineStepDefinition
+    {
+        public ContractDefinition Contract { get; set; } = new ContractDefinition();
+        public int RewardRawEssence { get; set; }
+    }
+
+    public sealed class QuestlineDefinition
+    {
+        public string MerchantId { get; set; } = string.Empty;
+        public List<QuestlineStepDefinition> Steps { get; set; } = new List<QuestlineStepDefinition>();
+    }
+
+    public sealed class QuestlinesCatalogConfig
+    {
+        public int Version { get; set; } = 1;
+        public List<QuestlineDefinition> Questlines { get; set; } = new List<QuestlineDefinition>();
     }
 
     public sealed class RecipeIngredientSpec
@@ -258,6 +306,15 @@ namespace DarkwoodExtraction.Domain.Economy
         public int PreferredSlot { get; set; } = -1;
     }
 
+    public sealed class InsuranceConfig
+    {
+        public bool Enabled { get; set; } = true;
+        public int FeePercent { get; set; } = 15;
+        public int MinimumFee { get; set; } = 40;
+        public int RecoveryPercent { get; set; } = 65;
+        public int MaturesAfterOperations { get; set; } = 1;
+    }
+
     public sealed class BalanceConfig
     {
         public int Version { get; set; } = 2;
@@ -273,6 +330,7 @@ namespace DarkwoodExtraction.Domain.Economy
         public float SectorDamageEscalationPerSecond { get; set; } = 1.5f;
         public float DeathSettlementDelaySeconds { get; set; } = 1.5f;
         public float AbandonStandingPenalty { get; set; }
+        public InsuranceConfig Insurance { get; set; } = new InsuranceConfig();
         public List<StarterItemSpec> StarterLoadout { get; set; } = new List<StarterItemSpec>();
         public List<StarterItemSpec> StarterStash { get; set; } = new List<StarterItemSpec>();
         public List<StarterItemSpec> RecoveryKit { get; set; } = new List<StarterItemSpec>();

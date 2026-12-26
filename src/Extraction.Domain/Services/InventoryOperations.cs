@@ -56,6 +56,18 @@ namespace DarkwoodExtraction.Domain.Services
                     .Concat((profile.OverflowItems ?? new List<SerializedItem>()).Where(i => !IsEmpty(i)));
         }
 
+        /// <summary>
+        /// Items on their way back from the insurer. The player does not have them yet, so <see cref="EnumerateOwned"/>
+        /// leaves them out, but nothing at home may take their instance ids.
+        /// </summary>
+        public static IEnumerable<SerializedItem> EnumerateReserved(CampaignProfile profile)
+        {
+            return (profile?.InsuranceDeliveries ?? new List<InsuranceDelivery>())
+                .Where(d => d?.Items != null)
+                .SelectMany(d => d.Items)
+                .Where(i => i != null);
+        }
+
         public static int CountItems(IEnumerable<SerializedItem> items, string typeId = null)
         {
             var total = 0;

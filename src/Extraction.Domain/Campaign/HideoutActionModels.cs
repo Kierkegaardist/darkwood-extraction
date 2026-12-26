@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Economy;
+using DarkwoodExtraction.Domain.Inventory;
 
 namespace DarkwoodExtraction.Domain.Campaign
 {
@@ -21,7 +22,10 @@ namespace DarkwoodExtraction.Domain.Campaign
         DismantleFortification = 12,
         PlaceTrap = 13,
         DisarmTrap = 14,
-        PoweredWeaponUpgrade = 15
+        PoweredWeaponUpgrade = 15,
+        SortStash = 16,
+        SaveLoadoutPreset = 17,
+        EquipLoadoutPreset = 18
     }
 
     public sealed class TrapPlacementRequest
@@ -163,6 +167,28 @@ namespace DarkwoodExtraction.Domain.Campaign
                 Feedback = feedback ?? string.Empty
             };
         }
+    }
+
+    public sealed class LoadoutPresetMissingItem
+    {
+        public string TypeId { get; set; } = string.Empty;
+        public int Wanted { get; set; }
+        public int Found { get; set; }
+    }
+
+    public sealed class LoadoutEquipQuote
+    {
+        public bool Allowed { get; set; }
+        public string RefusalReason { get; set; } = string.Empty;
+        public List<LoadoutPresetMissingItem> Missing { get; set; } = new List<LoadoutPresetMissingItem>();
+    }
+
+    public sealed class StashSortResult
+    {
+        public bool Changed { get; set; }
+        public int StacksBefore { get; set; }
+        public int StacksAfter { get; set; }
+        public SerializedInventory Stash { get; set; }
     }
 
     public sealed class PoweredRecipeSpec

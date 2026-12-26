@@ -18,6 +18,7 @@ namespace DarkwoodExtraction.Domain.Contracts
 
         CampaignProfile SaveHomeInventory(HomeInventorySnapshot snapshot, long expectedRevision);
         CampaignProfile PrepareDeployment(HomeInventorySnapshot currentHome, string sectorId, int worldSeed, long expectedRevision);
+        CampaignProfile PrepareDeployment(HomeInventorySnapshot currentHome, string sectorId, int worldSeed, DeploymentOptions options, long expectedRevision);
         CampaignProfile CommitRaidActive(string runId, long expectedRevision);
         CampaignProfile CaptureOutcome(string runId, RunOutcomeKind outcome, LoadoutSnapshot survivingInventory, float survivalSeconds, bool reachedNightfall, bool lootedLastTransmission, string extractionPointName, string failureReason, long expectedRevision);
         CampaignProfile CaptureOutcome(RunOutcomeCapture capture, long expectedRevision);
@@ -139,6 +140,7 @@ namespace DarkwoodExtraction.Domain.Contracts
         ExtractionPhase Phase { get; }
         string ActivePointName { get; }
         ExtractionPointKind ActivePointKind { get; }
+        string ActiveShortcutItem { get; }
         float Progress01 { get; }
         float RemainingSeconds { get; }
         IReadOnlyList<ExtractionPointInfo> Points { get; }
@@ -432,6 +434,11 @@ namespace DarkwoodExtraction.Domain.Contracts
         HideoutActionResult DismantleFortification(HomeInventorySnapshot currentHome, string fixtureId);
         HideoutActionResult PlaceTrap(HomeInventorySnapshot currentHome, TrapPlacementRequest request);
         HideoutActionResult DisarmTrap(HomeInventorySnapshot currentHome, string trapId);
+
+        HideoutActionResult SortStash(HomeInventorySnapshot currentHome);
+        HideoutActionResult SaveLoadoutPreset(HomeInventorySnapshot currentHome, int slot, string name);
+        LoadoutEquipQuote QuoteEquipPreset(CampaignProfile profile, HomeInventorySnapshot currentHome, int slot);
+        HideoutActionResult EquipLoadoutPreset(HomeInventorySnapshot currentHome, int slot, bool allowPartial);
     }
 
     public interface IHideoutProjectionService

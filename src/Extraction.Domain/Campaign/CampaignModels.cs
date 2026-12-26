@@ -340,6 +340,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<SummaryItemLine> RewardItems { get; set; } = new List<SummaryItemLine>();
         public List<SummaryItemLine> LostItems { get; set; } = new List<SummaryItemLine>();
         public List<string> ContractUpdates { get; set; } = new List<string>();
+        public List<string> QuestUpdates { get; set; } = new List<string>();
         public string BonusNotes { get; set; } = string.Empty;
         public string Notes { get; set; } = string.Empty;
     }
@@ -470,6 +471,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int VaultsUnlocked { get; set; }
         public List<string> VaultIdsUnlocked { get; set; } = new List<string>();
         public int FieldCachesLooted { get; set; }
+        public int TransmissionsLooted { get; set; }
         public Dictionary<string, int> KillsByCategory { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         public CapturedRaidFacts Clone()
@@ -488,6 +490,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 VaultsUnlocked = VaultsUnlocked,
                 VaultIdsUnlocked = new List<string>(),
                 FieldCachesLooted = FieldCachesLooted,
+                TransmissionsLooted = TransmissionsLooted,
                 KillsByCategory = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             };
             if (VaultIdsUnlocked != null)
@@ -508,6 +511,121 @@ namespace DarkwoodExtraction.Domain.Campaign
             }
             return copy;
         }
+    }
+
+    public sealed class LoadoutPresetEntry
+    {
+        public string TypeId { get; set; } = string.Empty;
+        public int Amount { get; set; }
+        public int PreferredSlot { get; set; } = -1;
+        public bool PutInHotbar { get; set; }
+
+        public LoadoutPresetEntry Clone()
+        {
+            return new LoadoutPresetEntry
+            {
+                TypeId = TypeId ?? string.Empty,
+                Amount = Amount,
+                PreferredSlot = PreferredSlot,
+                PutInHotbar = PutInHotbar
+            };
+        }
+    }
+
+    public sealed class LoadoutPreset
+    {
+        public string Name { get; set; } = string.Empty;
+        public List<LoadoutPresetEntry> Entries { get; set; } = new List<LoadoutPresetEntry>();
+
+        public LoadoutPreset Clone()
+        {
+            var copy = new LoadoutPreset { Name = Name ?? string.Empty };
+            if (Entries != null)
+            {
+                foreach (var entry in Entries)
+                {
+                    if (entry != null)
+                        copy.Entries.Add(entry.Clone());
+                }
+            }
+            return copy;
+        }
+    }
+
+    public sealed class MerchantQuestProgress
+    {
+        public string MerchantId { get; set; } = string.Empty;
+        public List<string> CompletedStepIds { get; set; } = new List<string>();
+        public string ActiveStepId { get; set; } = string.Empty;
+        public int Progress { get; set; }
+        public bool Completed { get; set; }
+
+        public MerchantQuestProgress Clone()
+        {
+            var copy = new MerchantQuestProgress
+            {
+                MerchantId = MerchantId ?? string.Empty,
+                ActiveStepId = ActiveStepId ?? string.Empty,
+                Progress = Progress,
+                Completed = Completed
+            };
+            if (CompletedStepIds != null)
+                copy.CompletedStepIds.AddRange(CompletedStepIds);
+            return copy;
+        }
+    }
+
+    /// <summary>What was insured when the raid was deployed, at the terms quoted then.</summary>
+    public sealed class RaidInsuranceLedger
+    {
+        public int FeePaid { get; set; }
+        public List<string> InsuredInstanceIds { get; set; } = new List<string>();
+        public int RecoveryPercent { get; set; }
+        public int MaturesAfterOperations { get; set; }
+
+        public RaidInsuranceLedger Clone()
+        {
+            var copy = new RaidInsuranceLedger
+            {
+                FeePaid = FeePaid,
+                RecoveryPercent = RecoveryPercent,
+                MaturesAfterOperations = MaturesAfterOperations
+            };
+            if (InsuredInstanceIds != null)
+                copy.InsuredInstanceIds.AddRange(InsuredInstanceIds);
+            return copy;
+        }
+    }
+
+    public sealed class InsuranceDelivery
+    {
+        public string DeliveryId { get; set; } = string.Empty;
+        public int RemainingOperations { get; set; }
+        public List<SerializedItem> Items { get; set; } = new List<SerializedItem>();
+
+        public InsuranceDelivery Clone()
+        {
+            var copy = new InsuranceDelivery
+            {
+                DeliveryId = DeliveryId ?? string.Empty,
+                RemainingOperations = RemainingOperations
+            };
+            if (Items != null)
+            {
+                foreach (var item in Items)
+                {
+                    if (item != null)
+                        copy.Items.Add(item.Clone());
+                }
+            }
+            return copy;
+        }
+    }
+
+    public sealed class DeploymentOptions
+    {
+        public bool Insure { get; set; }
+        public int QuotedInsuranceFee { get; set; }
     }
 
     public sealed class CapacityPlan
@@ -545,6 +663,14 @@ namespace DarkwoodExtraction.Domain.Campaign
         public bool LootedLastTransmission { get; set; }
         public string ExtractionPointName { get; set; } = string.Empty;
         public string FailureReason { get; set; } = string.Empty;
+        /// <summary>The key paid to enter, held here until the raid starts. Null if the sector asked for none.</summary>
+        public SerializedItem EntryKeyEscrow { get; set; }
+        /// <summary>Null means that the raid is not insured.</summary>
+        public RaidInsuranceLedger Insurance { get; set; }
+        public string ConditionId { get; set; } = string.Empty;
+        public int ConditionEssenceBonus { get; set; }
+        public int ConditionHeatBonus { get; set; }
+        public int ConditionCreditBonus { get; set; }
         public DateTime StartedUtc { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedUtc { get; set; } = DateTime.UtcNow;
 
@@ -570,6 +696,12 @@ namespace DarkwoodExtraction.Domain.Campaign
                 LootedLastTransmission = LootedLastTransmission,
                 ExtractionPointName = ExtractionPointName,
                 FailureReason = FailureReason,
+                EntryKeyEscrow = EntryKeyEscrow?.Clone(),
+                Insurance = Insurance?.Clone(),
+                ConditionId = ConditionId ?? string.Empty,
+                ConditionEssenceBonus = ConditionEssenceBonus,
+                ConditionHeatBonus = ConditionHeatBonus,
+                ConditionCreditBonus = ConditionCreditBonus,
                 StartedUtc = StartedUtc,
                 UpdatedUtc = UpdatedUtc
             };
@@ -603,6 +735,13 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int HeatDelta { get; set; }
         public int HeatAfter { get; set; }
         public bool SiegeTriggered { get; set; }
+        public string EntryKeyConsumedTypeId { get; set; } = string.Empty;
+        public int InsuranceFeePaid { get; set; }
+        public int InsuranceRecoveredCount { get; set; }
+        public int InsuranceEligibleCount { get; set; }
+        public string InsuranceStatus { get; set; } = string.Empty;
+        public string ConditionId { get; set; } = string.Empty;
+        public int CreditsDelta { get; set; }
         public DateTime CompletedUtc { get; set; } = DateTime.UtcNow;
 
         public CompletedRunRecord Clone()
@@ -634,6 +773,13 @@ namespace DarkwoodExtraction.Domain.Campaign
                 HeatDelta = HeatDelta,
                 HeatAfter = HeatAfter,
                 SiegeTriggered = SiegeTriggered,
+                EntryKeyConsumedTypeId = EntryKeyConsumedTypeId ?? string.Empty,
+                InsuranceFeePaid = InsuranceFeePaid,
+                InsuranceRecoveredCount = InsuranceRecoveredCount,
+                InsuranceEligibleCount = InsuranceEligibleCount,
+                InsuranceStatus = InsuranceStatus ?? string.Empty,
+                ConditionId = ConditionId ?? string.Empty,
+                CreditsDelta = CreditsDelta,
                 CompletedUtc = CompletedUtc
             };
             if (VaultIdsUnlocked != null)
@@ -697,9 +843,19 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int HeatDelta { get; set; }
         public int HeatAfter { get; set; }
         public bool SiegeTriggered { get; set; }
+        public string EntryKeyConsumedName { get; set; } = string.Empty;
+        public bool EntryKeyRefunded { get; set; }
+        public int InsuranceFeePaid { get; set; }
+        public int InsuranceRecoveredCount { get; set; }
+        public int InsuranceEligibleCount { get; set; }
+        public string InsuranceStatus { get; set; } = string.Empty;
+        public string ConditionId { get; set; } = string.Empty;
+        public string ConditionDisplayName { get; set; } = string.Empty;
+        public int CreditsDelta { get; set; }
         public List<SummaryItemLine> SecuredItems { get; set; } = new List<SummaryItemLine>();
         public string NextMerchantName { get; set; } = string.Empty;
         public List<string> ContractUpdates { get; set; } = new List<string>();
+        public List<string> QuestUpdates { get; set; } = new List<string>();
         public List<SummaryItemLine> RecoveredItems { get; set; } = new List<SummaryItemLine>();
         public List<SummaryItemLine> LostItems { get; set; } = new List<SummaryItemLine>();
         public string Notes { get; set; } = string.Empty;
@@ -721,8 +877,10 @@ namespace DarkwoodExtraction.Domain.Campaign
         public const int CurrentSchemaVersion = 4;
         public const int TargetMilestone3SchemaVersion = 3;
         public const int TargetMilestone4SchemaVersion = 4;
-        public const int CurrentReaderMilestone = 410;
+        public const int CurrentReaderMilestone = 420;
         public const int TargetMilestone4BReaderMilestone = 410;
+        public const int TargetMilestone5ReaderMilestone = 420;
+        public const int LoadoutPresetSlots = 3;
 
         public int SchemaVersion { get; set; } = CurrentSchemaVersion;
         public int MinimumReaderMilestone { get; set; } = CurrentReaderMilestone;
@@ -743,6 +901,11 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<CompletedRunRecord> CompletedRuns { get; set; } = new List<CompletedRunRecord>();
         public List<CompletedSiegeRecord> CompletedSieges { get; set; } = new List<CompletedSiegeRecord>();
         public string ActiveRecoveryKitId { get; set; } = string.Empty;
+        /// <summary>Null marks an empty slot. The store saves and loads exactly <see cref="LoadoutPresetSlots"/> entries.</summary>
+        public List<LoadoutPreset> LoadoutPresets { get; set; } = new List<LoadoutPreset> { null, null, null };
+        public List<MerchantQuestProgress> Questlines { get; set; } = new List<MerchantQuestProgress>();
+        public List<InsuranceDelivery> InsuranceDeliveries { get; set; } = new List<InsuranceDelivery>();
+        public long ConditionEpoch { get; set; }
         public int TotalExtractions { get; set; }
         public int TotalDeaths { get; set; }
         public int TotalAbandons { get; set; }
@@ -772,6 +935,10 @@ namespace DarkwoodExtraction.Domain.Campaign
                 CompletedRuns = new List<CompletedRunRecord>(),
                 CompletedSieges = new List<CompletedSiegeRecord>(),
                 ActiveRecoveryKitId = ActiveRecoveryKitId,
+                LoadoutPresets = LoadoutPresets?.ConvertAll(p => p?.Clone()) ?? NormalizeLoadoutPresets(null),
+                Questlines = new List<MerchantQuestProgress>(),
+                InsuranceDeliveries = new List<InsuranceDelivery>(),
+                ConditionEpoch = ConditionEpoch,
                 TotalExtractions = TotalExtractions,
                 TotalDeaths = TotalDeaths,
                 TotalAbandons = TotalAbandons,
@@ -815,7 +982,34 @@ namespace DarkwoodExtraction.Domain.Campaign
                 }
             }
 
+            if (Questlines != null)
+            {
+                foreach (var quest in Questlines)
+                {
+                    if (quest != null)
+                        copy.Questlines.Add(quest.Clone());
+                }
+            }
+
+            if (InsuranceDeliveries != null)
+            {
+                foreach (var delivery in InsuranceDeliveries)
+                {
+                    if (delivery != null)
+                        copy.InsuranceDeliveries.Add(delivery.Clone());
+                }
+            }
+
             return copy;
+        }
+
+        /// <summary>The same presets in exactly <see cref="LoadoutPresetSlots"/> slots. Empty slots keep their position; anything beyond is dropped.</summary>
+        public static List<LoadoutPreset> NormalizeLoadoutPresets(List<LoadoutPreset> presets)
+        {
+            var slots = new List<LoadoutPreset>(LoadoutPresetSlots);
+            for (var i = 0; i < LoadoutPresetSlots; i++)
+                slots.Add(presets != null && i < presets.Count ? presets[i] : null);
+            return slots;
         }
     }
 

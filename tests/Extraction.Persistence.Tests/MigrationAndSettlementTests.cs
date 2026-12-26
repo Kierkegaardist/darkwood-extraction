@@ -698,7 +698,7 @@ namespace DarkwoodExtraction.Persistence.Tests
 
         private static void RemoveVersion4(JObject json)
         {
-            foreach (var added in new[] { "MinimumReaderMilestone", "Hideout", "ActiveSiege", "CompletedSieges" })
+            foreach (var added in new[] { "MinimumReaderMilestone", "Hideout", "ActiveSiege", "CompletedSieges", "LoadoutPresets", "Questlines", "InsuranceDeliveries", "ConditionEpoch" })
                 json.Remove(added);
             (json["ActiveRun"] as JObject)?.Remove("EmergencyTreatmentDeployed");
             foreach (var record in json["CompletedRuns"].Cast<JObject>())
