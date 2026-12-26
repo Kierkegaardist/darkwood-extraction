@@ -4,29 +4,104 @@
     {
       "sectorId": "dry_meadow",
       "displayName": "DRY MEADOW",
-      "description": "Sun-bleached clearings and burned barns. Lower threat, ideal for salvage runs and gathering upgrade parts.",
+      "description": "Nine sun-bleached meadow sectors — burned farms, cottage ruins, and an overgrown bunker yard. Expanded salvage ground.",
       "biomeTypeName": "meadow",
-      "expectedChunkCount": 3,
+      "expectedChunkCount": 9,
       "threatTier": 1,
       "lootTierLabel": "LOW / SCRAP",
       "unlockMinStanding": 0,
       "unlockMinExtractions": 0,
       "standardLootTierId": "meadow_standard",
       "highValueLootTierId": "meadow_high_value",
-      "sealedTransitionLocations": [ "med_bunker_enter_01", "med_cottage_tree_01" ],
-      "daylightDurationSeconds": 540,
-      "twilightWarningSeconds": 240,
-      "amberWarningSeconds": 120,
+      "sealedTransitionLocations": [],
+      "hotZoneLandmarks": [ "big_burned_houses_01", "med_cottage_tree_01", "med_bunker_enter_01", "gridObj_cottageRuin_2_01" ],
+      "hotZoneHighValueWeight": 55,
+      "outskirtsHighValueWeight": 18,
+      "hotZoneKeyChanceMultiplier": 1.5,
+      "maxPlannedClashes": 2,
+      "mapLayout": {
+        "enabled": true,
+        "gridSide": 7,
+        "playableColMin": 2,
+        "playableColMax": 4,
+        "playableRowMin": 2,
+        "playableRowMax": 4,
+        "unsealPlayerBaseLocations": true,
+        "unsealLocationIds": [ "med_cottage_tree_01" ],
+        "majorLocationPool": [
+          "big_burned_houses_01",
+          "med_cottage_tree_01",
+          "med_bunker_enter_01",
+          "med_wolfman_camp_01",
+          "mini_tent_camp_01",
+          "mini_tank_wreck_02"
+        ],
+        "stripNativeGridObjects": [
+          "med_wolfman_camp_01",
+          "mini_tent_camp_01",
+          "mini_tank_wreck_02"
+        ],
+        "gridObjects": [
+          { "presetName": "gridObj_meadow_4_01", "amount": 2 },
+          { "presetName": "gridObj_meadow_3_01", "amount": 2 },
+          { "presetName": "gridObj_cornField_3_01", "amount": 2 },
+          { "presetName": "gridObj_cornField_3_02", "amount": 2 },
+          { "presetName": "gridObj_cottageRuin_1_01", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_1_02", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_1_03", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_1_04", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_2_01", "amount": 1 },
+          { "presetName": "mini_tent_camp_02", "amount": 2 },
+          { "presetName": "mini_tank_wreck_01", "amount": 1 },
+          { "presetName": "mini_bodies_01", "amount": 2 },
+          { "presetName": "gridObj_dogsEating_2_01", "amount": 2 },
+          { "presetName": "gridObj_rednecks_2_01", "amount": 2 },
+          { "presetName": "gridObj_woodLogs_3_01", "amount": 2 },
+          { "presetName": "gridObj_signs_2_01", "amount": 2 },
+          { "presetName": "gridObj_deer_1_01", "amount": 4 },
+          { "presetName": "gridObj_mushrooms_3_01", "amount": 2 },
+          { "presetName": "gridObj_mushrooms_3_02", "amount": 2 },
+          { "presetName": "gridObj_trees_3_01", "amount": 3 }
+        ],
+        "ambientCharacters": [
+          { "prefabName": "Dog", "totalAcrossSector": 7 },
+          { "prefabName": "Rabbit", "totalAcrossSector": 9 }
+        ],
+        "borderVariants": [
+          {
+            "south": [ "border_main_01", "border_main_cottage_01", "border_main_02" ],
+            "west": [ "border_main_03", "border_main_river_01", "border_main_01" ],
+            "north": [ "border_main_02", "border_main_road_01", "border_main_03" ],
+            "east": [ "border_main_01", "border_main_cottage_01", "border_main_02" ]
+          },
+          {
+            "south": [ "border_main_02", "border_main_03", "border_main_01" ],
+            "west": [ "border_main_01", "border_main_cottage_01", "border_main_03" ],
+            "north": [ "border_main_03", "border_main_river_01", "border_main_02" ],
+            "east": [ "border_main_02", "border_main_road_01", "border_main_01" ]
+          },
+          {
+            "south": [ "border_main_03", "border_main_river_01", "border_main_02" ],
+            "west": [ "border_main_02", "border_main_road_01", "border_main_01" ],
+            "north": [ "border_main_01", "border_main_cottage_01", "border_main_03" ],
+            "east": [ "border_main_03", "border_main_railroad_01", "border_main_01" ]
+          }
+        ],
+        "borderSkirtExtraMargin": 200
+      },
+      "daylightDurationSeconds": 840,
+      "twilightWarningSeconds": 300,
+      "amberWarningSeconds": 150,
       "finalWarningSeconds": 60,
-      "requiredExtractionCount": 2,
+      "requiredExtractionCount": 3,
       "extractionDurationSeconds": 10,
       "extractionZoneRadius": 180,
       "extractionAlertRadius": 1300,
-      "minExtractDistanceFromSpawn": 1400,
-      "minExtractSeparation": 1400,
+      "minExtractDistanceFromSpawn": 3600,
+      "minExtractSeparation": 4500,
       "nativeDayStartMinute": 480,
       "nativeNightMinute": 1080,
-      "lastTransmissionTriggerElapsedSeconds": 270,
+      "lastTransmissionTriggerElapsedSeconds": 390,
       "lastTransmissionLootTierId": "transmission_cache",
       "lastTransmissionGuards": [ "Dog", "VillagerPitchfork" ],
       "shortcutExtract": {
@@ -37,7 +112,7 @@
         "acceptedConsumables": [ "flare", "gasoline" ],
         "maxDistanceFromLandmark": 950
       },
-      "maxDaytimePatrolGroups": 3,
+      "maxDaytimePatrolGroups": 6,
       "daytimePatrols": [
         {
           "groupId": "meadow_hounds",
@@ -56,8 +131,60 @@
           "maxCount": 2,
           "rangedArmed": false,
           "dropTierId": "scav_drop"
+        },
+        {
+          "groupId": "meadow_prowler",
+          "role": "mutant",
+          "prefabs": [ "DogMutated", "Dog" ],
+          "minCount": 1,
+          "maxCount": 2,
+          "rangedArmed": false,
+          "dropTierId": "mutant_drop"
         }
       ],
+      "poiDefenders": [
+        {
+          "groupId": "meadow_burned_pack",
+          "landmarkId": "big_burned_houses_01",
+          "role": "mutant",
+          "prefabs": [ "Dog" ],
+          "minCount": 2,
+          "maxCount": 2,
+          "rangedArmed": false,
+          "dropTierId": "mutant_drop"
+        },
+        {
+          "groupId": "meadow_cottage_scavs",
+          "landmarkId": "med_cottage_tree_01",
+          "role": "scav",
+          "prefabs": [ "VillagerPitchfork", "VillagerTorch" ],
+          "minCount": 1,
+          "maxCount": 2,
+          "rangedArmed": false,
+          "dropTierId": "scav_drop"
+        },
+        {
+          "groupId": "meadow_bunker_hounds",
+          "landmarkId": "med_bunker_enter_01",
+          "role": "mutant",
+          "prefabs": [ "Dog", "DogMutated" ],
+          "minCount": 1,
+          "maxCount": 2,
+          "rangedArmed": false,
+          "dropTierId": "mutant_drop"
+        }
+      ],
+      "fieldCaches": {
+        "enabled": true,
+        "count": 2,
+        "lootTierId": "field_stash_meadow",
+        "guardRole": "scav",
+        "guardPrefabs": [ "VillagerPitchfork", "VillagerTorch" ],
+        "minGuards": 1,
+        "maxGuards": 2,
+        "guardsRangedArmed": false,
+        "guardDropTierId": "scav_drop"
+      },
       "hvtBoss": {
         "enabled": true,
         "bossName": "THE PACKMASTER",
@@ -66,9 +193,9 @@
         "healthMultiplier": 1.8,
         "damageMultiplier": 1.15,
         "guardPrefabs": [ "Dog" ],
-        "guardCount": 2,
+        "guardCount": 3,
         "dropTierId": "hvt_jackpot",
-        "preferredLandmarks": [ "big_burned_houses_01", "med_bunker_enter_01" ]
+        "preferredLandmarks": [ "big_burned_houses_01", "med_cottage_tree_01", "med_bunker_enter_01" ]
       },
       "vault": {
         "enabled": true,
@@ -78,7 +205,7 @@
         "lootTierId": "vault_meadow",
         "unlockChannelSeconds": 3,
         "unlockAlertRadius": 900,
-        "preferredLandmarks": [ "big_burned_houses_01", "med_cottage_tree_01" ],
+        "preferredLandmarks": [ "big_burned_houses_01", "med_cottage_tree_01", "med_bunker_enter_01" ],
         "guaranteedItems": [
           { "typeId": "bandages_alcohol", "minAmount": 1, "maxAmount": 1 }
         ]
@@ -116,29 +243,113 @@
     {
       "sectorId": "silent_forest",
       "displayName": "SILENT FOREST",
-      "description": "Four fog-bound forest sectors. Armed poachers clash with mutated hounds across farmsteads and pig sheds.",
+      "description": "Twelve fog-bound forest sectors — pig sheds, Piotrek's compound, a derailed train, and poacher camps across deep woods.",
       "biomeTypeName": "forest",
-      "expectedChunkCount": 4,
+      "expectedChunkCount": 12,
       "threatTier": 2,
       "lootTierLabel": "STANDARD / PARTS",
       "unlockMinStanding": 0,
       "unlockMinExtractions": 0,
       "standardLootTierId": "forest_standard",
       "highValueLootTierId": "forest_high_value",
-      "sealedTransitionLocations": [ "big_farm_02" ],
-      "daylightDurationSeconds": 660,
-      "twilightWarningSeconds": 300,
-      "amberWarningSeconds": 150,
+      "sealedTransitionLocations": [],
+      "hotZoneLandmarks": [ "big_pigsheds_01", "big_piotrek_01", "big_farm_02", "border_main_trainWreck_01", "border_main_wolfmanHideout_01", "gridObj_cottageRuin_2_04" ],
+      "hotZoneHighValueWeight": 58,
+      "outskirtsHighValueWeight": 20,
+      "hotZoneKeyChanceMultiplier": 1.5,
+      "maxPlannedClashes": 2,
+      "mapLayout": {
+        "enabled": true,
+        "gridSide": 7,
+        "playableColMin": 2,
+        "playableColMax": 4,
+        "playableRowMin": 1,
+        "playableRowMax": 4,
+        "unsealPlayerBaseLocations": true,
+        "unsealLocationIds": [ "big_farm_02" ],
+        "majorLocationPool": [
+          "big_pigsheds_01",
+          "big_piotrek_01",
+          "big_farm_02",
+          "med_musicianHideout_01",
+          "med_wolfman_camp_02",
+          "mini_tent_camp_01",
+          "mini_tank_wreck_02",
+          "mini_bodies_01"
+        ],
+        "stripNativeGridObjects": [
+          "med_wolfman_camp_02",
+          "mini_tent_camp_01",
+          "mini_tank_wreck_02",
+          "mini_bodies_01"
+        ],
+        "gridObjects": [
+          { "presetName": "gridObj_forest_4_01", "amount": 2 },
+          { "presetName": "gridObj_blackTrees_4_01", "amount": 2 },
+          { "presetName": "gridObj_cottageRuin_1_03", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_1_04", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_1_05", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_1_06", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_2_01", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_2_04", "amount": 1 },
+          { "presetName": "mini_tent_camp_02", "amount": 2 },
+          { "presetName": "mini_tank_wreck_01", "amount": 2 },
+          { "presetName": "gridObj_spiders_3_01", "amount": 2 },
+          { "presetName": "gridObj_rednecks_2_01", "amount": 2 },
+          { "presetName": "gridObj_rednecksEating_2_01", "amount": 2 },
+          { "presetName": "gridObj_dogsEating_2_01", "amount": 2 },
+          { "presetName": "gridObj_mushrooms_3_01b", "amount": 2 },
+          { "presetName": "gridObj_mushrooms_3_02b", "amount": 2 },
+          { "presetName": "gridObj_mushrooms_3_03b", "amount": 2 },
+          { "presetName": "gridObj_treeBody_1_01", "amount": 2 },
+          { "presetName": "gridObj_treeBody_1_02", "amount": 2 },
+          { "presetName": "gridObj_treeBody_1_03", "amount": 2 },
+          { "presetName": "gridObj_rocks_3_01", "amount": 2 },
+          { "presetName": "gridObj_rocks_3_02", "amount": 2 },
+          { "presetName": "gridObj_woodLogs_3_01", "amount": 2 },
+          { "presetName": "gridObj_deer_1_01", "amount": 4 }
+        ],
+        "ambientCharacters": [
+          { "prefabName": "Dog", "totalAcrossSector": 4 },
+          { "prefabName": "DogMutated", "totalAcrossSector": 4 },
+          { "prefabName": "Redneck02", "totalAcrossSector": 2 },
+          { "prefabName": "Rabbit", "totalAcrossSector": 8 }
+        ],
+        "borderVariants": [
+          {
+            "south": [ "border_main_02", "border_main_cottage_01", "border_main_01" ],
+            "west": [ "border_main_01", "border_main_wolfmanHideout_01", "border_main_03", "border_main_02" ],
+            "north": [ "border_main_03", "border_main_trainWreck_01", "border_main_01" ],
+            "east": [ "border_main_02", "border_main_railroad_01", "border_main_03", "border_main_road_01" ]
+          },
+          {
+            "south": [ "border_main_01", "border_main_railroad_01", "border_main_03" ],
+            "west": [ "border_main_02", "border_main_river_01", "border_main_01", "border_main_03" ],
+            "north": [ "border_main_02", "border_main_road_01", "border_main_01" ],
+            "east": [ "border_main_03", "border_main_wolfmanHideout_01", "border_main_cottage_01", "border_main_02" ]
+          },
+          {
+            "south": [ "border_main_03", "border_main_02", "border_main_cottage_01" ],
+            "west": [ "border_main_03", "border_main_trainWreck_01", "border_main_02", "border_main_01" ],
+            "north": [ "border_main_01", "border_main_river_01", "border_main_03" ],
+            "east": [ "border_main_01", "border_main_02", "border_main_railroad_01", "border_main_03" ]
+          }
+        ],
+        "borderSkirtExtraMargin": 200
+      },
+      "daylightDurationSeconds": 1020,
+      "twilightWarningSeconds": 360,
+      "amberWarningSeconds": 180,
       "finalWarningSeconds": 60,
-      "requiredExtractionCount": 2,
+      "requiredExtractionCount": 3,
       "extractionDurationSeconds": 10,
       "extractionZoneRadius": 180,
       "extractionAlertRadius": 1400,
-      "minExtractDistanceFromSpawn": 1800,
-      "minExtractSeparation": 1800,
+      "minExtractDistanceFromSpawn": 4800,
+      "minExtractSeparation": 5500,
       "nativeDayStartMinute": 480,
       "nativeNightMinute": 1080,
-      "lastTransmissionTriggerElapsedSeconds": 330,
+      "lastTransmissionTriggerElapsedSeconds": 480,
       "lastTransmissionLootTierId": "transmission_cache",
       "lastTransmissionGuards": [ "DogMutated", "ChomperRed" ],
       "shortcutExtract": {
@@ -149,7 +360,7 @@
         "acceptedConsumables": [ "flare", "gasoline" ],
         "maxDistanceFromLandmark": 950
       },
-      "maxDaytimePatrolGroups": 4,
+      "maxDaytimePatrolGroups": 8,
       "daytimePatrols": [
         {
           "groupId": "forest_mutants",
@@ -172,13 +383,56 @@
         {
           "groupId": "forest_scavs_armed",
           "role": "scav",
-          "prefabs": [ "Redneck02" ],
+          "prefabs": [ "Redneck02", "VillagerPitchfork" ],
           "minCount": 1,
           "maxCount": 2,
           "rangedArmed": true,
           "dropTierId": "scav_drop"
         }
       ],
+      "poiDefenders": [
+        {
+          "groupId": "forest_farm_mutants",
+          "landmarkId": "big_farm_02",
+          "role": "mutant",
+          "prefabs": [ "DogMutated", "ChomperRed" ],
+          "minCount": 2,
+          "maxCount": 2,
+          "rangedArmed": false,
+          "dropTierId": "mutant_drop"
+        },
+        {
+          "groupId": "forest_piotrek_scavs",
+          "landmarkId": "big_piotrek_01",
+          "role": "scav",
+          "prefabs": [ "Redneck02", "VillagerPitchfork" ],
+          "minCount": 2,
+          "maxCount": 2,
+          "rangedArmed": true,
+          "dropTierId": "scav_drop"
+        },
+        {
+          "groupId": "forest_hideout_mutants",
+          "landmarkId": "med_musicianHideout_01",
+          "role": "mutant",
+          "prefabs": [ "ChomperRed", "DogMutated" ],
+          "minCount": 1,
+          "maxCount": 2,
+          "rangedArmed": false,
+          "dropTierId": "mutant_drop"
+        }
+      ],
+      "fieldCaches": {
+        "enabled": true,
+        "count": 3,
+        "lootTierId": "field_stash_forest",
+        "guardRole": "scav",
+        "guardPrefabs": [ "Redneck02", "VillagerPitchfork", "VillagerTorch" ],
+        "minGuards": 1,
+        "maxGuards": 2,
+        "guardsRangedArmed": true,
+        "guardDropTierId": "scav_drop"
+      },
       "hvtBoss": {
         "enabled": true,
         "bossName": "THE POACHER CAPTAIN",
@@ -187,9 +441,9 @@
         "healthMultiplier": 2.1,
         "damageMultiplier": 1.25,
         "guardPrefabs": [ "VillagerPitchfork", "VillagerTorch" ],
-        "guardCount": 2,
+        "guardCount": 3,
         "dropTierId": "hvt_jackpot",
-        "preferredLandmarks": [ "big_pigsheds_01", "big_piotrek_01", "med_musicianHideout_01" ]
+        "preferredLandmarks": [ "big_pigsheds_01", "big_piotrek_01", "big_farm_02", "med_musicianHideout_01" ]
       },
       "vault": {
         "enabled": true,
@@ -199,7 +453,7 @@
         "lootTierId": "vault_forest",
         "unlockChannelSeconds": 3,
         "unlockAlertRadius": 1000,
-        "preferredLandmarks": [ "big_farm_02", "big_pigsheds_01" ],
+        "preferredLandmarks": [ "big_farm_02", "big_pigsheds_01", "big_piotrek_01" ],
         "guaranteedItems": [
           { "typeId": "firecraft_weaponParts", "minAmount": 1, "maxAmount": 1 }
         ]

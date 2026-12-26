@@ -223,11 +223,13 @@ namespace DarkwoodExtraction.Domain.Contracts
         float GraceRemainingSeconds { get; }
         bool IsInitialized { get; }
         int AcceptedChunkCount { get; }
+        float SectorSpan { get; }
         RaidDefinition ActiveRaid { get; }
 
         bool InitializeForSession(long sessionGenerationId, RaidDefinition raid, out string error);
         bool TryPickSpawnPoint(int seed, out float x, out float y, out float z);
         bool IsPointInSector(float x, float z, float margin = 0f);
+        bool IsPointInCoreSector(float x, float z, float margin = 0f);
         bool ValidatePathStaysInSector(float fromX, float fromZ, float toX, float toZ, out float pathLength);
         bool TryGetDistantLandmarkPositions(float refX, float refZ, float minDistance, out List<(string Name, float X, float Y, float Z)> landmarks);
         IReadOnlyList<string> GetAllLandmarkNames();
@@ -488,5 +490,27 @@ namespace DarkwoodExtraction.Domain.Contracts
         void Tick(long sessionGenerationId, float deltaTime);
         void StopForVictory();
         void StopAndCleanup();
+    }
+
+    public interface IRaidWorldLayoutService
+    {
+        bool TryPrepareCustomWorldGeneration(object worldGenerator, RaidDefinition raid, int worldSeed);
+        void Cleanup();
+    }
+
+    public interface IRaidSceneSanitizer
+    {
+        void UnsealApprovedLocations(RaidDefinition raid);
+        void SanitizeRaidWorld(long sessionGenerationId, RaidDefinition raid, ISectorContainment sector);
+        void Cleanup();
+    }
+
+    public interface IFieldCacheService
+    {
+        int ActiveCacheCount { get; }
+        void InitializeForSession(long sessionGenerationId, RaidDefinition raid, int worldSeed, ISectorContainment sector, ILandmarkReservationRegistry reservations, ILootService loot);
+        void OnCacheInteracted(long sessionGenerationId, string targetId);
+        void Tick(long sessionGenerationId, float deltaTime);
+        void Cleanup();
     }
 }

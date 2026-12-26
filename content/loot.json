@@ -249,6 +249,48 @@
         { "typeId": "ammo_single_mediumCal", "weight": 14, "minAmount": 3, "maxAmount": 5 },
         { "typeId": "pills_02", "weight": 12, "minAmount": 2, "maxAmount": 3 }
       ]
+    },
+    {
+      "tierId": "field_stash_meadow",
+      "minRolls": 2,
+      "maxRolls": 3,
+      "entries": [
+        { "typeId": "bandages", "weight": 14, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "bandages_alcohol", "weight": 10, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "gasoline", "weight": 12, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "lockpick", "weight": 12, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "tape", "weight": 12, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "flare", "weight": 10, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "ammo_single_pellet", "weight": 10, "minAmount": 2, "maxAmount": 4 },
+        { "typeId": "ammo_single_shotgun", "weight": 9, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "toolbox", "weight": 9, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "shovel_edge", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "beartrap", "weight": 7, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "chainTrap", "weight": 7, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "knife", "weight": 5, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
+        { "typeId": "weapon_pistol_01_pellet", "weight": 4, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 1, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.85 }
+      ]
+    },
+    {
+      "tierId": "field_stash_forest",
+      "minRolls": 3,
+      "maxRolls": 4,
+      "entries": [
+        { "typeId": "firecraft_weaponParts", "weight": 14, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "firecraft_handgunFrame", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "toolbox", "weight": 12, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "bandages_alcohol", "weight": 12, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "pills", "weight": 10, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "gasoline", "weight": 12, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "lockpick", "weight": 10, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "molotov", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ammo_single_shotgun", "weight": 12, "minAmount": 2, "maxAmount": 3 },
+        { "typeId": "ammo_single_mediumCal", "weight": 9, "minAmount": 1, "maxAmount": 3 },
+        { "typeId": "flashlight_02", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
+        { "typeId": "beartrap", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "shovel", "weight": 7, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
+        { "typeId": "weapon_shotgun_03_singleShot", "weight": 5, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.85 }
+      ]
     }
   ]
 }

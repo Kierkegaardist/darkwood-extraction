@@ -579,6 +579,25 @@ namespace DarkwoodExtraction.Plugin.Raid
         public float GraceRemainingSeconds { get; private set; }
         public bool IsInitialized { get; private set; }
         public int AcceptedChunkCount { get; private set; }
+        public float SectorSpan
+        {
+            get
+            {
+                if (_layout == null || _layout.Chunks.Count == 0)
+                    return 6000f;
+                float minX = float.PositiveInfinity, maxX = float.NegativeInfinity;
+                float minZ = float.PositiveInfinity, maxZ = float.NegativeInfinity;
+                for (int i = 0; i < _layout.Chunks.Count; i++)
+                {
+                    SectorRect r = _layout.Chunks[i];
+                    if (r.MinX < minX) minX = r.MinX;
+                    if (r.MaxX > maxX) maxX = r.MaxX;
+                    if (r.MinZ < minZ) minZ = r.MinZ;
+                    if (r.MaxZ > maxZ) maxZ = r.MaxZ;
+                }
+                return Mathf.Max(maxX - minX, maxZ - minZ);
+            }
+        }
         public RaidDefinition ActiveRaid { get; private set; }
 
         /// <summary>
@@ -706,6 +725,11 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         public bool IsPointInSector(float x, float z, float margin = 0f)
+        {
+            return _layout != null && _layout.Contains(x, z, margin);
+        }
+
+        public bool IsPointInCoreSector(float x, float z, float margin = 0f)
         {
             return _layout != null && _layout.Contains(x, z, margin);
         }

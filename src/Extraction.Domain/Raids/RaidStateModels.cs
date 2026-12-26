@@ -70,7 +70,8 @@ namespace DarkwoodExtraction.Domain.Raids
         HideoutOven = 10,
         HideoutFieldRadio = 11,
         HideoutMedStation = 12,
-        HideoutSecureBox = 13
+        HideoutSecureBox = 13,
+        FieldStashCache = 14
     }
 
     public enum InventoryCompletionKind
@@ -167,6 +168,69 @@ namespace DarkwoodExtraction.Domain.Raids
         public List<string> PreferredLandmarks { get; set; } = new List<string>();
     }
 
+    public sealed class RaidGridObjectConfig
+    {
+        public string PresetName { get; set; } = string.Empty;
+        public int Amount { get; set; } = 1;
+    }
+
+    public sealed class RaidAmbientCharacterConfig
+    {
+        public string PrefabName { get; set; } = string.Empty;
+        public int TotalAcrossSector { get; set; }
+    }
+
+    public sealed class RaidBorderVariantConfig
+    {
+        public List<string> South { get; set; } = new List<string>();
+        public List<string> West { get; set; } = new List<string>();
+        public List<string> North { get; set; } = new List<string>();
+        public List<string> East { get; set; } = new List<string>();
+    }
+
+    public sealed class RaidMapLayoutConfig
+    {
+        public bool Enabled { get; set; }
+        public int GridSide { get; set; } = 7;
+        public int PlayableColMin { get; set; } = 2;
+        public int PlayableColMax { get; set; } = 4;
+        public int PlayableRowMin { get; set; } = 2;
+        public int PlayableRowMax { get; set; } = 4;
+        public bool UnsealPlayerBaseLocations { get; set; }
+        public List<string> UnsealLocationIds { get; set; } = new List<string>();
+        public List<string> MajorLocationPool { get; set; } = new List<string>();
+        public List<string> StripNativeGridObjects { get; set; } = new List<string>();
+        public List<RaidGridObjectConfig> GridObjects { get; set; } = new List<RaidGridObjectConfig>();
+        public List<RaidAmbientCharacterConfig> AmbientCharacters { get; set; } = new List<RaidAmbientCharacterConfig>();
+        public List<RaidBorderVariantConfig> BorderVariants { get; set; } = new List<RaidBorderVariantConfig>();
+        public float BorderSkirtExtraMargin { get; set; } = 200f;
+    }
+
+    public sealed class PoiDefenderGroupConfig
+    {
+        public string GroupId { get; set; } = string.Empty;
+        public string LandmarkId { get; set; } = string.Empty;
+        public string Role { get; set; } = "mutant";
+        public List<string> Prefabs { get; set; } = new List<string>();
+        public int MinCount { get; set; } = 1;
+        public int MaxCount { get; set; } = 2;
+        public bool RangedArmed { get; set; }
+        public string DropTierId { get; set; } = "mutant_drop";
+    }
+
+    public sealed class FieldCacheConfig
+    {
+        public bool Enabled { get; set; }
+        public int Count { get; set; }
+        public string LootTierId { get; set; } = string.Empty;
+        public string GuardRole { get; set; } = "scav";
+        public List<string> GuardPrefabs { get; set; } = new List<string>();
+        public int MinGuards { get; set; } = 1;
+        public int MaxGuards { get; set; } = 2;
+        public bool GuardsRangedArmed { get; set; }
+        public string GuardDropTierId { get; set; } = "scav_drop";
+    }
+
     public sealed class RaidDefinition
     {
         public string SectorId { get; set; } = "silent_forest";
@@ -184,6 +248,14 @@ namespace DarkwoodExtraction.Domain.Raids
         public string StandardLootTierId { get; set; } = "forest_standard";
         public string HighValueLootTierId { get; set; } = "forest_high_value";
         public List<string> SealedTransitionLocations { get; set; } = new List<string>();
+        public RaidMapLayoutConfig MapLayout { get; set; }
+        public List<string> HotZoneLandmarks { get; set; } = new List<string>();
+        public int HotZoneHighValueWeight { get; set; } = 55;
+        public int OutskirtsHighValueWeight { get; set; } = 20;
+        public float HotZoneKeyChanceMultiplier { get; set; } = 1.5f;
+        public int MaxPlannedClashes { get; set; } = 1;
+        public List<PoiDefenderGroupConfig> PoiDefenders { get; set; } = new List<PoiDefenderGroupConfig>();
+        public FieldCacheConfig FieldCaches { get; set; } = new FieldCacheConfig();
         public float DaylightDurationSeconds { get; set; } = 660f;
         public float TwilightWarningSeconds { get; set; } = 300f;
         public float AmberWarningSeconds { get; set; } = 150f;

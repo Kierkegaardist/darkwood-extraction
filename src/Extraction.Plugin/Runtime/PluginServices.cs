@@ -36,6 +36,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
         public static IInputGate InputGate { get; set; }
         public static IRaidPresentation Presentation { get; set; }
         public static IWorldSession WorldSession { get; set; }
+        public static IRaidWorldLayoutService WorldLayout { get; set; }
+        public static IRaidSceneSanitizer SceneSanitizer { get; set; }
+        public static IFieldCacheService FieldCaches { get; set; }
         public static IRaidCoordinator Coordinator { get; set; }
 
         public static bool SaveIsolationVerified { get; set; }

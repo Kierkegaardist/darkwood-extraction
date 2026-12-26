@@ -718,8 +718,11 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 var sector = PluginServices.SectorContainment;
                 string error;
 
+                if (PluginServices.SceneSanitizer != null)
+                    PluginServices.SceneSanitizer.UnsealApprovedLocations(raid);
                 if (!sector.InitializeForSession(gen, raid, out error))
                     throw new InvalidOperationException("Sector setup failed: " + error);
+                PluginServices.SceneSanitizer?.SanitizeRaidWorld(gen, raid, sector);
 
                 float x, y, z;
                 if (!sector.TryPickSpawnPoint(_worldSeed, out x, out y, out z))
@@ -744,6 +747,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 PluginServices.InventoryBridge.ApplyRaidLoadout(run.DeployedLoadout);
                 PluginServices.InventoryBridge.EnsureLiveInventoryTracking();
                 PluginServices.Vaults?.InitializeForSession(gen, raid, _worldSeed, sector, PluginServices.Reservations, PluginServices.LootService);
+                PluginServices.FieldCaches?.InitializeForSession(gen, raid, _worldSeed, sector, PluginServices.Reservations, PluginServices.LootService);
                 PluginServices.RaidClock.StartRaidClock(gen, raid);
                 PluginServices.Threats.InitializeForSession(gen, raid, sector);
                 PluginServices.LastTransmission.InitializeForSession(
@@ -1950,6 +1954,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                         PluginServices.Extracts.TryStartExtraction(sessionGenerationId, targetId);
                     else if (kind == InteractionKind.LastTransmissionCache)
                         PluginServices.LastTransmission.OnCacheInteracted(sessionGenerationId, targetId);
+                    else if (kind == InteractionKind.FieldStashCache)
+                        PluginServices.FieldCaches?.OnCacheInteracted(sessionGenerationId, targetId);
                     else if (kind == InteractionKind.LockedVault)
                         PluginServices.Vaults?.OnVaultInteracted(sessionGenerationId, targetId);
                 }
@@ -2315,6 +2321,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             }
 
             TickWhileInRaid(gen, "encounters", () => PluginServices.Encounters?.Tick(gen, LightPhase, delta));
+            TickWhileInRaid(gen, "fieldCaches", () => PluginServices.FieldCaches?.Tick(gen, delta));
             TickWhileInRaid(gen, "threats", () => PluginServices.Threats.Tick(
                 gen, LightPhase, PluginServices.RaidClock.ElapsedNightSeconds, delta));
             TickWhileInRaid(gen, "transmission", () => PluginServices.LastTransmission.Tick(
@@ -2771,6 +2778,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Guarded("cleanup.clock", () => PluginServices.RaidClock?.Stop());
             Guarded("cleanup.extracts", () => PluginServices.Extracts?.Cleanup());
             Guarded("cleanup.transmission", () => PluginServices.LastTransmission?.Cleanup());
+            Guarded("cleanup.fieldCaches", () => PluginServices.FieldCaches?.Cleanup());
             Guarded("cleanup.encounters", () => PluginServices.Encounters?.Cleanup());
             Guarded("cleanup.drops", () => PluginServices.Drops?.Cleanup());
             Guarded("cleanup.threats", () => PluginServices.Threats?.Cleanup());
@@ -2778,7 +2786,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Guarded("cleanup.vault", () => PluginServices.Vaults?.Cleanup());
             Guarded("cleanup.pouch", () => PluginServices.SecurePouch?.Cleanup());
             Guarded("cleanup.reservations", () => PluginServices.Reservations?.Clear());
+            Guarded("cleanup.sanitizer", () => PluginServices.SceneSanitizer?.Cleanup());
             Guarded("cleanup.sector", () => PluginServices.SectorContainment?.Cleanup());
+            Guarded("cleanup.worldLayout", () => PluginServices.WorldLayout?.Cleanup());
             Present(p =>
             {
                 p.HideRaidHud();
