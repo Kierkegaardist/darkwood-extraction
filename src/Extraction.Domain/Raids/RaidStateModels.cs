@@ -71,7 +71,8 @@ namespace DarkwoodExtraction.Domain.Raids
         HideoutFieldRadio = 11,
         HideoutMedStation = 12,
         HideoutSecureBox = 13,
-        FieldStashCache = 14
+        FieldStashCache = 14,
+        HideoutSaw = 15
     }
 
     public enum InventoryCompletionKind

@@ -38,6 +38,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private bool _dpadUpWasHeld;
         private GeneratorPanel _generator;
         private OvenPerkPanel _oven;
+        private SawPanel _saw;
         private RaidDebriefPanel _debrief;
         private EmergencyDebrief _emergencyDebrief;
         private bool _emergencyIsSiege;
@@ -79,7 +80,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             get
             {
                 return _deploy.IsVisible || _quartermaster.IsVisible || _pouch.IsVisible
-                    || _generator.IsVisible || _oven.IsVisible;
+                    || _generator.IsVisible || _oven.IsVisible || _saw.IsVisible;
             }
         }
 
@@ -109,6 +110,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _pouch.Hide();
             _generator.Hide();
             _oven.Hide();
+            _saw.Hide();
             ShowModal("DeployBriefing", () =>
             {
                 _deploy.Show(profile, raid, recovery);
@@ -137,6 +139,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _pouch.Hide();
             _generator.Hide();
             _oven.Hide();
+            _saw.Hide();
             ShowModal("Quartermaster", () =>
             {
                 _quartermaster.Show(initialTab);
@@ -166,6 +169,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _quartermaster.Hide();
             _generator.Hide();
             _oven.Hide();
+            _saw.Hide();
             _pouchPhase = phase;
             bool inRaid = phase == SessionPhase.InRaid;
             ShowModal("SecurePouch", () =>
@@ -193,6 +197,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _quartermaster.Hide();
             _pouch.Hide();
             _oven.Hide();
+            _saw.Hide();
             ShowModal("Generator", () =>
             {
                 _generator.Show();
@@ -216,6 +221,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _quartermaster.Hide();
             _pouch.Hide();
             _generator.Hide();
+            _saw.Hide();
             ShowModal("Oven", () =>
             {
                 _oven.Show();
@@ -228,6 +234,30 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (_root == null)
                 return;
             _oven.Hide();
+            SyncModal();
+        }
+
+        public void ShowSaw(CampaignProfile profile)
+        {
+            if (IsSiegeLocked() || _coordinator.Phase != SessionPhase.Hideout || !Build() || _debrief.IsVisible)
+                return;
+            _deploy.Hide();
+            _quartermaster.Hide();
+            _pouch.Hide();
+            _generator.Hide();
+            _oven.Hide();
+            ShowModal("Saw", () =>
+            {
+                _saw.Show(profile);
+                SelectForPad(_saw.FirstSelected);
+            }, _saw.Hide);
+        }
+
+        public void HideSaw()
+        {
+            if (_root == null)
+                return;
+            _saw.Hide();
             SyncModal();
         }
 
@@ -246,6 +276,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _pouch.RefreshIfOpen();
                 _generator.RefreshIfOpen();
                 _oven.RefreshIfOpen();
+                _saw.RefreshIfOpen();
             }
             catch (Exception ex)
             {
@@ -380,6 +411,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _pouch.Hide();
             _generator.Hide();
             _oven.Hide();
+            _saw.Hide();
         }
 
         public void SetInteractionPrompt(string text)
@@ -433,6 +465,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _pouch = new SecurePouchPanel(_modalCanvas, HideSecurePouch);
                 _generator = new GeneratorPanel(_modalCanvas, HideGenerator);
                 _oven = new OvenPerkPanel(_modalCanvas, HideOven);
+                _saw = new SawPanel(_modalCanvas, HideSaw);
                 _debrief = new RaidDebriefPanel(_modalCanvas);
 
                 root.AddComponent<PresentationDriver>().Owner = this;
@@ -556,12 +589,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
                         HideGenerator();
                     else if (_oven.IsVisible)
                         HideOven();
+                    else if (_saw.IsVisible)
+                        HideSaw();
                 }
             }
 
             _pouch.Tick();
             _generator.Tick();
             _oven.Tick();
+            _saw.Tick();
             _debrief.Tick();
             _mainMenu.Tick(AnyModalVisible);
             // The clock and warnings keep counting while the case is open in a raid.
@@ -605,6 +641,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _quartermaster.Hide();
                 _generator.Hide();
                 _oven.Hide();
+                _saw.Hide();
             }
             if (phase == SessionPhase.LoadingHideout || phase == SessionPhase.GeneratingRaid || phase == SessionPhase.MainMenu)
                 _debrief.Hide();

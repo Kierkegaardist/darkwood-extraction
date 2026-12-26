@@ -1376,6 +1376,18 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Present(p => p.ShowOven());
         }
 
+        public void RequestOpenSaw()
+        {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            CommitBeforePanel();
+            LastError = string.Empty;
+            Present(p => p.ShowSaw(CurrentProfile));
+        }
+
         public void RequestOpenMedStation()
         {
             if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
@@ -1903,6 +1915,18 @@ namespace DarkwoodExtraction.Plugin.Runtime
             RefreshOpenPanels();
         }
 
+        public HideoutActionResult RequestSawLogs(int logCount)
+        {
+            var result = RunHomeAction(HideoutActionKind.SawLogs, "saw logs", (actions, home) => actions.SawLogs(home, logCount));
+            if (result.Success)
+            {
+                Guarded("saw.sound", () => AudioController.Play("saw_wood_01"));
+                Guarded("projection.gen", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(CurrentProfile));
+                Guarded("bench.refresh", () => PluginServices.InventoryBridge?.RefreshCraftingAndRepairUi());
+            }
+            return result;
+        }
+
         public HideoutActionResult RequestSortStash()
         {
             return RunHomeAction(HideoutActionKind.SortStash, "sort stash", (actions, home) => actions.SortStash(home));
@@ -2166,6 +2190,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                         RequestOpenGenerator();
                     else if (kind == InteractionKind.HideoutOven)
                         RequestOpenOven();
+                    else if (kind == InteractionKind.HideoutSaw)
+                        RequestOpenSaw();
                     else if (kind == InteractionKind.HideoutFieldRadio)
                     {
                         CommitBeforePanel();

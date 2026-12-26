@@ -32,7 +32,7 @@
     { "typeId": "fabric", "displayName": "Fabric", "category": "material", "baseBuyPrice": 360, "baseSellPrice": 185, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
     { "typeId": "nail", "displayName": "Nails", "category": "material", "baseBuyPrice": 10, "baseSellPrice": 4, "ignoreDurabilityInValue": true, "maxStack": 50, "sellable": true },
     { "typeId": "wood", "displayName": "Wood", "category": "material", "baseBuyPrice": 16, "baseSellPrice": 7, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
-    { "typeId": "woodLog", "displayName": "Wood Log", "category": "material", "baseBuyPrice": 36, "baseSellPrice": 16, "ignoreDurabilityInValue": true, "maxStack": 2, "sellable": true },
+    { "typeId": "woodLog", "displayName": "Wood Log", "category": "material", "baseBuyPrice": 56, "baseSellPrice": 16, "ignoreDurabilityInValue": true, "maxStack": 2, "sellable": true },
     { "typeId": "tape", "displayName": "Electrical Tape", "category": "material", "baseBuyPrice": 85, "baseSellPrice": 40, "ignoreDurabilityInValue": true, "maxStack": 3, "sellable": true },
     { "typeId": "wire", "displayName": "Wire", "category": "material", "baseBuyPrice": 34, "baseSellPrice": 15, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
     { "typeId": "pipe_metal", "displayName": "Metal Pipe", "category": "material", "baseBuyPrice": 110, "baseSellPrice": 52, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },

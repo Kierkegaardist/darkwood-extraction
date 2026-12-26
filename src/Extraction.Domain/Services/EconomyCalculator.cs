@@ -115,6 +115,7 @@ namespace DarkwoodExtraction.Domain.Services
             CheckVaultsAndKeys(catalog, issues);
             CheckEntryKeys(catalog, issues);
             CheckHideoutSalvage(catalog, issues);
+            CheckSawLogConversion(catalog, issues);
             CheckFlagGraph(catalog, issues);
             CheckQuestDeliveries(catalog, issues);
             return issues;
@@ -371,6 +372,33 @@ namespace DarkwoodExtraction.Domain.Services
                 var price = model.CheapestOffer(typeId); // infinite, and so never a problem, when nobody sells it
                 if (salvage >= price - Epsilon)
                     Add(issues, "TrapSalvage", $"Trap '{typeId}' costs {price:0.##}, but disarming it returns {salvage:0.##} credits of goods.", salvage - price);
+            }
+        }
+
+        /// <summary>
+        /// Boards sawn from a bought log on bought fuel must sell for less than both cost, even at the engineer's fuel
+        /// discount. Anything nobody sells is priced at its catalog buy price.
+        /// </summary>
+        private static void CheckSawLogConversion(ContentCatalog catalog, List<EconomyValidationIssue> issues)
+        {
+            const string log = "woodLog";
+            const string gasoline = "gasoline";
+            const string wood = HideoutFortificationCatalog.WoodTypeId;
+            if (catalog.FindItem(log) == null || catalog.FindItem(wood) == null || catalog.FindItem(gasoline) == null)
+                return;
+
+            var model = new ValueModel(catalog);
+            var fuelPerLog = (int)Math.Ceiling(GeneratorFuelService.BaseSawLogFuelCost * 0.75);
+            var fuelPerCan = GeneratorFuelService.GasolineNominalDurability / GeneratorFuelService.DurabilityPerFuelUnit;
+            var income = (double)HideoutActionService.SawBoardsPerLog * model.BestWorth(wood, 0);
+            var cost = CheapestBuy(log) + fuelPerLog * CheapestBuy(gasoline) / fuelPerCan;
+            if (income >= cost - Epsilon)
+                Add(issues, "SawLogConversion", $"Sawing a '{log}' costs {cost:0.##}, but its boards sell for {income:0.##} credits.", income - cost);
+
+            double CheapestBuy(string typeId)
+            {
+                var offer = model.CheapestOffer(typeId);
+                return double.IsInfinity(offer) ? catalog.FindItem(typeId).BaseBuyPrice : offer;
             }
         }
 
@@ -774,7 +802,7 @@ namespace DarkwoodExtraction.Domain.Services
                         Lower(_cost, offer.TypeId, GetBuyPrice(offer, catalog) / (double)Math.Max(1, offer.BundleAmount));
                 }
 
-                var recipes = Recipes(catalog).Concat(new[] { extraRecipe }).Where(r => r != null).Where(r => r.OutputAmount > 0 && Ingredients(r).Count > 0).ToList();
+                var recipes = Recipes(catalog).Concat(new[] { extraRecipe, SawConversionRecipe(catalog) }).Where(r => r != null).Where(r => r.OutputAmount > 0 && Ingredients(r).Count > 0).ToList();
                 for (var pass = 0; pass < recipes.Count * 2 + 4; pass++)
                 {
                     var changed = false;
@@ -904,6 +932,27 @@ namespace DarkwoodExtraction.Domain.Services
             private static double Consumed(RecipeIngredientSpec ingredient)
             {
                 return Math.Max(0, ingredient.Amount) * Math.Max(0.0, Math.Min(1.0, ingredient.DurabilityFraction));
+            }
+
+            private static RecipeWhitelistEntry SawConversionRecipe(ContentCatalog catalog)
+            {
+                const string log = "woodLog";
+                const string gasoline = "gasoline";
+                const string wood = HideoutFortificationCatalog.WoodTypeId;
+                if (catalog.FindItem(log) == null || catalog.FindItem(wood) == null || catalog.FindItem(gasoline) == null)
+                    return null;
+                var fuelPerLog = Math.Ceiling(GeneratorFuelService.BaseSawLogFuelCost * 0.75);
+                var fuelPerCan = GeneratorFuelService.GasolineNominalDurability / GeneratorFuelService.DurabilityPerFuelUnit;
+                return new RecipeWhitelistEntry
+                {
+                    OutputTypeId = wood,
+                    OutputAmount = HideoutActionService.SawBoardsPerLog,
+                    Ingredients = new List<RecipeIngredientSpec>
+                    {
+                        new RecipeIngredientSpec { TypeId = log, Amount = 1, DurabilityFraction = 1f },
+                        new RecipeIngredientSpec { TypeId = gasoline, Amount = 1, DurabilityFraction = (float)(fuelPerLog / fuelPerCan) }
+                    }
+                };
             }
 
             private static bool Lower(Dictionary<string, double> map, string key, double value)

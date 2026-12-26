@@ -74,7 +74,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private readonly List<GameObject> _fixtures = new List<GameObject>();
         private readonly List<GameObject> _camp = new List<GameObject>();
         private readonly List<ExtractionInteractable> _nativeMarkers = new List<ExtractionInteractable>();
-        private readonly List<Collider> _disabledColliders = new List<Collider>();
         private readonly List<Item> _lamps = new List<Item>();
 
         private bool _initialized;
@@ -91,6 +90,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         public bool IsStandaloneLayout { get; private set; }
         public bool IsGeneratorFixtureBound { get; private set; }
         public bool IsOvenFixtureBound { get; private set; }
+        public bool IsSawFixtureBound { get; private set; }
 
         public int ActiveUpgradePropCount
         {
@@ -107,9 +107,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 _diagnostics?.LogWarning(LogTag + "Hideout is not at its usual place (" + _anchor + "), arranging props around the workbench");
             _initialized = true;
 
-            Guard("saws", NeutralizeSaws);
             Guard("generator", BindGenerator);
             Guard("oven", BindOven);
+            Guard("saw", BindSaw);
             if (IsStandaloneLayout)
             {
                 for (int i = 0; i < StandaloneWaymarkers.Length; i++)
@@ -121,6 +121,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             Check("GeneratorFixture", IsGeneratorFixtureBound, IsGeneratorFixtureBound ? _generator.name : "no generator found");
             Check("OvenFixture", IsOvenFixtureBound, IsOvenFixtureBound ? "bound" : "no oven found");
+            Check("SawFixture", IsSawFixtureBound, IsSawFixtureBound ? "bound" : "no saw found");
         }
 
         public void RefreshAll(CampaignProfile profile)
@@ -217,17 +218,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     UObject.DestroyImmediate(marker);
             }
             _nativeMarkers.Clear();
-            foreach (var collider in _disabledColliders)
-            {
-                if (collider != null)
-                    collider.enabled = true;
-            }
-            _disabledColliders.Clear();
 
             _generator = null;
             IsStandaloneLayout = false;
             IsGeneratorFixtureBound = false;
             IsOvenFixtureBound = false;
+            IsSawFixtureBound = false;
         }
 
         // ---- native fixtures -------------------------------------------------------------
@@ -298,62 +294,43 @@ namespace DarkwoodExtraction.Plugin.Hideout
             return Resources.FindObjectsOfTypeAll<T>().Where(found => found != null && found.gameObject.scene.IsValid());
         }
 
-        /// <summary>The saw would turn gasoline and logs into free wood. It stays as solid scenery.</summary>
-        private void NeutralizeSaws()
+        /// <summary>
+        /// Sawing is paid from the campaign's generator, so the saw's own tank, which is never saved, stays empty and off.
+        /// </summary>
+        private void BindSaw()
         {
             var saws = new HashSet<GameObject>(SceneObjects<Saw>().Select(saw => saw.gameObject));
             saws.UnionWith(SceneObjects<Generator>().Where(generator => generator.isSaw).Select(generator => generator.gameObject));
             foreach (var saw in saws)
             {
                 var go = saw;
-                Guard("saw " + go.name, () => NeutralizeSaw(go));
+                Guard("saw " + go.name, () =>
+                {
+                    // Bound first: if switching it off fails, clicks must still not reach the native saw.
+                    BindNative(go, InteractionKind.HideoutSaw, "hideout_saw", "TABLE SAW");
+                    IsSawFixtureBound = true;
+                    EmptySaw(go);
+                });
             }
         }
 
-        private void NeutralizeSaw(GameObject go)
+        private static void EmptySaw(GameObject go)
         {
             foreach (var saw in go.GetComponents<Saw>())
                 saw.fuel = 0f;
             var generator = go.GetComponent<Generator>();
             if (generator != null)
-                generator.fuel = 0f;
-            var item = go.GetComponent<Item>();
-            if (item != null)
             {
-                if (item.isOn)
-                    item.turnOff();
-                item.isSelectable = false;
-                item.switchable = false;
+                generator.fuel = 0f;
+                // Turning off walks this list without a null check.
+                if (generator.powerItems == null)
+                    generator.powerItems = new List<Item>();
             }
+            var item = go.GetComponent<Item>();
+            if (item != null && item.isOn)
+                item.turnOff();
             if (generator != null && generator.isOn)
                 generator.turnOff();
-
-            var selectable = go.GetComponent<Selectable>();
-            if (selectable != null)
-                selectable.enabled = false;
-            foreach (var marker in go.GetComponents<ExtractionInteractable>())
-                marker.enabled = false;
-
-            // The cursor only looks for a collider with a Selectable, enabled or not. A plain copy keeps the saw solid.
-            foreach (var collider in go.GetComponents<Collider>())
-            {
-                if (!collider.enabled)
-                    continue;
-                var box = collider as BoxCollider;
-                if (box != null && !box.isTrigger && go.activeInHierarchy)
-                {
-                    var blocker = new GameObject(NamePrefix + "SawBlocker") { layer = go.layer };
-                    _fixtures.Add(blocker);
-                    blocker.transform.position = go.transform.position;
-                    blocker.transform.rotation = go.transform.rotation;
-                    blocker.transform.localScale = go.transform.lossyScale;
-                    var copy = blocker.AddComponent<BoxCollider>();
-                    copy.center = box.center;
-                    copy.size = box.size;
-                }
-                collider.enabled = false;
-                _disabledColliders.Add(collider);
-            }
         }
 
         // ---- generator -------------------------------------------------------------------

@@ -10,12 +10,16 @@ using DarkwoodExtraction.Domain.Raids;
 namespace DarkwoodExtraction.Domain.Services
 {
     /// <summary>
-    /// The only committer of generator, oven, med station, radio, powered workbench, fortification, trap, stash and loadout preset actions.
+    /// The only committer of generator, oven, med station, radio, powered workbench, table saw, fortification, trap, stash and loadout preset actions.
     /// Every action is worked out on copies and saved in one write, so fuel, credits, essence and items change together or not at all.
     /// </summary>
     public sealed class HideoutActionService : IHideoutActionService
     {
+        /// <summary>Boards the table saw cuts from one log.</summary>
+        public const int SawBoardsPerLog = 4;
+
         private const string GasolineTypeId = "gasoline";
+        private const string WoodLogTypeId = "woodLog";
         private const float DurabilityEpsilon = 0.001f;
         private const double UnitEpsilon = 1e-4;
 
@@ -946,6 +950,101 @@ namespace DarkwoodExtraction.Domain.Services
             typeId = trap.TypeId;
             AddTrapSalvage(quote, trap);
             return Decide(quote, PlaceOutputs(quote, home));
+        }
+
+        // ---- table saw ---------------------------------------------------------------------------
+
+        /// <summary>Prices sawing this many logs, or as many as possible when <paramref name="logCount"/> is zero or less.</summary>
+        public HideoutActionQuote QuoteSawLogs(CampaignProfile profile, HomeInventorySnapshot currentHome, int logCount)
+        {
+            return SimulateSaw(WithHideout(profile), currentHome, logCount, out _, out _);
+        }
+
+        public HideoutActionResult SawLogs(HomeInventorySnapshot currentHome, int logCount)
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = SimulateSaw(profile, currentHome, logCount, out var home, out var count);
+            if (!quote.Allowed)
+                return Fail(quote, profile);
+
+            var updated = profile.Clone();
+            GeneratorFuelService.Spend(updated, quote.ResolvedFuelCost);
+            return Commit(quote.Action, profile, updated,
+                $"Sawed {count} {(count == 1 ? "log" : "logs")} into {count * SawBoardsPerLog} boards (-{quote.ResolvedFuelCost} fuel).", home);
+        }
+
+        /// <summary>
+        /// Saws on a copy of the inventory, which is only valid if the quote is allowed. Fuel is priced per log, so
+        /// that a batch never gets a better rounding of the engineer discount than single logs do.
+        /// </summary>
+        private HideoutActionQuote SimulateSaw(CampaignProfile profile, HomeInventorySnapshot currentHome, int logCount,
+            out HomeInventorySnapshot home, out int count)
+        {
+            var source = CopyHome(profile, currentHome);
+            home = source;
+            count = 0;
+            var quote = NewQuote(profile, HideoutActionKind.SawLogs, GeneratorFuelService.BaseSawLogFuelCost);
+            var perLogFuel = quote.ResolvedFuelCost;
+            var refusal = BusyReason(profile) ?? (source == null ? NoInventory : null);
+            if (refusal != null)
+                return Decide(quote, refusal);
+
+            var available = Containers(source).Sum(i => ProfileTransaction.CountOwnedIn(i, WoodLogTypeId, _catalog));
+            refusal = (available == 0 ? "No wood logs available." : null)
+                ?? GeneratorFuelService.PowerRefusal(_fuelService, profile, perLogFuel)
+                ?? (logCount > available ? $"Not enough {DisplayName(WoodLogTypeId)} of your own." : null);
+            if (refusal != null)
+                return Decide(quote, refusal);
+
+            if (logCount > 0)
+            {
+                SetSawBatch(quote, logCount, perLogFuel);
+                refusal = GeneratorFuelService.PowerRefusal(_fuelService, profile, quote.ResolvedFuelCost);
+                if (refusal != null)
+                    return Decide(quote, refusal);
+            }
+
+            // Largest batch first: using up a stack frees its slot, so two logs can fit where one does not.
+            var most = logCount > 0 ? logCount : Math.Min(available, _fuelService.GetCurrentFuelUnits(profile) / perLogFuel);
+            var least = logCount > 0 ? logCount : 1;
+            for (var batch = most; batch >= least; batch--)
+            {
+                var attempt = source.Clone();
+                if (!TrySaw(attempt, batch))
+                    continue;
+                home = attempt;
+                count = batch;
+                SetSawBatch(quote, batch, perLogFuel);
+                return Decide(quote, null);
+            }
+            return Decide(quote, $"Not enough stash or backpack space for {least * SawBoardsPerLog} boards.");
+        }
+
+        private static void SetSawBatch(HideoutActionQuote quote, int logs, int perLogFuel)
+        {
+            quote.BaseFuelCost = GeneratorFuelService.BaseSawLogFuelCost * logs;
+            quote.ResolvedFuelCost = perLogFuel * logs;
+            quote.FuelDelta = -quote.ResolvedFuelCost;
+            quote.MaterialDeltas = new List<HideoutMaterialDelta> { new HideoutMaterialDelta { TypeId = WoodLogTypeId, Amount = logs } };
+            quote.Outputs = new List<RecipeOutputSpec>
+            {
+                new RecipeOutputSpec { TypeId = HideoutFortificationCatalog.WoodTypeId, Amount = logs * SawBoardsPerLog }
+            };
+        }
+
+        /// <summary>Swaps logs for boards, which go to the stash and then the backpack. When it fails, the inventory is left half done.</summary>
+        private bool TrySaw(HomeInventorySnapshot home, int logs)
+        {
+            if (!TryTake(home, new Need(WoodLogTypeId, logs, 0, false)))
+                return false;
+            var boards = new SerializedItem
+            {
+                TypeId = HideoutFortificationCatalog.WoodTypeId,
+                Amount = logs * SawBoardsPerLog,
+                Durability = -1f,
+                Origin = ItemOrigin.Standard
+            };
+            return ProfileTransaction.Place(boards, _catalog, home.Stash, home.PlayerInventory) == 0;
         }
 
         // ---- stash and loadout presets -----------------------------------------------------------

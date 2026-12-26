@@ -25,7 +25,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         PoweredWeaponUpgrade = 15,
         SortStash = 16,
         SaveLoadoutPreset = 17,
-        EquipLoadoutPreset = 18
+        EquipLoadoutPreset = 18,
+        SawLogs = 19
     }
 
     public sealed class TrapPlacementRequest

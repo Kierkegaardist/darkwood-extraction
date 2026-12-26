@@ -168,6 +168,25 @@ namespace DarkwoodExtraction.Plugin.Hideout
         }
     }
 
+    // ---- saw -----------------------------------------------------------------------------
+
+    /// <summary>The native saw burns its own tank and makes boards in an inventory that is never saved.</summary>
+    [HarmonyPatch(typeof(Saw), "tryToConvert", new Type[0])]
+    internal static class SawTryToConvertPatch
+    {
+        private static bool Prefix()
+        {
+            if (!PluginServices.IsInExtractionMode)
+                return true;
+            if (HideoutRules.Active)
+            {
+                try { PluginServices.Coordinator?.RequestOpenSaw(); }
+                catch (Exception ex) { InteractionSupport.Report("tryToConvert", ex); }
+            }
+            return false;
+        }
+    }
+
     // ---- fortifications --------------------------------------------------------------------
 
     /// <summary>

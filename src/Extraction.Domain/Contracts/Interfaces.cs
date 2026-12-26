@@ -93,11 +93,14 @@ namespace DarkwoodExtraction.Domain.Contracts
         void RequestHideoutPouchWithdraw(int pouchSlotIndex);
         void RequestOpenGenerator();
         void RequestOpenOven();
+        void RequestOpenSaw();
         void RequestOpenMedStation();
         void RequestSetGeneratorPower(bool turnOn);
         void RequestRefuelGenerator(NativeItemReference source);
         void RequestPrepareEmergencyTreatment();
         void RequestCookEssenceBatch();
+        /// <summary>Saws wood logs into boards. Zero saws as many as possible.</summary>
+        HideoutActionResult RequestSawLogs(int logCount);
         void RequestUnlockPerk(string branchId, int rank);
         void RequestStartSiege();
         void RequestAbandonActiveSiege(string reason);
@@ -332,6 +335,8 @@ namespace DarkwoodExtraction.Domain.Contracts
         void HideGenerator();
         void ShowOven();
         void HideOven();
+        void ShowSaw(CampaignProfile profile);
+        void HideSaw();
         void UpdateRaidHud(RaidHudSnapshot snapshot);
         void HideRaidHud();
         void ShowDebrief(RaidSummaryReport summary, bool retryRequired, string errorMessage);
@@ -427,6 +432,7 @@ namespace DarkwoodExtraction.Domain.Contracts
         HideoutActionQuote QuotePoweredWeaponUpgrade(CampaignProfile profile, HomeInventorySnapshot currentHome, PoweredWeaponUpgradeSpec upgrade);
         HideoutActionQuote QuotePrepareEmergencyTreatment(CampaignProfile profile);
         HideoutActionQuote QuoteCookEssenceBatch(CampaignProfile profile);
+        HideoutActionQuote QuoteSawLogs(CampaignProfile profile, HomeInventorySnapshot currentHome, int logCount);
         HideoutActionQuote QuoteUnlockPerk(CampaignProfile profile, string branchId, int rank);
         HideoutActionQuote QuoteBarricadeFixture(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId);
         HideoutActionQuote QuoteRebuildDoor(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId);
@@ -443,6 +449,7 @@ namespace DarkwoodExtraction.Domain.Contracts
         HideoutActionResult ExecutePoweredWeaponUpgrade(HomeInventorySnapshot currentHome, PoweredWeaponUpgradeSpec upgrade);
         HideoutActionResult PrepareEmergencyTreatment();
         HideoutActionResult CookEssenceBatch();
+        HideoutActionResult SawLogs(HomeInventorySnapshot currentHome, int logCount);
         HideoutActionResult UnlockPerk(string branchId, int rank);
         HideoutActionResult BarricadeFixture(HomeInventorySnapshot currentHome, string fixtureId);
         HideoutActionResult RebuildDoor(HomeInventorySnapshot currentHome, string fixtureId);
@@ -462,6 +469,7 @@ namespace DarkwoodExtraction.Domain.Contracts
         bool IsStandaloneLayout { get; }
         bool IsGeneratorFixtureBound { get; }
         bool IsOvenFixtureBound { get; }
+        bool IsSawFixtureBound { get; }
         int ActiveUpgradePropCount { get; }
 
         void InitializeForHideout(long sessionGenerationId, bool isStandaloneHideout, float anchorX, float anchorY, float anchorZ);

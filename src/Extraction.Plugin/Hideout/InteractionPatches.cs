@@ -101,6 +101,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             {
                 case InteractionKind.HideoutGenerator:
                 case InteractionKind.HideoutOven:
+                case InteractionKind.HideoutSaw:
                 case InteractionKind.HideoutFieldRadio:
                 case InteractionKind.HideoutMedStation:
                 case InteractionKind.HideoutSecureBox:

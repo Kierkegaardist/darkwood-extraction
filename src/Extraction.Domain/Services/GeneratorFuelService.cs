@@ -17,6 +17,7 @@ namespace DarkwoodExtraction.Domain.Services
         public const int BaseWeaponUpgradeFuelCost = 4;
         public const int BaseEmergencyTreatmentFuelCost = 5;
         public const int BaseOvenCookFuelCost = 10;
+        public const int BaseSawLogFuelCost = 4;
         public const float DurabilityPerFuelUnit = 2f;
         public const float GasolineNominalDurability = 200f;
 
