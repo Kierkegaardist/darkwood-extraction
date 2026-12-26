@@ -50,7 +50,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         // Coordinates of the standalone med_hideout_04 scene, chosen to keep its doors and walkways free.
         private static readonly Vector2 StandaloneWorkbench = new Vector2(-452f, 550f);
-        private static readonly Vector2 StandaloneMerchant = new Vector2(15f, 117f);
+        private static readonly Vector2 StandaloneMerchantCamp = new Vector2(360f, 820f);
         private static readonly Vector2[] StandaloneWaymarkers =
         {
             new Vector2(-1180f, -915f), new Vector2(1180f, -915f), new Vector2(-1180f, 1445f), new Vector2(1180f, 1445f)
@@ -167,33 +167,31 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (merchantId.Length == 0)
                 return;
 
-            var center = StandaloneMerchant;
-            // Swapped-out merchants are deactivated at once, so this only finds the one on duty.
-            var merchant = GameObject.Find(MerchantNamePrefix + merchantId);
-            if (merchant != null)
-                center = Flat(merchant.transform.position);
-            else if (!IsStandaloneLayout)
+            if (!IsStandaloneLayout)
                 return;
+
+            // Keep oversized outdoor camp gear in the front yard, never indoors between the oven and merchant.
+            var center = StandaloneMerchantCamp;
 
             switch (merchantId)
             {
                 case "wolfman":
-                    CampProp(CampfirePrefab, "Campfire", center + new Vector2(-55f, 50f), 110f);
-                    CampFlame(center + new Vector2(-55f, 50f));
-                    CampProp(LogPrefab, "Log", center + new Vector2(55f, -45f), 100f);
+                    CampProp(CampfirePrefab, "Campfire", center + new Vector2(-85f, 20f), 110f);
+                    CampFlame(center + new Vector2(-85f, 20f));
+                    CampProp(LogPrefab, "Log", center + new Vector2(85f, -20f), 100f);
                     break;
                 case "trader":
-                    CampProp(TentPrefab, "Tent", center + new Vector2(-40f, 60f), 150f);
-                    CampProp(SmallCratePrefab, "Crate", center + new Vector2(55f, -45f), 80f);
+                    CampProp(TentPrefab, "Tent", center + new Vector2(-85f, 20f), 150f);
+                    CampProp(SmallCratePrefab, "Crate", center + new Vector2(85f, -20f), 80f);
                     break;
                 case "piotrek":
-                    CampProp(RocketPrefab, "Rocket", center + new Vector2(-40f, 60f), 170f);
-                    CampProp(CandlesPrefab, "Candles", center + new Vector2(55f, -45f), 60f);
+                    CampProp(RocketPrefab, "Rocket", center + new Vector2(-85f, 20f), 170f);
+                    CampProp(CandlesPrefab, "Candles", center + new Vector2(85f, -20f), 60f);
                     break;
                 case "the_three":
                 case "doctor":
-                    CampProp(MilitaryTentPrefab, "MilitaryTent", center + new Vector2(-40f, 60f), 160f);
-                    CampProp(MedBagPrefab, "MedBag", center + new Vector2(55f, -45f), 60f);
+                    CampProp(MilitaryTentPrefab, "MilitaryTent", center + new Vector2(-85f, 20f), 160f);
+                    CampProp(MedBagPrefab, "MedBag", center + new Vector2(85f, -20f), 60f);
                     break;
                 default:
                     _diagnostics?.LogInfo(LogTag + "No camp design for merchant '" + merchantId + "'");
@@ -454,11 +452,16 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private void BuildSmugglerStash(FamilyState state)
         {
-            SpawnFurniture(state.Props, CratePrefab, "SmugglerCrate1", state.Base, FurnitureY, 0f);
+            var primary = SpawnFurniture(state.Props, CratePrefab, "SmugglerCrate1", state.Base, FurnitureY, 0f);
+            MarkStation(primary, InteractionKind.StashTrunk, "stash_trunk", "OPEN STASH");
             if (state.Level >= 2)
-                SpawnFurniture(state.Props, CratePrefab, "SmugglerCrate2", state.Base + new Vector2(-5f, -51f), FurnitureY, 0f);
+            {
+                SpawnDecoration(state.Props, CandlePrefab, "SmugglerCandle", state.Base + new Vector2(18f, 18f), OnTopY, 0f);
+                var secondary = SpawnFurniture(state.Props, SmallCratePrefab, "SmugglerCrate2", state.Base + new Vector2(0f, -114f), FurnitureY, 0f);
+                MarkStation(secondary, InteractionKind.StashTrunk, "stash_trunk", "OPEN STASH");
+            }
             if (state.Level >= 3)
-                SpawnDecoration(state.Props, SmallCratePrefab, "SmugglerCrate3", state.Base + new Vector2(0f, 6f), FurnitureY + 2f, 90f);
+                SpawnDecoration(state.Props, CandlesPrefab, "SmugglerCandles", state.Base + new Vector2(-28f, -114f), OnTopY, 0f);
         }
 
         private void BuildFieldRadio(FamilyState state)
@@ -501,11 +504,15 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private void BuildPackRig(FamilyState state)
         {
-            SpawnDecoration(state.Props, SmallCratePrefab, "PackRigCrate1", state.Base, FurnitureY, 0f, 80f);
+            var first = SpawnFurniture(state.Props, SmallCratePrefab, "PackRigCrate1", state.Base, FurnitureY, 0f);
+            MarkStation(first, InteractionKind.StashTrunk, "stash_trunk", "OPEN STASH");
             if (state.Level >= 2)
                 SpawnDecoration(state.Props, CandlePrefab, "PackRigCandle", state.Base, OnTopY, 0f);
             if (state.Level >= 3)
-                SpawnDecoration(state.Props, CratePrefab, "PackRigCrate2", state.Base + new Vector2(5f, 53f), FurnitureY, 0f, 80f);
+            {
+                var second = SpawnFurniture(state.Props, SmallCratePrefab, "PackRigCrate2", state.Base + new Vector2(0f, 110f), FurnitureY, 0f);
+                MarkStation(second, InteractionKind.StashTrunk, "stash_trunk", "OPEN STASH");
+            }
         }
 
         /// <summary>Kept per family, so that buying a level never moves a station.</summary>
