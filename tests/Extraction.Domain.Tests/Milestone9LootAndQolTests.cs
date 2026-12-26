@@ -86,11 +86,14 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void AutomaticWeaponsAreRareLootOfTheOldWoodsAndHvts()
         {
+            var rarePreSwamp = new[] { "woods_high_value", "hvt_jackpot", "vault_woods" };
+            var expected = new[] { "woods_high_value", "hvt_jackpot", "vault_woods", "swamp_high_value", "field_stash_swamp", "vault_swamp", "swamp_hvt_jackpot" };
             foreach (var weapon in new[] { Smg, Rifle })
             {
                 var tiers = _catalog.Loot.Tiers.Where(t => t.Entries.Any(e => e.TypeId == weapon)).ToList();
-                Assert.Equal(new[] { "woods_high_value", "hvt_jackpot", "vault_woods" }, tiers.Select(t => t.TierId));
-                Assert.All(tiers, t => Assert.True(t.Entries.Single(e => e.TypeId == weapon).Weight < 0.02 * t.Entries.Sum(e => e.Weight)));
+                Assert.Equal(expected, tiers.Select(t => t.TierId));
+                Assert.All(tiers.Where(t => rarePreSwamp.Contains(t.TierId)),
+                    t => Assert.True(t.Entries.Single(e => e.TypeId == weapon).Weight < 0.02 * t.Entries.Sum(e => e.Weight)));
                 Assert.DoesNotContain(_catalog.Merchants.Merchants.SelectMany(m => m.Offers).Concat(_catalog.Trader.Offers), o => o.TypeId == weapon);
             }
         }

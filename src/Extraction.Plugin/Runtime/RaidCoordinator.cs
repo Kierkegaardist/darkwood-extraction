@@ -10,6 +10,7 @@ using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Darkwood.SaveIsolation;
 using DarkwoodExtraction.Plugin.Darkwood.World;
 using DarkwoodExtraction.Plugin.Presentation;
+using DarkwoodExtraction.Plugin.Raid;
 using Newtonsoft.Json;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -28,6 +29,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
         private const float WarningBannerSeconds = 6f;
         private const float TickErrorLogSeconds = 5f;
         private const float PlayerMessageSeconds = 4f;
+        private const float SwampLutBlend = 0.65f;
 
         /// <summary>
         /// One run's outcome. Kept in memory, survivors included, until both ledger writes have succeeded, so a
@@ -96,6 +98,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
         private readonly List<string> _unlockedVaultIds = new List<string>();
         private readonly HashSet<string> _lootedFieldCaches = new HashSet<string>(StringComparer.Ordinal);
         private SerializedInventory _frozenPouch;
+        /// <summary>The camera effect and texture tinting a swamp raid; both null while nothing is applied.</summary>
+        private AmplifyColorEffect _swampColorEffect;
+        private Texture _swampLut;
         private float _nextMirrorRetryAt;
         private bool _activationMirrorPending;
         private bool _emergencyTreatmentArmed;
@@ -809,6 +814,44 @@ namespace DarkwoodExtraction.Plugin.Runtime
             ReleaseInput();
             SetPhase(SessionPhase.InRaid);
             ReleaseDeploymentHold(true);
+            Guarded("swamp.lut", ApplySwampLut);
+        }
+
+        /// <summary>
+        /// Blends the chapter 2 colours over the chapter 1 world. The world session only reports ready after
+        /// WorldGenerator.activatePlayer has finished, which resets the blend, so once per raid is enough.
+        /// </summary>
+        private void ApplySwampLut()
+        {
+            if (Phase != SessionPhase.InRaid || ActiveRaid == null
+                || !string.Equals(ActiveRaid.SectorId, EncounterDirector.SwampSectorId, StringComparison.OrdinalIgnoreCase))
+                return;
+            var cam = Singleton<CamMain>.Instance;
+            var effect = cam != null && cam.PostFXCam != null ? cam.PostFXCam.GetComponent<AmplifyColorEffect>() : null;
+            if (effect == null || cam.chapter2AmplifyColorLutTexture == null)
+            {
+                _diagnostics.LogWarning("[Coordinator] Swamp colours are unavailable; keeping the native ones.");
+                return;
+            }
+
+            _swampColorEffect = effect;
+            _swampLut = cam.chapter2AmplifyColorLutTexture;
+            effect.LutBlendTexture = _swampLut;
+            effect.BlendAmount = SwampLutBlend;
+        }
+
+        private void ResetSwampLut()
+        {
+            var effect = _swampColorEffect;
+            var lut = _swampLut;
+            _swampColorEffect = null;
+            _swampLut = null;
+            // Also null when the scene, and the camera with it, is already gone.
+            if (effect == null)
+                return;
+            effect.BlendAmount = 0f;
+            if (effect.LutBlendTexture == lut)
+                effect.LutBlendTexture = null;
         }
 
         private RaidSummaryReport BuildActivationMirrorReport(ActiveRunLedger run)
@@ -2931,6 +2974,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         private void CleanupRaidServices()
         {
+            Guarded("cleanup.swampLut", ResetSwampLut);
             Guarded("cleanup.clock", () => PluginServices.RaidClock?.Stop());
             Guarded("cleanup.extracts", () => PluginServices.Extracts?.Cleanup());
             Guarded("cleanup.transmission", () => PluginServices.LastTransmission?.Cleanup());

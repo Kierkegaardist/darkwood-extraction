@@ -105,7 +105,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// </summary>
         internal const float PathEndTolerance = 85f;
 
-        private const string BorderScenePrefix = "border_main_";
+        private const string BorderScenePrefix = "border_";
+        private const string MainBorderScenePrefix = "border_main_";
 
         /// <summary>Just inside the pathfinding graph, which ends at 18300.</summary>
         private const float WorldLimit = 18200f;
@@ -151,6 +152,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 case "meadow": type = Biome.Type.meadow; return true;
                 case "forest": type = Biome.Type.forest; return true;
                 case "forest_mutated": type = Biome.Type.forest_mutated; return true;
+                case "swamp": type = Biome.Type.swamp; return true;
                 default: type = Biome.Type.forest; return false;
             }
         }
@@ -421,7 +423,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             return spots;
         }
 
-        /// <summary>The "border_main_*" scene root an object belongs to, or null. Works on inactive objects.</summary>
+        /// <summary>The "border_*" scene root an object belongs to, or null. Works on inactive objects.</summary>
         internal static Transform FindBorderScene(Transform transform, out string sceneId)
         {
             for (Transform current = transform; current != null; current = current.parent)
@@ -597,7 +599,13 @@ namespace DarkwoodExtraction.Plugin.Raid
             string localised;
             if (TryLocalise(nativeId, out localised) || TryLocalise(sceneId, out localised))
                 return localised;
-            return GetDisplayName(sceneId.Substring(BorderScenePrefix.Length));
+            foreach (string prefix in new[] { MainBorderScenePrefix, BorderScenePrefix })
+            {
+                if (sceneId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return GetDisplayName(sceneId.Substring(prefix.Length));
+            }
+
+            return GetDisplayName(sceneId);
         }
 
         private static bool TryLocalise(string id, out string text)

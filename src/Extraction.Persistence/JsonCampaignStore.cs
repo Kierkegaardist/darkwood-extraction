@@ -193,7 +193,10 @@ namespace DarkwoodExtraction.Persistence
             return PrepareDeployment(currentHome, sectorId, worldSeed, null, expectedRevision);
         }
 
-        /// <summary>As above. The options are accepted but have no effect yet: nothing is insured or charged.</summary>
+        /// <summary>
+        /// As above. The key that the sector uses up on entry moves into the ledger in the same write. The options are
+        /// accepted but have no effect yet: nothing is insured or charged.
+        /// </summary>
         public CampaignProfile PrepareDeployment(HomeInventorySnapshot currentHome, string sectorId, int worldSeed, DeploymentOptions options, long expectedRevision)
         {
             if (currentHome == null) throw new ArgumentNullException(nameof(currentHome));
@@ -206,6 +209,8 @@ namespace DarkwoodExtraction.Persistence
                 var home = InventoryOperations.Sanitize(currentHome, null, StoredIds(profile));
                 var pouchSlots = CapacityPlanResolver.Resolve(profile, _catalog).SecurePouchSlots;
                 var pouch = profile.SecurePouch;
+                // Before the loadout is taken, so that a carried key is not deployed as well.
+                var entryKey = RaidSettlementCalculator.TakeEntryKey(home, pouch, sectorId, _catalog);
                 pouch.Capacity = Math.Max(pouch.Capacity, pouchSlots);
                 var now = DateTime.UtcNow;
                 profile.ActiveRun = new ActiveRunLedger
@@ -218,6 +223,7 @@ namespace DarkwoodExtraction.Persistence
                     DeployedSecurePouch = pouch,
                     SecurePouchFloor = pouch.Clone(),
                     EmergencyTreatmentDeployed = profile.Hideout.PreparedEmergencyTreatment,
+                    EntryKeyEscrow = entryKey,
                     StartedUtc = now,
                     UpdatedUtc = now
                 };
@@ -977,6 +983,8 @@ namespace DarkwoodExtraction.Persistence
                     hideoutError = FindSiegeStateError(changed);
                 if (hideoutError.Length == 0)
                     hideoutError = FindInsuranceError(changed);
+                if (hideoutError.Length == 0)
+                    hideoutError = FindEntryKeyError(changed);
                 if (hideoutError.Length > 0)
                     throw new InvalidOperationException($"The change would make the campaign invalid: {hideoutError}.");
                 updated.LoadoutPresets = CampaignProfile.NormalizeLoadoutPresets(updated.LoadoutPresets);
@@ -1388,7 +1396,25 @@ namespace DarkwoodExtraction.Persistence
                 return "insurance deliveries are missing";
             if (raw["ConditionEpoch"]?.Type != JTokenType.Integer)
                 return "condition epoch is missing";
-            return FindInsuranceError(raw["InsuranceDeliveries"], (raw["ActiveRun"] as JObject)?["Insurance"], profile);
+            var error = FindEntryKeyError((raw["ActiveRun"] as JObject)?["EntryKeyEscrow"], profile);
+            return error.Length > 0 ? error : FindInsuranceError(raw["InsuranceDeliveries"], (raw["ActiveRun"] as JObject)?["Insurance"], profile);
+        }
+
+        /// <summary>The same check for a profile about to be written.</summary>
+        private static string FindEntryKeyError(CampaignProfile profile)
+        {
+            var key = profile.ActiveRun?.EntryKeyEscrow;
+            return FindEntryKeyError(key == null ? null : JObject.Parse(JsonConvert.SerializeObject(key, Json)), profile);
+        }
+
+        private static string FindEntryKeyError(JToken key, CampaignProfile profile)
+        {
+            // Read from the model as well, which also accepts a name in the wrong case.
+            if (profile.ActiveRun?.EntryKeyEscrow == null)
+                return string.Empty;
+            return IsItem(key) && IsInteger(key["Amount"], 1, out var amount) && amount == 1
+                ? string.Empty
+                : "the active run has an invalid entry key";
         }
 
         /// <summary>The same check for a profile about to be written.</summary>
@@ -1749,13 +1775,14 @@ namespace DarkwoodExtraction.Persistence
             }
         }
 
-        /// <summary>Ids of the items kept outside the home inventory, which no item at home may share.</summary>
+        /// <summary>Ids of the items kept outside the home inventory, an entry key in the ledger included, which no item at home may share.</summary>
         private static HashSet<string> StoredIds(CampaignProfile profile)
         {
             return new HashSet<string>(
                 InventoryOperations.EnumerateItems(profile.SecurePouch)
                     .Concat(profile.OverflowItems.Where(i => !InventoryOperations.IsEmpty(i)))
                     .Concat(InventoryOperations.EnumerateReserved(profile))
+                    .Concat(new[] { profile.ActiveRun?.EntryKeyEscrow }.Where(i => i != null))
                     .Select(i => i.InstanceId ?? string.Empty),
                 StringComparer.Ordinal);
         }

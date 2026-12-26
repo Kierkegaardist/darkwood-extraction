@@ -417,6 +417,8 @@ namespace DarkwoodExtraction.Domain.Tests
         private const string MeadowKey = "key_bunker_01_maskFamily";
         private const string ForestKey = "key_treeVillage_granny_01";
         private const string WoodsKey = "key_outside_doctor_01_rozwalonyDom";
+        private const string SwampPass = "key_radioTower_01";
+        private const string SwampKey = "key_doctorHideout";
 
         private readonly ContentCatalog _catalog = Content.Load();
 
@@ -440,17 +442,19 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
-        public void KeysAreSoldOnlyByTheTraderAndTheWoodsKeyByNobody()
+        public void KeysAreSoldOnlyByTheTraderAndTheWoodsAndSwampVaultKeysByNobody()
         {
             foreach (var merchant in _catalog.Merchants.Merchants)
             {
                 Assert.DoesNotContain("key", merchant.SpecialtyCategories);
-                Assert.Equal(merchant.MerchantId == "trader" ? new[] { (MeadowKey, 3), (ForestKey, 5) } : new (string, int)[0], Keys(merchant.Offers));
+                Assert.Equal(merchant.MerchantId == "trader" ? new[] { (MeadowKey, 3), (ForestKey, 5), (SwampPass, 5) } : new (string, int)[0], Keys(merchant.Offers));
             }
             Assert.Equal(new[] { (MeadowKey, 3), (ForestKey, 5) }, Keys(_catalog.Trader.Offers));
-            Assert.Equal(new[] { MeadowKey, ForestKey, WoodsKey }, _catalog.Raids.Raids.Select(r => r.Vault.KeyTypeId));
-            Assert.Equal(new[] { ForestKey, WoodsKey, "" }, _catalog.Raids.Raids.Select(r => r.KeyDrops.NextSectorKeyTypeId));
-            Assert.All(_catalog.Raids.Raids, r => Assert.True(r.Vault.Enabled && r.Vault.GuaranteedItems.Count == 1));
+            Assert.Equal(new[] { (SwampPass, "chapter2_swamp_key") }, _catalog.Merchants.Merchants.SelectMany(m => m.Offers).Concat(_catalog.Trader.Offers)
+                .Where(o => o.RequiredFlag.Length > 0).Select(o => (o.TypeId, o.RequiredFlag)));
+            Assert.Equal(new[] { MeadowKey, ForestKey, WoodsKey, SwampKey }, _catalog.Raids.Raids.Select(r => r.Vault.KeyTypeId));
+            Assert.Equal(new[] { ForestKey, WoodsKey, SwampPass, "" }, _catalog.Raids.Raids.Select(r => r.KeyDrops.NextSectorKeyTypeId));
+            Assert.All(_catalog.Raids.Raids, r => Assert.True(r.Vault.Enabled && r.Vault.GuaranteedItems.Count == (r.SectorId == "swamp" ? 3 : 1)));
 
             (string, int)[] Keys(List<TraderOfferEntry> offers) => offers
                 .Where(o => _catalog.FindItem(o.TypeId).Category == "key").Select(o => (o.TypeId, o.MinStanding)).ToArray();

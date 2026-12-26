@@ -113,6 +113,7 @@ namespace DarkwoodExtraction.Domain.Services
             CheckOffers(catalog, issues);
             CheckRecipes(catalog, issues);
             CheckVaultsAndKeys(catalog, issues);
+            CheckEntryKeys(catalog, issues);
             CheckHideoutSalvage(catalog, issues);
             CheckFlagGraph(catalog, issues);
             return issues;
@@ -153,6 +154,11 @@ namespace DarkwoodExtraction.Domain.Services
 
         private static void CheckOffers(ContentCatalog catalog, List<EconomyValidationIssue> issues)
         {
+            // Buying looks an offer up by its item, so a second one could never be bought.
+            CheckUnique("traders.json", TraderOffers(catalog));
+            foreach (var merchant in Merchants(catalog).GroupBy(m => m.MerchantId ?? string.Empty, StringComparer.Ordinal))
+                CheckUnique($"merchants.json '{merchant.Key}'", merchant.SelectMany(MerchantOffers));
+
             foreach (var offer in Offers(catalog))
             {
                 var entry = catalog.FindItem(offer.TypeId);
@@ -188,6 +194,12 @@ namespace DarkwoodExtraction.Domain.Services
             }
 
             double BestStackValue(SerializedItem item) => (double)GetBestSellPrice(item, catalog) * item.Amount;
+
+            void CheckUnique(string where, IEnumerable<TraderOfferEntry> offers)
+            {
+                foreach (var typeId in offers.GroupBy(o => o.TypeId ?? string.Empty, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key))
+                    Add(issues, "DuplicateOffer", $"{where} offers '{typeId}' more than once.", 0);
+            }
         }
 
         private static void CheckRecipes(ContentCatalog catalog, List<EconomyValidationIssue> issues)
@@ -293,6 +305,39 @@ namespace DarkwoodExtraction.Domain.Services
         }
 
         /// <summary>
+        /// The key a sector uses up on entry must be a single item that opens nothing else, and must be obtainable
+        /// without having been in that sector: dropped by the HVT of another one, or sold.
+        /// </summary>
+        private static void CheckEntryKeys(ContentCatalog catalog, List<EconomyValidationIssue> issues)
+        {
+            foreach (var raid in Raids(catalog).Where(r => !string.IsNullOrEmpty(r.EntryKeyTypeId)))
+            {
+                var key = raid.EntryKeyTypeId;
+                var where = $"raids.json '{raid.SectorId}' entry key '{key}'";
+                var entry = catalog.FindItem(key);
+                if (entry == null)
+                {
+                    Add(issues, "EntryKey", $"{where} is not a known item.", 0);
+                    continue;
+                }
+                if (entry.MaxStack != 1)
+                    Add(issues, "EntryKey", $"{where} must not stack.", 0);
+                var vault = Raids(catalog).FirstOrDefault(r => string.Equals(r.Vault?.KeyTypeId, key, StringComparison.Ordinal));
+                if (vault != null)
+                    Add(issues, "EntryKey", $"{where} also opens the vault of '{vault.SectorId}'.", 0);
+
+                var dropped = Raids(catalog).Any(r => !IsSector(r.SectorId) && r.HvtBoss?.Enabled == true && r.KeyDrops != null
+                    && r.KeyDrops.HvtNextKeyChance > 0f && string.Equals(r.KeyDrops.NextSectorKeyTypeId, key, StringComparison.Ordinal));
+                var sold = Offers(catalog).Any(o => string.Equals(o.TypeId, key, StringComparison.Ordinal)
+                    && (string.IsNullOrEmpty(o.RequiredFlag) || Contracts(catalog).Any(c => c.GrantsFlag == o.RequiredFlag && !IsSector(c.SectorId))));
+                if (!dropped && !sold)
+                    Add(issues, "EntryKey", $"{where} cannot be obtained outside that sector.", 0);
+
+                bool IsSector(string sectorId) => string.Equals(sectorId, raid.SectorId, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        /// <summary>
         /// Barricades and traps that are built from bought goods and taken apart again must lose money, also when the
         /// salvage is crafted onward. Doors have the better refund rate, so an undamaged door is the worst case.
         /// </summary>
@@ -366,6 +411,9 @@ namespace DarkwoodExtraction.Domain.Services
                 foreach (var flag in Flags(raid.UnlockRequiredFlags).Where(f => !granted.Contains(f)))
                     Add(issues, "FlagGraph", $"Sector '{raid.SectorId}' requires flag '{flag}', which nothing grants.", 0);
             }
+
+            foreach (var offer in Offers(catalog).Where(o => !string.IsNullOrEmpty(o.RequiredFlag) && !granted.Contains(o.RequiredFlag)))
+                Add(issues, "FlagGraph", $"Offer '{offer.TypeId}' requires flag '{offer.RequiredFlag}', which nothing grants.", 0);
 
             // Settle contracts whose flags come only from settled ones. Whatever is left waits for itself.
             var open = contracts.ToList();

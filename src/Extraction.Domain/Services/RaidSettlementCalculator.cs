@@ -129,11 +129,23 @@ namespace DarkwoodExtraction.Domain.Services
                     RestoreDeployedPouch(updated, run.DeployedSecurePouch, catalog);
                     // Every other outcome uses up the treatment that was deployed.
                     updated.Hideout.PreparedEmergencyTreatment |= run.EmergencyTreatmentDeployed;
+                    if (run.EntryKeyEscrow != null)
+                    {
+                        // Last, so that the id is compared with everything else that came home.
+                        var key = run.EntryKeyEscrow.Clone();
+                        RequireOwnId(updated, key);
+                        StoreAtHome(updated, key);
+                        report.EntryKeyRefunded = true;
+                    }
                     break;
 
                 default:
                     throw new InvalidRunTransitionException($"Unknown outcome {run.CapturedOutcome}.");
             }
+
+            // Every outcome but a refund uses up the entry key.
+            if (run.EntryKeyEscrow != null)
+                report.EntryKeyConsumedName = ItemName(run.EntryKeyEscrow.TypeId, catalog);
 
             // A refunded run never happened: no contract progress, and the same merchant stays.
             if (run.CapturedOutcome != RunOutcomeKind.Refunded)
@@ -179,6 +191,8 @@ namespace DarkwoodExtraction.Domain.Services
                 HeatDelta = report.HeatDelta,
                 HeatAfter = report.HeatAfter,
                 SiegeTriggered = report.SiegeTriggered,
+                // Also kept for a refund, where the outcome says that the key came back.
+                EntryKeyConsumedTypeId = run.EntryKeyEscrow?.TypeId ?? string.Empty,
                 CompletedUtc = DateTime.UtcNow
             });
             // At least the latest run must stay: it is what makes a repeated settlement recognisable.
@@ -220,10 +234,52 @@ namespace DarkwoodExtraction.Domain.Services
                 HeatDelta = record.HeatDelta,
                 HeatAfter = record.HeatAfter,
                 SiegeTriggered = record.SiegeTriggered,
+                EntryKeyConsumedName = string.IsNullOrEmpty(record.EntryKeyConsumedTypeId) ? string.Empty : ItemName(record.EntryKeyConsumedTypeId, catalog),
+                EntryKeyRefunded = record.Outcome == RunOutcomeKind.Refunded && !string.IsNullOrEmpty(record.EntryKeyConsumedTypeId),
                 EstimatedHaulValue = record.EstimatedHaulValue,
                 LostKitValue = record.LostKitValue,
                 StandingDelta = record.StandingDelta
             };
+        }
+
+        /// <summary>
+        /// Takes the key that the sector uses up on entry out of the given home and returns it for the ledger; null
+        /// if the sector needs none. The backpack comes first, then the hotbar, then the stash. A key in the secure
+        /// pouch is never taken. Throws, changing nothing, when there is no key to take.
+        /// </summary>
+        public static SerializedItem TakeEntryKey(HomeInventorySnapshot home, SerializedInventory securePouch, string sectorId, ContentCatalog catalog)
+        {
+            var typeId = catalog?.FindRaid(sectorId)?.EntryKeyTypeId;
+            if (string.IsNullOrEmpty(typeId))
+                return null;
+
+            foreach (var inventory in new[] { home?.PlayerInventory, home?.Hotbar, home?.Stash })
+            {
+                var slot = inventory?.Slots?.Where(s => IsEntryKey(s?.Item)).OrderBy(s => s.Index).FirstOrDefault();
+                if (slot == null)
+                    continue;
+                var key = slot.Item.Clone();
+                if (slot.Item.Amount == 1)
+                {
+                    inventory.Slots.Remove(slot);
+                }
+                else
+                {
+                    slot.Item.Amount--;
+                    key.Amount = 1;
+                    key.InstanceId = Guid.NewGuid().ToString("N"); // the rest of the stack keeps the old id
+                }
+                return key;
+            }
+
+            throw new InvalidOperationException(InventoryOperations.EnumerateItems(securePouch).Any(IsEntryKey)
+                ? "Entry key is in your Secure Case. Move it to backpack or stash first."
+                : $"Missing required entry key: {ItemName(typeId, catalog)}.");
+
+            bool IsEntryKey(SerializedItem item) => !InventoryOperations.IsEmpty(item)
+                && !InventoryOperations.IsIssued(item)
+                && !item.IsRecipe
+                && string.Equals(item.TypeId, typeId, StringComparison.Ordinal);
         }
 
         /// <summary>One for getting out alive, and one for each notable feat, up to the limit.</summary>
@@ -269,6 +325,7 @@ namespace DarkwoodExtraction.Domain.Services
                 case "dry_meadow": heat = 20; break;
                 case "silent_forest": heat = 30; break;
                 case "old_woods": heat = 40; break;
+                case "swamp": heat = 50; break;
                 default: heat = DefaultSectorHeat; break;
             }
             return heat
@@ -472,6 +529,12 @@ namespace DarkwoodExtraction.Domain.Services
                 EstimatedValue = EconomyCalculator.GetStackSellValue(item, catalog),
                 Origin = item.Origin
             }).ToList();
+        }
+
+        private static string ItemName(string typeId, ContentCatalog catalog)
+        {
+            var name = catalog?.FindItem(typeId)?.DisplayName;
+            return string.IsNullOrEmpty(name) ? typeId ?? string.Empty : name;
         }
 
         private static string SectorName(string sectorId, ContentCatalog catalog)

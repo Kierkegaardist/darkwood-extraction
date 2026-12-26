@@ -41,6 +41,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         internal const string DryMeadowSector = "dry_meadow";
         private const string SilentForestSector = "silent_forest";
         internal const string OldWoodsSector = "old_woods";
+        internal const string SwampSectorId = "swamp";
         private const string CampFirePrefabPath = "Prefabs/Particles/fire_flamesV2_campFire";
         private const string CampLoopId = "fire_loop_01";
         private static readonly Color CampGlow = new Color(1f, 0.62f, 0.26f, 1f);
@@ -962,6 +963,8 @@ namespace DarkwoodExtraction.Plugin.Raid
     {
         private const float HowlIntervalSeconds = 15f;
         private const float HowlRadius = 1200f;
+        private const float SwampCallIntervalSeconds = 15f;
+        private const float SwampCallRadius = 1200f;
         private const float EnrageHealthFraction = 0.5f;
         private const float EnragedChaseSpeed = 13f;
         private const float EnragedLeapInterval = 3f;
@@ -970,14 +973,17 @@ namespace DarkwoodExtraction.Plugin.Raid
         private Character _boss;
         private bool _callsPack;
         private bool _enrages;
+        private bool _callsSwamp;
         private float _nextHowlTime;
+        private float _nextSwampCallTime;
 
         public void Initialize(Character boss, string sectorId)
         {
             _boss = boss;
             _callsPack = string.Equals(sectorId, EncounterDirector.DryMeadowSector, StringComparison.OrdinalIgnoreCase);
             _enrages = string.Equals(sectorId, EncounterDirector.OldWoodsSector, StringComparison.OrdinalIgnoreCase);
-            enabled = _callsPack || _enrages;
+            _callsSwamp = string.Equals(sectorId, EncounterDirector.SwampSectorId, StringComparison.OrdinalIgnoreCase);
+            enabled = _callsPack || _enrages || _callsSwamp;
         }
 
         private void Update()
@@ -988,6 +994,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 _nextHowlTime = Time.time + HowlIntervalSeconds;
                 CallPack();
+            }
+
+            if (_callsSwamp && Time.time >= _nextSwampCallTime && IsHuntingPlayer())
+            {
+                _nextSwampCallTime = Time.time + SwampCallIntervalSeconds;
+                CallSwamp();
             }
 
             // Health is still 0 until Character.init has run.
@@ -1006,12 +1018,24 @@ namespace DarkwoodExtraction.Plugin.Raid
         private void CallPack()
         {
             RaidWorldUtil.PlayFirstValid(_boss.transform.position, 1f, "dog_howl");
+            AlertAllies(HowlRadius, true);
+        }
+
+        /// <summary>Draws the swamp's mutants to the player. Unlike the howl, it leaves sleeping ones asleep.</summary>
+        private void CallSwamp()
+        {
+            RaidWorldUtil.PlayFirstValid(_boss.transform.position, 1f, "swamper_aggressive", "swamper_prepare");
+            AlertAllies(SwampCallRadius, false);
+        }
+
+        private void AlertAllies(float radius, bool isAggressiveAction)
+        {
             // Finds active characters only; the ones the world grid put to sleep are too far away anyway.
             foreach (Character ally in FindObjectsOfType<Character>())
             {
                 if (ally != _boss && ally.alive && !ally.dying && ally.faction == _boss.faction
-                    && RaidWorldUtil.FlatDistance(ally.transform.position, _boss.transform.position) <= HowlRadius)
-                    ally.beAlerted(_boss.target, true);
+                    && RaidWorldUtil.FlatDistance(ally.transform.position, _boss.transform.position) <= radius)
+                    ally.beAlerted(_boss.target, isAggressiveAction);
             }
         }
 

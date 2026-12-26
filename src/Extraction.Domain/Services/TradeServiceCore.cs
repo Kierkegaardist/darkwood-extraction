@@ -38,9 +38,11 @@ namespace DarkwoodExtraction.Domain.Services
 
         public IReadOnlyList<TraderOfferEntry> GetVisibleOffers()
         {
-            var standing = _store.Current?.Standing ?? 0;
+            var profile = _store.Current;
+            var standing = profile?.Standing ?? 0;
             return (GetActiveMerchant().Offers ?? new List<TraderOfferEntry>())
-                .Where(o => o != null && o.MinStanding <= standing && _catalog.FindItem(o.TypeId) != null)
+                .Where(o => o != null && o.MinStanding <= standing && _catalog.FindItem(o.TypeId) != null
+                    && (string.IsNullOrEmpty(o.RequiredFlag) || ContractProgressEvaluator.IsFlagUnlocked(profile, o.RequiredFlag)))
                 .ToList();
         }
 

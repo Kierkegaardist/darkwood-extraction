@@ -63,6 +63,8 @@
     { "typeId": "key_bunker_01_maskFamily", "displayName": "Granary Locker Key", "category": "key", "baseBuyPrice": 750, "baseSellPrice": 180, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
     { "typeId": "key_treeVillage_granny_01", "displayName": "Poacher Armory Key", "category": "key", "baseBuyPrice": 1600, "baseSellPrice": 360, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
     { "typeId": "key_outside_doctor_01_rozwalonyDom", "displayName": "Reliquary Strongbox Key", "category": "key", "baseBuyPrice": 2800, "baseSellPrice": 650, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "key_radioTower_01", "displayName": "Swamp Pass", "category": "key", "baseBuyPrice": 950, "baseSellPrice": 220, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "key_doctorHideout", "displayName": "Drowned Vault Key", "category": "key", "baseBuyPrice": 3600, "baseSellPrice": 850, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
 
     { "typeId": "junk", "displayName": "Scrap Metal", "category": "material", "baseBuyPrice": 26, "baseSellPrice": 11, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
     { "typeId": "beartrap", "displayName": "Bear Trap", "category": "utility", "baseBuyPrice": 115, "baseSellPrice": 52, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },

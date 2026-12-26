@@ -47,7 +47,14 @@ namespace DarkwoodExtraction.Domain.Tests
                 .Where(g => g.Archetype != "pistol")
                 .Select(g => g.Id + "=" + g.Archetype)
                 .OrderBy(id => id, StringComparer.Ordinal);
-            Assert.Equal(new[] { "old_woods/woods_hideout_raiders=shotgun", "silent_forest/hvt=shotgun" }, shotguns);
+            Assert.Equal(new[]
+            {
+                "old_woods/woods_hideout_raiders=shotgun",
+                "silent_forest/hvt=shotgun",
+                "swamp/caches=shotgun",
+                "swamp/swamp_armed_scavs=shotgun",
+                "swamp/swamp_junkyard_scavs=shotgun"
+            }, shotguns);
         }
 
         [Fact]

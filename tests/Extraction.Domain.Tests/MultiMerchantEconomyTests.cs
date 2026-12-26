@@ -23,7 +23,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(4, _catalog.Merchants.Merchants.Count);
             Assert.Equal(6, _catalog.Upgrades.Upgrades.Count);
             Assert.Equal(23, _catalog.Contracts.Contracts.Count);
-            Assert.Equal(3, _catalog.Raids.Raids.Count);
+            Assert.Equal(4, _catalog.Raids.Raids.Count);
             Assert.Equal(new[] { "firearm", "ammo", "melee" }, _catalog.FindMerchant("wolfman").SpecialtyCategories);
         }
 

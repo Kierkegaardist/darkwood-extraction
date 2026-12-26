@@ -13,6 +13,7 @@ namespace DarkwoodExtraction.Domain.Tests
         private const string Meadow = "dry_meadow";
         private const string Forest = "silent_forest";
         private const string Woods = "old_woods";
+        private const string Swamp = "swamp";
 
         private readonly ContentCatalog _catalog = Content.Load();
 
@@ -22,6 +23,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [InlineData(Meadow, 3, 3, "med_cottage_tree_01", 2, "field_stash_meadow")]
         [InlineData(Forest, 3, 4, "big_farm_02", 3, "field_stash_forest")]
         [InlineData(Woods, 3, 4, "big_hideout_03", 3, "field_stash_woods")]
+        [InlineData(Swamp, 3, 4, "med_hideout_05", 3, "field_stash_swamp")]
         public void ExpandedSectorsHaveTheirNewShape(string sectorId, int width, int height, string unsealed, int caches, string stashTier)
         {
             var raid = _catalog.FindRaid(sectorId);
@@ -40,6 +42,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [InlineData(Meadow, 3, 3)]
         [InlineData(Forest, 3, 4)]
         [InlineData(Woods, 3, 4)]
+        [InlineData(Swamp, 3, 4)]
         public void BordersFitTheSectorAndUseNoForbiddenPieces(string sectorId, int width, int height)
         {
             var variants = _catalog.FindRaid(sectorId).MapLayout.BorderVariants;
@@ -57,6 +60,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [InlineData(Meadow)]
         [InlineData(Forest)]
         [InlineData(Woods)]
+        [InlineData(Swamp)]
         public void NoMajorLocationIsAlsoAGridObject(string sectorId)
         {
             var layout = _catalog.FindRaid(sectorId).MapLayout;
@@ -105,6 +109,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [InlineData("field_stash_meadow")]
         [InlineData("field_stash_forest")]
         [InlineData("field_stash_woods")]
+        [InlineData("field_stash_swamp")]
         public void FieldStashItemsAreKnownAndWellFormed(string tierId)
         {
             var tier = Assert.Single(_catalog.Loot.Tiers, t => t.TierId == tierId);

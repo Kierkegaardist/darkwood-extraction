@@ -46,14 +46,21 @@ namespace DarkwoodExtraction.Plugin.Raid
             "big_trainWreck_01",
             "border_main_wolfmanHideout_01",
             "med_wolfmanHideout_01",
-            "med_musican_house_01" // the game's own spelling
+            "med_musican_house_01", // the game's own spelling
+            "med_mushroomGranny_01",
+            "med_maskFamily_01",
+            "border_doctor_01",
+            "med_borderDoctor_01"
         };
 
         /// <summary>Places with a way into another map. Every prompt that uses a custom cursor is removed there.</summary>
         private static readonly HashSet<string> EntranceLocationIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "med_bunker_enter_01",
-            "big_church_ruins_01"
+            "big_church_ruins_01",
+            "sub_mi17_01",
+            "sub_burned_01",
+            "sub_border_dziura_01"
         };
 
         /// <summary>Private and parameterless. It tags the doorway by whether the door is still locked.</summary>

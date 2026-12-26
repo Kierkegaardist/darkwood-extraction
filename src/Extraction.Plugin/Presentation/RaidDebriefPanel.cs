@@ -181,6 +181,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 : refunded ? "NO LOSSES"
                 : "LOST VALUE: " + summary.LostKitValue + " CR";
             totals += "     STANDING: " + SovietUiStyle.Signed(summary.StandingDelta);
+            if (!string.IsNullOrEmpty(summary.EntryKeyConsumedName))
+                totals += (summary.EntryKeyRefunded ? "\nENTRY KEY REFUNDED: " : "\nENTRY KEY USED: ") + summary.EntryKeyConsumedName.ToUpperInvariant();
             if (summary.ReclaimedIssuedCount > 0)
                 totals += "\nISSUED ITEMS RECLAIMED: " + summary.ReclaimedIssuedCount;
             if (!string.IsNullOrEmpty(summary.Notes))

@@ -719,9 +719,9 @@
       },
       "keyDrops": {
         "ownSectorKeyTypeId": "key_outside_doctor_01_rozwalonyDom",
-        "nextSectorKeyTypeId": "",
+        "nextSectorKeyTypeId": "key_radioTower_01",
         "hvtOwnKeyChance": 0.35,
-        "hvtNextKeyChance": 0.0,
+        "hvtNextKeyChance": 0.25,
         "lastTransmissionOwnKeyChance": 0.20,
         "highValueContainerOwnKeyChance": 0.005,
         "maxContainerKeysPerRaid": 1
@@ -749,6 +749,268 @@
           "triggerSecondsAfterNight": 140,
           "enemyPrefabs": [ "ChomperBlack", "Banshee" ],
           "spawnCount": 2,
+          "minSpawnDistance": 600,
+          "maxSpawnDistance": 1000,
+          "relentlessPursuit": true
+        }
+      ]
+    },
+    {
+      "sectorId": "swamp",
+      "displayName": "THE SWAMP",
+      "description": "Black water and dead trees. Swampers, centipedes, and scavengers with shotguns. Every entry uses up a Swamp Pass.",
+      "biomeTypeName": "swamp",
+      "expectedChunkCount": 12,
+      "threatTier": 4,
+      "lootTierLabel": "EXTREME / ENDGAME",
+      "unlockMinStanding": 5,
+      "unlockMinExtractions": 4,
+      "unlockRequiredFlags": [ "chapter2_swamp_key" ],
+      "entryKeyTypeId": "key_radioTower_01",
+      "standardLootTierId": "swamp_standard",
+      "highValueLootTierId": "swamp_high_value",
+      "sealedTransitionLocations": [],
+      "hotZoneLandmarks": [ "med_junkyard_01", "med_hideout_05", "med_mushroomGranny_01", "med_maskFamily_01" ],
+      "hotZoneHighValueWeight": 68,
+      "outskirtsHighValueWeight": 28,
+      "hotZoneKeyChanceMultiplier": 1.5,
+      "maxPlannedClashes": 3,
+      "mapLayout": {
+        "enabled": true,
+        "gridSide": 7,
+        "playableColMin": 2,
+        "playableColMax": 4,
+        "playableRowMin": 1,
+        "playableRowMax": 4,
+        "unsealPlayerBaseLocations": true,
+        "unsealLocationIds": [ "med_hideout_05" ],
+        "majorLocationPool": [
+          "med_junkyard_01",
+          "med_hideout_05",
+          "med_mushroomGranny_01",
+          "med_maskFamily_01",
+          "big_swamp_lake_02",
+          "med_wolfman_camp_01",
+          "mini_tank_wreck_01",
+          "mini_bodies_01"
+        ],
+        "stripNativeGridObjects": [
+          "mini_tank_wreck_01",
+          "mini_bodies_01"
+        ],
+        "gridObjects": [
+          { "presetName": "gridObj_lakes_4_01", "amount": 3 },
+          { "presetName": "gridObj_lakes_4_01_trees", "amount": 2 },
+          { "presetName": "gridObj_lakes_4_02", "amount": 3 },
+          { "presetName": "gridObj_lakes_4_03", "amount": 2 },
+          { "presetName": "gridObj_lakes_4_04", "amount": 2 },
+          { "presetName": "gridObj_lakes_3_02", "amount": 3 },
+          { "presetName": "gridObj_lakes_2_01", "amount": 5 },
+          { "presetName": "gridObj_lakes_2_02", "amount": 3 },
+          { "presetName": "gridObj_lakes_1_01", "amount": 5 },
+          { "presetName": "gridObj_lakes_1_02", "amount": 5 },
+          { "presetName": "gridObj_trees_swamp_2_01", "amount": 1 },
+          { "presetName": "gridObj_trees_swamp_2_02", "amount": 1 },
+          { "presetName": "gridObj_blackTrees_swamp_4_01", "amount": 1 },
+          { "presetName": "gridObj_woodLogs_swamp_3_01", "amount": 3 },
+          { "presetName": "gridObj_treeBody_1_01", "amount": 1 },
+          { "presetName": "gridObj_treeBody_1_02", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_1_01", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_1_02", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_1_03", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_2_01", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_2_02", "amount": 1 },
+          { "presetName": "gridObj_signs_swamp_2_01", "amount": 1 },
+          { "presetName": "gridObj_signs_swamp_2_02", "amount": 1 },
+          { "presetName": "gridObj_rocks_swamp_2_01", "amount": 1 },
+          { "presetName": "gridObj_largeBonfire_swamp_2_01", "amount": 1 },
+          { "presetName": "gridObj_spiders_swamp_2_01", "amount": 1 },
+          { "presetName": "gridObj_mushrooms_swamp_4_01", "amount": 2 }
+        ],
+        "ambientCharacters": [
+          { "prefabName": "Swamper1", "totalAcrossSector": 0 },
+          { "prefabName": "DogMutated", "totalAcrossSector": 4 },
+          { "prefabName": "Kamikaze", "totalAcrossSector": 2 }
+        ],
+        "borderVariants": [
+          {
+            "south": [ "border_main_01", "border_main_03", "border_main_02" ],
+            "west": [ "border_main_03", "border_mi17_01", "border_main_01", "border_main_02" ],
+            "north": [ "border_main_02", "border_burnedCottage_01", "border_main_03" ],
+            "east": [ "border_main_01", "border_doctor_01", "border_main_02", "border_main_dziura_01" ]
+          },
+          {
+            "south": [ "border_main_03", "border_main_02", "border_main_01" ],
+            "west": [ "border_main_02", "border_main_dziura_01", "border_main_03", "border_main_01" ],
+            "north": [ "border_main_01", "border_mi17_01", "border_main_02" ],
+            "east": [ "border_main_03", "border_burnedCottage_01", "border_main_01", "border_main_02" ]
+          },
+          {
+            "south": [ "border_main_02", "border_main_01", "border_main_03" ],
+            "west": [ "border_main_01", "border_doctor_01", "border_main_02", "border_main_03" ],
+            "north": [ "border_main_03", "border_main_dziura_01", "border_main_01" ],
+            "east": [ "border_main_02", "border_main_03", "border_mi17_01", "border_main_01" ]
+          }
+        ],
+        "borderSkirtExtraMargin": 200
+      },
+      "daylightDurationSeconds": 900,
+      "twilightWarningSeconds": 300,
+      "amberWarningSeconds": 150,
+      "finalWarningSeconds": 60,
+      "requiredExtractionCount": 3,
+      "extractionDurationSeconds": 10,
+      "extractionZoneRadius": 180,
+      "extractionAlertRadius": 1500,
+      "minExtractDistanceFromSpawn": 4200,
+      "minExtractSeparation": 4500,
+      "nativeDayStartMinute": 480,
+      "nativeNightMinute": 1080,
+      "lastTransmissionTriggerElapsedSeconds": 420,
+      "lastTransmissionLootTierId": "transmission_cache",
+      "lastTransmissionGuards": [ "Swamper1", "ChomperRed" ],
+      "shortcutExtract": {
+        "enabled": true,
+        "displayName": "FLARE EVAC BEACON",
+        "durationSeconds": 5,
+        "alertRadiusMultiplier": 1.6,
+        "acceptedConsumables": [ "flare", "gasoline" ],
+        "maxDistanceFromLandmark": 950
+      },
+      "maxDaytimePatrolGroups": 8,
+      "daytimePatrols": [
+        {
+          "groupId": "swamp_chompers",
+          "role": "mutant",
+          "prefabs": [ "ChomperRed", "Swamper1" ],
+          "minCount": 1,
+          "maxCount": 2,
+          "rangedArmed": false,
+          "dropTierId": "mutant_drop"
+        },
+        {
+          "groupId": "swamp_centipede",
+          "role": "mutant",
+          "prefabs": [ "Centipede" ],
+          "minCount": 1,
+          "maxCount": 1,
+          "rangedArmed": false,
+          "dropTierId": "mutant_drop"
+        },
+        {
+          "groupId": "swamp_banshee",
+          "role": "mutant",
+          "prefabs": [ "Banshee" ],
+          "minCount": 1,
+          "maxCount": 1,
+          "rangedArmed": false,
+          "dropTierId": "mutant_drop"
+        },
+        {
+          "groupId": "swamp_armed_scavs",
+          "role": "scav",
+          "prefabs": [ "Redneck02", "Redneck" ],
+          "minCount": 2,
+          "maxCount": 2,
+          "rangedArmed": true,
+          "rangedArchetype": "shotgun",
+          "dropTierId": "scav_drop"
+        }
+      ],
+      "poiDefenders": [
+        {
+          "groupId": "swamp_junkyard_scavs",
+          "landmarkId": "med_junkyard_01",
+          "role": "scav",
+          "prefabs": [ "Redneck02", "Redneck" ],
+          "minCount": 2,
+          "maxCount": 2,
+          "rangedArmed": true,
+          "rangedArchetype": "shotgun",
+          "dropTierId": "scav_drop"
+        },
+        {
+          "groupId": "swamp_hideout_mutants",
+          "landmarkId": "med_hideout_05",
+          "role": "mutant",
+          "prefabs": [ "ChomperRed", "Swamper1" ],
+          "minCount": 2,
+          "maxCount": 2,
+          "rangedArmed": false,
+          "dropTierId": "mutant_drop"
+        }
+      ],
+      "fieldCaches": {
+        "enabled": true,
+        "count": 3,
+        "lootTierId": "field_stash_swamp",
+        "guardRole": "scav",
+        "guardPrefabs": [ "Redneck02", "Redneck" ],
+        "minGuards": 2,
+        "maxGuards": 2,
+        "guardsRangedArmed": true,
+        "guardsRangedArchetype": "shotgun",
+        "guardDropTierId": "scav_drop"
+      },
+      "hvtBoss": {
+        "enabled": true,
+        "bossName": "THE DROWNED",
+        "bossPrefab": "Swamper1",
+        "rangedArmed": false,
+        "healthMultiplier": 4.0,
+        "damageMultiplier": 1.4,
+        "guardPrefabs": [ "Swamper1", "ChomperRed" ],
+        "guardCount": 2,
+        "dropTierId": "swamp_hvt_jackpot",
+        "preferredLandmarks": [ "med_junkyard_01", "med_hideout_05", "med_mushroomGranny_01" ]
+      },
+      "vault": {
+        "enabled": true,
+        "vaultId": "vault_swamp",
+        "displayName": "DROWNED VAULT",
+        "keyTypeId": "key_doctorHideout",
+        "lootTierId": "vault_swamp",
+        "unlockChannelSeconds": 3.0,
+        "unlockAlertRadius": 1100,
+        "preferredLandmarks": [ "med_junkyard_01", "med_hideout_05", "med_mushroomGranny_01" ],
+        "guaranteedItems": [
+          { "typeId": "scalpel", "minAmount": 1, "maxAmount": 1 },
+          { "typeId": "weapon_assault_01_burst", "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 5 },
+          { "typeId": "armor_light", "minAmount": 1, "maxAmount": 1 }
+        ]
+      },
+      "keyDrops": {
+        "ownSectorKeyTypeId": "key_doctorHideout",
+        "nextSectorKeyTypeId": "",
+        "hvtOwnKeyChance": 0.45,
+        "hvtNextKeyChance": 0.0,
+        "lastTransmissionOwnKeyChance": 0.25,
+        "highValueContainerOwnKeyChance": 0.01,
+        "maxContainerKeysPerRaid": 1
+      },
+      "maxActivePursuers": 6,
+      "recurringPursuitIntervalSeconds": 50,
+      "nightfallWaves": [
+        {
+          "triggerSecondsAfterNight": 35,
+          "enemyPrefabs": [ "ChomperRed", "DogMutated" ],
+          "spawnCount": 2,
+          "minSpawnDistance": 700,
+          "maxSpawnDistance": 1100,
+          "relentlessPursuit": true
+        },
+        {
+          "triggerSecondsAfterNight": 80,
+          "enemyPrefabs": [ "Swamper1", "Kamikaze" ],
+          "spawnCount": 2,
+          "minSpawnDistance": 650,
+          "maxSpawnDistance": 1050,
+          "relentlessPursuit": true
+        },
+        {
+          "triggerSecondsAfterNight": 130,
+          "enemyPrefabs": [ "Swamper1", "ChomperBlack" ],
+          "spawnCount": 3,
           "minSpawnDistance": 600,
           "maxSpawnDistance": 1000,
           "relentlessPursuit": true

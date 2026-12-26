@@ -61,6 +61,7 @@
         { "typeId": "brokenGlass", "minStanding": 0, "bundleAmount": 1, "note": "Broken glass" },
         { "typeId": "key_bunker_01_maskFamily", "minStanding": 3, "bundleAmount": 1, "note": "Dry Meadow vault key" },
         { "typeId": "key_treeVillage_granny_01", "minStanding": 5, "bundleAmount": 1, "note": "Silent Forest vault key" },
+        { "typeId": "key_radioTower_01", "minStanding": 5, "bundleAmount": 1, "requiredFlag": "chapter2_swamp_key", "note": "Single-use Swamp entry pass" },
         { "typeId": "gasBomb", "minStanding": 2, "bundleAmount": 1, "note": "Throw it, stay clear" },
         { "typeId": "armor_light", "minStanding": 3, "bundleAmount": 1, "note": "Takes some of the hit" }
       ]

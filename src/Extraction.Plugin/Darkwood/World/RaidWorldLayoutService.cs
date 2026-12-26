@@ -187,6 +187,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
                 case "meadow": type = Biome.Type.meadow; return true;
                 case "forest": type = Biome.Type.forest; return true;
                 case "forest_mutated": type = Biome.Type.forest_mutated; return true;
+                case "swamp": type = Biome.Type.swamp; return true;
                 default: type = Biome.Type.forest; return false;
             }
         }
@@ -205,7 +206,8 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
             var result = new List<GridObject>();
             foreach (var native in sourceBiome.gObjects ?? new List<GridObject>())
             {
-                if (native != null && native.preset != null && !stripped.Contains(Normalize(native.preset.name)))
+                if (native != null && native.preset != null && !stripped.Contains(Normalize(native.preset.name))
+                    && HasScene(native.preset.name))
                     result.Add(new GridObject { preset = native.preset, amount = native.amount });
             }
 
@@ -218,6 +220,11 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
                 if (preset == null)
                 {
                     _diagnostics?.LogWarning("[WorldLayout] Grid object preset '" + entry.PresetName + "' was not found; skipped.");
+                    continue;
+                }
+                if (!HasScene(preset.name))
+                {
+                    _diagnostics?.LogWarning("[WorldLayout] Grid object preset '" + entry.PresetName + "' has no scene in this build; skipped.");
                     continue;
                 }
 
@@ -289,6 +296,8 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
                 }
                 ambientCount += total;
             }
+            // Those spawns measure their distance to BigBiome.hideout, which a raid map does not have.
+            globals.RemoveAll(c => c == null || c.useCharacterSpawnPoint);
             primaryClone.characters = globals;
 
             var biomes = new Biome[chunkCount];
@@ -356,8 +365,14 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
                         _diagnostics?.LogWarning("[WorldLayout] Location preset '" + configuredName + "' was not found; skipped.");
                         continue;
                     }
-                    locationPresets.Add(preset);
                 }
+                if (!HasScene(preset.name))
+                {
+                    _diagnostics?.LogWarning("[WorldLayout] Location '" + configuredName + "' has no scene in this build; skipped.");
+                    continue;
+                }
+                if (!locationPresets.Contains(preset))
+                    locationPresets.Add(preset);
                 if (!pool.Contains(preset))
                     pool.Add(preset);
             }
@@ -383,14 +398,23 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
                          .Concat(new[] { CornerPrefabName }).Select(Normalize).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 var prefab = ResolveBorderPrefab(name);
-                if (prefab != null)
+                if (prefab != null && HasScene(prefab.name))
                     prefabs[name] = prefab;
                 else
                     missing.Add("'" + name + "'");
             }
 
-            error = missing.Count > 0 ? "border prefabs not found: " + string.Join(", ", missing) : null;
+            error = missing.Count > 0 ? "border prefabs or their scenes not found: " + string.Join(", ", missing) : null;
             return missing.Count == 0;
+        }
+
+        /// <summary>
+        /// The generator loads borders, locations and grid objects as scenes named after their preset. A missing scene
+        /// throws inside its coroutine, and generation then never finishes.
+        /// </summary>
+        private static bool HasScene(string name)
+        {
+            return !string.IsNullOrEmpty(name) && Application.CanStreamedLevelBeLoaded(name);
         }
 
         private static GameObject ResolveBorderPrefab(string name)

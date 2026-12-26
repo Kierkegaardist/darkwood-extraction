@@ -26,6 +26,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float KitTop = 230f;
         private const float KitHeight = 296f;
         private const float KitHeightUnderSiege = 236f;
+        private const float ConditionsHeight = 130f;
+        private const float ConditionsHeightAboveEntry = 108f;
         private const int NoSlot = -1;
         private const int MissingItemsShown = 4;
         private const string ForestLocked = "HIDEOUT UNDER THREAT \u2014 DEFEND FIRST";
@@ -45,6 +47,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly List<SectorCard> _sectorCards = new List<SectorCard>();
         private readonly Text _sector;
         private readonly Text _conditions;
+        private readonly Text _entry;
         private readonly Text _exits;
         private readonly Text _description;
         private readonly Text _vault;
@@ -90,7 +93,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _conditions = SovietUiStyle.CreateText("Conditions", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Normal);
             SovietUiStyle.FitText(_conditions, 10);
             _conditions.lineSpacing = 1.28f;
-            SovietUiStyle.TopLeft(_conditions.rectTransform, 224f, 218f, 312f, 130f);
+            SovietUiStyle.TopLeft(_conditions.rectTransform, 224f, 218f, 312f, ConditionsHeight);
+            _entry = SovietUiStyle.CreateText("EntryKey", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(_entry, 9);
+            SovietUiStyle.TopLeft(_entry.rectTransform, 224f, 328f, 312f, 20f);
 
             _exits = SovietUiStyle.CreateText("Exits", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
             SovietUiStyle.FitText(_exits, 10);
@@ -226,6 +232,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 + "LOOT: " + raid.LootTierLabel + "\n"
                 + "DAYLIGHT: " + SovietUiStyle.Clock(raid.DaylightDurationSeconds) + "\n"
                 + "AREA: " + AreaText(raid) + StashText(raid);
+            FillEntryKey(profile, raid);
             _exits.text = ExitText(raid, profile);
             _description.text = raid.Description;
             _vault.text = VaultText(raid);
@@ -263,9 +270,53 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _liquidity.text = liquidity.ToString();
 
             _recovery.interactable = recovery.Eligible;
-            _deploy.interactable = profile != null && SectorUnlockPolicy.IsUnlocked(profile, raid);
-            FillHeat(profile);
+            _deploy.interactable = CanDeploy(profile, raid);
+            FillHeat(profile, raid);
             FillPresets(profile);
+        }
+
+        private void FillEntryKey(CampaignProfile profile, RaidDefinition raid)
+        {
+            bool required = !string.IsNullOrEmpty(raid.EntryKeyTypeId);
+            _entry.gameObject.SetActive(required);
+            SovietUiStyle.TopLeft(_conditions.rectTransform, 224f, 218f, 312f, required ? ConditionsHeightAboveEntry : ConditionsHeight);
+            if (!required)
+                return;
+
+            int owned = CountEntryKeys(profile, raid);
+            string wanted = "1x " + ItemText.Name(raid.EntryKeyTypeId).ToUpperInvariant();
+            if (owned > 0)
+            {
+                _entry.text = "ENTRY: " + wanted + " (HAVE " + owned + ")";
+                _entry.color = SovietUiStyle.Bone;
+            }
+            else if (ItemText.CountOwned(raid.EntryKeyTypeId, profile?.SecurePouch) > 0)
+            {
+                _entry.text = "ENTRY KEY IS IN SECURE CASE";
+                _entry.color = SovietUiStyle.Ember;
+            }
+            else
+            {
+                _entry.text = "ENTRY KEY MISSING: " + wanted;
+                _entry.color = SovietUiStyle.BloodBright;
+            }
+        }
+
+        /// <summary>Keys the deployment can use up: carried or in the stash, never issued ones or those in the secure case.</summary>
+        private static int CountEntryKeys(CampaignProfile profile, RaidDefinition raid)
+        {
+            var home = profile?.HomeInventory;
+            return home == null ? 0 : ItemText.CountOwned(raid.EntryKeyTypeId, home.Hotbar, home.PlayerInventory, home.Stash);
+        }
+
+        private static bool HasEntryKey(CampaignProfile profile, RaidDefinition raid)
+        {
+            return raid == null || string.IsNullOrEmpty(raid.EntryKeyTypeId) || CountEntryKeys(profile, raid) > 0;
+        }
+
+        private static bool CanDeploy(CampaignProfile profile, RaidDefinition raid)
+        {
+            return profile != null && raid != null && SectorUnlockPolicy.IsUnlocked(profile, raid) && HasEntryKey(profile, raid);
         }
 
         /// <summary>Runs after FillHeat, which decides whether a siege is pending.</summary>
@@ -364,7 +415,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return caches != null && caches.Enabled && caches.Count > 0 ? "\nSTASHES: " + caches.Count + " UNMARKED" : string.Empty;
         }
 
-        private void FillHeat(CampaignProfile profile)
+        private void FillHeat(CampaignProfile profile, RaidDefinition raid)
         {
             var hideout = profile?.Hideout;
             var siege = hideout?.PendingSiege;
@@ -381,9 +432,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _defend.gameObject.SetActive(_siegePending);
             SovietUiStyle.TopLeft((RectTransform)_kit.parent.parent, 556f, KitTop, 680f, _siegePending ? KitHeightUnderSiege : KitHeight);
             SovietUiStyle.SetButtonLabel(_deploy, _siegePending ? "DEFEND FIRST" : "DEPLOY");
+            if (_siegePending || !HasEntryKey(profile, raid))
+                _deploy.interactable = false;
             if (_siegePending)
             {
-                _deploy.interactable = false;
                 SovietUiStyle.SetButtonLabel(_defend, "DEFEND HIDEOUT \u2014 " + SiegeText.Kind(siege.Kind) + " TIER " + siege.ThreatTier);
                 if (_status.text.Length == 0)
                     SetStatus(string.Empty, false);
@@ -656,7 +708,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var coordinator = PluginServices.Coordinator;
             if (coordinator == null || _siegePending)
                 return;
+            var raid = PluginServices.Catalog?.FindRaid(_sectorId);
             _deploy.interactable = false;
+            if (!HasEntryKey(coordinator.CurrentProfile, raid))
+            {
+                FillEntryKey(coordinator.CurrentProfile, raid);
+                SetStatus(_entry.text, false);
+                return;
+            }
             _status.color = SovietUiStyle.Bone;
             _status.text = "PREPARING DEPLOYMENT...";
             try
@@ -664,12 +723,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 coordinator.RequestDeploy(_sectorId);
                 if (coordinator.Phase != SessionPhase.Hideout)
                     return;
-                _deploy.interactable = true;
+                _deploy.interactable = CanDeploy(coordinator.CurrentProfile, raid);
                 SetStatus(Fallback(coordinator.LastError, "DEPLOYMENT REFUSED"), false);
             }
             catch (Exception ex)
             {
-                _deploy.interactable = true;
+                _deploy.interactable = CanDeploy(coordinator.CurrentProfile, raid);
                 ReportFailure("Deployment", ex);
             }
         }
