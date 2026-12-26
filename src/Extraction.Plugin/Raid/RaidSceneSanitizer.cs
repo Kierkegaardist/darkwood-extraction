@@ -38,7 +38,6 @@ namespace DarkwoodExtraction.Plugin.Raid
     public sealed class RaidSceneSanitizer : IRaidSceneSanitizer
     {
         private const float SweepMargin = 500f;
-        private const string BunkerEntranceId = "med_bunker_enter_01";
 
         /// <summary>Places whose triggers only run story scenes, under both their border scene and Location names.</summary>
         private static readonly HashSet<string> ScriptedLocationIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -46,7 +45,15 @@ namespace DarkwoodExtraction.Plugin.Raid
             "border_main_trainWreck_01",
             "big_trainWreck_01",
             "border_main_wolfmanHideout_01",
-            "med_wolfmanHideout_01"
+            "med_wolfmanHideout_01",
+            "med_musican_house_01" // the game's own spelling
+        };
+
+        /// <summary>Places with a way into another map. Every prompt that uses a custom cursor is removed there.</summary>
+        private static readonly HashSet<string> EntranceLocationIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "med_bunker_enter_01",
+            "big_church_ruins_01"
         };
 
         /// <summary>Private and parameterless. It tags the doorway by whether the door is still locked.</summary>
@@ -85,7 +92,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             if (sector == null || !sector.IsInitialized || raid == null)
                 return;
-            // Leave sectors without a custom map layout (Old Woods) untouched.
+            // Leave sectors without a custom map layout untouched.
             if (raid.MapLayout == null || !raid.MapLayout.Enabled)
                 return;
 
@@ -237,7 +244,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Transform borderScene = SectorLayout.FindBorderScene(location.transform, out sceneId);
                 if (ScriptedLocationIds.Contains(sceneId) || ScriptedLocationIds.Contains(id))
                     scripted.Add(borderScene != null ? borderScene : location.transform);
-                else if (string.Equals(id, BunkerEntranceId, StringComparison.OrdinalIgnoreCase))
+                else if (EntranceLocationIds.Contains(id))
                     entrances.Add(location.transform);
                 else if (_unsealedLocations.Contains(location))
                     unsealed.Add(location.transform);
@@ -248,7 +255,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             foreach (Transform root in scripted)
                 Guard("scripted location", () => triggerCount += DisableTriggers(root, false));
             foreach (Transform root in entrances)
-                Guard("bunker entrance", () => SealEntrances(root, true, ref triggerCount, ref hatchCount));
+                Guard("entrance", () => SealEntrances(root, true, ref triggerCount, ref hatchCount));
             // The farm hideout has a shortcut hole that works like the bunker hatch.
             foreach (Transform root in unsealed)
                 Guard("unsealed location", () => SealEntrances(root, false, ref triggerCount, ref hatchCount));

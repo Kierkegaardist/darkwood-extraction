@@ -559,7 +559,7 @@ namespace DarkwoodExtraction.Domain.Services
                         Add(issues, "MapLayout", $"{where} border variant {variant} {side} has {names.Count} entries instead of {expected}.", 0);
                     foreach (var name in names.Select(n => n ?? string.Empty))
                     {
-                        if (Has(name, "cottageTrailer") || name.StartsWith("border_gate_", StringComparison.OrdinalIgnoreCase))
+                        if (Has(name, "cottageTrailer") || Has(name, "border_main_gate_") || name.StartsWith("border_gate_", StringComparison.OrdinalIgnoreCase))
                             Add(issues, "MapLayout", $"{where} border variant {variant} {side} uses '{name}', which cannot stand on an outer border.", 0);
                         // This far south, their skirts reach the edge of the pathfinding grid. "_road_" spares the railroad.
                         else if (side == "south" && layout.PlayableRowMin <= 1 && (Has(name, "_road_") || Has(name, "wolfmanHideout")))

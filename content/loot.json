@@ -310,6 +310,30 @@
         { "typeId": "weapon_shotgun_03_singleShot", "weight": 5, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.85 },
         { "typeId": "firecraft_longBarrel", "weight": 9, "minAmount": 1, "maxAmount": 1 }
       ]
+    },
+    {
+      "tierId": "field_stash_woods",
+      "minRolls": 3,
+      "maxRolls": 4,
+      "entries": [
+        { "typeId": "firecraft_weaponParts", "weight": 14, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "firecraft_handgunFrame", "weight": 12, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "firecraft_longBarrel", "weight": 10, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "firecraft_tubularMagazine", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "firecraft_boltHandle", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "toolbox", "weight": 12, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "pills_02", "weight": 12, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "bandages_alcohol", "weight": 12, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "ammo_single_shotgun", "weight": 12, "minAmount": 2, "maxAmount": 4 },
+        { "typeId": "ammo_single_mediumCal", "weight": 10, "minAmount": 2, "maxAmount": 3 },
+        { "typeId": "lockpick", "weight": 8, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "molotov", "weight": 8, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "ammo_clip_smallCal", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "flashlight_02", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
+        { "typeId": "axe", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
+        { "typeId": "beartrap", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "weapon_shotgun_01_breakAction_Double", "weight": 4, "minAmount": 1, "maxAmount": 1, "minAmmo": 1, "maxAmmo": 2, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 }
+      ]
     }
   ]
 }

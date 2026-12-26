@@ -501,27 +501,112 @@
       "displayName": "OLD WOODS",
       "description": "Deep overgrown woods. Chompers, banshees, and armed raiders.",
       "biomeTypeName": "forest_mutated",
-      "expectedChunkCount": 5,
+      "expectedChunkCount": 12,
       "threatTier": 3,
       "lootTierLabel": "HIGH / MILITARY",
       "unlockMinStanding": 3,
       "unlockMinExtractions": 2,
       "standardLootTierId": "woods_standard",
       "highValueLootTierId": "woods_high_value",
-      "sealedTransitionLocations": [ "big_church_ruins_01", "big_hideout_03" ],
-      "daylightDurationSeconds": 720,
-      "twilightWarningSeconds": 300,
-      "amberWarningSeconds": 150,
+      "sealedTransitionLocations": [],
+      "hotZoneLandmarks": [ "big_church_ruins_01", "big_hunter_01", "big_hideout_03", "med_musican_house_01", "border_main_trainWreck_01", "border_main_wolfmanHideout_01", "gridObj_cottageRuin_2_04" ],
+      "hotZoneHighValueWeight": 62,
+      "outskirtsHighValueWeight": 24,
+      "hotZoneKeyChanceMultiplier": 1.5,
+      "maxPlannedClashes": 2,
+      "mapLayout": {
+        "enabled": true,
+        "gridSide": 7,
+        "playableColMin": 2,
+        "playableColMax": 4,
+        "playableRowMin": 1,
+        "playableRowMax": 4,
+        "unsealPlayerBaseLocations": true,
+        "unsealLocationIds": [ "big_hideout_03" ],
+        "majorLocationPool": [
+          "big_church_ruins_01",
+          "big_hunter_01",
+          "big_hideout_03",
+          "med_musican_house_01",
+          "big_burned_houses_01",
+          "mini_mutated_roots_02",
+          "mini_tank_wreck_02",
+          "mini_tent_camp_01"
+        ],
+        "stripNativeGridObjects": [
+          "gridObj_med_cottage_tree_01_clone",
+          "mini_mutated_roots_02"
+        ],
+        "gridObjects": [
+          { "presetName": "gridObj_mutated_meadow_4_01", "amount": 2 },
+          { "presetName": "gridObj_mutated_meadow_3_01", "amount": 5 },
+          { "presetName": "gridObj_mutated_meadow_2_01", "amount": 5 },
+          { "presetName": "gridObj_blackTrees_4_01", "amount": 2 },
+          { "presetName": "gridObj_spiders_3_01", "amount": 2 },
+          { "presetName": "gridObj_mushrooms_3_01b", "amount": 1 },
+          { "presetName": "gridObj_mushrooms_3_02b", "amount": 1 },
+          { "presetName": "gridObj_mushrooms_3_03b", "amount": 2 },
+          { "presetName": "gridObj_rocks_3_01", "amount": 1 },
+          { "presetName": "gridObj_rocks_3_02", "amount": 2 },
+          { "presetName": "gridObj_woodLogs_3_01", "amount": 2 },
+          { "presetName": "mini_mutated_roots_01", "amount": 2 },
+          { "presetName": "mini_bodies_01", "amount": 3 },
+          { "presetName": "mini_tank_wreck_01", "amount": 1 },
+          { "presetName": "mini_tent_camp_02", "amount": 2 },
+          { "presetName": "landmark_antiTankGun_01", "amount": 1 },
+          { "presetName": "landmark_brokenTree_01", "amount": 1 },
+          { "presetName": "landmark_brokenTree_02", "amount": 1 },
+          { "presetName": "landmark_hole_01", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_1_03", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_1_05", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_1_06", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_2_01", "amount": 1 },
+          { "presetName": "gridObj_cottageRuin_2_04", "amount": 1 },
+          { "presetName": "gridObj_treeBody_1_01", "amount": 2 },
+          { "presetName": "gridObj_treeBody_1_02", "amount": 2 },
+          { "presetName": "gridObj_treeBody_1_03", "amount": 2 }
+        ],
+        "ambientCharacters": [
+          { "prefabName": "DogMutated", "totalAcrossSector": 6 },
+          { "prefabName": "ChomperRed", "totalAcrossSector": 5 },
+          { "prefabName": "ChomperBlack", "totalAcrossSector": 1 },
+          { "prefabName": "Rabbit", "totalAcrossSector": 6 }
+        ],
+        "borderVariants": [
+          {
+            "south": [ "border_main_01", "border_main_railroad_01", "border_main_02" ],
+            "west": [ "border_main_03", "border_main_wolfmanHideout_01", "border_main_01", "border_main_02" ],
+            "north": [ "border_main_02", "border_main_trainWreck_01", "border_main_03" ],
+            "east": [ "border_main_01", "border_main_road_01", "border_main_02", "border_main_03" ]
+          },
+          {
+            "south": [ "border_main_03", "border_main_02", "border_main_railroad_01" ],
+            "west": [ "border_main_02", "border_main_road_01", "border_main_03", "border_main_01" ],
+            "north": [ "border_main_01", "border_main_wolfmanHideout_01", "border_main_02" ],
+            "east": [ "border_main_03", "border_main_trainWreck_01", "border_main_01", "border_main_02" ]
+          },
+          {
+            "south": [ "border_main_02", "border_main_01", "border_main_03" ],
+            "west": [ "border_main_01", "border_main_railroad_01", "border_main_02", "border_main_03" ],
+            "north": [ "border_main_03", "border_main_road_01", "border_main_01" ],
+            "east": [ "border_main_02", "border_main_03", "border_main_wolfmanHideout_01", "border_main_01" ]
+          }
+        ],
+        "borderSkirtExtraMargin": 200
+      },
+      "daylightDurationSeconds": 960,
+      "twilightWarningSeconds": 340,
+      "amberWarningSeconds": 170,
       "finalWarningSeconds": 60,
-      "requiredExtractionCount": 2,
+      "requiredExtractionCount": 3,
       "extractionDurationSeconds": 10,
       "extractionZoneRadius": 180,
       "extractionAlertRadius": 1550,
-      "minExtractDistanceFromSpawn": 2100,
-      "minExtractSeparation": 2000,
+      "minExtractDistanceFromSpawn": 4800,
+      "minExtractSeparation": 5500,
       "nativeDayStartMinute": 480,
       "nativeNightMinute": 1080,
-      "lastTransmissionTriggerElapsedSeconds": 360,
+      "lastTransmissionTriggerElapsedSeconds": 450,
       "lastTransmissionLootTierId": "transmission_cache",
       "lastTransmissionGuards": [ "ChomperRed", "ChomperBlack" ],
       "shortcutExtract": {
@@ -532,7 +617,7 @@
         "acceptedConsumables": [ "flare", "gasoline" ],
         "maxDistanceFromLandmark": 950
       },
-      "maxDaytimePatrolGroups": 5,
+      "maxDaytimePatrolGroups": 8,
       "daytimePatrols": [
         {
           "groupId": "woods_chompers",
@@ -562,6 +647,49 @@
           "dropTierId": "scav_drop"
         }
       ],
+      "poiDefenders": [
+        {
+          "groupId": "woods_church_chompers",
+          "landmarkId": "big_church_ruins_01",
+          "role": "mutant",
+          "prefabs": [ "ChomperBlack", "ChomperRed" ],
+          "minCount": 2,
+          "maxCount": 2,
+          "rangedArmed": false,
+          "dropTierId": "mutant_drop"
+        },
+        {
+          "groupId": "woods_hideout_raiders",
+          "landmarkId": "big_hideout_03",
+          "role": "scav",
+          "prefabs": [ "Redneck02", "Redneck" ],
+          "minCount": 2,
+          "maxCount": 2,
+          "rangedArmed": true,
+          "dropTierId": "scav_drop"
+        },
+        {
+          "groupId": "woods_musican_mutants",
+          "landmarkId": "med_musican_house_01",
+          "role": "mutant",
+          "prefabs": [ "ChomperRed", "DogMutated" ],
+          "minCount": 1,
+          "maxCount": 2,
+          "rangedArmed": false,
+          "dropTierId": "mutant_drop"
+        }
+      ],
+      "fieldCaches": {
+        "enabled": true,
+        "count": 3,
+        "lootTierId": "field_stash_woods",
+        "guardRole": "scav",
+        "guardPrefabs": [ "Redneck02", "Redneck" ],
+        "minGuards": 2,
+        "maxGuards": 2,
+        "guardsRangedArmed": true,
+        "guardDropTierId": "scav_drop"
+      },
       "hvtBoss": {
         "enabled": true,
         "bossName": "THE ALPHA STALKER",
@@ -582,7 +710,7 @@
         "lootTierId": "vault_woods",
         "unlockChannelSeconds": 3,
         "unlockAlertRadius": 1150,
-        "preferredLandmarks": [ "big_church_ruins_01", "big_hideout_03" ],
+        "preferredLandmarks": [ "big_church_ruins_01", "big_hideout_03", "med_musican_house_01" ],
         "guaranteedItems": [
           { "typeId": "firecraft_handgunFrame", "minAmount": 1, "maxAmount": 1 }
         ]

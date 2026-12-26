@@ -12,6 +12,7 @@ namespace DarkwoodExtraction.Domain.Tests
     {
         private const string Meadow = "dry_meadow";
         private const string Forest = "silent_forest";
+        private const string Woods = "old_woods";
 
         private readonly ContentCatalog _catalog = Content.Load();
 
@@ -20,6 +21,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [Theory]
         [InlineData(Meadow, 3, 3, "med_cottage_tree_01", 2, "field_stash_meadow")]
         [InlineData(Forest, 3, 4, "big_farm_02", 3, "field_stash_forest")]
+        [InlineData(Woods, 3, 4, "big_hideout_03", 3, "field_stash_woods")]
         public void ExpandedSectorsHaveTheirNewShape(string sectorId, int width, int height, string unsealed, int caches, string stashTier)
         {
             var raid = _catalog.FindRaid(sectorId);
@@ -37,6 +39,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [Theory]
         [InlineData(Meadow, 3, 3)]
         [InlineData(Forest, 3, 4)]
+        [InlineData(Woods, 3, 4)]
         public void BordersFitTheSectorAndUseNoForbiddenPieces(string sectorId, int width, int height)
         {
             var variants = _catalog.FindRaid(sectorId).MapLayout.BorderVariants;
@@ -46,12 +49,14 @@ namespace DarkwoodExtraction.Domain.Tests
                 Assert.Equal((width, width, height, height), (variant.South.Count, variant.North.Count, variant.West.Count, variant.East.Count));
                 Assert.DoesNotContain(Pieces(variant), p => p.Contains("cottageTrailer", StringComparison.OrdinalIgnoreCase));
                 Assert.DoesNotContain(Pieces(variant), p => p.StartsWith("border_gate_", StringComparison.OrdinalIgnoreCase));
+                Assert.DoesNotContain(Pieces(variant), p => p.StartsWith("border_main_gate_", StringComparison.OrdinalIgnoreCase));
             }
         }
 
         [Theory]
         [InlineData(Meadow)]
         [InlineData(Forest)]
+        [InlineData(Woods)]
         public void NoMajorLocationIsAlsoAGridObject(string sectorId)
         {
             var layout = _catalog.FindRaid(sectorId).MapLayout;
@@ -74,19 +79,32 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
-        public void OldWoodsIsUntouched()
+        public void OldWoodsKeepsItsSpecialPlacesAndSouthEdge()
         {
-            var raid = _catalog.FindRaid("old_woods");
-            Assert.Null(raid.MapLayout);
-            Assert.Equal((5, 2), (raid.ExpectedChunkCount, raid.RequiredExtractionCount));
-            Assert.Equal(new[] { "big_church_ruins_01", "big_hideout_03" }, raid.SealedTransitionLocations);
-            Assert.Empty(raid.HotZoneLandmarks); // so its containers keep the old tier weights
-            Assert.False(raid.FieldCaches.Enabled);
+            var raid = _catalog.FindRaid(Woods);
+            var layout = raid.MapLayout;
+            Assert.Equal(new[] { "gridObj_med_cottage_tree_01_clone", "mini_mutated_roots_02" }, layout.StripNativeGridObjects);
+
+            // The game itself spells it "musican"; the corrected spelling would match nothing.
+            const string house = "med_musican_house_01";
+            Assert.Contains(house, layout.MajorLocationPool);
+            Assert.Contains(house, raid.HotZoneLandmarks);
+            Assert.Contains(house, raid.Vault.PreferredLandmarks);
+            Assert.DoesNotContain(layout.MajorLocationPool.Concat(raid.HotZoneLandmarks), id => id.Contains("musician", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(new[] { "big_church_ruins_01", "big_hideout_03", house }, raid.PoiDefenders.Select(d => d.LandmarkId));
+
+            Assert.Equal(1, layout.PlayableRowMin);
+            foreach (var variant in layout.BorderVariants)
+            {
+                Assert.DoesNotContain(variant.South, p => p.Contains("_road_", StringComparison.OrdinalIgnoreCase));
+                Assert.DoesNotContain(variant.South, p => p.Contains("wolfmanHideout", StringComparison.OrdinalIgnoreCase));
+            }
         }
 
         [Theory]
         [InlineData("field_stash_meadow")]
         [InlineData("field_stash_forest")]
+        [InlineData("field_stash_woods")]
         public void FieldStashItemsAreKnownAndWellFormed(string tierId)
         {
             var tier = Assert.Single(_catalog.Loot.Tiers, t => t.TierId == tierId);
@@ -167,6 +185,8 @@ namespace DarkwoodExtraction.Domain.Tests
         [InlineData(Meadow, "north", "border_main_cottageTrailer_01")]
         [InlineData(Meadow, "west", "BORDER_MAIN_COTTAGETRAILER_01")]
         [InlineData(Meadow, "east", "border_gate_04_burned_cottage")]
+        [InlineData(Meadow, "east", "border_main_gate_doctorEntrance_01")]
+        [InlineData(Woods, "north", "border_main_gate_doctorEntrance_01")]
         [InlineData(Forest, "south", "border_main_cottageTrailer_01")]
         [InlineData(Forest, "south", "border_main_wolfmanHideout_01")]
         [InlineData(Forest, "south", "border_main_road_01")]

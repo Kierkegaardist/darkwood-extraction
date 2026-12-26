@@ -79,9 +79,9 @@ namespace DarkwoodExtraction.Domain.Tests
         [Theory]
         [InlineData("stick", "meadow_standard 8, forest_standard 8")]
         [InlineData("lantern", "meadow_high_value 6, forest_high_value 6")]
-        [InlineData("firecraft_longBarrel", "forest_high_value 9, woods_standard 7, woods_high_value 12, transmission_cache 12, hvt_jackpot 12, vault_woods 12, field_stash_forest 9")]
-        [InlineData("firecraft_tubularMagazine", "woods_high_value 8, transmission_cache 8, hvt_jackpot 8, vault_woods 8")]
-        [InlineData("firecraft_boltHandle", "woods_high_value 8, transmission_cache 8, hvt_jackpot 8, vault_woods 8")]
+        [InlineData("firecraft_longBarrel", "forest_high_value 9, woods_standard 7, woods_high_value 12, transmission_cache 12, hvt_jackpot 12, vault_woods 12, field_stash_forest 9, field_stash_woods 10")]
+        [InlineData("firecraft_tubularMagazine", "woods_high_value 8, transmission_cache 8, hvt_jackpot 8, vault_woods 8, field_stash_woods 6")]
+        [InlineData("firecraft_boltHandle", "woods_high_value 8, transmission_cache 8, hvt_jackpot 8, vault_woods 8, field_stash_woods 6")]
         public void NewLootAppearsOnlyInItsTiers(string typeId, string tiers)
         {
             Assert.Equal(tiers, string.Join(", ", _catalog.Loot.Tiers
