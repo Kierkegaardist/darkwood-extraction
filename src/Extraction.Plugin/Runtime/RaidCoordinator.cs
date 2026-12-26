@@ -95,6 +95,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
         private string _contractToastText = string.Empty;
         private float _contractToastUntil;
         private readonly HashSet<string> _toastedContracts = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> _toastedQuestSteps = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>The frame of the last completion toast, so that several completed at once share one.</summary>
+        private int _completionToastFrame = -1;
         private readonly List<string> _unlockedVaultIds = new List<string>();
         private readonly HashSet<string> _lootedFieldCaches = new HashSet<string>(StringComparer.Ordinal);
         private SerializedInventory _frozenPouch;
@@ -636,9 +639,80 @@ namespace DarkwoodExtraction.Plugin.Runtime
             RefreshOpenPanels();
         }
 
+        public QuestClaimResult RequestClaimQuestStep(string merchantId, string stepId)
+        {
+            QuestClaimResult result = null;
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive || PluginServices.IsInSiege)
+            {
+                ExplainHideoutRefusal();
+            }
+            else if (SyncHideoutBeforeMutation("claim quest reward"))
+            {
+                try
+                {
+                    result = PluginServices.Questlines.ClaimStep(merchantId, stepId, PluginServices.InventoryBridge.CaptureHomeInventory());
+                    if (result == null || !result.Success)
+                    {
+                        SetError(string.IsNullOrEmpty(result?.Message) ? "Quest claim refused." : result.Message);
+                    }
+                    else
+                    {
+                        LastError = string.Empty;
+                        if (ReapplyHomeAfterMutation(false))
+                            TellPlayer(result.Message);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    SetError("Quest claim failed: " + ex.Message);
+                    result = null;
+                }
+            }
+            RefreshOpenPanels();
+            return result ?? new QuestClaimResult { Success = false, Message = LastError };
+        }
+
+        public InsuranceClaimResult RequestClaimInsurance()
+        {
+            InsuranceClaimResult result = null;
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive || PluginServices.IsInSiege)
+            {
+                ExplainHideoutRefusal();
+            }
+            else if (SyncHideoutBeforeMutation("claim insurance"))
+            {
+                try
+                {
+                    result = PluginServices.Insurance.ClaimMatured(PluginServices.InventoryBridge.CaptureHomeInventory());
+                    if (result == null || !result.Success)
+                    {
+                        SetError(string.IsNullOrEmpty(result?.Message) ? "No insured items moved." : result.Message);
+                    }
+                    else
+                    {
+                        LastError = string.Empty;
+                        if (ReapplyHomeAfterMutation(false))
+                            TellPlayer(result.Message);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    SetError("Insurance claim failed: " + ex.Message);
+                    result = null;
+                }
+            }
+            RefreshOpenPanels();
+            return result ?? new InsuranceClaimResult { Success = false, Message = LastError };
+        }
+
         // ---------------------------------------------------------------- deployment
 
         public void RequestDeploy(string sectorId)
+        {
+            RequestDeploy(sectorId, null);
+        }
+
+        public void RequestDeploy(string sectorId, DeploymentOptions options)
         {
             if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
             {
@@ -676,7 +750,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 var home = bridge.CaptureHomeInventory();
                 _worldSeed = Guid.NewGuid().GetHashCode() & int.MaxValue;
                 var profile = PluginServices.CampaignStore.PrepareDeployment(
-                    home, raid.SectorId, _worldSeed, CurrentProfile.CampaignRevision);
+                    home, raid.SectorId, _worldSeed, options, CurrentProfile.CampaignRevision);
                 if (profile == null || profile.ActiveRun == null)
                     throw new InvalidOperationException("The campaign store returned no active run.");
             }
@@ -2159,13 +2233,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             var run = CurrentProfile?.ActiveRun;
             var reachedNightfall = LightPhase == LightPhase.Night;
             var lootedTransmission = _lootedLastTransmission || LastTransmissionLooted();
-            var facts = PluginServices.Encounters?.CapturedFacts?.Clone() ?? new CapturedRaidFacts();
-            facts.SectorId = ActiveRaid != null ? ActiveRaid.SectorId : (run != null ? run.SectorId : string.Empty);
-            facts.NightfallReached |= reachedNightfall;
-            facts.LastTransmissionIntercepted |= lootedTransmission;
-            facts.VaultIdsUnlocked = new List<string>(_unlockedVaultIds);
-            facts.VaultsUnlocked = _unlockedVaultIds.Count;
-            facts.FieldCachesLooted = _lootedFieldCaches.Count;
+            var facts = CollectRaidFacts(reachedNightfall, lootedTransmission);
             facts.ExtractionKind = outcome == RunOutcomeKind.Extracted
                 ? (PluginServices.Extracts != null && PluginServices.Extracts.ActivePointKind == ExtractionPointKind.ConditionalShortcut
                     ? "shortcut"
@@ -2198,6 +2266,19 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Time.timeScale = 0f;
             if (settled)
                 ShowSettledDebrief();
+        }
+
+        /// <summary>The live facts, completed with what only the coordinator tracks. The way out is not known yet.</summary>
+        private CapturedRaidFacts CollectRaidFacts(bool reachedNightfall, bool lootedTransmission)
+        {
+            var facts = PluginServices.Encounters?.CapturedFacts?.Clone() ?? new CapturedRaidFacts();
+            facts.SectorId = ActiveRaid != null ? ActiveRaid.SectorId : CurrentProfile?.ActiveRun?.SectorId ?? string.Empty;
+            facts.NightfallReached |= reachedNightfall;
+            facts.LastTransmissionIntercepted |= lootedTransmission;
+            facts.VaultIdsUnlocked = new List<string>(_unlockedVaultIds);
+            facts.VaultsUnlocked = _unlockedVaultIds.Count;
+            facts.FieldCachesLooted = _lootedFieldCaches.Count;
+            return facts;
         }
 
         public void RetryPendingSettlement()
@@ -2891,17 +2972,18 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 (PluginServices.Presentation as RaidPresentationController)?.RefreshOpenPanels());
         }
 
-        /// <param name="showProgress">Also reports a contract that moved but is not met yet, unless another one was just met.</param>
+        /// <summary>Toasts the contracts and quest steps that the raid so far completes, each once per raid.</summary>
+        /// <param name="showProgress">Also reports a contract that moved but is not met yet, unless something was just met.</param>
         private void ToastCompletedContracts(ContractObjectiveKind kind, int delta, bool showProgress = false)
         {
             if (delta <= 0)
                 return;
+            Guarded("quests.toast", ToastCompletedQuestSteps);
             var contracts = CurrentProfile?.Contracts?.ActiveContracts;
             var catalog = PluginServices.Catalog;
             if (contracts == null || catalog == null)
                 return;
             string progress = null;
-            bool met = false;
             foreach (var entry in contracts)
             {
                 if (entry == null || entry.Claimed || entry.Completed)
@@ -2919,12 +3001,35 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 }
                 else if (_toastedContracts.Add(entry.InstanceId))
                 {
-                    met = true;
-                    NotifyContractToast("CONTRACT OBJECTIVE MET: " + def.Title);
+                    ToastCompletion("CONTRACT OBJECTIVE MET: " + def.Title);
                 }
             }
-            if (showProgress && !met)
+            if (showProgress && _completionToastFrame != Time.frameCount)
                 NotifyContractToast(progress);
+        }
+
+        private void ToastCompletedQuestSteps()
+        {
+            var profile = CurrentProfile;
+            if (profile == null || PluginServices.Questlines == null)
+                return;
+            var facts = CollectRaidFacts(LightPhase == LightPhase.Night, _lootedLastTransmission);
+            var completed = PluginServices.Questlines.CheckNewlyCompletedSteps(profile, facts);
+            if (completed == null)
+                return;
+            foreach (var step in completed)
+            {
+                if (!string.IsNullOrEmpty(step) && _toastedQuestSteps.Add(step))
+                    ToastCompletion("QUEST OBJECTIVE MET: " + step);
+            }
+        }
+
+        /// <summary>One event can complete several objectives; the later ones must not replace the first.</summary>
+        private void ToastCompletion(string text)
+        {
+            bool sameFrame = _completionToastFrame == Time.frameCount && _contractToastText.Length > 0;
+            _completionToastFrame = Time.frameCount;
+            NotifyContractToast(sameFrame ? _contractToastText + "\n" + text : text);
         }
 
         private void NextGeneration()
@@ -2949,6 +3054,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
             _contractToastText = string.Empty;
             _contractToastUntil = 0f;
             _toastedContracts.Clear();
+            _toastedQuestSteps.Clear();
+            _completionToastFrame = -1;
             _unlockedVaultIds.Clear();
             _lootedFieldCaches.Clear();
             _frozenPouch = null;

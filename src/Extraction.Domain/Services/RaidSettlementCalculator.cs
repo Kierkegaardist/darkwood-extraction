@@ -68,6 +68,10 @@ namespace DarkwoodExtraction.Domain.Services
                 Notes = run.FailureReason ?? string.Empty
             };
 
+            // Before this run can add a delivery of its own, which must not come any closer by the death that caused it.
+            if (run.CapturedOutcome == RunOutcomeKind.Extracted || run.CapturedOutcome == RunOutcomeKind.KilledInAction)
+                RaidInsurancePolicy.Tick(updated);
+
             var standing = 0;
             switch (run.CapturedOutcome)
             {
@@ -113,6 +117,8 @@ namespace DarkwoodExtraction.Domain.Services
                         .Concat(InventoryOperations.EnumerateItems(run.DeployedSecurePouch).Where(i => !InventoryOperations.IsIssued(i)));
                     report.LostItems = Lines(WithoutReturned(deployed, returned), catalog);
                     report.LostKitValue = report.LostItems.Sum(l => l.EstimatedValue);
+                    if (run.CapturedOutcome == RunOutcomeKind.KilledInAction && run.Insurance != null)
+                        report.InsuranceRecoveredCount = AddDelivery(updated, run, InventoryOperations.EnumerateItems(lost), returned);
                     if (run.CapturedOutcome == RunOutcomeKind.KilledInAction)
                     {
                         updated.TotalDeaths++;
@@ -143,6 +149,9 @@ namespace DarkwoodExtraction.Domain.Services
                     throw new InvalidRunTransitionException($"Unknown outcome {run.CapturedOutcome}.");
             }
 
+            if (run.Insurance != null)
+                ReportInsurance(updated, run, report);
+
             // Every outcome but a refund uses up the entry key.
             if (run.EntryKeyEscrow != null)
                 report.EntryKeyConsumedName = ItemName(run.EntryKeyEscrow.TypeId, catalog);
@@ -154,6 +163,7 @@ namespace DarkwoodExtraction.Domain.Services
                 updated.ActiveRecoveryKitId = InventoryOperations.EnumerateOwned(updated)
                     .FirstOrDefault(InventoryOperations.IsIssued)?.IssuedKitId ?? string.Empty;
                 AdvanceContracts(updated, facts, run.CapturedOutcome, catalog, report.ContractUpdates);
+                report.QuestUpdates = ContractProgressEvaluator.AdvanceQuestsAfterRaid(updated, facts, run.CapturedOutcome, catalog);
                 // Abandoning must not double as a free way to swap the merchant.
                 if (run.CapturedOutcome != RunOutcomeKind.Abandoned)
                     AdvanceMerchant(updated.MerchantState, catalog);
@@ -193,6 +203,10 @@ namespace DarkwoodExtraction.Domain.Services
                 SiegeTriggered = report.SiegeTriggered,
                 // Also kept for a refund, where the outcome says that the key came back.
                 EntryKeyConsumedTypeId = run.EntryKeyEscrow?.TypeId ?? string.Empty,
+                InsuranceFeePaid = report.InsuranceFeePaid,
+                InsuranceRecoveredCount = report.InsuranceRecoveredCount,
+                InsuranceEligibleCount = report.InsuranceEligibleCount,
+                InsuranceStatus = report.InsuranceStatus,
                 CompletedUtc = DateTime.UtcNow
             });
             // At least the latest run must stay: it is what makes a repeated settlement recognisable.
@@ -236,6 +250,10 @@ namespace DarkwoodExtraction.Domain.Services
                 SiegeTriggered = record.SiegeTriggered,
                 EntryKeyConsumedName = string.IsNullOrEmpty(record.EntryKeyConsumedTypeId) ? string.Empty : ItemName(record.EntryKeyConsumedTypeId, catalog),
                 EntryKeyRefunded = record.Outcome == RunOutcomeKind.Refunded && !string.IsNullOrEmpty(record.EntryKeyConsumedTypeId),
+                InsuranceFeePaid = record.InsuranceFeePaid,
+                InsuranceRecoveredCount = record.InsuranceRecoveredCount,
+                InsuranceEligibleCount = record.InsuranceEligibleCount,
+                InsuranceStatus = record.InsuranceStatus ?? string.Empty,
                 EstimatedHaulValue = record.EstimatedHaulValue,
                 LostKitValue = record.LostKitValue,
                 StandingDelta = record.StandingDelta
@@ -332,6 +350,49 @@ namespace DarkwoodExtraction.Domain.Services
                 + (facts.HvtDefeated ? HeatBonus : 0)
                 + (facts.VaultsUnlocked > 0 ? HeatBonus : 0)
                 + (string.Equals(facts.ExtractionKind, "shortcut", StringComparison.OrdinalIgnoreCase) ? HeatBonus : 0);
+        }
+
+        /// <summary>
+        /// Sends what the insurer found of the lost gear on its way, and returns how many pieces that is. What came
+        /// back in the pouch was not lost. The delivery follows from the run alone, so settling again repeats it exactly.
+        /// </summary>
+        private static int AddDelivery(CampaignProfile profile, ActiveRunLedger run, IEnumerable<SerializedItem> lost, List<SerializedItem> returned)
+        {
+            var recovered = RaidInsurancePolicy.Recover(run.RunId, run.Insurance, lost, returned);
+            if (recovered.Count > 0)
+            {
+                profile.InsuranceDeliveries.Add(new InsuranceDelivery
+                {
+                    DeliveryId = run.RunId,
+                    RemainingOperations = Math.Max(0, run.Insurance.MaturesAfterOperations),
+                    Items = recovered
+                });
+            }
+            return InventoryOperations.CountItems(recovered);
+        }
+
+        /// <summary>Reports how the insurance ended, and pays the fee back if the raid never happened.</summary>
+        private static void ReportInsurance(CampaignProfile profile, ActiveRunLedger run, RaidSummaryReport report)
+        {
+            report.InsuranceFeePaid = Math.Max(0, run.Insurance.FeePaid);
+            report.InsuranceEligibleCount = run.Insurance.InsuredInstanceIds?.Count ?? 0;
+            switch (run.CapturedOutcome)
+            {
+                case RunOutcomeKind.Refunded:
+                    profile.Credits = (int)Math.Min(int.MaxValue, (long)profile.Credits + report.InsuranceFeePaid);
+                    report.InsuranceStatus = RaidInsurancePolicy.StatusRefunded;
+                    break;
+                case RunOutcomeKind.Extracted:
+                    report.InsuranceStatus = RaidInsurancePolicy.StatusExpired;
+                    break;
+                case RunOutcomeKind.Abandoned:
+                    report.InsuranceStatus = RaidInsurancePolicy.StatusForfeited;
+                    break;
+                default:
+                    report.InsuranceStatus = report.InsuranceRecoveredCount > 0
+                        ? RaidInsurancePolicy.StatusRecovered : RaidInsurancePolicy.StatusNothingRecovered;
+                    break;
+            }
         }
 
         /// <summary>The captured facts, completed from the ledger for runs that were captured without them.</summary>

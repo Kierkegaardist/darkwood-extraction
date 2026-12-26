@@ -194,8 +194,8 @@ namespace DarkwoodExtraction.Persistence
         }
 
         /// <summary>
-        /// As above. The key that the sector uses up on entry moves into the ledger in the same write. The options are
-        /// accepted but have no effect yet: nothing is insured or charged.
+        /// As above. The key that the sector uses up on entry moves into the ledger in the same write, and so
+        /// does the insurance if the options ask for it; if it cannot be sold at the quoted fee, nothing changes.
         /// </summary>
         public CampaignProfile PrepareDeployment(HomeInventorySnapshot currentHome, string sectorId, int worldSeed, DeploymentOptions options, long expectedRevision)
         {
@@ -211,6 +211,7 @@ namespace DarkwoodExtraction.Persistence
                 var pouch = profile.SecurePouch;
                 // Before the loadout is taken, so that a carried key is not deployed as well.
                 var entryKey = RaidSettlementCalculator.TakeEntryKey(home, pouch, sectorId, _catalog);
+                var insurance = RaidInsurancePolicy.Underwrite(profile, home, options, _catalog);
                 pouch.Capacity = Math.Max(pouch.Capacity, pouchSlots);
                 var now = DateTime.UtcNow;
                 profile.ActiveRun = new ActiveRunLedger
@@ -224,6 +225,7 @@ namespace DarkwoodExtraction.Persistence
                     SecurePouchFloor = pouch.Clone(),
                     EmergencyTreatmentDeployed = profile.Hideout.PreparedEmergencyTreatment,
                     EntryKeyEscrow = entryKey,
+                    Insurance = insurance,
                     StartedUtc = now,
                     UpdatedUtc = now
                 };

@@ -44,7 +44,7 @@ namespace DarkwoodExtraction.Domain.Services
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             board.ActiveContracts.RemoveAll(c => c == null || c.Claimed || _catalog.FindContract(c.ContractId) == null
-                || IsFinished(profile, _catalog.FindContract(c.ContractId)) || !seen.Add(c.ContractId));
+                || (IsFinished(profile, _catalog.FindContract(c.ContractId)) && !IsOwedReward(profile, c)) || !seen.Add(c.ContractId));
             while (board.ActiveContracts.Count < _catalog.Contracts.MaxActiveContracts)
             {
                 var next = Draw(profile, null);
@@ -100,7 +100,7 @@ namespace DarkwoodExtraction.Domain.Services
                     updated.OverflowItems.Add(bonus);
             }
 
-            GrantFlag(updated, definition.GrantsFlag); // before the next draw, which it may unlock a contract for
+            ContractProgressEvaluator.GrantFlag(updated, definition.GrantsFlag); // before the next draw, which it may unlock a contract for
 
             var board = updated.Contracts;
             board.CompletedHistory.Add(definition.ContractId);
@@ -213,15 +213,19 @@ namespace DarkwoodExtraction.Domain.Services
             return d.OneTime && ContractProgressEvaluator.IsFlagUnlocked(profile, d.GrantsFlag);
         }
 
-        private static void GrantFlag(CampaignProfile profile, string flag)
+        /// <summary>
+        /// A quest may grant the same flag as a one-time contract, and one raid can finish both. Claiming the quest
+        /// first must not take the finished contract, and its reward, off the board.
+        /// </summary>
+        private bool IsOwedReward(CampaignProfile profile, ContractProgressEntry entry)
         {
-            if (string.IsNullOrEmpty(flag))
-                return;
-            profile.UnlockedFlags = (profile.UnlockedFlags ?? new List<string>()).Concat(new[] { flag })
-                .Where(f => !string.IsNullOrEmpty(f))
-                .Distinct(StringComparer.Ordinal)
-                .OrderBy(f => f, StringComparer.Ordinal)
-                .ToList();
+            if (!entry.Completed || profile.Contracts.CompletedHistory?.Contains(entry.ContractId, StringComparer.OrdinalIgnoreCase) == true)
+                return false;
+            var flag = _catalog.FindContract(entry.ContractId).GrantsFlag;
+            var claimed = new HashSet<string>((profile.Questlines ?? new List<MerchantQuestProgress>())
+                .Where(q => q?.CompletedStepIds != null).SelectMany(q => q.CompletedStepIds), StringComparer.OrdinalIgnoreCase);
+            return ContractProgressEvaluator.Questlines(_catalog).SelectMany(ContractProgressEvaluator.Steps)
+                .Any(s => string.Equals(s.Contract.GrantsFlag, flag, StringComparison.Ordinal) && claimed.Contains(s.Contract.ContractId));
         }
 
         private bool IsUnlocked(CampaignProfile profile, ContractDefinition d)

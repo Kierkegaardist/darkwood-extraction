@@ -116,6 +116,7 @@ namespace DarkwoodExtraction.Domain.Services
             CheckEntryKeys(catalog, issues);
             CheckHideoutSalvage(catalog, issues);
             CheckFlagGraph(catalog, issues);
+            CheckQuestDeliveries(catalog, issues);
             return issues;
         }
 
@@ -329,10 +330,18 @@ namespace DarkwoodExtraction.Domain.Services
                 var dropped = Raids(catalog).Any(r => !IsSector(r.SectorId) && r.HvtBoss?.Enabled == true && r.KeyDrops != null
                     && r.KeyDrops.HvtNextKeyChance > 0f && string.Equals(r.KeyDrops.NextSectorKeyTypeId, key, StringComparison.Ordinal));
                 var sold = Offers(catalog).Any(o => string.Equals(o.TypeId, key, StringComparison.Ordinal)
-                    && (string.IsNullOrEmpty(o.RequiredFlag) || Contracts(catalog).Any(c => c.GrantsFlag == o.RequiredFlag && !IsSector(c.SectorId))));
+                    && (string.IsNullOrEmpty(o.RequiredFlag) || Contracts(catalog).Any(c => c.GrantsFlag == o.RequiredFlag && !IsSector(c.SectorId))
+                        || QuestGrantsOutside(o.RequiredFlag)));
                 if (!dropped && !sold)
                     Add(issues, "EntryKey", $"{where} cannot be obtained outside that sector.", 0);
 
+                // Every step up to the one that grants the flag has to be done first.
+                bool QuestGrantsOutside(string flag) => ContractProgressEvaluator.Questlines(catalog).Any(q =>
+                {
+                    var steps = ContractProgressEvaluator.Steps(q).Select(s => s.Contract).ToList();
+                    var grants = steps.FindIndex(c => c.GrantsFlag == flag);
+                    return grants >= 0 && !steps.Take(grants + 1).Any(c => IsSector(c.SectorId));
+                });
                 bool IsSector(string sectorId) => string.Equals(sectorId, raid.SectorId, StringComparison.OrdinalIgnoreCase);
             }
         }
@@ -400,11 +409,23 @@ namespace DarkwoodExtraction.Domain.Services
             foreach (var contract in contracts.Where(c => c.OneTime && string.IsNullOrEmpty(c.GrantsFlag)))
                 Add(issues, "FlagGraph", $"One-time contract '{contract.ContractId}' grants no flag, so it would never end.", 0);
 
-            var granted = new HashSet<string>(contracts.Select(c => c.GrantsFlag).Where(f => !string.IsNullOrEmpty(f)), StringComparer.Ordinal);
-            foreach (var contract in contracts)
+            // What the campaign can finish: contracts, and quest steps, each of which also waits for the one before it.
+            var open = contracts.Select(c => (Task: c, Previous: (ContractDefinition)null, Kind: "Contract")).ToList();
+            foreach (var line in ContractProgressEvaluator.Questlines(catalog))
             {
-                foreach (var flag in Flags(contract.RequiredFlags).Where(f => !granted.Contains(f)))
-                    Add(issues, "FlagGraph", $"Contract '{contract.ContractId}' requires flag '{flag}', which nothing grants.", 0);
+                ContractDefinition previous = null;
+                foreach (var step in ContractProgressEvaluator.Steps(line).Select(s => s.Contract))
+                {
+                    open.Add((step, previous, "Quest step"));
+                    previous = step;
+                }
+            }
+
+            var granted = new HashSet<string>(open.Select(o => o.Task.GrantsFlag).Where(f => !string.IsNullOrEmpty(f)), StringComparer.Ordinal);
+            foreach (var node in open)
+            {
+                foreach (var flag in Flags(node.Task.RequiredFlags).Where(f => !granted.Contains(f)))
+                    Add(issues, "FlagGraph", $"{node.Kind} '{node.Task.ContractId}' requires flag '{flag}', which nothing grants.", 0);
             }
             foreach (var raid in Raids(catalog))
             {
@@ -415,16 +436,22 @@ namespace DarkwoodExtraction.Domain.Services
             foreach (var offer in Offers(catalog).Where(o => !string.IsNullOrEmpty(o.RequiredFlag) && !granted.Contains(o.RequiredFlag)))
                 Add(issues, "FlagGraph", $"Offer '{offer.TypeId}' requires flag '{offer.RequiredFlag}', which nothing grants.", 0);
 
-            // Settle contracts whose flags come only from settled ones. Whatever is left waits for itself.
-            var open = contracts.ToList();
+            // Finish whatever has all its flags until nothing moves; one granter is enough for each. The rest waits
+            // for itself. Flags that nothing grants were reported above.
+            var obtained = new HashSet<string>(StringComparer.Ordinal);
+            var finished = new HashSet<ContractDefinition>();
             while (true)
             {
-                var pending = new HashSet<string>(open.Select(c => c.GrantsFlag ?? string.Empty), StringComparer.Ordinal);
-                if (open.RemoveAll(c => !Needs(c).Any(pending.Contains)) == 0)
+                var ready = open.Where(o => (o.Previous == null || finished.Contains(o.Previous))
+                    && Needs(o.Task).All(f => obtained.Contains(f) || !granted.Contains(f))).Select(o => o.Task).ToList();
+                if (ready.Count == 0)
                     break;
+                finished.UnionWith(ready);
+                obtained.UnionWith(ready.Select(c => c.GrantsFlag).Where(f => !string.IsNullOrEmpty(f)));
+                open.RemoveAll(o => finished.Contains(o.Task));
             }
             if (open.Count > 0)
-                Add(issues, "FlagGraph", $"Contracts wait for each other's flags: {string.Join(", ", open.Select(c => c.ContractId))}.", 0);
+                Add(issues, "FlagGraph", $"Contracts wait for each other's flags: {string.Join(", ", open.Select(o => o.Task.ContractId))}.", 0);
 
             // A contract tied to a sector also needs whatever opens that sector.
             IEnumerable<string> Needs(ContractDefinition contract)
@@ -435,6 +462,25 @@ namespace DarkwoodExtraction.Domain.Services
             }
 
             IEnumerable<string> Flags(List<string> flags) => (flags ?? new List<string>()).Where(f => !string.IsNullOrEmpty(f));
+        }
+
+        /// <summary>
+        /// Goods that a quest asks for should come from raids. If they can be bought or crafted after all, the reward
+        /// must be worth less than that costs. Standing, essence and unlocks have no price and are not counted.
+        /// </summary>
+        private static void CheckQuestDeliveries(ContentCatalog catalog, List<EconomyValidationIssue> issues)
+        {
+            var model = new ValueModel(catalog);
+            foreach (var step in QuestSteps(catalog).Where(s => s.Kind == ContractObjectiveKind.DeliverItems))
+            {
+                var cost = model.CheapestSource(step.TargetItemTypeId) * Math.Max(1, step.TargetCount);
+                if (double.IsInfinity(cost))
+                    continue;
+                var reward = Math.Max(0, step.RewardCredits)
+                    + (step.BonusItemAmount > 0 ? model.BestWorth(step.BonusItemTypeId, 0) * step.BonusItemAmount : 0);
+                if (reward >= cost - Epsilon)
+                    Add(issues, "QuestDeliveryResale", $"Quest '{step.ContractId}' pays {reward:0.##} for goods that cost {cost:0.##}.", reward - cost);
+            }
         }
 
         private static bool IsKey(ContentCatalog catalog, string typeId)
@@ -485,6 +531,14 @@ namespace DarkwoodExtraction.Domain.Services
                     Check(contract.BonusItemTypeId, $"contracts.json '{contract.ContractId}' bonus");
             }
 
+            foreach (var step in QuestSteps(catalog))
+            {
+                if (step.Kind == ContractObjectiveKind.DeliverItems || !string.IsNullOrEmpty(step.TargetItemTypeId))
+                    Check(step.TargetItemTypeId, $"questlines.json '{step.ContractId}' target");
+                if (step.BonusItemAmount > 0 || !string.IsNullOrEmpty(step.BonusItemTypeId))
+                    Check(step.BonusItemTypeId, $"questlines.json '{step.ContractId}' bonus");
+            }
+
             foreach (var raid in Raids(catalog))
             {
                 foreach (var typeId in raid.ShortcutExtract?.AcceptedConsumables ?? new List<string>())
@@ -528,12 +582,28 @@ namespace DarkwoodExtraction.Domain.Services
 
             var sectors = new HashSet<string>(Raids(catalog).Select(r => r.SectorId ?? string.Empty), StringComparer.OrdinalIgnoreCase);
             foreach (var contract in Contracts(catalog))
+                CheckContract(contract, "contracts.json");
+            foreach (var step in QuestSteps(catalog))
+                CheckContract(step, "questlines.json");
+
+            // Progress is kept by merchant and step, so neither may be missing or appear twice.
+            var questlines = (catalog.Questlines?.Questlines ?? new List<QuestlineDefinition>()).Where(q => q != null).ToList();
+            foreach (var line in questlines.Where(q => string.IsNullOrEmpty(q.MerchantId) || (catalog.Merchants?.Merchants?.Count > 0 && catalog.FindMerchant(q.MerchantId) == null)))
+                Add(issues, "MerchantId", $"questlines.json references unknown merchant '{line.MerchantId}'.", 0);
+            foreach (var merchantId in questlines.GroupBy(q => q.MerchantId ?? string.Empty, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key))
+                Add(issues, "QuestlineId", $"questlines.json has more than one questline for '{merchantId}'.", 0);
+            foreach (var line in questlines.Where(q => q.Steps == null || q.Steps.Count == 0 || ContractProgressEvaluator.Steps(q).Count() != q.Steps.Count))
+                Add(issues, "QuestlineId", $"questlines.json '{line.MerchantId}' has no steps, or one without an id.", 0);
+            foreach (var stepId in QuestSteps(catalog).GroupBy(s => s.ContractId, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key))
+                Add(issues, "QuestlineId", $"questlines.json defines step '{stepId}' more than once.", 0);
+
+            void CheckContract(ContractDefinition contract, string file)
             {
                 var needsSector = contract.Kind == ContractObjectiveKind.ExtractSector || !string.IsNullOrEmpty(contract.SectorId);
                 if (needsSector && !sectors.Contains(contract.SectorId ?? string.Empty))
-                    Add(issues, "SectorId", $"contracts.json '{contract.ContractId}' references unknown sector '{contract.SectorId}'.", 0);
+                    Add(issues, "SectorId", $"{file} '{contract.ContractId}' references unknown sector '{contract.SectorId}'.", 0);
                 if (!string.IsNullOrEmpty(contract.IssuerMerchantId) && catalog.FindMerchant(contract.IssuerMerchantId) == null)
-                    Add(issues, "MerchantId", $"contracts.json '{contract.ContractId}' references unknown merchant '{contract.IssuerMerchantId}'.", 0);
+                    Add(issues, "MerchantId", $"{file} '{contract.ContractId}' references unknown merchant '{contract.IssuerMerchantId}'.", 0);
             }
 
             var tiers = new HashSet<string>((catalog.Loot?.Tiers ?? new List<LootTierConfig>()).Select(t => t?.TierId ?? string.Empty), StringComparer.Ordinal);
@@ -647,6 +717,11 @@ namespace DarkwoodExtraction.Domain.Services
             return (catalog.Contracts?.Contracts ?? new List<ContractDefinition>()).Where(c => c != null);
         }
 
+        private static IEnumerable<ContractDefinition> QuestSteps(ContentCatalog catalog)
+        {
+            return ContractProgressEvaluator.Questlines(catalog).SelectMany(ContractProgressEvaluator.Steps).Select(s => s.Contract);
+        }
+
         private static IEnumerable<RaidDefinition> Raids(ContentCatalog catalog)
         {
             return (catalog.Raids?.Raids ?? new List<RaidDefinition>()).Where(r => r != null);
@@ -729,6 +804,12 @@ namespace DarkwoodExtraction.Domain.Services
             public double CheapestOffer(string typeId)
             {
                 return BuyCost(typeId);
+            }
+
+            /// <summary>Lowest cost per unit, bought or crafted from bought goods; infinity when it can only be found.</summary>
+            public double CheapestSource(string typeId)
+            {
+                return Cost(typeId);
             }
 
             /// <summary>The most one undamaged, fully loaded unit brings in, sold directly or crafted onward.</summary>

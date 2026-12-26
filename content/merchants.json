@@ -32,7 +32,9 @@
         { "typeId": "chainTrap", "minStanding": 0, "bundleAmount": 1, "note": "Chain trap" },
         { "typeId": "pitchfork", "minStanding": 2, "bundleAmount": 1, "note": "Keeps them at a distance" },
         { "typeId": "sickle", "minStanding": 2, "bundleAmount": 1, "note": "Curved blade" },
-        { "typeId": "armor_light", "minStanding": 2, "bundleAmount": 1, "note": "Takes some of the hit" }
+        { "typeId": "armor_light", "minStanding": 2, "bundleAmount": 1, "note": "Takes some of the hit" },
+        { "typeId": "weapon_pistol_03_oneShot", "minStanding": 0, "bundleAmount": 1, "initialAmmo": 0, "requiredFlag": "quest_wolfman_s2", "note": "Single shot pistol, unloaded" },
+        { "typeId": "weapon_rifle_01_pellet", "minStanding": 0, "bundleAmount": 1, "initialAmmo": 0, "requiredFlag": "quest_wolfman_s4", "note": "Pellet rifle, unloaded" }
       ]
     },
     {
@@ -63,7 +65,8 @@
         { "typeId": "key_treeVillage_granny_01", "minStanding": 5, "bundleAmount": 1, "note": "Silent Forest vault key" },
         { "typeId": "key_radioTower_01", "minStanding": 5, "bundleAmount": 1, "requiredFlag": "chapter2_swamp_key", "note": "Single-use Swamp entry pass" },
         { "typeId": "gasBomb", "minStanding": 2, "bundleAmount": 1, "note": "Throw it, stay clear" },
-        { "typeId": "armor_light", "minStanding": 3, "bundleAmount": 1, "note": "Takes some of the hit" }
+        { "typeId": "armor_light", "minStanding": 3, "bundleAmount": 1, "note": "Takes some of the hit" },
+        { "typeId": "lantern", "minStanding": 0, "bundleAmount": 1, "requiredFlag": "quest_trader_s2", "note": "Steady light" }
       ]
     },
     {
@@ -94,7 +97,10 @@
         { "typeId": "junk", "minStanding": 0, "bundleAmount": 1, "note": "Scrap metal" },
         { "typeId": "beartrap", "minStanding": 0, "bundleAmount": 1, "note": "Leg trap" },
         { "typeId": "chainTrap", "minStanding": 0, "bundleAmount": 1, "note": "Chain trap" },
-        { "typeId": "brokenGlass", "minStanding": 0, "bundleAmount": 1, "note": "Broken glass" }
+        { "typeId": "brokenGlass", "minStanding": 0, "bundleAmount": 1, "note": "Broken glass" },
+        { "typeId": "firecraft_handgunFrame", "minStanding": 0, "bundleAmount": 1, "requiredFlag": "quest_piotrek_s2", "note": "Handgun frame" },
+        { "typeId": "firecraft_boltHandle", "minStanding": 0, "bundleAmount": 1, "requiredFlag": "quest_piotrek_s4", "note": "Rifle bolt" },
+        { "typeId": "firecraft_tubularMagazine", "minStanding": 0, "bundleAmount": 1, "requiredFlag": "quest_piotrek_s4", "note": "Tubular magazine" }
       ]
     },
     {

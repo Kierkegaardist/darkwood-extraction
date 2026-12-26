@@ -12,6 +12,7 @@
   "sectorDamageEscalationPerSecond": 1.5,
   "deathSettlementDelaySeconds": 1.5,
   "abandonStandingPenalty": 0,
+  "insurance": { "enabled": true, "feePercent": 15, "minimumFee": 40, "recoveryPercent": 65, "maturesAfterOperations": 1 },
   "starterLoadout": [
     { "typeId": "plank_nails", "amount": 1, "durabilityFraction": 1.0, "putInHotbar": true, "preferredSlot": 0 },
     { "typeId": "bandages", "amount": 2, "durabilityFraction": 1.0, "putInHotbar": true, "preferredSlot": 1 },

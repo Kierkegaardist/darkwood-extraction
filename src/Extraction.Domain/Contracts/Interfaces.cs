@@ -4,6 +4,7 @@ using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
 
 namespace DarkwoodExtraction.Domain.Contracts
 {
@@ -59,12 +60,18 @@ namespace DarkwoodExtraction.Domain.Contracts
         void ReturnToHideoutFromSummary();
         void SelectSector(string sectorId);
         void RequestDeploy(string sectorId);
+        /// <param name="options">Null deploys without insurance.</param>
+        void RequestDeploy(string sectorId, DeploymentOptions options);
         void RequestClaimRecoveryKit();
         void RequestCallMerchant(string merchantId);
         void RequestPurchaseUpgrade(string upgradeId);
         void RequestTurnInContract(string contractInstanceId);
         void RequestRerollContract(string contractInstanceId);
         void RequestClaimOverflow();
+        /// <summary>Never returns null.</summary>
+        QuestClaimResult RequestClaimQuestStep(string merchantId, string stepId);
+        /// <summary>Never returns null.</summary>
+        InsuranceClaimResult RequestClaimInsurance();
         void RequestAbandonActiveRaid(string reason);
         void CommitHideoutInventoryIfStable();
         void RetryPendingSettlement();

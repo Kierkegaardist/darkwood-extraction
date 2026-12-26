@@ -1,0 +1,243 @@
+{
+  "version": 1,
+  "questlines": [
+    {
+      "merchantId": "wolfman",
+      "steps": [
+        {
+          "contract": {
+            "contractId": "quest_wolfman_1",
+            "issuerMerchantId": "wolfman",
+            "title": "FIRST BLOOD",
+            "description": "Kill 8 enemies in any sector.",
+            "kind": "EliminateAny",
+            "targetCount": 8,
+            "rewardCredits": 200,
+            "rewardStanding": 1,
+            "persistProgressOnDeath": true
+          }
+        },
+        {
+          "contract": {
+            "contractId": "quest_wolfman_2",
+            "issuerMerchantId": "wolfman",
+            "title": "POACHERS' TRAIL",
+            "description": "Kill 6 scavengers in Silent Forest.",
+            "kind": "EliminateScavs",
+            "sectorId": "silent_forest",
+            "targetCount": 6,
+            "persistProgressOnDeath": true,
+            "grantsFlag": "quest_wolfman_s2"
+          }
+        },
+        {
+          "contract": {
+            "contractId": "quest_wolfman_3",
+            "issuerMerchantId": "wolfman",
+            "title": "BIG GAME",
+            "description": "Kill the bosses of 2 raids.",
+            "kind": "EliminateHvt",
+            "targetCount": 2,
+            "rewardCredits": 450,
+            "persistProgressOnDeath": true
+          },
+          "rewardRawEssence": 2
+        },
+        {
+          "contract": {
+            "contractId": "quest_wolfman_4",
+            "issuerMerchantId": "wolfman",
+            "title": "LAST OF THE PACK",
+            "description": "Kill the Alpha Stalker in Old Woods.",
+            "kind": "EliminateHvt",
+            "sectorId": "old_woods",
+            "targetCount": 1,
+            "bonusItemTypeId": "weapon_shotgun_02_pumpAction",
+            "bonusItemAmount": 1,
+            "persistProgressOnDeath": true,
+            "grantsFlag": "quest_wolfman_s4"
+          }
+        }
+      ]
+    },
+    {
+      "merchantId": "trader",
+      "steps": [
+        {
+          "contract": {
+            "contractId": "quest_trader_1",
+            "issuerMerchantId": "trader",
+            "title": "SUPPLY ROUTE",
+            "description": "Extract alive from Dry Meadow twice.",
+            "kind": "ExtractSector",
+            "sectorId": "dry_meadow",
+            "targetCount": 2,
+            "rewardCredits": 200,
+            "rewardStanding": 1,
+            "persistProgressOnDeath": false
+          }
+        },
+        {
+          "contract": {
+            "contractId": "quest_trader_2",
+            "issuerMerchantId": "trader",
+            "title": "DEAD AIR",
+            "description": "Open the radio cache in 2 raids.",
+            "kind": "LootLastTransmission",
+            "targetCount": 2,
+            "persistProgressOnDeath": true,
+            "grantsFlag": "quest_trader_s2"
+          }
+        },
+        {
+          "contract": {
+            "contractId": "quest_trader_3",
+            "issuerMerchantId": "trader",
+            "title": "NIGHT SHIFT",
+            "description": "Extract alive after nightfall twice.",
+            "kind": "ExtractNightfall",
+            "targetCount": 2,
+            "bonusItemTypeId": "key_treeVillage_granny_01",
+            "bonusItemAmount": 1,
+            "persistProgressOnDeath": false
+          }
+        },
+        {
+          "contract": {
+            "contractId": "quest_trader_4",
+            "issuerMerchantId": "trader",
+            "title": "THE WAY SOUTH",
+            "description": "Unlock the Reliquary Strongbox in Old Woods and extract alive.",
+            "kind": "OpenVault",
+            "sectorId": "old_woods",
+            "targetCount": 1,
+            "rewardCredits": 700,
+            "rewardStanding": 2,
+            "bonusItemTypeId": "key_radioTower_01",
+            "bonusItemAmount": 1,
+            "persistProgressOnDeath": false,
+            "grantsFlag": "chapter2_swamp_key"
+          }
+        }
+      ]
+    },
+    {
+      "merchantId": "piotrek",
+      "steps": [
+        {
+          "contract": {
+            "contractId": "quest_piotrek_1",
+            "issuerMerchantId": "piotrek",
+            "title": "BURIED GOODS",
+            "description": "Open 3 unmarked field stashes in any sector.",
+            "kind": "LootFieldCache",
+            "targetCount": 3,
+            "rewardCredits": 200,
+            "rewardStanding": 1,
+            "persistProgressOnDeath": true
+          }
+        },
+        {
+          "contract": {
+            "contractId": "quest_piotrek_2",
+            "issuerMerchantId": "piotrek",
+            "title": "SHARP EDGE",
+            "description": "Hand over 1 Shovel Blade from your stash.",
+            "kind": "DeliverItems",
+            "targetItemTypeId": "shovel_edge",
+            "targetCount": 1,
+            "persistProgressOnDeath": true,
+            "grantsFlag": "quest_piotrek_s2"
+          }
+        },
+        {
+          "contract": {
+            "contractId": "quest_piotrek_3",
+            "issuerMerchantId": "piotrek",
+            "title": "DEEP CACHES",
+            "description": "Open 2 unmarked field stashes in Old Woods.",
+            "kind": "LootFieldCache",
+            "sectorId": "old_woods",
+            "targetCount": 2,
+            "rewardCredits": 450,
+            "rewardStanding": 1,
+            "persistProgressOnDeath": true
+          }
+        },
+        {
+          "contract": {
+            "contractId": "quest_piotrek_4",
+            "issuerMerchantId": "piotrek",
+            "title": "GUNSMITH",
+            "description": "Hand over 2 Weapon Barrels from your stash.",
+            "kind": "DeliverItems",
+            "targetItemTypeId": "firecraft_longBarrel",
+            "targetCount": 2,
+            "persistProgressOnDeath": true,
+            "grantsFlag": "quest_piotrek_s4"
+          }
+        }
+      ]
+    },
+    {
+      "merchantId": "the_three",
+      "steps": [
+        {
+          "contract": {
+            "contractId": "quest_the_three_1",
+            "issuerMerchantId": "the_three",
+            "title": "FIRE IN THE SKY",
+            "description": "Extract via a flare or gasoline shortcut.",
+            "kind": "ExtractShortcut",
+            "targetCount": 1,
+            "rewardCredits": 200,
+            "persistProgressOnDeath": false
+          },
+          "rewardRawEssence": 1
+        },
+        {
+          "contract": {
+            "contractId": "quest_the_three_2",
+            "issuerMerchantId": "the_three",
+            "title": "THE CHANGED ONES",
+            "description": "Kill 8 mutants in any sector.",
+            "kind": "EliminateMutants",
+            "targetCount": 8,
+            "bonusItemTypeId": "pills_02",
+            "bonusItemAmount": 1,
+            "persistProgressOnDeath": true
+          },
+          "rewardRawEssence": 2
+        },
+        {
+          "contract": {
+            "contractId": "quest_the_three_3",
+            "issuerMerchantId": "the_three",
+            "title": "THEY KNOW THE HOUSE",
+            "description": "Survive a hideout siege.",
+            "kind": "SurviveSiege",
+            "targetCount": 1,
+            "rewardCredits": 400,
+            "persistProgressOnDeath": true
+          },
+          "rewardRawEssence": 2
+        },
+        {
+          "contract": {
+            "contractId": "quest_the_three_4",
+            "issuerMerchantId": "the_three",
+            "title": "LIGHT IN THE WINDOW",
+            "description": "Survive 2 hideout sieges with the generator running.",
+            "kind": "SurviveSiegePowered",
+            "targetCount": 2,
+            "rewardCredits": 600,
+            "bonusItemTypeId": "soup_01",
+            "bonusItemAmount": 1,
+            "persistProgressOnDeath": true
+          },
+          "rewardRawEssence": 4
+        }
+      ]
+    }
+  ]
+}

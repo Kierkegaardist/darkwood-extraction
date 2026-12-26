@@ -15,7 +15,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float Width = 1060f;
         private const float Height = 890f;
         private const float Inner = Width - 48f;
-        private const int MaxContractLines = 4;
+        private const int MaxUpdateLines = 6;
         private const float ContractLineHeight = 19f;
         private const float ListTop = 232f;
         private const float ListBottom = 610f;
@@ -152,7 +152,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _combat.text = "KILLS: " + summary.PlayerKills + "  (SCAVS: " + summary.ScavKills + " / MUTANTS: " + summary.MutantKills + ")";
             _hvtBadge.SetActive(summary.HvtDefeated);
             _hvtText.text = "HVT DEFEATED: " + (string.IsNullOrEmpty(summary.HvtName) ? "UNKNOWN" : summary.HvtName.ToUpperInvariant());
-            FillContracts(summary.ContractUpdates);
+            FillUpdates(summary.ContractUpdates, summary.QuestUpdates);
             _next.text = string.IsNullOrEmpty(summary.NextMerchantName) ? string.Empty : "NEXT VISITOR: " + summary.NextMerchantName.ToUpperInvariant();
 
             var badges = new List<string>();
@@ -183,6 +183,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             totals += "     STANDING: " + SovietUiStyle.Signed(summary.StandingDelta);
             if (!string.IsNullOrEmpty(summary.EntryKeyConsumedName))
                 totals += (summary.EntryKeyRefunded ? "\nENTRY KEY REFUNDED: " : "\nENTRY KEY USED: ") + summary.EntryKeyConsumedName.ToUpperInvariant();
+            if (summary.InsuranceFeePaid > 0 || !string.IsNullOrEmpty(summary.InsuranceStatus))
+                totals += "\n" + InsuranceText(summary);
             if (summary.ReclaimedIssuedCount > 0)
                 totals += "\nISSUED ITEMS RECLAIMED: " + summary.ReclaimedIssuedCount;
             if (!string.IsNullOrEmpty(summary.Notes))
@@ -217,7 +219,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _hvtBadge.SetActive(false);
             _badges.text = string.Empty;
             _next.text = string.Empty;
-            FillContracts(summary.ContractUpdates);
+            FillUpdates(summary.ContractUpdates, summary.QuestUpdates);
 
             SovietUiStyle.Clear(_items);
             _listHeading.text = string.Empty;
@@ -333,22 +335,40 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return shortcut ? "VIA FLARE SHORTCUT" : "VIA RADIO";
         }
 
-        private void FillContracts(List<string> updates)
+        private static string InsuranceText(RaidSummaryReport summary)
+        {
+            switch (summary.InsuranceStatus)
+            {
+                case "Refunded": return "INSURANCE: REFUNDED (+" + summary.InsuranceFeePaid + " CR)";
+                case "Expired": return "INSURANCE: EXPIRED (KIT EXTRACTED)";
+                case "Forfeited": return "INSURANCE: FORFEITED";
+                default:
+                    return "INSURANCE: " + summary.InsuranceRecoveredCount + " OF " + summary.InsuranceEligibleCount + " RECOVERED"
+                        + (summary.InsuranceRecoveredCount > 0 ? " \u2014 ARRIVES AFTER NEXT RAID OR SIEGE" : string.Empty);
+            }
+        }
+
+        private static void AddUpdates(List<string> lines, string label, List<string> updates)
+        {
+            if (updates == null)
+                return;
+            foreach (var update in updates)
+            {
+                if (!string.IsNullOrEmpty(update))
+                    lines.Add(label + " \u2014 " + update);
+            }
+        }
+
+        private void FillUpdates(List<string> contracts, List<string> quests)
         {
             var lines = new List<string>();
-            if (updates != null)
+            AddUpdates(lines, "QUEST", quests);
+            AddUpdates(lines, "CONTRACT", contracts);
+            if (lines.Count > MaxUpdateLines)
             {
-                foreach (var update in updates)
-                {
-                    if (!string.IsNullOrEmpty(update))
-                        lines.Add("CONTRACT \u2014 " + update);
-                }
-            }
-            if (lines.Count > MaxContractLines)
-            {
-                int hidden = lines.Count - (MaxContractLines - 1);
-                lines.RemoveRange(MaxContractLines - 1, hidden);
-                lines.Add("+" + hidden + " MORE CONTRACT UPDATES");
+                int hidden = lines.Count - (MaxUpdateLines - 1);
+                lines.RemoveRange(MaxUpdateLines - 1, hidden);
+                lines.Add("+" + hidden + " MORE UPDATES");
             }
             _contracts.text = string.Join("\n", lines.ToArray());
 

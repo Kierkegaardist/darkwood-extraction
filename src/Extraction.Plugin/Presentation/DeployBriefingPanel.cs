@@ -30,6 +30,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float ConditionsHeightAboveEntry = 108f;
         private const int NoSlot = -1;
         private const int MissingItemsShown = 4;
+        private const string InsuranceVoidNote = "VOID IF ABANDONED OR GAME CLOSED";
         private const string ForestLocked = "HIDEOUT UNDER THREAT \u2014 DEFEND FIRST";
 
         private sealed class SectorCard
@@ -73,6 +74,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly UButton[] _presetSave = new UButton[CampaignProfile.LoadoutPresetSlots];
         /// <summary>The preset whose next EQUIP click accepts missing items.</summary>
         private int _partialSlot = NoSlot;
+        private readonly UButton _insure;
+        private readonly Text _insureNote;
+        /// <summary>The terms on screen. The fee sent with a deployment is always the one shown here.</summary>
+        private InsuranceQuote _quote = new InsuranceQuote();
+        private bool _insureGear;
+        /// <summary>The overflow bar currently offers an insurance return instead of the overflow.</summary>
+        private bool _insuranceReady;
 
         internal DeployBriefingPanel(Transform parent, Action onClose)
         {
@@ -151,10 +159,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             _kitValue = SovietUiStyle.CreateText("KitValue", card, string.Empty, 15, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
             SovietUiStyle.FitText(_kitValue, 11);
-            SovietUiStyle.TopLeft(_kitValue.rectTransform, 556f, 586f, 680f, 26f);
+            SovietUiStyle.TopLeft(_kitValue.rectTransform, 556f, 586f, 370f, 26f);
             _liquidity = SovietUiStyle.CreateText("Liquidity", card, string.Empty, 12, SovietUiStyle.Ash, TextAnchor.UpperLeft, FontStyle.Normal);
             SovietUiStyle.FitText(_liquidity, 10);
-            SovietUiStyle.TopLeft(_liquidity.rectTransform, 556f, 614f, 680f, 58f);
+            SovietUiStyle.TopLeft(_liquidity.rectTransform, 556f, 614f, 370f, 58f);
+            _insure = SovietUiStyle.CreateButton("Insure", card, string.Empty, 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OnToggleInsurance);
+            SovietUiStyle.TopLeft((RectTransform)_insure.transform, 936f, 586f, 300f, 40f);
+            _insureNote = SovietUiStyle.CreateText("InsureNote", card, string.Empty, 11, SovietUiStyle.Ash, TextAnchor.UpperCenter, FontStyle.Bold);
+            SovietUiStyle.FitText(_insureNote, 9);
+            SovietUiStyle.TopLeft(_insureNote.rectTransform, 936f, 630f, 300f, 34f);
 
             // Overflow bar.
             var overflowBar = SovietUiStyle.CreatePanel("Overflow", card, SovietUiStyle.EmberDeep, false);
@@ -164,7 +177,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _overflowText = SovietUiStyle.CreateText("Text", overflowBar.transform, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
             SovietUiStyle.FitText(_overflowText, 10);
             SovietUiStyle.TopLeft(_overflowText.rectTransform, 14f, 2f, 920f, 42f);
-            _overflow = SovietUiStyle.CreateButton("Claim", overflowBar.transform, string.Empty, 13, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OnClaimOverflow);
+            _overflow = SovietUiStyle.CreateButton("Claim", overflowBar.transform, string.Empty, 13, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OnClaimBar);
             SovietUiStyle.TopLeft((RectTransform)_overflow.transform, 956f, 6f, 242f, 34f);
 
             // Action row.
@@ -202,6 +215,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             _status.text = string.Empty;
             _partialSlot = NoSlot;
+            // A refused deployment shows the panel again while it is open; that must not drop the insurance silently.
+            if (!IsVisible)
+                _insureGear = false;
             _root.SetActive(true);
             Fill(profile, SelectedRaid() ?? raid ?? new RaidDefinition(), recovery ?? new RecoveryEligibilityResult());
         }
@@ -209,6 +225,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal void Hide()
         {
             _partialSlot = NoSlot;
+            _insureGear = false;
             _root.SetActive(false);
         }
 
@@ -240,11 +257,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             FillSectors(profile);
             FillContracts(profile);
 
-            int overflow = OverflowCount(profile);
-            _overflowBar.SetActive(overflow > 0);
-            _overflow.interactable = overflow > 0;
-            _overflowText.text = overflow + (overflow == 1 ? " ITEM DID" : " ITEMS DID") + " NOT FIT IN THE STASH";
-            SovietUiStyle.SetButtonLabel(_overflow, "CLAIM OVERFLOW (" + overflow + ")");
+            FillClaimBar(profile);
+            FillHeat(profile, raid);
+            FillInsurance(profile);
 
             SovietUiStyle.Clear(_kit);
             int total = 0;
@@ -270,9 +285,65 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _liquidity.text = liquidity.ToString();
 
             _recovery.interactable = recovery.Eligible;
-            _deploy.interactable = CanDeploy(profile, raid);
-            FillHeat(profile, raid);
+            _deploy.interactable = CanDeploy(profile, raid) && !_siegePending;
             FillPresets(profile);
+        }
+
+        /// <summary>A matured insurance return comes first; the overflow, which it may add to, follows once it is claimed.</summary>
+        private void FillClaimBar(CampaignProfile profile)
+        {
+            int overflow = OverflowCount(profile);
+            _insuranceReady = profile != null && RaidInsurancePolicy.HasMaturedDeliveries(profile);
+            _overflowBar.SetActive(_insuranceReady || overflow > 0);
+            if (_insuranceReady)
+            {
+                _overflowText.text = "INSURANCE RETURN READY (" + RaidInsurancePolicy.CountMaturedItems(profile) + ") \u2014 CLAIM";
+                SovietUiStyle.SetButtonLabel(_overflow, "CLAIM INSURANCE");
+                return;
+            }
+            _overflowText.text = overflow + (overflow == 1 ? " ITEM DID" : " ITEMS DID") + " NOT FIT IN THE STASH";
+            SovietUiStyle.SetButtonLabel(_overflow, "CLAIM OVERFLOW (" + overflow + ")");
+        }
+
+        /// <summary>Runs after FillHeat, which decides whether a siege is pending, and before the gear list, which marks insured items.</summary>
+        private void FillInsurance(CampaignProfile profile)
+        {
+            var home = profile?.HomeInventory;
+            var catalog = PluginServices.Catalog;
+            _quote = (home != null && catalog != null ? RaidInsurancePolicy.Quote(home, catalog) : null) ?? new InsuranceQuote();
+            bool offered = _quote.Enabled && _quote.EligibleCount > 0;
+            bool affordable = profile != null && profile.Credits >= _quote.Fee;
+            bool available = offered && affordable && !_siegePending;
+            if (!available)
+                _insureGear = false;
+
+            _insure.interactable = available;
+            SovietUiStyle.SetButtonFill(_insure, _insureGear ? SovietUiStyle.EmberDeep : SovietUiStyle.SurfaceRow);
+            SovietUiStyle.SetButtonLabel(_insure, !_quote.Enabled ? "INSURANCE UNAVAILABLE"
+                : _quote.EligibleCount == 0 ? "NOTHING TO INSURE"
+                : (_insureGear ? "INSURED: " : "INSURE ") + _quote.EligibleCount + (_quote.EligibleCount == 1 ? " ITEM" : " ITEMS")
+                    + " (\u2212" + _quote.Fee + " CR)");
+            _insureNote.color = _insureGear ? SovietUiStyle.Ember : SovietUiStyle.Ash;
+            _insureNote.text = available ? InsuranceVoidNote
+                : offered && !affordable ? "NOT ENOUGH CREDITS TO INSURE"
+                : offered ? string.Empty
+                : (_quote.RefusalReason ?? string.Empty).ToUpperInvariant();
+        }
+
+        private void OnToggleInsurance()
+        {
+            if (PluginServices.Coordinator == null)
+                return;
+            _insureGear = !_insureGear;
+            try
+            {
+                RefreshFromServices();
+            }
+            catch (Exception ex)
+            {
+                _insureGear = false;
+                ReportFailure("Insurance", ex);
+            }
         }
 
         private void FillEntryKey(CampaignProfile profile, RaidDefinition raid)
@@ -590,6 +661,36 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
         }
 
+        private void OnClaimBar()
+        {
+            if (_insuranceReady)
+                OnClaimInsurance();
+            else
+                OnClaimOverflow();
+        }
+
+        private void OnClaimInsurance()
+        {
+            var coordinator = PluginServices.Coordinator;
+            if (coordinator == null)
+                return;
+            try
+            {
+                var result = coordinator.RequestClaimInsurance();
+                RefreshFromServices();
+                // A claim that was saved but could not be shown succeeds and still leaves an error.
+                bool ok = result.Success && string.IsNullOrEmpty(coordinator.LastError);
+                string message = ok || !result.Success ? result.Message : coordinator.LastError;
+                if (ok)
+                    DarkwoodAssetBridge.PlayConfirm();
+                SetStatus(Fallback(message, ok ? "INSURANCE RETURN CLAIMED" : "INSURANCE CLAIM REFUSED").ToUpperInvariant(), ok);
+            }
+            catch (Exception ex)
+            {
+                ReportFailure("Insurance claim", ex);
+            }
+        }
+
         private void OnClaimOverflow()
         {
             var coordinator = PluginServices.Coordinator;
@@ -642,10 +743,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 total += value;
                 count++;
                 bool issued = item.Origin == ItemOrigin.IssuedRecovery;
+                bool insured = _insureGear && _quote.EligibleInstanceIds != null && _quote.EligibleInstanceIds.Contains(item.InstanceId ?? string.Empty);
                 AddLine(
                     item.TypeId,
                     place,
-                    ItemText.Name(item.TypeId) + (item.Amount > 1 ? " x" + item.Amount : string.Empty) + ItemText.Condition(item),
+                    ItemText.Name(item.TypeId) + (item.Amount > 1 ? " x" + item.Amount : string.Empty) + ItemText.Condition(item) + (insured ? "  [INS]" : string.Empty),
                     issued ? "ISSUED" : value + " CR",
                     SovietUiStyle.Bone);
             }
@@ -720,7 +822,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _status.text = "PREPARING DEPLOYMENT...";
             try
             {
-                coordinator.RequestDeploy(_sectorId);
+                coordinator.RequestDeploy(_sectorId, _insureGear ? new DeploymentOptions { Insure = true, QuotedInsuranceFee = _quote.Fee } : null);
                 if (coordinator.Phase != SessionPhase.Hideout)
                     return;
                 _deploy.interactable = CanDeploy(coordinator.CurrentProfile, raid);

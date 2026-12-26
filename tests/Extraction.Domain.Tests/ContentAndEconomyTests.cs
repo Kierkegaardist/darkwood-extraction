@@ -450,7 +450,12 @@ namespace DarkwoodExtraction.Domain.Tests
                 Assert.Equal(merchant.MerchantId == "trader" ? new[] { (MeadowKey, 3), (ForestKey, 5), (SwampPass, 5) } : new (string, int)[0], Keys(merchant.Offers));
             }
             Assert.Equal(new[] { (MeadowKey, 3), (ForestKey, 5) }, Keys(_catalog.Trader.Offers));
-            Assert.Equal(new[] { (SwampPass, "chapter2_swamp_key") }, _catalog.Merchants.Merchants.SelectMany(m => m.Offers).Concat(_catalog.Trader.Offers)
+            Assert.Equal(new[]
+            {
+                ("weapon_pistol_03_oneShot", "quest_wolfman_s2"), ("weapon_rifle_01_pellet", "quest_wolfman_s4"),
+                (SwampPass, "chapter2_swamp_key"), ("lantern", "quest_trader_s2"),
+                ("firecraft_handgunFrame", "quest_piotrek_s2"), ("firecraft_boltHandle", "quest_piotrek_s4"), ("firecraft_tubularMagazine", "quest_piotrek_s4")
+            }, _catalog.Merchants.Merchants.SelectMany(m => m.Offers).Concat(_catalog.Trader.Offers)
                 .Where(o => o.RequiredFlag.Length > 0).Select(o => (o.TypeId, o.RequiredFlag)));
             Assert.Equal(new[] { MeadowKey, ForestKey, WoodsKey, SwampKey }, _catalog.Raids.Raids.Select(r => r.Vault.KeyTypeId));
             Assert.Equal(new[] { ForestKey, WoodsKey, SwampPass, "" }, _catalog.Raids.Raids.Select(r => r.KeyDrops.NextSectorKeyTypeId));
@@ -605,6 +610,8 @@ namespace DarkwoodExtraction.Domain.Tests
 
             hvt.GrantsFlag = "old_woods_alpha_defeated";
             hvt.RequiredFlags.Add("chapter2_swamp_key");
+            Assert.DoesNotContain("FlagGraph", Rules()); // the trader's questline grants it as well
+            _catalog.Questlines.Questlines.Single(q => q.MerchantId == "trader").Steps[3].Contract.GrantsFlag = string.Empty;
             AssertRule("FlagGraph", "gate_woods_hvt, gate_woods_vault");
 
             hvt.RequiredFlags.Clear();

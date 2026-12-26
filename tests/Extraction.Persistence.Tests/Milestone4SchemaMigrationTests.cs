@@ -335,14 +335,23 @@ namespace DarkwoodExtraction.Persistence.Tests
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public void DeploymentOptionsHaveNoEffectYet(bool insure)
+        public void DeploymentOptionsUnderwriteInsuranceOnlyWhenRequested(bool insure)
         {
             var store = Open();
             var credits = store.Current.Credits;
             var options = insure ? new DeploymentOptions { Insure = true, QuotedInsuranceFee = 40 } : null;
             var profile = store.PrepareDeployment(store.Current.HomeInventory, "silent_forest", 1, options, 1);
-            Assert.Equal(credits, profile.Credits);
-            Assert.Null(profile.ActiveRun.Insurance);
+            if (insure)
+            {
+                Assert.Equal(credits - 40, profile.Credits);
+                Assert.NotNull(profile.ActiveRun.Insurance);
+                Assert.Equal(40, profile.ActiveRun.Insurance.FeePaid);
+            }
+            else
+            {
+                Assert.Equal(credits, profile.Credits);
+                Assert.Null(profile.ActiveRun.Insurance);
+            }
             Assert.Null(profile.ActiveRun.EntryKeyEscrow);
         }
 

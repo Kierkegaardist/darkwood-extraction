@@ -1,5 +1,6 @@
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
 
 namespace DarkwoodExtraction.Plugin.Runtime
 {
@@ -14,6 +15,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
         public static IMerchantRotationService MerchantRotation { get; set; }
         public static IHideoutUpgradeService Upgrades { get; set; }
         public static IContractService Contracts { get; set; }
+        public static QuestlineService Questlines { get; set; }
+        public static RaidInsuranceService Insurance { get; set; }
         public static IGeneratorFuelService GeneratorFuel { get; set; }
         public static IOvenPerkService OvenPerks { get; set; }
         public static IHideoutActionService HideoutActions { get; set; }

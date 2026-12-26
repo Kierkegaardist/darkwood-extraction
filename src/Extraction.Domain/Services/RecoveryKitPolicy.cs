@@ -15,7 +15,8 @@ namespace DarkwoodExtraction.Domain.Services
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             if (catalog == null) throw new ArgumentNullException(nameof(catalog));
 
-            var totalLiquidatable = InventoryOperations.EnumerateOwned(profile)
+            // Insured gear that has arrived only waits to be collected, so it counts as well.
+            var totalLiquidatable = InventoryOperations.EnumerateOwned(profile).Concat(RaidInsurancePolicy.MaturedItems(profile))
                 .Sum(i => (long)EconomyCalculator.GetStackSellValue(i, catalog));
 
             var result = new RecoveryEligibilityResult

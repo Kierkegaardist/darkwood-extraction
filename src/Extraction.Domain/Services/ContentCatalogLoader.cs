@@ -30,6 +30,7 @@ namespace DarkwoodExtraction.Domain.Services
                 Merchants = LoadIfPresent<MerchantsCatalogConfig>(contentDir, "merchants.json"),
                 Upgrades = LoadIfPresent<UpgradesCatalogConfig>(contentDir, "upgrades.json"),
                 Contracts = LoadIfPresent<ContractsCatalogConfig>(contentDir, "contracts.json"),
+                Questlines = LoadIfPresent<QuestlinesCatalogConfig>(contentDir, "questlines.json"),
                 Recipes = Load<RecipesWhitelistConfig>(contentDir, "recipes_whitelist.json"),
                 Loot = Load<LootTableConfig>(contentDir, "loot.json"),
                 Raids = Load<RaidsCatalogConfig>(contentDir, "raids.json"),
@@ -49,6 +50,8 @@ namespace DarkwoodExtraction.Domain.Services
                 RequireEntries(catalog.Upgrades.Upgrades, contentDir, "upgrades.json", "upgrades");
             if (Exists(contentDir, "contracts.json"))
                 RequireEntries(catalog.Contracts.Contracts, contentDir, "contracts.json", "contracts");
+            if (Exists(contentDir, "questlines.json"))
+                RequireEntries(catalog.Questlines.Questlines, contentDir, "questlines.json", "questlines");
 
             catalog.RebuildIndexes();
             return catalog;
@@ -60,7 +63,7 @@ namespace DarkwoodExtraction.Domain.Services
         }
 
         /// <summary>
-        /// For the files added in Milestone 2. Content that predates them still loads, with an empty section; without
+        /// For the files added in Milestone 2 and later. Content that predates them still loads, with an empty section; without
         /// merchants the offers in traders.json are used. A file that is present must be valid.
         /// </summary>
         private static T LoadIfPresent<T>(string contentDir, string fileName) where T : class, new()

@@ -22,7 +22,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Sell = 1,
             Contracts = 2,
             Upgrades = 3,
-            Radio = 4
+            Radio = 4,
+            Quests = 5
         }
 
         private const float Width = 1260f;
@@ -34,7 +35,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const string RadioUpgradeId = "field_radio";
         private const string MedUpgradeId = "med_station";
 
-        private static readonly string[] TabLabels = { "BUY", "SELL", "CONTRACTS", "UPGRADES", "RADIO" };
+        private static readonly string[] TabLabels = { "BUY", "SELL", "CONTRACTS", "UPGRADES", "RADIO", "QUESTS" };
+
+        private static readonly string[] QuestMerchants = { "wolfman", "trader", "piotrek", "the_three" };
 
         private readonly GameObject _root;
         private readonly Text _title;
@@ -267,6 +270,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 case Tab.Radio:
                     FillRadio(profile, merchant);
                     break;
+                case Tab.Quests:
+                    FillQuests(profile, merchant);
+                    break;
             }
         }
 
@@ -365,6 +371,167 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!string.IsNullOrEmpty(definition.BonusItemTypeId) && definition.BonusItemAmount > 0)
                 text += "   " + definition.BonusItemAmount + "x " + ItemText.Name(definition.BonusItemTypeId).ToUpperInvariant();
             return text;
+        }
+
+        // ---- quests ----------------------------------------------------------------------
+
+        private void FillQuests(CampaignProfile profile, MerchantProfileConfig visiting)
+        {
+            if (PluginServices.Questlines == null)
+            {
+                AddEmptyRow("\u2014 NO QUESTS \u2014");
+                return;
+            }
+            foreach (var merchantId in QuestMerchants)
+            {
+                try
+                {
+                    AddQuestRow(profile, visiting, merchantId);
+                }
+                catch (Exception ex)
+                {
+                    PluginServices.Diagnostics?.LogError("[Quartermaster] Reading the quests of " + merchantId + " failed: " + ex);
+                }
+            }
+        }
+
+        private void AddQuestRow(CampaignProfile profile, MerchantProfileConfig visiting, string merchantId)
+        {
+            var merchant = PluginServices.Catalog?.FindMerchant(merchantId);
+            string name = merchant != null && !string.IsNullOrEmpty(merchant.DisplayName)
+                ? merchant.DisplayName.ToUpperInvariant()
+                : merchantId.Replace('_', ' ').ToUpperInvariant();
+            bool present = visiting != null && string.Equals(visiting.MerchantId, merchantId, StringComparison.OrdinalIgnoreCase);
+            var steps = QuestSteps(merchantId);
+            MerchantQuestProgress state;
+            var step = PluginServices.Questlines.GetActiveStep(profile, merchantId, out state);
+            var contract = step?.Contract;
+
+            var row = SovietUiStyle.CreateRow(_rows, 144f, SovietUiStyle.RowTint);
+            if (contract == null)
+            {
+                bool done = steps.Count > 0;
+                AddText(row, name, 12, present ? SovietUiStyle.Ember : SovietUiStyle.Ash, FontStyle.Bold, 14f, 8f, 860f, 18f);
+                AddText(row, done ? "ALL QUESTS COMPLETE" : "\u2014 NO QUESTS \u2014", 16, done ? SovietUiStyle.Bone : SovietUiStyle.Ash, FontStyle.Bold, 14f, 28f, 860f, 24f);
+                if (!done)
+                    return;
+                AddText(row, steps.Count + " / " + steps.Count + " STEPS", 13, SovietUiStyle.Ash, FontStyle.Normal, 14f, 54f, 860f, 20f);
+                var mark = SovietUiStyle.CreateStamp("Complete", row, "COMPLETE", 14, SovietUiStyle.MossBright, new Vector2(140f, 34f), 0f);
+                SovietUiStyle.Anchor((RectTransform)mark.transform.parent, new Vector2(1f, 0.5f), new Vector2(-20f, 0f), new Vector2(140f, 34f));
+                return;
+            }
+
+            int number = steps.FindIndex(s => s?.Contract != null && string.Equals(s.Contract.ContractId, contract.ContractId, StringComparison.Ordinal)) + 1;
+            AddText(row, name + (number > 0 ? " \u2014 STEP " + number + " OF " + steps.Count : string.Empty), 12,
+                present ? SovietUiStyle.Ember : SovietUiStyle.Ash, FontStyle.Bold, 14f, 8f, 860f, 18f);
+            string title = contract.Title.ToUpperInvariant();
+            AddText(row, title, 16, SovietUiStyle.Bone, FontStyle.Bold, 14f, 27f, 860f, 23f);
+            AddText(row, contract.Description, 13, SovietUiStyle.Ash, FontStyle.Normal, 14f, 52f, 860f, 20f);
+
+            string reason;
+            bool ready = PluginServices.Questlines.CanClaim(profile, profile.HomeInventory, merchantId, out reason);
+            int target = Mathf.Max(1, contract.TargetCount);
+            int progress = QuestProgress(profile, contract, state, target, ready);
+            var bar = SovietUiStyle.CreateProgressBar("Progress", row, BarStyle.Neutral);
+            SovietUiStyle.TopLeft(bar, 14f, 76f, 620f, 18f);
+            SovietUiStyle.SetProgress(bar, progress / (float)target);
+            AddText(row, ready ? "COMPLETE" : progress + " / " + target, 14, ready ? SovietUiStyle.MossBright : SovietUiStyle.Bone,
+                FontStyle.Bold, 648f, 75f, 226f, 20f);
+
+            string reward = QuestRewardText(step);
+            if (reward.Length > 0)
+                AddText(row, "REWARD: " + reward, 13, SovietUiStyle.MossBright, FontStyle.Bold, 14f, 99f, 860f, 20f);
+            string unlocks = UnlockText(contract.GrantsFlag);
+            if (unlocks.Length > 0)
+                AddText(row, "UNLOCKS: " + unlocks, 12, SovietUiStyle.Ember, FontStyle.Bold, 14f, reward.Length > 0 ? 120f : 100f, 860f, 18f);
+
+            string stepId = contract.ContractId;
+            AddButton(row, "CLAIM", SovietUiStyle.Moss, SovietUiStyle.Bone, ready, 946f, 20f, 228f, 46f,
+                () => OnClaimQuest(merchantId, stepId, title), true);
+            if (!ready && !string.IsNullOrEmpty(reason))
+                AddText(row, reason, 12, SovietUiStyle.Ash, FontStyle.Normal, 946f, 74f, 228f, 60f).alignment = TextAnchor.UpperCenter;
+        }
+
+        private static List<QuestlineStepDefinition> QuestSteps(string merchantId)
+        {
+            var line = PluginServices.Catalog?.Questlines?.Questlines?.Find(q =>
+                q != null && string.Equals(q.MerchantId, merchantId, StringComparison.OrdinalIgnoreCase));
+            return line?.Steps ?? new List<QuestlineStepDefinition>();
+        }
+
+        private static int QuestProgress(CampaignProfile profile, ContractDefinition contract, MerchantQuestProgress state, int target, bool ready)
+        {
+            if (ready)
+                return target;
+            int progress = state != null ? state.Progress : 0;
+            if (contract.Kind == ContractObjectiveKind.DeliverItems && profile.HomeInventory != null)
+                progress = Mathf.Max(progress, ItemText.CountOwned(contract.TargetItemTypeId, profile.HomeInventory.Stash));
+            return Mathf.Clamp(progress, 0, target);
+        }
+
+        /// <summary>Empty for a step that only unlocks something.</summary>
+        private static string QuestRewardText(QuestlineStepDefinition step)
+        {
+            var contract = step.Contract;
+            var parts = new List<string>();
+            if (contract.RewardCredits > 0)
+                parts.Add(contract.RewardCredits + " CR");
+            if (contract.RewardStanding > 0)
+                parts.Add("+" + contract.RewardStanding + " STANDING");
+            if (step.RewardRawEssence > 0)
+                parts.Add("+" + step.RewardRawEssence + " RAW ESSENCE");
+            if (!string.IsNullOrEmpty(contract.BonusItemTypeId) && contract.BonusItemAmount > 0)
+                parts.Add(contract.BonusItemAmount + "x " + ItemText.Name(contract.BonusItemTypeId).ToUpperInvariant());
+            return string.Join("   ", parts.ToArray());
+        }
+
+        /// <summary>What a campaign flag opens up, read from the content that requires it.</summary>
+        private static string UnlockText(string flag)
+        {
+            if (string.IsNullOrEmpty(flag))
+                return string.Empty;
+            var parts = new List<string>();
+            var catalog = PluginServices.Catalog;
+            foreach (var raid in catalog?.Raids?.Raids ?? new List<RaidDefinition>())
+            {
+                if (raid?.UnlockRequiredFlags != null && raid.UnlockRequiredFlags.Contains(flag))
+                    parts.Add(raid.DisplayName.ToUpperInvariant());
+            }
+            foreach (var merchant in catalog?.Merchants?.Merchants ?? new List<MerchantProfileConfig>())
+            {
+                if (merchant?.Offers == null)
+                    continue;
+                foreach (var offer in merchant.Offers)
+                {
+                    if (offer != null && offer.RequiredFlag == flag)
+                        parts.Add(ItemText.Name(offer.TypeId).ToUpperInvariant() + " AT " + MerchantName(merchant));
+                }
+            }
+            return parts.Count > 0 ? string.Join(", ", parts.ToArray()) : flag.Replace('_', ' ').ToUpperInvariant();
+        }
+
+        /// <summary>The coordinator refreshes this panel itself, whether or not the claim succeeds.</summary>
+        private void OnClaimQuest(string merchantId, string stepId, string title)
+        {
+            var coordinator = PluginServices.Coordinator;
+            if (coordinator == null)
+                return;
+            try
+            {
+                var result = coordinator.RequestClaimQuestStep(merchantId, stepId);
+                // A claim that was saved but could not be shown succeeds and still leaves an error.
+                bool ok = result.Success && string.IsNullOrEmpty(coordinator.LastError);
+                string message = ok || !result.Success ? result.Message : coordinator.LastError;
+                if (ok)
+                    DarkwoodAssetBridge.PlayConfirm();
+                Refresh();
+                SetStatus(string.IsNullOrEmpty(message) ? (ok ? "QUEST COMPLETE: " + title : "CLAIM REFUSED") : message.ToUpperInvariant(), ok);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("CLAIM FAILED: " + ex.Message.ToUpperInvariant(), false);
+                PluginServices.Diagnostics?.LogError("[Quartermaster] Claiming a quest reward failed: " + ex);
+            }
         }
 
         // ---- upgrades --------------------------------------------------------------------

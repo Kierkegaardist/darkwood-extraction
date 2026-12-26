@@ -18,9 +18,10 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void AllNineFilesLoadWithoutDoubledLists()
         {
-            Assert.Equal(9, Directory.GetFiles(Content.Directory, "*.json").Length);
+            Assert.Equal(10, Directory.GetFiles(Content.Directory, "*.json").Length);
             Assert.Equal(new[] { "wolfman", "trader", "piotrek", "the_three" }, _catalog.Merchants.RotationOrder);
             Assert.Equal(4, _catalog.Merchants.Merchants.Count);
+            Assert.Equal(4, _catalog.Questlines.Questlines.Count);
             Assert.Equal(6, _catalog.Upgrades.Upgrades.Count);
             Assert.Equal(23, _catalog.Contracts.Contracts.Count);
             Assert.Equal(4, _catalog.Raids.Raids.Count);

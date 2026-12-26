@@ -138,6 +138,9 @@ namespace DarkwoodExtraction.Domain.Services
                 Notes = siege.FailureReason
             };
 
+            if (siege.CapturedOutcome == SiegeOutcomeKind.Victory || siege.CapturedOutcome == SiegeOutcomeKind.Defeat)
+                RaidInsurancePolicy.Tick(updated);
+
             // The tank is only drained after the switch, so this is what the siege will leave in it.
             var fuelConsumed = Math.Min(Math.Max(0, hideout.GeneratorFuelUnits), Math.Max(0, siege.FuelConsumed));
 
@@ -194,6 +197,7 @@ namespace DarkwoodExtraction.Domain.Services
                     report.RewardItems = RaidSettlementCalculator.Lines(rewards, catalog);
                     report.BonusNotes = string.Join(" \u2022 ", bonusNotes);
                     report.ContractUpdates = ContractProgressEvaluator.EvaluateSiege(updated, siege.CapturedOutcome, poweredDefense, catalog);
+                    report.QuestUpdates = ContractProgressEvaluator.AdvanceQuestsAfterSiege(updated, siege.CapturedOutcome, poweredDefense, catalog);
 
                     updated.Credits = (int)Math.Min(int.MaxValue, (long)updated.Credits + credits);
                     hideout.RawEssence += rawEssence;

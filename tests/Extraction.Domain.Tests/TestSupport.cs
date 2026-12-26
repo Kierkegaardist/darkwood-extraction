@@ -122,8 +122,10 @@ namespace DarkwoodExtraction.Domain.Tests
                 RequireNoLedger(p);
                 if (p.Hideout.PendingSiege != null)
                     throw new InvalidRunTransitionException("Hostiles approaching \u2014 defend your hideout first.");
+                var catalog = Content.Load();
                 var home = currentHome.Clone();
-                var entryKey = RaidSettlementCalculator.TakeEntryKey(home, p.SecurePouch, sectorId, Content.Load());
+                var entryKey = RaidSettlementCalculator.TakeEntryKey(home, p.SecurePouch, sectorId, catalog);
+                var insurance = RaidInsurancePolicy.Underwrite(p, home, options, catalog);
                 p.ActiveRun = new ActiveRunLedger
                 {
                     RunId = Guid.NewGuid().ToString("N"),
@@ -133,7 +135,8 @@ namespace DarkwoodExtraction.Domain.Tests
                     DeployedSecurePouch = p.SecurePouch.Clone(),
                     SecurePouchFloor = p.SecurePouch.Clone(),
                     EmergencyTreatmentDeployed = p.Hideout.PreparedEmergencyTreatment,
-                    EntryKeyEscrow = entryKey
+                    EntryKeyEscrow = entryKey,
+                    Insurance = insurance
                 };
                 p.Hideout.PreparedEmergencyTreatment = false;
                 home.PlayerInventory = SerializedInventory.Empty(home.PlayerInventory.Capacity);

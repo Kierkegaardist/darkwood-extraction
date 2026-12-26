@@ -117,6 +117,8 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
                 PluginServices.CampaignStore, catalog, generatorFuel);
             PluginServices.Upgrades = new HideoutUpgradeService(PluginServices.CampaignStore, catalog);
             PluginServices.Contracts = new ContractService(PluginServices.CampaignStore, catalog);
+            PluginServices.Questlines = new QuestlineService(PluginServices.CampaignStore, catalog);
+            PluginServices.Insurance = new RaidInsuranceService(PluginServices.CampaignStore, catalog);
             PluginServices.InventoryBridge = new DarkwoodInventoryBridge(_diagnostics, catalog);
             PluginServices.SecurePouch = new RaidSecurePouch(
                 PluginServices.CampaignStore, PluginServices.InventoryBridge, catalog, _diagnostics);
