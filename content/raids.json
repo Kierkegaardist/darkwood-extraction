@@ -438,6 +438,7 @@
         "bossName": "THE POACHER CAPTAIN",
         "bossPrefab": "Redneck02",
         "rangedArmed": true,
+        "rangedArchetype": "shotgun",
         "healthMultiplier": 2.1,
         "damageMultiplier": 1.25,
         "guardPrefabs": [ "VillagerPitchfork", "VillagerTorch" ],
@@ -666,6 +667,7 @@
           "minCount": 2,
           "maxCount": 2,
           "rangedArmed": true,
+          "rangedArchetype": "shotgun",
           "dropTierId": "scav_drop"
         },
         {

@@ -152,6 +152,7 @@ namespace DarkwoodExtraction.Domain.Raids
         public int MinCount { get; set; } = 1;
         public int MaxCount { get; set; } = 2;
         public bool RangedArmed { get; set; }
+        public string RangedArchetype { get; set; } = "pistol";
         public string DropTierId { get; set; } = "mutant_drop";
     }
 
@@ -161,6 +162,7 @@ namespace DarkwoodExtraction.Domain.Raids
         public string BossName { get; set; } = "SECTOR COMMANDER";
         public string BossPrefab { get; set; } = "Redneck02";
         public bool RangedArmed { get; set; }
+        public string RangedArchetype { get; set; } = "pistol";
         public float HealthMultiplier { get; set; } = 2.0f;
         public float DamageMultiplier { get; set; } = 1.25f;
         public List<string> GuardPrefabs { get; set; } = new List<string>();
@@ -216,6 +218,7 @@ namespace DarkwoodExtraction.Domain.Raids
         public int MinCount { get; set; } = 1;
         public int MaxCount { get; set; } = 2;
         public bool RangedArmed { get; set; }
+        public string RangedArchetype { get; set; } = "pistol";
         public string DropTierId { get; set; } = "mutant_drop";
     }
 
@@ -229,6 +232,7 @@ namespace DarkwoodExtraction.Domain.Raids
         public int MinGuards { get; set; } = 1;
         public int MaxGuards { get; set; } = 2;
         public bool GuardsRangedArmed { get; set; }
+        public string GuardsRangedArchetype { get; set; } = "pistol";
         public string GuardDropTierId { get; set; } = "scav_drop";
     }
 

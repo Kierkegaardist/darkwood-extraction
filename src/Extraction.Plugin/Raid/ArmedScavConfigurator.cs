@@ -11,9 +11,12 @@ namespace DarkwoodExtraction.Plugin.Raid
     using FastProjectile = global::FastProjectile;
     using MoveMe = global::MoveMe;
 
-    /// <summary>Gives a rock-throwing Redneck02 a pistol, and scales boss stats. Only touches the given instance.</summary>
+    /// <summary>Gives a rock-throwing Redneck02 a pistol or a shotgun, and scales boss stats. Only touches the given instance.</summary>
     public static class ArmedScavConfigurator
     {
+        public const string PistolArchetype = "pistol";
+        public const string ShotgunArchetype = "shotgun";
+
         private const string BulletPrefabPath = "Prefabs/FX/BulletPistol";
 
         // Redneck02 throws rocks for 15 damage at 150-400 range with a 2 second recovery.
@@ -23,16 +26,35 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float ShotRecoverSeconds = 1.4f;
         private const float ShotIntervalSeconds = 2.8f;
         private const float SpreadDegrees = 5f;
+
+        // Four pellets, so a point-blank burst is worth 28 and a grazing one 7.
+        private const int ShotgunPelletDamage = 7;
+        private const int ShotgunMinShotDistance = 80;
+        private const int ShotgunMaxShotDistance = 400;
+        private const float ShotgunShotRecoverSeconds = 1.6f;
+        private const float ShotgunShotIntervalSeconds = 3.6f;
+        private const float ShotgunSpreadDegrees = 6f;
+        private const int ShotgunPelletCount = 4;
+        private const float ShotgunPelletSpreadDegrees = 10f;
+        private const float ShotgunMaxTravel = 550f;
+
         private const int FarView = 600;
         private const int NearView = 350;
 
         private static readonly List<GameObject> LiveBullets = new List<GameObject>();
         private static GameObject _nursery;
         private static GameObject _bulletTemplate;
+        private static GameObject _shotgunTemplate;
         private static bool _missingReported;
 
         /// <summary>False when the character has no ranged attack, or when it keeps its rocks.</summary>
         public static bool TryArm(Character character, IDiagnosticsService diagnostics)
+        {
+            return TryArm(character, diagnostics, PistolArchetype);
+        }
+
+        /// <summary>As above, with a chosen weapon. Anything but "shotgun" means a pistol.</summary>
+        public static bool TryArm(Character character, IDiagnosticsService diagnostics, string archetype)
         {
             if (character == null)
                 return false;
@@ -49,12 +71,14 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (ranged == null)
                 return false;
 
-            GameObject template = GetBulletTemplate(diagnostics);
+            bool shotgun = string.Equals(archetype, ShotgunArchetype, StringComparison.OrdinalIgnoreCase);
+            GameObject template = GetBulletTemplate(shotgun, diagnostics);
             if (template == null)
                 return false;
 
             ranged.sensor = template;
-            ranged.damage = Math.Max(ranged.damage, BulletDamage);
+            // Per pellet, and below the native rock's 15, so it has to replace that value.
+            ranged.damage = shotgun ? ShotgunPelletDamage : Math.Max(ranged.damage, BulletDamage);
             character.sensorTypes = sensors;
 
             // Order matters: attack N plays the animation "AttackN", whose frame event names the sensor to fire.
@@ -68,16 +92,16 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             if (shot != null)
             {
-                shot.minAttackDistance = MinShotDistance;
-                shot.maxAttackDistance = MaxShotDistance;
-                shot.recoverTime = ShotRecoverSeconds;
-                shot.attackInterval = ShotIntervalSeconds;
-                character.wantToRangedAttackDistance = MaxShotDistance;
+                shot.minAttackDistance = shotgun ? ShotgunMinShotDistance : MinShotDistance;
+                shot.maxAttackDistance = shotgun ? ShotgunMaxShotDistance : MaxShotDistance;
+                shot.recoverTime = shotgun ? ShotgunShotRecoverSeconds : ShotRecoverSeconds;
+                shot.attackInterval = shotgun ? ShotgunShotIntervalSeconds : ShotIntervalSeconds;
+                character.wantToRangedAttackDistance = shot.maxAttackDistance;
             }
 
             character.attacks = attacks;
             character.hasRangedAttack = true;
-            character.accuracy = SpreadDegrees;
+            character.accuracy = shotgun ? ShotgunSpreadDegrees : SpreadDegrees;
             character.farViewDistance = Math.Max(character.farViewDistance, FarView);
             character.nearViewDistance = Math.Max(character.nearViewDistance, NearView);
             return true;
@@ -127,6 +151,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 UnityEngine.Object.Destroy(_nursery);
             _nursery = null;
             _bulletTemplate = null;
+            _shotgunTemplate = null;
             _missingReported = false;
         }
 
@@ -140,16 +165,23 @@ namespace DarkwoodExtraction.Plugin.Raid
             LiveBullets.Remove(bullet);
         }
 
+        /// <summary>The template extra pellets are cloned from. Null once the raid has been cleaned up.</summary>
+        internal static GameObject GetShotgunTemplate()
+        {
+            return _shotgunTemplate;
+        }
+
         /// <summary>
         /// BulletPistol cannot be used as shipped. Its Rigidbody is kinematic, so the force from MoveMe never moves it;
         /// its lifetime only starts through the pool, which Character.rangedAttack bypasses; and FastProjectile would
         /// hit the shooter's own HitCollider child. The template swaps those for <see cref="ScavBullet"/>.
         /// It sits under an inactive parent, so it stays dormant while its clones start active.
         /// </summary>
-        private static GameObject GetBulletTemplate(IDiagnosticsService diagnostics)
+        private static GameObject GetBulletTemplate(bool shotgun, IDiagnosticsService diagnostics)
         {
-            if (_bulletTemplate != null)
-                return _bulletTemplate;
+            GameObject existing = shotgun ? _shotgunTemplate : _bulletTemplate;
+            if (existing != null)
+                return existing;
 
             GameObject prefab = Resources.Load(BulletPrefabPath) as GameObject;
             if (prefab == null || prefab.GetComponent<Bullet>() == null || prefab.GetComponent<Collider>() == null)
@@ -167,15 +199,27 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             GameObject template = UnityEngine.Object.Instantiate(prefab, _nursery.transform);
-            template.name = "BulletPistol";
+            template.name = shotgun ? "BulletShotgunPellet" : "BulletPistol";
             MoveMe mover = template.GetComponent<MoveMe>();
             if (mover != null)
                 UnityEngine.Object.DestroyImmediate(mover);
             FastProjectile sweep = template.GetComponent<FastProjectile>();
             if (sweep != null)
                 sweep.active = false;
-            template.AddComponent<ScavBullet>();
-            _bulletTemplate = template;
+            ScavBullet flight = template.AddComponent<ScavBullet>();
+            if (shotgun)
+            {
+                flight.IsShotgun = true;
+                flight.PelletCount = ShotgunPelletCount;
+                flight.PelletSpreadDegrees = ShotgunPelletSpreadDegrees;
+                flight.MaxTravelOverride = ShotgunMaxTravel;
+                _shotgunTemplate = template;
+            }
+            else
+            {
+                _bulletTemplate = template;
+            }
+
             return template;
         }
 
@@ -194,7 +238,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             return copy;
         }
 
-        private static List<Character.Attack> CloneAttacks(Character character)
+        internal static List<Character.Attack> CloneAttacks(Character character)
         {
             List<Character.Attack> copy = new List<Character.Attack>();
             if (character.attacks == null)
@@ -211,13 +255,15 @@ namespace DarkwoodExtraction.Plugin.Raid
     }
 
     /// <summary>
-    /// Flies a pistol bullet in a straight line, sweeping each physics step so it cannot pass through anything.
+    /// Flies a pistol bullet or shotgun pellet in a straight line, sweeping each physics step so it cannot pass through anything.
     /// The hit itself is still Darkwood's Bullet.onCollide.
     /// </summary>
     public sealed class ScavBullet : MonoBehaviour
     {
         private const float Speed = 2600f;
-        private const float MaxTravel = 800f;
+        private const float DefaultMaxTravel = 800f;
+        private const string MuzzleFlashPrefab = "FX/Muzzle/PistolFlash";
+        private const float MuzzleFlashSeconds = 1f;
 
         /// <summary>The layers FastProjectile sweeps: 0, 11, 15, 21 and 24.</summary>
         private const int HitMask = 18909185;
@@ -226,6 +272,15 @@ namespace DarkwoodExtraction.Plugin.Raid
         private static readonly IComparer<RaycastHit> ByDistance =
             Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance));
 
+        // Set on the template. Public, so Instantiate copies them to every clone.
+        public int PelletCount = 1;
+        public float PelletSpreadDegrees;
+        /// <summary>0 keeps the default range.</summary>
+        public float MaxTravelOverride;
+        public bool IsShotgun;
+
+        /// <summary>Set by the lead pellet right after cloning, before Start: a child never fires more pellets.</summary>
+        private bool _isChildPellet;
         private Bullet _bullet;
         private Vector3 _direction;
         private Transform _shooter;
@@ -234,14 +289,23 @@ namespace DarkwoodExtraction.Plugin.Raid
         private float _travelled;
         private bool _spent;
 
+        private float MaxTravel
+        {
+            get { return MaxTravelOverride > 0f ? MaxTravelOverride : DefaultMaxTravel; }
+        }
+
         // Character.rangedAttack has set the position and the shooter by the time Start runs.
         private void Start()
         {
-            ArmedScavConfigurator.Track(gameObject);
+            if (!_isChildPellet)
+                ArmedScavConfigurator.Track(gameObject);
             _bullet = GetComponent<Bullet>();
-            _direction = transform.up;
-            _direction.y = 0f;
-            _direction.Normalize();
+            if (_isChildPellet)
+            {
+                // The lead pellet has already handed over the shooter, the damage and the rotation.
+                SetDirection();
+                return;
+            }
 
             _shooter = _bullet != null ? _bullet.objectThatSpawnedMe : null;
             Character shooter = _shooter != null ? _shooter.GetComponent<Character>() : null;
@@ -251,7 +315,73 @@ namespace DarkwoodExtraction.Plugin.Raid
                 _shooterFaction = shooter.faction;
             }
 
-            RaidWorldUtil.PlayFirstValid(transform.position, 1f, "gun_shot_small_caliber_01", "gun_shot_small_caliber_02_outside");
+            if (IsShotgun)
+                RaidWorldUtil.PlayFirstValid(transform.position, 1f, "shotgun_8_shot", "shotgun_shot_01");
+            else
+                RaidWorldUtil.PlayFirstValid(transform.position, 1f, "gun_shot_small_caliber_01", "gun_shot_small_caliber_02_outside");
+            ShowMuzzleFlash();
+
+            if (PelletCount > 1 && _bullet != null)
+                FirePellets(shooter);
+            SetDirection();
+        }
+
+        private void SetDirection()
+        {
+            _direction = transform.up;
+            _direction.y = 0f;
+            _direction.Normalize();
+        }
+
+        /// <summary>Fans the whole burst evenly around the aimed line. The lead pellet takes the first place itself.</summary>
+        private void FirePellets(Character shooter)
+        {
+            GameObject template = ArmedScavConfigurator.GetShotgunTemplate();
+            if (template == null)
+                return;
+
+            Quaternion aim = transform.rotation;
+            Collider shooterCollider = shooter != null ? shooter.GetComponent<Collider>() : null;
+            for (int i = 1; i < PelletCount; i++)
+            {
+                GameObject clone = Instantiate(template, transform.position, PelletRotation(aim, i));
+                ScavBullet pellet = clone.GetComponent<ScavBullet>();
+                pellet._isChildPellet = true;
+                ArmedScavConfigurator.Track(clone);
+                pellet._shooter = _shooter;
+                pellet._hasShooterFaction = _hasShooterFaction;
+                pellet._shooterFaction = _shooterFaction;
+
+                Bullet bullet = clone.GetComponent<Bullet>();
+                bullet.objectThatSpawnedMe = _bullet.objectThatSpawnedMe;
+                bullet.damage = _bullet.damage;
+                // As Character.rangedAttack does for the lead pellet.
+                Collider collider = clone.GetComponent<Collider>();
+                if (collider != null && shooterCollider != null)
+                    Physics.IgnoreCollision(collider, shooterCollider);
+            }
+
+            transform.rotation = PelletRotation(aim, 0);
+        }
+
+        private Quaternion PelletRotation(Quaternion aim, int index)
+        {
+            float yaw = Mathf.Lerp(-PelletSpreadDegrees, PelletSpreadDegrees, index / (float)(PelletCount - 1));
+            return Quaternion.Euler(0f, yaw, 0f) * aim;
+        }
+
+        private void ShowMuzzleFlash()
+        {
+            try
+            {
+                GameObject flash = global::Core.AddPrefab(MuzzleFlashPrefab, transform.position, transform.rotation, null, true);
+                if (flash != null)
+                    Destroy(flash, MuzzleFlashSeconds);
+            }
+            catch (Exception)
+            {
+                // Only a decoration.
+            }
         }
 
         private void FixedUpdate()
@@ -290,6 +420,10 @@ namespace DarkwoodExtraction.Plugin.Raid
         private bool Blocks(Collider other)
         {
             if (other == null || (_shooter != null && other.transform.IsChildOf(_shooter)))
+                return false;
+
+            // Pellets of one burst start on the same spot and must not stop each other.
+            if (other.GetComponent<ScavBullet>() != null)
                 return false;
 
             int layer = other.gameObject.layer;

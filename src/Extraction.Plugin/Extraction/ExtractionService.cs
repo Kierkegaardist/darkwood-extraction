@@ -58,6 +58,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
         private const int MaxFallbackPlacements = 40;
         private const float SpawnInset = -120f;
 
+        private const string FlareType = "flare";
         private const string GasolineType = "gasoline";
         private const float MinGasolineFraction = 0.5f;
 
@@ -154,6 +155,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
             public Vector3 Position;
             public GameObject Radio;
             public MapElement Pin;
+            public SignalBeacon Beacon;
             public bool Verified;
         }
 
@@ -165,7 +167,12 @@ namespace DarkwoodExtraction.Plugin.Extraction
         private SectorLayout _layout;
         private RaidDefinition _raid;
         private ExtractSite _active;
-        private AudioObject _signalAudio;
+        private AudioObject _signalLoop;
+        private string _signalLoopId;
+        private AudioObject _signalOneShot;
+        private string _signalOneShotId;
+        /// <summary>What the running shortcut signal burns: "flare", "gasoline" or empty for a standard radio.</summary>
+        private string _activeShortcutItem = string.Empty;
         private long _sessionId;
         private float _alertTimer;
         private float _activeDuration;
@@ -320,10 +327,12 @@ namespace DarkwoodExtraction.Plugin.Extraction
                 return;
 
             bool isShortcut = site.Info.Kind == ExtractionPointKind.ConditionalShortcut;
-            if (isShortcut && !TryConsumeShortcutItem())
+            string consumedType = string.Empty;
+            if (isShortcut && !TryConsumeShortcutItem(out consumedType))
                 return;
 
             _active = site;
+            _activeShortcutItem = consumedType;
             _active.Info.IsActiveSignal = true;
             ActivePointKind = site.Info.Kind;
             float baseDuration = isShortcut ? _raid.ShortcutExtract.DurationSeconds : _raid.ExtractionDurationSeconds;
@@ -332,10 +341,9 @@ namespace DarkwoodExtraction.Plugin.Extraction
             _alertTimer = 0f;
             Phase = ExtractionPhase.Signalling;
 
-            RaidWorldUtil.Say(isShortcut
-                ? "Flare lit. Hold position."
-                : "Radio on. Hold position.");
-            _signalAudio = RaidWorldUtil.PlayFirstValid(site.Position, 0.6f, "radio_revers", "radio_message_01", "radio_01");
+            if (site.Beacon != null)
+                site.Beacon.SetSignalling(true);
+            StartSignalCues(site.Position, isShortcut);
             PulseAlert();
             _diagnostics?.LogInfo("Extraction: signalling from " + site.Info.DisplayName + ".");
         }
@@ -381,6 +389,8 @@ namespace DarkwoodExtraction.Plugin.Extraction
             {
                 _alertTimer -= AlertPulseSeconds;
                 PulseAlert();
+                if (_active.Info.Kind == ExtractionPointKind.StandardRadio)
+                    PlaySignalOneShot(_active.Position, 0.5f, "radio_break_01");
             }
 
             RemainingSeconds = Mathf.Max(0f, RemainingSeconds - deltaTime);
@@ -821,9 +831,9 @@ namespace DarkwoodExtraction.Plugin.Extraction
 
             MakeSelectable(site, id, displayName);
             if (site.Info.Kind == ExtractionPointKind.ConditionalShortcut)
-                SignalBeacon.Attach(site.Radio, new Color(0.95f, 0.3f, 0.12f, 1f), 480f, 1.4f, 3.4f, 0.7f);
+                site.Beacon = SignalBeacon.Attach(site.Radio, new Color(0.95f, 0.3f, 0.12f, 1f), 480f, 1.4f, 3.4f, 0.7f);
             else
-                SignalBeacon.Attach(site.Radio, new Color(0.72f, 0.85f, 0.38f, 1f), 420f, 1.1f, 1.6f, 0.25f);
+                site.Beacon = SignalBeacon.Attach(site.Radio, new Color(0.72f, 0.85f, 0.38f, 1f), 420f, 1.1f, 1.6f, 0.25f);
             site.Pin = RaidWorldUtil.AddMapPin(site.Radio, displayName);
 
             // Last, so the HUD only ever lists exits that work.
@@ -1186,9 +1196,14 @@ namespace DarkwoodExtraction.Plugin.Extraction
 
         // ---- Shortcut cost ----
 
-        /// <summary>Takes one owned consumable from the player. Issued recovery gear never counts.</summary>
-        private bool TryConsumeShortcutItem()
+        /// <summary>
+        /// Takes one owned consumable from the player and reports which: "flare", "gasoline", or empty when nothing was
+        /// spent. Issued recovery gear never counts.
+        /// </summary>
+        private bool TryConsumeShortcutItem(out string consumedType)
         {
+            consumedType = string.Empty;
+
             // A gamepad pick-up is a copy of an item still in its slot; put it back so spending cannot duplicate it.
             if (PluginServices.InventoryBridge != null)
                 PluginServices.InventoryBridge.ResolveCursorHeldItem();
@@ -1221,6 +1236,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
             }
 
             _diagnostics?.LogInfo("Extraction: spent 1 " + type + " on the shortcut signal.");
+            consumedType = type.ToLowerInvariant();
             return true;
         }
 
@@ -1311,24 +1327,75 @@ namespace DarkwoodExtraction.Plugin.Extraction
 
         private void StopSignal()
         {
-            if (_active != null)
-                _active.Info.IsActiveSignal = false;
+            ExtractSite site = _active;
+            bool wasFlare = _activeShortcutItem == FlareType;
             _active = null;
+            _activeShortcutItem = string.Empty;
 
-            // A native radio clip may loop or outlast the transmission, so stop it explicitly.
-            if (_signalAudio != null)
+            StopAudio(ref _signalLoop, ref _signalLoopId);
+            StopAudio(ref _signalOneShot, ref _signalOneShotId);
+            if (site == null)
+                return;
+
+            site.Info.IsActiveSignal = false;
+            if (site.Beacon != null)
+                site.Beacon.SetSignalling(false);
+            // Plays out on its own; it is short and marks the end of the signal.
+            if (wasFlare)
+                RaidWorldUtil.PlayFirstValid(site.Position, 0.7f, "flare_burnout");
+        }
+
+        private void StartSignalCues(Vector3 position, bool isShortcut)
+        {
+            if (!isShortcut)
             {
-                try
-                {
-                    _signalAudio.Stop(0.4f);
-                }
-                catch (Exception)
-                {
-                    // The audio pool may already be gone during a scene change.
-                }
+                RaidWorldUtil.Say("Radio on. Hold position.");
+                PlaySignalLoop(position, 0.6f, "radio_revers", "radio_message_01", "radio_01");
             }
+            else if (_activeShortcutItem == FlareType)
+            {
+                RaidWorldUtil.Say("Flare lit. Hold position.");
+                PlaySignalOneShot(position, 0.8f, "flare_ignite");
+                PlaySignalLoop(position, 0.6f, "flare_loop");
+            }
+            else
+            {
+                RaidWorldUtil.Say("Signal lit. Hold position.");
+                PlaySignalOneShot(position, 0.8f, "fire_ignite_01");
+                PlaySignalLoop(position, 0.6f, "fire_loop_01");
+            }
+        }
 
-            _signalAudio = null;
+        private void PlaySignalLoop(Vector3 position, float volume, params string[] audioIds)
+        {
+            StopAudio(ref _signalLoop, ref _signalLoopId);
+            _signalLoop = RaidWorldUtil.PlayFirstValid(position, volume, audioIds);
+            _signalLoopId = _signalLoop != null ? _signalLoop.audioID : null;
+        }
+
+        private void PlaySignalOneShot(Vector3 position, float volume, string audioId)
+        {
+            StopAudio(ref _signalOneShot, ref _signalOneShotId);
+            _signalOneShot = RaidWorldUtil.PlayFirstValid(position, volume, audioId);
+            _signalOneShotId = audioId;
+        }
+
+        /// <summary>Audio objects are pooled: one that finished may by now be playing somebody else's sound.</summary>
+        private static void StopAudio(ref AudioObject audio, ref string audioId)
+        {
+            AudioObject playing = audio;
+            string expectedId = audioId;
+            audio = null;
+            audioId = null;
+            try
+            {
+                if (playing != null && playing.audioID == expectedId && playing.IsPlaying())
+                    playing.Stop(0.4f);
+            }
+            catch (Exception)
+            {
+                // The audio pool may already be gone during a scene change.
+            }
         }
     }
 }

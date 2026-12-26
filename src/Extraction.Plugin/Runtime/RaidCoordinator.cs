@@ -2399,7 +2399,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             var before = _previousDaylight;
             _previousDaylight = remaining;
             if (Crossed(before, remaining, 0f))
-                ShowBanner("NIGHTFALL");
+                ShowBanner("NIGHTFALL \u2014 NIGHT BONUS ACTIVE. GET TO A RADIO.");
             else if (Crossed(before, remaining, ActiveRaid.FinalWarningSeconds))
                 ShowBanner("ALMOST DARK");
             else if (Crossed(before, remaining, ActiveRaid.AmberWarningSeconds))

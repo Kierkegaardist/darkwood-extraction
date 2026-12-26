@@ -38,6 +38,13 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float ClashMinDistance = 650f;
         private const float ClashMaxDistance = 850f;
 
+        internal const string DryMeadowSector = "dry_meadow";
+        private const string SilentForestSector = "silent_forest";
+        internal const string OldWoodsSector = "old_woods";
+        private const string CampFirePrefabPath = "Prefabs/Particles/fire_flamesV2_campFire";
+        private const string CampLoopId = "fire_loop_01";
+        private static readonly Color CampGlow = new Color(1f, 0.62f, 0.26f, 1f);
+
         /// <summary>The boss never camps on an exit.</summary>
         private const float MinHvtDistanceFromExtracts = 500f;
         private const int HvtPostsPerLandmark = 3;
@@ -97,6 +104,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private long _sessionId;
         private int _nextSpawnNumber;
         private float _cullingTimer;
+        private GameObject _hvtCamp;
+        private AudioObject _hvtCampLoop;
         private bool _hasHvtPosition;
         private Vector3 _hvtPosition;
 
@@ -232,6 +241,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _awaitingCulling.Clear();
             _countedSpawns.Clear();
             _drops?.Cleanup();
+            RemoveHvtCamp();
             ArmedScavConfigurator.Cleanup();
             _raid = null;
             _sector = null;
@@ -394,7 +404,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private bool TrySpawnBoss(HvtBossConfig config, Vector3 post, out Character boss)
         {
             boss = Spawn(post, config.BossPrefab, "hvt", EncounterOrigin.HvtBoss, config.DropTierId,
-                RaidEncounterIdentity.IsHumanPrefab(config.BossPrefab), config.RangedArmed);
+                RaidEncounterIdentity.IsHumanPrefab(config.BossPrefab), config.RangedArmed, config.RangedArchetype);
             return boss != null;
         }
 
@@ -413,9 +423,65 @@ namespace DarkwoodExtraction.Plugin.Raid
             PublishIntel(config, area, areaPosition, spawn);
             HvtPlaced = true;
 
+            boss.gameObject.AddComponent<HvtBehaviorController>().Initialize(boss, _raid.SectorId);
+            if (IsSector(SilentForestSector))
+                PlaceHvtCamp(post);
+
             int guards = SpawnHvtGuards(config, post, isHuman);
             _diagnostics?.RecordCheck("encounters", "hvt_placed", true,
                 config.BossName + " at " + placement + ", guards " + guards + "/" + config.GuardCount);
+        }
+
+        private bool IsSector(string sectorId)
+        {
+            return string.Equals(_raid.SectorId, sectorId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>A campfire marks the captain's post: light, flames and sound only, nothing to loot or bump into.</summary>
+        private void PlaceHvtCamp(Vector3 post)
+        {
+            try
+            {
+                _hvtCamp = new GameObject("ExtractionHvtCamp");
+                _hvtCamp.transform.position = Core.getYPos(post, PosType.objects, false);
+                SignalBeacon.Attach(_hvtCamp, CampGlow, 260f, 1.4f, 1.3f, 0.2f);
+
+                GameObject prefab = Resources.Load<GameObject>(CampFirePrefabPath);
+                if (prefab != null)
+                {
+                    GameObject flames = UnityEngine.Object.Instantiate(
+                        prefab, _hvtCamp.transform.position, prefab.transform.rotation, _hvtCamp.transform);
+                    foreach (Collider collider in flames.GetComponentsInChildren<Collider>(true))
+                        collider.enabled = false;
+                }
+
+                _hvtCampLoop = RaidWorldUtil.PlayFirstValid(_hvtCamp.transform.position, 0.6f, CampLoopId);
+            }
+            catch (Exception ex)
+            {
+                // Only a decoration; the boss is already standing.
+                _diagnostics?.LogWarning("Encounters: the boss camp failed: " + ex.Message);
+            }
+        }
+
+        private void RemoveHvtCamp()
+        {
+            AudioObject loop = _hvtCampLoop;
+            _hvtCampLoop = null;
+            try
+            {
+                // Audio objects are pooled: this one may by now be playing somebody else's sound.
+                if (loop != null && loop.audioID == CampLoopId && loop.IsPlaying())
+                    loop.Stop(0.4f);
+            }
+            catch (Exception)
+            {
+                // The audio pool may already be gone during a scene change.
+            }
+
+            if (_hvtCamp != null)
+                UnityEngine.Object.Destroy(_hvtCamp);
+            _hvtCamp = null;
         }
 
         private int SpawnHvtGuards(HvtBossConfig config, Vector3 post, bool bossIsHuman)
@@ -429,9 +495,15 @@ namespace DarkwoodExtraction.Plugin.Raid
                 string prefab = config.GuardPrefabs[i % config.GuardPrefabs.Count];
                 string dropTier = RaidEncounterIdentity.IsHumanPrefab(prefab) ? "scav_drop" : "mutant_drop";
                 Vector3 position;
-                if (TryFindMemberSpot(post, out position)
-                    && Spawn(position, prefab, "hvt", EncounterOrigin.HvtGuard, dropTier, bossIsHuman, false) != null)
-                    spawned++;
+                if (!TryFindMemberSpot(post, out position))
+                    continue;
+                Character guard = Spawn(position, prefab, "hvt", EncounterOrigin.HvtGuard, dropTier, bossIsHuman, false, null);
+                if (guard == null)
+                    continue;
+                // The Packmaster's dogs would otherwise run from the first shot.
+                if (IsSector(DryMeadowSector))
+                    guard.afraidOfGunshots = false;
+                spawned++;
             }
 
             return spawned;
@@ -550,7 +622,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
                 bool isHuman = IsScavRole(config.Role);
                 int spawned = SpawnGroup(post, config.Prefabs, config.MinCount, config.MaxCount, config.GroupId,
-                    EncounterOrigin.PoiDefender, config.DropTierId, isHuman, config.RangedArmed);
+                    EncounterOrigin.PoiDefender, config.DropTierId, isHuman, config.RangedArmed, config.RangedArchetype);
                 if (spawned == 0)
                     continue;
 
@@ -636,12 +708,12 @@ namespace DarkwoodExtraction.Plugin.Raid
         private int SpawnPatrolGroup(DaytimePatrolGroupConfig config, int groupIndex, Vector3 center, bool isHuman)
         {
             return SpawnGroup(center, config.Prefabs, config.MinCount, config.MaxCount, config.GroupId + "#" + groupIndex,
-                EncounterOrigin.DaytimePatrol, config.DropTierId, isHuman, config.RangedArmed);
+                EncounterOrigin.DaytimePatrol, config.DropTierId, isHuman, config.RangedArmed, config.RangedArchetype);
         }
 
         private int SpawnGroup(
             Vector3 center, List<string> prefabs, int minCount, int maxCount, string encounterId, EncounterOrigin origin,
-            string dropTierId, bool isHuman, bool rangedArmed)
+            string dropTierId, bool isHuman, bool rangedArmed, string rangedArchetype)
         {
             int min = Math.Max(1, minCount);
             int count = _rng.Next(min, Math.Max(min, maxCount) + 1);
@@ -653,7 +725,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Vector3 position = center;
                 if (i > 0 && !TryFindMemberSpot(center, out position))
                     continue;
-                if (Spawn(position, prefabs[pick], encounterId, origin, dropTierId, isHuman, rangedArmed) != null)
+                if (Spawn(position, prefabs[pick], encounterId, origin, dropTierId, isHuman, rangedArmed, rangedArchetype) != null)
                     spawned++;
             }
 
@@ -812,7 +884,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         private Character Spawn(
-            Vector3 position, string prefabName, string encounterId, EncounterOrigin origin, string dropTierId, bool groupIsHuman, bool rangedArmed)
+            Vector3 position, string prefabName, string encounterId, EncounterOrigin origin, string dropTierId, bool groupIsHuman, bool rangedArmed,
+            string rangedArchetype)
         {
             Character character = SpawnStationed(Player.Instance.gameObject, position, prefabName, _diagnostics);
             if (character == null)
@@ -822,7 +895,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _awaitingCulling.Add(character);
             FactionCombatAdapter.ConfigureGroupMember(character, RaidEncounterIdentity.IsHumanPrefab(prefabName), groupIsHuman);
             if (rangedArmed)
-                ArmedScavConfigurator.TryArm(character, _diagnostics);
+                ArmedScavConfigurator.TryArm(character, _diagnostics, rangedArchetype);
 
             string spawnId = "day/" + encounterId + "/" + _nextSpawnNumber++;
             RaidEncounterIdentity.Attach(
@@ -881,6 +954,81 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 _diagnostics?.LogWarning("Encounters: culling setup for " + character.name + " failed: " + ex.Message);
             }
+        }
+    }
+
+    /// <summary>What sets one sector's boss apart in a fight. Sleeps with the boss while the world grid hides him.</summary>
+    internal sealed class HvtBehaviorController : MonoBehaviour
+    {
+        private const float HowlIntervalSeconds = 15f;
+        private const float HowlRadius = 1200f;
+        private const float EnrageHealthFraction = 0.5f;
+        private const float EnragedChaseSpeed = 13f;
+        private const float EnragedLeapInterval = 3f;
+        private const string LeapAttackName = "skok";
+
+        private Character _boss;
+        private bool _callsPack;
+        private bool _enrages;
+        private float _nextHowlTime;
+
+        public void Initialize(Character boss, string sectorId)
+        {
+            _boss = boss;
+            _callsPack = string.Equals(sectorId, EncounterDirector.DryMeadowSector, StringComparison.OrdinalIgnoreCase);
+            _enrages = string.Equals(sectorId, EncounterDirector.OldWoodsSector, StringComparison.OrdinalIgnoreCase);
+            enabled = _callsPack || _enrages;
+        }
+
+        private void Update()
+        {
+            if (_boss == null || !_boss.alive || _boss.dying)
+                return;
+            if (_callsPack && Time.time >= _nextHowlTime && IsHuntingPlayer())
+            {
+                _nextHowlTime = Time.time + HowlIntervalSeconds;
+                CallPack();
+            }
+
+            // Health is still 0 until Character.init has run.
+            if (_enrages && _boss.Health > 0f && _boss.Health <= _boss.maxHealth * EnrageHealthFraction)
+            {
+                _enrages = false;
+                Enrage();
+            }
+        }
+
+        private bool IsHuntingPlayer()
+        {
+            return _boss.target != null && _boss.target.GetComponent<Player>() != null;
+        }
+
+        private void CallPack()
+        {
+            RaidWorldUtil.PlayFirstValid(_boss.transform.position, 1f, "dog_howl");
+            // Finds active characters only; the ones the world grid put to sleep are too far away anyway.
+            foreach (Character ally in FindObjectsOfType<Character>())
+            {
+                if (ally != _boss && ally.alive && !ally.dying && ally.faction == _boss.faction
+                    && RaidWorldUtil.FlatDistance(ally.transform.position, _boss.transform.position) <= HowlRadius)
+                    ally.beAlerted(_boss.target, true);
+            }
+        }
+
+        private void Enrage()
+        {
+            RaidWorldUtil.PlayFirstValid(_boss.transform.position, 1f, "chomper_crackScream");
+            _boss.chaseSpeed = Mathf.Max(_boss.chaseSpeed, EnragedChaseSpeed);
+
+            // A copy with the same order, so no list shared with other chompers changes.
+            List<Character.Attack> attacks = ArmedScavConfigurator.CloneAttacks(_boss);
+            foreach (Character.Attack attack in attacks)
+            {
+                if (string.Equals(attack.name, LeapAttackName, StringComparison.OrdinalIgnoreCase))
+                    attack.attackInterval = Mathf.Min(attack.attackInterval, EnragedLeapInterval);
+            }
+
+            _boss.attacks = attacks;
         }
     }
 }

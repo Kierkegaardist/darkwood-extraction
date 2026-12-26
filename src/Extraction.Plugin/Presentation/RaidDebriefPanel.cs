@@ -186,7 +186,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!string.IsNullOrEmpty(summary.Notes))
                 totals += "\n" + summary.Notes;
             _totals.text = totals;
-            FillEssence(summary.RawEssenceEarned, 622f, 90f);
+            FillEssence(summary.RawEssenceEarned, 622f, 90f, extracted && summary.ReachedNightfall);
 
             _heat.text = retryRequired ? string.Empty
                 : (summary.HeatDelta < 0 ? string.Empty : "+") + summary.HeatDelta + " HEAT \u2192 " + summary.HeatAfter + "/" + SiegeText.MaxHeat
@@ -269,11 +269,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _root.SetActive(true);
         }
 
-        private void FillEssence(int earned, float totalsTop, float totalsHeight)
+        private void FillEssence(int earned, float totalsTop, float totalsHeight, bool night = false)
         {
             bool harvested = earned > 0;
             _essenceBadge.SetActive(harvested);
-            _essenceText.text = "+" + earned + " RAW ESSENCE";
+            _essenceText.text = "+" + earned + " RAW ESSENCE" + (night ? " (NIGHT)" : string.Empty);
             SovietUiStyle.TopLeft(_totals.rectTransform, 24f, totalsTop, harvested ? 716f : Inner, totalsHeight);
         }
 

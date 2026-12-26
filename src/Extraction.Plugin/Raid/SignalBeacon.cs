@@ -10,6 +10,8 @@ namespace DarkwoodExtraction.Plugin.Raid
     internal sealed class SignalBeacon : MonoBehaviour
     {
         private const float UpdateInterval = 0.1f;
+        private const float SignalPulseHz = 3.5f;
+        private const float SignalHighlight = 0.55f;
 
         private Light _light;
         private Light2D _light2D;
@@ -19,6 +21,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private float _pulseDepth;
         private float _phase;
         private float _nextUpdate;
+        private bool _signalling;
+        private float _signalStart;
 
         public static SignalBeacon Attach(GameObject host, Color color, float range, float intensity, float pulseSpeed, float pulseDepth)
         {
@@ -65,8 +69,37 @@ namespace DarkwoodExtraction.Plugin.Raid
             return beacon;
         }
 
+        /// <summary>
+        /// While active, the beacon pulses quickly between its own colour and a brighter tint instead of idling.
+        /// Touches Light2D.LightColor only, so the light never rebuilds its mesh.
+        /// </summary>
+        public void SetSignalling(bool active)
+        {
+            if (_signalling == active)
+                return;
+            _signalling = active;
+            _signalStart = Time.time;
+            _nextUpdate = 0f;
+            if (!active && _light2D != null)
+                _light2D.LightColor = _color;
+        }
+
         private void Update()
         {
+            if (_signalling)
+            {
+                // Every frame: the idle interval is too coarse for a pulse this fast.
+                if (_light2D != null)
+                {
+                    float pulse = 0.5f - 0.5f * Mathf.Cos((Time.time - _signalStart) * SignalPulseHz * 2f * Mathf.PI);
+                    Color highlight = Color.Lerp(_color, Color.white, SignalHighlight);
+                    highlight.a = _color.a;
+                    _light2D.LightColor = Color.Lerp(_color, highlight, pulse);
+                }
+
+                return;
+            }
+
             if (Time.time < _nextUpdate)
                 return;
             _nextUpdate = Time.time + UpdateInterval;

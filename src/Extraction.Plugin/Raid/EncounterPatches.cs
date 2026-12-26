@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using DarkwoodExtraction.Domain.Contracts;
+using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Plugin.Runtime;
 using HarmonyLib;
@@ -20,6 +22,7 @@ namespace DarkwoodExtraction.Plugin.Raid
     {
         private const float PlayerCreditWindowSeconds = 10f;
         private const string BansheeBabyName = "BansheeBaby";
+        private const int NightBonusSeedSalt = 0x4E524E52;
 
         /// <summary>One running getHit call.</summary>
         internal sealed class PendingHit
@@ -402,8 +405,11 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (identity.LootPolicy == EncounterLootPolicy.AllowSalvageAndCorpse)
             {
                 Vector3 position = character.transform.position;
-                PluginServices.Drops?.SpawnSalvagePouch(
+                IRaidDropService drops = PluginServices.Drops;
+                bool pouchSpawned = drops != null && drops.SpawnSalvagePouch(
                     identity.SessionGenerationId, identity.SpawnId, identity.DropTierId, position.x, position.y, position.z);
+                if (pouchSpawned)
+                    TryAddNightBonus(identity, drops as EncounterDropService);
                 // Whoever killed the boss: the body is there, so its key may be too.
                 if (director != null)
                     director.TryDropHvtKey(identity);
@@ -411,6 +417,34 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             if (credited)
                 coordinator.NotifyEnemyKilled(identity.SessionGenerationId, identity.CategoryTag, identity.IsHvt, identity.HvtName);
+        }
+
+        /// <summary>
+        /// Staying out after dark pays: one item of the sector's high-value tier on top of the ordinary salvage. Only
+        /// the raid's finite enemies qualify; endless night pursuers never do.
+        /// </summary>
+        private static void TryAddNightBonus(RaidEncounterIdentity identity, EncounterDropService drops)
+        {
+            var coordinator = PluginServices.Coordinator;
+            if (drops == null || coordinator == null || coordinator.LightPhase != LightPhase.Night || coordinator.ActiveRaid == null
+                || identity.Origin == EncounterOrigin.NightPursuit || identity.LootPolicy == EncounterLootPolicy.DenyAll)
+                return;
+
+            try
+            {
+                // The loot service mixes the world seed in itself; an offset that contained it would cancel it out.
+                int seedOffset = EncounterDropService.StableHash(identity.SpawnId) ^ NightBonusSeedSalt;
+                List<SerializedItem> rolled = PluginServices.LootService?.RollRewardManifest(coordinator.ActiveRaid.HighValueLootTierId, null, seedOffset);
+                if (rolled == null || rolled.Count == 0)
+                    return;
+                if (drops.TryAddBonusItemToLastPouch(identity.SpawnId, rolled[0].TypeId))
+                    PluginServices.Diagnostics?.LogInfo("Encounters: night bonus '" + rolled[0].TypeId + "' for " + identity.SpawnId + ".");
+            }
+            catch (Exception ex)
+            {
+                // The kill still has to be credited and the boss key still has to drop.
+                PluginServices.Diagnostics?.LogWarning("Encounters: night bonus for " + identity.SpawnId + " failed: " + ex.Message);
+            }
         }
     }
 }

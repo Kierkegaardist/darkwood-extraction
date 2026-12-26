@@ -248,7 +248,7 @@ namespace DarkwoodExtraction.Plugin.Nightfall
             if (_nightApplied && CurrentLightPhase != LightPhase.Night)
             {
                 SetPhase(LightPhase.Night);
-                RaidWorldUtil.Say("Nightfall.");
+                RaidWorldUtil.Say("NIGHTFALL \u2014 NIGHT BONUS ACTIVE. GET TO A RADIO.", 6f);
             }
         }
 

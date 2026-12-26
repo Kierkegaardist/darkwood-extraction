@@ -434,7 +434,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _awaitingCulling.Add(guard);
             FactionCombatAdapter.ConfigureGroupMember(guard, RaidEncounterIdentity.IsHumanPrefab(prefab), groupIsHuman);
             if (config.GuardsRangedArmed)
-                ArmedScavConfigurator.TryArm(guard, _diagnostics);
+                ArmedScavConfigurator.TryArm(guard, _diagnostics, config.GuardsRangedArchetype);
             RaidEncounterIdentity.Attach(
                 guard, _sessionId, cacheId, cacheId + "/" + index, EncounterOrigin.FieldCacheGuard,
                 EncounterLootPolicy.AllowSalvageAndCorpse, RaidEncounterIdentity.CategoryForPrefab(prefab), config.GuardDropTierId);

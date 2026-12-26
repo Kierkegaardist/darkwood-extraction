@@ -28,6 +28,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const int SiegeLowFuel = 15;
         private const string InterceptTitle = "RADIO SIGNAL";
         private const string DaylightTitle = "NIGHTFALL";
+        private const string DuskTitle = "DUSK";
         private const string WatchTitle = "NOTICE";
 
         private sealed class Marker
@@ -756,6 +757,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return PluginServices.Extracts != null && PluginServices.Extracts.ActivePointKind == ExtractionPointKind.ConditionalShortcut;
         }
 
+        /// <summary>
+        /// Matches the daylight warnings of RaidCoordinator.UpdateDaylightBanner. Not a loose word search: other banners
+        /// carry vault and target names, which may well contain "NIGHT" or "DARK".
+        /// </summary>
+        private static bool IsDaylightWarning(string message)
+        {
+            return message == "GETTING DARK"
+                || message == "DUSK APPROACHING"
+                || message == "ALMOST DARK"
+                || message.StartsWith("NIGHTFALL", System.StringComparison.Ordinal);
+        }
+
         private void UpdateBanner(RaidHudSnapshot snapshot)
         {
             string message = null;
@@ -770,9 +783,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (warning)
             {
                 message = snapshot.WarningBannerText;
-                var raid = PluginServices.Coordinator != null ? PluginServices.Coordinator.ActiveRaid : null;
-                float amberAt = raid != null ? raid.AmberWarningSeconds : 150f;
-                title = snapshot.RemainingDaylightSeconds <= amberAt ? DaylightTitle : WatchTitle;
+                if (IsDaylightWarning(message))
+                    title = snapshot.LightPhase == LightPhase.Night ? DaylightTitle : DuskTitle;
             }
             else if (!string.IsNullOrEmpty(intercept))
             {

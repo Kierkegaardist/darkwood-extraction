@@ -68,6 +68,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float HealthEpsilon = 0.001f;
         private const int MaxMaterializeFailures = 3;
         private const string DamagedReason = "DAMAGED";
+        private const string LockpickAudioId = "door_lockpick";
+        private const float LockpickAudioInterval = 1.5f;
 
         private static readonly Color AmberLamp = new Color(1f, 0.72f, 0.38f, 1f);
 
@@ -91,6 +93,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         // The time is up, but damage and cancel input later in the same frame still win. See ResolvePendingCompletion.
         private bool _pendingCompletion;
         private float _keyCheckTimer;
+        private AudioObject _lockpickAudio;
+        private float _lockpickTimer;
         private int _materializeFailures;
 
         public VaultService(IDiagnosticsService diagnostics)
@@ -588,6 +592,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             HudState.UnlockProgress01 = 0f;
             HudState.UnlockRemainingSeconds = _channelDuration;
             HudState.State = VaultLifecycleState.Unlocking;
+            PlayLockpickAudio();
 
             try
             {
@@ -660,7 +665,14 @@ namespace DarkwoodExtraction.Plugin.Raid
             HudState.UnlockRemainingSeconds = Mathf.Max(0f, HudState.UnlockRemainingSeconds - deltaTime);
             HudState.UnlockProgress01 = Mathf.Clamp01(1f - HudState.UnlockRemainingSeconds / _channelDuration);
             if (HudState.UnlockRemainingSeconds <= 0f)
+            {
                 _pendingCompletion = true;
+                return;
+            }
+
+            _lockpickTimer += deltaTime;
+            if (_lockpickTimer >= LockpickAudioInterval)
+                PlayLockpickAudio();
         }
 
         /// <summary>
@@ -708,10 +720,35 @@ namespace DarkwoodExtraction.Plugin.Raid
             return PluginServices.Extracts != null && PluginServices.Extracts.Phase != ExtractionPhase.Idle;
         }
 
+        private void PlayLockpickAudio()
+        {
+            StopLockpickAudio();
+            _lockpickTimer = 0f;
+            if (_safe != null)
+                _lockpickAudio = RaidWorldUtil.PlayFirstValid(_safe.transform.position, 0.8f, LockpickAudioId);
+        }
+
+        private void StopLockpickAudio()
+        {
+            AudioObject audio = _lockpickAudio;
+            _lockpickAudio = null;
+            try
+            {
+                // Audio objects are pooled: one that finished may by now be playing somebody else's sound.
+                if (audio != null && audio.audioID == LockpickAudioId && audio.IsPlaying())
+                    audio.Stop(0.1f);
+            }
+            catch (Exception)
+            {
+                // The audio pool may already be gone during a scene change.
+            }
+        }
+
         /// <summary>Ends the channel and gives input back.</summary>
         private void StopChannel(VaultLifecycleState next)
         {
             _pendingCompletion = false;
+            StopLockpickAudio();
             HudState.State = next;
             HudState.UnlockProgress01 = 0f;
             HudState.UnlockRemainingSeconds = 0f;
@@ -919,6 +956,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             HudState.State = VaultLifecycleState.Unlocked;
             HudState.UnlockProgress01 = 1f;
+            RaidWorldUtil.PlayFirstValid(_vaultInventory.transform.position, 1f, "lever_metal_01", "bunkerDoor_open");
             SetPrompt("OPEN " + _vault.DisplayName);
             _diagnostics?.LogInfo("Vault: " + _vault.DisplayName + " unlocked with " + result.PlacedCount + " stacks.");
             try
@@ -1029,6 +1067,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _channelStartHealth = 0f;
             _pendingCompletion = false;
             _keyCheckTimer = 0f;
+            _lockpickTimer = 0f;
             _materializeFailures = 0;
         }
 
