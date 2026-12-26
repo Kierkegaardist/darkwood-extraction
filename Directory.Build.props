@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <DarkwoodDir>C:\Program Files (x86)\Steam\steamapps\common\Darkwood</DarkwoodDir>
+    <DarkwoodDir Condition="'$(DarkwoodDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Darkwood</DarkwoodDir>
     <DarkwoodManagedDir>$(DarkwoodDir)\Darkwood_Data\Managed</DarkwoodManagedDir>
     <BepInExCoreDir>$(DarkwoodDir)\BepInEx\core</BepInExCoreDir>
     <BepInExPluginsDir>$(DarkwoodDir)\BepInEx\plugins\DarkwoodExtraction</BepInExPluginsDir>
