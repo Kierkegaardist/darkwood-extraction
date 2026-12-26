@@ -25,12 +25,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal ExtractionMainMenuOverlay(Transform parent)
         {
             var size = new Vector2(520f, 640f);
-            var card = SovietUiStyle.CreateDocumentCard("MainMenuDossier", parent, size, "DOSSIER No. 41", "FORM 7-B\nFIELD USE ONLY");
+            var card = SovietUiStyle.CreateDocumentCard("MainMenuDossier", parent, size, "EXTRACTION", "");
             SovietUiStyle.Anchor(card, new Vector2(0f, 0.5f), new Vector2(70f, 0f), size);
             _root = card.gameObject;
 
             var lead = SovietUiStyle.CreateText("Lead", card,
-                "SUBJECT: SALVAGE EXPEDITIONS\nSECTOR: SILENT FOREST\nRETURN BEFORE THE LIGHT DIES.", 18, SovietUiStyle.Ash, TextAnchor.UpperLeft, FontStyle.Normal);
+                "Go out before dusk.\nBring back what you can.\nLose everything if you die.", 18, SovietUiStyle.Ash, TextAnchor.UpperLeft, FontStyle.Normal);
             SovietUiStyle.TopLeft(lead.rectTransform, 40f, 98f, 440f, 80f);
 
             _enter = SovietUiStyle.CreateButton("Extraction", card, "EXTRACTION MODE", 28, SovietUiStyle.Blood, SovietUiStyle.Bone, OnEnter);
@@ -42,7 +42,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             foreach (var button in new[] { _enter, _settings, quit })
                 button.transform.Find("Label").GetComponent<Text>().font = SovietUiStyle.DisplayFont;
 
-            _stamp = SovietUiStyle.CreateStamp("Stamp", card, "CLEARED", 24, SovietUiStyle.MossBright, new Vector2(300f, 54f), -4f);
+            _stamp = SovietUiStyle.CreateStamp("Stamp", card, "READY", 24, SovietUiStyle.MossBright, new Vector2(300f, 54f), -4f);
             SovietUiStyle.Anchor((RectTransform)_stamp.transform.parent, new Vector2(0.5f, 1f), new Vector2(0f, -424f), new Vector2(300f, 54f));
 
             _note = SovietUiStyle.CreateText("Note", card, string.Empty, 16, SovietUiStyle.BloodBright, TextAnchor.UpperLeft, FontStyle.Bold);
@@ -51,7 +51,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             SovietUiStyle.CreateDivider(card, 40f, 564f, 440f, 1f, SovietUiStyle.BorderMid);
             var footer = SovietUiStyle.CreateText("Footer", card,
-                "ISOLATED SAVE: 1_4Save_Extraction — Disable plugin to restore vanilla campaign", 14, SovietUiStyle.Ash, TextAnchor.UpperLeft, FontStyle.Normal);
+                "SEPARATE SAVE: 1_4Save_Extraction — Disable mod for vanilla game", 14, SovietUiStyle.Ash, TextAnchor.UpperLeft, FontStyle.Normal);
             SovietUiStyle.FitText(footer, 11);
             SovietUiStyle.TopLeft(footer.rectTransform, 40f, 572f, 440f, 40f);
             _root.SetActive(false);
@@ -65,9 +65,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             // Null keeps whatever the coordinator last reported.
             if (statusNote != null)
                 _note.text = statusNote;
-            SovietUiStyle.SetStamp(_stamp, saveIsolationOk ? "CLEARED FOR ENTRY" : "SAVE NOT ISOLATED", saveIsolationOk ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright);
+            SovietUiStyle.SetStamp(_stamp, saveIsolationOk ? "READY" : "SAVE NOT ISOLATED", saveIsolationOk ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright);
             if (!saveIsolationOk && _note.text.Length == 0)
-                _note.text = "EXTRACTION IS LOCKED TO PROTECT YOUR VANILLA CAMPAIGN SAVE.";
+                _note.text = "LOCKED TO PROTECT YOUR VANILLA SAVE.";
             Tick(false);
         }
 
@@ -208,7 +208,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             _enterClickedAt = Time.unscaledTime;
             _enter.interactable = false;
-            _note.text = "OPENING THE BUNKER...";
+            _note.text = "ENTERING HIDEOUT...";
             try
             {
                 coordinator.EnterExtractionMode();

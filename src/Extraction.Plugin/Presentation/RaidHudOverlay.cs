@@ -21,13 +21,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float NoteWidth = 430f;
         private const float NoteHeight = 48f;
         private const float VaultUnlockingHeight = 78f;
+        private const float CornerMargin = 24f;
+        private const float StackGap = 6f;
         private const float SiegeWidth = 430f;
         private const float SiegeHeight = 172f;
         private const int SiegeFinalSeconds = 20;
         private const int SiegeLowFuel = 15;
-        private const string InterceptTitle = "/// INTERCEPT — LAST TRANSMISSION";
-        private const string DaylightTitle = "/// DAYLIGHT WARNING";
-        private const string WatchTitle = "/// FIELD WATCH";
+        private const string InterceptTitle = "RADIO SIGNAL";
+        private const string DaylightTitle = "NIGHTFALL";
+        private const string WatchTitle = "NOTICE";
 
         private sealed class Marker
         {
@@ -72,6 +74,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Image _vaultRule;
         private readonly Text _vaultText;
         private readonly RectTransform _vaultBar;
+        private float _vaultHeight = NoteHeight;
         private readonly GameObject _treatment;
         private readonly Image _treatmentRule;
         private readonly Text _treatmentText;
@@ -181,11 +184,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.Stretch(_warningText.rectTransform, 10f, 4f, 10f, 4f);
             SovietUiStyle.FitText(_warningText, 13);
 
-            // Everything below stacks up from the bottom right. The top right belongs to Darkwood's own
+            // Everything below stacks up from the bottom right, see LayoutBottomRight. The top right belongs to Darkwood's own
             // "Location Discovered" and "Journal Updated" notices and has to stay empty.
             var corner = new Vector2(1f, 0f);
             _vault = CreateCard("VaultIntel", root, SovietUiStyle.SurfaceCard, 0.84f);
-            SovietUiStyle.Anchor(_vault.rectTransform, corner, new Vector2(-24f, 24f), new Vector2(NoteWidth, NoteHeight));
+            SovietUiStyle.Anchor(_vault.rectTransform, corner, new Vector2(-CornerMargin, CornerMargin), new Vector2(NoteWidth, NoteHeight));
             _vaultRule = SovietUiStyle.CreateFrame("Rule", _vault.transform, SovietUiStyle.Alpha(SovietUiStyle.Ember, 0.6f));
             _vaultText = CreateLabel("Text", _vault.transform, string.Empty, 16, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
             SovietUiStyle.TopLeft(_vaultText.rectTransform, 12f, 3f, NoteWidth - 24f, NoteHeight - 6f);
@@ -193,9 +196,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _vaultBar = SovietUiStyle.CreateProgressBar("Bar", _vault.transform, SovietUiStyle.SurfaceDeep, SovietUiStyle.Ember);
             SovietUiStyle.TopLeft(_vaultBar, 12f, 46f, NoteWidth - 24f, 22f);
 
-            // Clear of the vault card also while that one is taller for its progress bar.
             _intelPaper = CreateCard("HvtIntel", root, SovietUiStyle.SurfaceCard, 0.84f);
-            SovietUiStyle.Anchor(_intelPaper.rectTransform, corner, new Vector2(-24f, 112f), new Vector2(NoteWidth, NoteHeight));
+            SovietUiStyle.Anchor(_intelPaper.rectTransform, corner, new Vector2(-CornerMargin, CornerMargin), new Vector2(NoteWidth, NoteHeight));
             _intel = _intelPaper.gameObject;
             _intelRule = SovietUiStyle.CreateFrame("Rule", _intelPaper.transform, SovietUiStyle.Alpha(SovietUiStyle.Ember, 0.6f));
             _intelText = CreateLabel("Text", _intelPaper.transform, string.Empty, 16, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
@@ -206,7 +208,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.Anchor((RectTransform)_intelStamp.transform, new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(122f, 34f));
 
             var toast = CreateCard("ContractToast", root, SovietUiStyle.Moss, 0.94f);
-            SovietUiStyle.Anchor(toast.rectTransform, corner, new Vector2(-24f, 170f), new Vector2(NoteWidth, NoteHeight));
+            SovietUiStyle.Anchor(toast.rectTransform, corner, new Vector2(-CornerMargin, CornerMargin), new Vector2(NoteWidth, NoteHeight));
             _toast = toast.gameObject;
             _toastFade = _toast.AddComponent<CanvasGroup>();
             _toastFade.interactable = false;
@@ -311,6 +313,28 @@ namespace DarkwoodExtraction.Plugin.Presentation
             UpdateSignal(snapshot);
             UpdateBanner(snapshot);
             UpdatePerimeter(snapshot);
+            LayoutBottomRight();
+        }
+
+        /// <summary>Stacks the visible cards from the corner up, so a hidden one leaves no gap.</summary>
+        private void LayoutBottomRight()
+        {
+            float y = CornerMargin;
+            y = StackCard(_vault.rectTransform, _vaultHeight, y);
+            y = StackCard(_intelPaper.rectTransform, NoteHeight, y);
+            StackCard((RectTransform)_toast.transform, NoteHeight, y);
+        }
+
+        /// <summary>Returns where the next card goes.</summary>
+        private static float StackCard(RectTransform card, float height, float y)
+        {
+            if (!card.gameObject.activeSelf)
+                return y;
+            var pos = card.anchoredPosition;
+            // Writing an unchanged position would still rebuild the canvas.
+            if (Mathf.Abs(pos.y - y) > 0.01f || Mathf.Abs(pos.x + CornerMargin) > 0.01f)
+                card.anchoredPosition = new Vector2(-CornerMargin, y);
+            return y + height + StackGap;
         }
 
         internal void Hide()
@@ -357,7 +381,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _siegeHostiles = snapshot.ActiveHostiles;
                 _siegeSlain = snapshot.EnemiesDefeated;
                 _siegeWave.text = "WAVE " + _siegeWaveIndex + "/" + _siegeWaveTotal
-                    + "  \u2022  HOSTILES " + _siegeHostiles + "  \u2022  SLAIN " + _siegeSlain;
+                    + "  \u2022  ALIVE " + _siegeHostiles + "  \u2022  KILLED " + _siegeSlain;
             }
 
             if (snapshot.GeneratorOn != _siegeLit || snapshot.RemainingFuelUnits != _siegeFuel)
@@ -368,7 +392,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 var ink = !_siegeLit ? SovietUiStyle.BloodBright : low ? SovietUiStyle.Ember : SovietUiStyle.MossBright;
                 _siegeLights.color = SovietUiStyle.Alpha(!_siegeLit ? SovietUiStyle.Blood : low ? SovietUiStyle.EmberDeep : SovietUiStyle.Moss, 0.92f);
                 _siegeLightsRule.color = SovietUiStyle.Alpha(ink, 0.8f);
-                _siegeLightsText.text = _siegeLit ? "LIGHTS ON  \u2022  " + _siegeFuel + " FUEL" : "DARKNESS";
+                _siegeLightsText.text = _siegeLit ? "GENERATOR ON  \u2022  " + _siegeFuel + " FUEL" : "NO POWER";
             }
 
             bool alarm = snapshot.WarningBannerRemainingSeconds > 0f && !string.IsNullOrEmpty(snapshot.WarningBannerText);
@@ -509,7 +533,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             bool open = vault.Present && vault.State == VaultLifecycleState.Unlocked;
             _vault.color = open ? SovietUiStyle.Alpha(SovietUiStyle.Moss, 0.92f) : SovietUiStyle.Alpha(SovietUiStyle.SurfaceCard, 0.84f);
             SetActive(_vaultBar.gameObject, unlocking);
-            _vault.rectTransform.sizeDelta = new Vector2(NoteWidth, unlocking ? VaultUnlockingHeight : NoteHeight);
+            _vaultHeight = unlocking ? VaultUnlockingHeight : NoteHeight;
+            _vault.rectTransform.sizeDelta = new Vector2(NoteWidth, _vaultHeight);
         }
 
         private void UpdateToast(RaidHudSnapshot snapshot)
@@ -689,8 +714,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             SovietUiStyle.SetProgress(_signalBar, snapshot.ExtractionProgress01);
             _signalText.text = IsShortcutSignal(snapshot)
-                ? "SHORTCUT BEACON — " + Mathf.CeilToInt(Mathf.Max(0f, snapshot.ExtractionRemainingSeconds)) + "s — LOUD"
-                : "TRANSMITTING — HOLD ZONE  " + snapshot.ExtractionRemainingSeconds.ToString("0.0") + "s";
+                ? "FLARE BEACON — " + Mathf.CeilToInt(Mathf.Max(0f, snapshot.ExtractionRemainingSeconds)) + "s — LOUD"
+                : "RADIO — HOLD POSITION " + snapshot.ExtractionRemainingSeconds.ToString("0.0") + "s";
             float pulse = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 7f);
             _signalRule.color = SovietUiStyle.Alpha(SovietUiStyle.BloodBright, pulse);
         }
@@ -757,11 +782,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             bool damage = snapshot.BoundaryDamageActive;
             SetActive(_warning, damage || grace || outside);
             if (damage)
-                _warningText.text = "OUTSIDE SECTOR \u2014 RETURN TO SECTOR";
+                _warningText.text = "OUTSIDE AREA \u2014 TURN BACK";
             else if (grace)
-                _warningText.text = "SIGNAL LOST — RETURN TO SECTOR (" + Mathf.Max(0f, snapshot.BoundaryGraceRemainingSeconds).ToString("0.0") + "s)";
+                _warningText.text = "LEAVING AREA — TURN BACK (" + Mathf.Max(0f, snapshot.BoundaryGraceRemainingSeconds).ToString("0.0") + "s)";
             else if (outside)
-                _warningText.text = "PERIMETER EDGE \u2014 STEP DEEPER INSIDE";
+                _warningText.text = "EDGE OF AREA \u2014 STEP BACK IN";
         }
 
         private static void SetActive(GameObject go, bool active)

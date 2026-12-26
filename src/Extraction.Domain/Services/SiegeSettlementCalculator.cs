@@ -13,7 +13,7 @@ namespace DarkwoodExtraction.Domain.Services
         public const float ScavengerRaidDurationSeconds = 100f;
         public const float NightfallSwarmDurationSeconds = 110f;
         public const float BaseFuelSecondsPerUnit = 5f;
-        public const int VictoryCreditsPerTier = 120;
+        public const int VictoryCreditsPerTier = 240;
         public const int VictoryRawEssence = 2;
         public const int VictoryStanding = 1;
         public const double DefeatCreditTaxFraction = 0.15;

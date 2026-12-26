@@ -25,7 +25,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float KitTop = 244f;
         private const float KitHeight = 326f;
         private const float KitHeightUnderSiege = 258f;
-        private const string ForestLocked = "FOREST LOCKED \u2014 DEFEND HIDEOUT FIRST";
+        private const string ForestLocked = "HIDEOUT UNDER THREAT \u2014 DEFEND FIRST";
 
         private sealed class SectorCard
         {
@@ -67,7 +67,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal DeployBriefingPanel(Transform parent, Action onClose)
         {
-            var card = SovietUiStyle.CreateDocumentCard("DeployBriefing", parent, new Vector2(Width, 958f), "DEPLOYMENT ORDER", "FORM 12\nSIGN BEFORE DEPARTURE");
+            var card = SovietUiStyle.CreateDocumentCard("DeployBriefing", parent, new Vector2(Width, 958f), "MAP & DEPLOY", "");
             _root = card.gameObject;
 
             _strip = SovietUiStyle.TopLeft(SovietUiStyle.NewRect("Sectors", card), 40f, 96f, StripWidth, 102f);
@@ -77,8 +77,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             map.sprite = SovietUiStyle.MapSprite;
             SovietUiStyle.TopLeft(map.rectTransform, 40f, 212f, 206f, 206f);
             SovietUiStyle.CreateFrame("Rule", map.transform, SovietUiStyle.BorderMid);
-            var stamp = SovietUiStyle.CreateStamp("Secret", map.transform, "RESTRICTED", 20, SovietUiStyle.BloodBright, new Vector2(160f, 38f), 11f);
-            SovietUiStyle.Anchor((RectTransform)stamp.transform.parent, new Vector2(0.5f, 0f), new Vector2(12f, 24f), new Vector2(160f, 38f));
 
             _sector = SovietUiStyle.CreateHeading("Sector", card, string.Empty, 24, SovietUiStyle.Bone, TextAnchor.UpperLeft);
             SovietUiStyle.FitText(_sector, 16);
@@ -108,7 +106,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
 
             // Right column: what is carried in.
-            var heading = SovietUiStyle.CreateHeading("KitHeading", card, "KIT CARRIED INTO SECTOR — LOST ON DEATH", 20, SovietUiStyle.BloodBright, TextAnchor.UpperLeft);
+            var heading = SovietUiStyle.CreateHeading("KitHeading", card, "CARRIED GEAR (LOST ON DEATH)", 20, SovietUiStyle.BloodBright, TextAnchor.UpperLeft);
             SovietUiStyle.FitText(heading, 14);
             SovietUiStyle.TopLeft(heading.rectTransform, 566f, 212f, 714f, 28f);
             _kit = SovietUiStyle.CreateScrollArea("Kit", card, 566f, KitTop, 714f, KitHeight, 2f);
@@ -155,7 +153,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             _recovery = SovietUiStyle.CreateButton("Recovery", card, "[ISSUE RECOVERY KIT]", 19, SovietUiStyle.Moss, SovietUiStyle.Bone, OnRecovery);
             SovietUiStyle.TopLeft((RectTransform)_recovery.transform, 566f, 802f, 340f, 58f);
-            _deploy = SovietUiStyle.CreateButton("Deploy", card, "[DEPLOY INTO SECTOR]", 22, SovietUiStyle.Blood, SovietUiStyle.Bone, OnDeploy);
+            _deploy = SovietUiStyle.CreateButton("Deploy", card, "[DEPLOY]", 22, SovietUiStyle.Blood, SovietUiStyle.Bone, OnDeploy);
             SovietUiStyle.TopLeft((RectTransform)_deploy.transform, 924f, 802f, 356f, 58f);
             var close = SovietUiStyle.CreateButton("Close", card, "[CLOSE]", 19, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, onClose);
             SovietUiStyle.TopLeft((RectTransform)close.transform, 1090f, 876f, 190f, 48f);
@@ -220,7 +218,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             int overflow = OverflowCount(profile);
             _overflowBar.SetActive(overflow > 0);
             _overflow.interactable = overflow > 0;
-            _overflowText.text = "WARNING: " + overflow + (overflow == 1 ? " ITEM DID" : " ITEMS DID") + " NOT FIT AND WAIT IN HOLDING";
+            _overflowText.text = overflow + (overflow == 1 ? " ITEM DID" : " ITEMS DID") + " NOT FIT IN THE STASH";
             SovietUiStyle.SetButtonLabel(_overflow, "[CLAIM OVERFLOW (" + overflow + ")]");
 
             SovietUiStyle.Clear(_kit);
@@ -235,13 +233,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (count == 0)
                 AddLine(string.Empty, "— NOTHING EQUIPPED —", string.Empty, SovietUiStyle.BloodBright);
 
-            _kitValue.text = "KIT VALUE AT RISK: " + total + " CR";
+            _kitValue.text = "GEAR AT RISK: " + total + " CR";
             var liquidity = new StringBuilder();
             liquidity.Append("CREDITS ").Append(recovery.AvailableCredits)
-                .Append(" + SELLABLE GOODS ").Append(recovery.LiquidatableValue)
+                .Append(" + GEAR ").Append(recovery.LiquidatableValue)
                 .Append(" = ").Append(recovery.CombinedLiquidity).Append(" CR");
             if (recovery.Eligible)
-                liquidity.Append("\nBELOW THE ").Append(recovery.Threshold).Append(" CR LINE: A RECOVERY KIT CAN BE ISSUED.");
+                liquidity.Append("\nBELOW ").Append(recovery.Threshold).Append(" CR: FREE RECOVERY KIT AVAILABLE.");
             else if (!string.IsNullOrEmpty(recovery.Reason))
                 liquidity.Append("\nRECOVERY KIT: ").Append(recovery.Reason);
             _liquidity.text = liquidity.ToString();
@@ -287,7 +285,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _defend.gameObject.SetActive(_siegePending);
             // The list root is the content's grandparent (root / viewport / content).
             SovietUiStyle.TopLeft((RectTransform)_kit.parent.parent, 566f, KitTop, 714f, _siegePending ? KitHeightUnderSiege : KitHeight);
-            SovietUiStyle.SetButtonLabel(_deploy, _siegePending ? "[FOREST LOCKED]" : "[DEPLOY INTO SECTOR]");
+            SovietUiStyle.SetButtonLabel(_deploy, _siegePending ? "[DEFEND FIRST]" : "[DEPLOY]");
             if (_siegePending)
             {
                 _deploy.interactable = false;
@@ -326,7 +324,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             var vault = raid.Vault;
             return vault == null || !vault.Enabled ? string.Empty
-                : vault.DisplayName + " — SIGNAL UNCONFIRMED\n" + ItemText.Name(vault.KeyTypeId) + " required. Vault presence varies by raid.";
+                : vault.DisplayName + "\nNeeds " + ItemText.Name(vault.KeyTypeId) + ". Not always present.";
         }
 
         private void OnOpenCase()
@@ -418,7 +416,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 var line = _contracts[i];
                 line.color = SovietUiStyle.Ash;
-                line.text = i == 0 && active.Count == 0 ? "— NONE POSTED —" : string.Empty;
+                line.text = i == 0 && active.Count == 0 ? "— NO CONTRACTS —" : string.Empty;
                 if (i >= active.Count)
                     continue;
                 string reason;
@@ -459,7 +457,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 int left = OverflowCount(coordinator.CurrentProfile);
                 RefreshFromServices();
                 if (left < before)
-                    SetStatus(left == 0 ? "OVERFLOW CLAIMED" : "OVERFLOW PARTLY CLAIMED — " + left + " STILL IN HOLDING", true);
+                    SetStatus(left == 0 ? "OVERFLOW CLAIMED" : "OVERFLOW PARTLY CLAIMED — " + left + " LEFT", true);
                 else
                     SetStatus(Fallback(coordinator.LastError, "NO ROOM — FREE SOME STASH SLOTS FIRST"), false);
             }
@@ -683,8 +681,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal static string HeatNote(HideoutState hideout)
         {
             int heat = Heat(hideout);
-            return heat >= MaxHeat || hideout?.PendingSiege != null ? "SIEGE IMMINENT"
-                : heat >= HotHeat ? "HOSTILE SIGNAL RISING"
+            return heat >= MaxHeat || hideout?.PendingSiege != null ? "ATTACK IMMINENT"
+                : heat >= HotHeat ? "THEY ARE GETTING CLOSER"
                 : string.Empty;
         }
 

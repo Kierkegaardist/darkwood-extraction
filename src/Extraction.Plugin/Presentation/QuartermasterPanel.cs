@@ -47,7 +47,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal QuartermasterPanel(Transform parent, Action onClose)
         {
-            var card = SovietUiStyle.CreateDocumentCard("Quartermaster", parent, new Vector2(Width, 920f), "SUPPLY LEDGER", "FORM 31 / COPY 2\nMERCHANT DOSSIER");
+            var card = SovietUiStyle.CreateDocumentCard("Quartermaster", parent, new Vector2(Width, 920f), "TRADING", "");
             _root = card.gameObject;
             _title = card.Find("Title").GetComponent<Text>();
 
@@ -208,7 +208,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 EventSystem.current.SetSelectedGameObject(FirstSelected);
             if (profile == null || trade == null)
             {
-                SetStatus("LEDGER UNAVAILABLE", false);
+                SetStatus("TRADING UNAVAILABLE", false);
                 return;
             }
 
@@ -265,7 +265,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var active = ContractText.Active(profile);
             if (active.Count == 0)
             {
-                AddEmptyRow("— NO CONTRACTS POSTED —");
+                AddEmptyRow("— NO CONTRACTS —");
                 return;
             }
 
@@ -282,7 +282,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 var row = SovietUiStyle.CreateRow(_rows, 190f, SovietUiStyle.RowTint);
                 AddText(row, title, 22, SovietUiStyle.Bone, FontStyle.Bold, 16f, 10f, priority ? 640f : 880f, 30f);
                 if (priority)
-                    AddText(row, "[PRIORITY / GATE]", 20, SovietUiStyle.Ember, FontStyle.Bold, 676f, 11f, 240f, 28f);
+                    AddText(row, "[PRIORITY]", 20, SovietUiStyle.Ember, FontStyle.Bold, 676f, 11f, 240f, 28f);
                 AddText(row, definition != null ? definition.Description : ContractText.Objective(entry), 17, SovietUiStyle.Ash, FontStyle.Normal, 16f, 42f, 880f, 24f);
 
                 var bar = SovietUiStyle.CreateProgressBar("Progress", row, SovietUiStyle.SurfaceDeep, ready ? SovietUiStyle.MossBright : SovietUiStyle.Ember);
@@ -331,7 +331,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var definitions = service != null ? service.GetDefinitions() : null;
             if (definitions == null || definitions.Count == 0)
             {
-                AddEmptyRow("— STATION PLANS UNAVAILABLE —");
+                AddEmptyRow("— NO UPGRADES —");
                 return;
             }
 
@@ -354,7 +354,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             AddText(row, name, 20, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 440f, 26f);
             AddText(row, "LV " + level + " / " + definition.MaxLevel, 18, SovietUiStyle.MossBright, FontStyle.Bold, 470f, 9f, 180f, 24f);
             AddText(row, definition.Summary, 15, SovietUiStyle.Ash, FontStyle.Italic, 14f, 36f, 650f, 22f);
-            AddText(row, "NOW:  " + (current != null ? current.Description : "Basic issue"), 15, SovietUiStyle.Bone, FontStyle.Normal, 14f, 60f, 650f, 22f);
+            AddText(row, "NOW:  " + (current != null ? current.Description : "No bonus"), 15, SovietUiStyle.Bone, FontStyle.Normal, 14f, 60f, 650f, 22f);
 
             if (next == null)
             {
@@ -401,7 +401,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             AddText(row, "MED STATION \u2014 EMERGENCY TREATMENT", 20, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 800f, 26f);
             AddText(row, "TRIGGERS AT " + Percent(modifiers.EmergencyTriggerHealthFraction) + " HP, HEALS +" + Percent(modifiers.EmergencyHealFraction),
                 17, SovietUiStyle.MossBright, FontStyle.Bold, 14f, 38f, 800f, 24f);
-            AddText(row, "Goes with you when you deploy: returned if the deployment is refunded, consumed once you are in the raid.",
+            AddText(row, "Carried into your next raid. Used on entry; refunded only if launch fails.",
                 15, SovietUiStyle.Ash, FontStyle.Italic, 14f, 66f, 800f, 42f);
 
             if (level < 1 || prepared)
@@ -432,7 +432,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             bool pending = hideout.PendingSiege != null;
             var row = SovietUiStyle.CreateRow(_rows, 76f, pending ? SovietUiStyle.Alpha(SovietUiStyle.Blood, 0.45f) : SovietUiStyle.RowTint);
             string note = pending
-                ? SiegeText.Kind(hideout.PendingSiege.Kind) + " TIER " + hideout.PendingSiege.ThreatTier + " AT THE DOOR"
+                ? SiegeText.Kind(hideout.PendingSiege.Kind) + " TIER " + hideout.PendingSiege.ThreatTier + " INCOMING"
                 : SiegeText.HeatNote(hideout);
             AddText(row, "HIDEOUT DEFENSE" + (note.Length > 0 ? " \u2014 " + note : string.Empty), 20, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 900f, 26f);
             AddText(row, "HEAT: " + SiegeText.Heat(hideout) + "/" + SiegeText.MaxHeat, 17, SiegeText.HeatColor(hideout), FontStyle.Bold, 14f, 42f, 180f, 24f);
@@ -575,7 +575,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var catalog = PluginServices.Catalog?.Merchants;
             if (catalog == null || catalog.Merchants == null || catalog.Merchants.Count == 0)
             {
-                AddEmptyRow("— NO ONE ON THE AIR —");
+                AddEmptyRow("— NO MERCHANTS —");
                 return;
             }
 
@@ -603,7 +603,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 }
                 AddButton(row, visiting ? "[VISITING NOW]" : "[SUMMON]\n" + price, visiting ? SovietUiStyle.SurfaceRow : SovietUiStyle.Moss,
                     SovietUiStyle.Bone, !visiting && refusal == null, 940f, 24f, 250f, 60f,
-                    () => Request(c => c.RequestCallMerchant(merchantId), ActiveMerchantId, name + " IS ON THE WAY (-" + cost + " CR, -" + fuel + " FUEL)", "NO ANSWER ON THE RADIO"));
+                    () => Request(c => c.RequestCallMerchant(merchantId), ActiveMerchantId, name + " IS ON THE WAY (-" + cost + " CR, -" + fuel + " FUEL)", "CALL FAILED"));
                 if (!visiting)
                     AddText(row, refusal ?? "GEN ON", 15, refusal != null ? SovietUiStyle.BloodBright : SovietUiStyle.MossBright, FontStyle.Bold, 940f, 90f, 250f, 40f).alignment = TextAnchor.UpperCenter;
             }

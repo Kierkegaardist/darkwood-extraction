@@ -14,18 +14,18 @@ namespace DarkwoodExtraction.Domain.Tests
         private readonly ContentCatalog _catalog = Content.Load();
 
         [Theory]
-        [InlineData(99, 11, false)] // 99 + 99 sellable
+        [InlineData(149, 11, false)] // 149 + 99 sellable
         [InlineData(40, 0, true)]
-        [InlineData(99, 0, true)]
-        [InlineData(100, 0, false)]
-        [InlineData(91, 1, false)]  // exactly 100
-        [InlineData(90, 1, true)]   // 99
+        [InlineData(149, 0, true)]
+        [InlineData(150, 0, false)]
+        [InlineData(141, 1, false)]  // exactly 150
+        [InlineData(140, 1, true)]   // 149
         public void EligibilityComparesCreditsPlusSellableGearWithTheThreshold(int credits, int rags, bool expected)
         {
             var result = RecoveryKitPolicy.Evaluate(ProfileWithRags(credits, rags), _catalog);
             Assert.Equal(expected, result.Eligible);
             Assert.Equal(credits + rags * 9, result.CombinedLiquidity);
-            Assert.Equal(100, result.Threshold);
+            Assert.Equal(150, result.Threshold);
         }
 
         [Fact]
@@ -75,8 +75,8 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Theory]
-        [InlineData(99, true)]
-        [InlineData(100, false)]
+        [InlineData(149, true)]
+        [InlineData(150, false)]
         public void AConsumedKitNoLongerBlocksANewOne(int credits, bool eligible)
         {
             var consumed = RecoveryKitPolicy.IssueKit(Make.Profile(0), _catalog);
@@ -120,11 +120,11 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void SellableItemsInOverflowCountTowardLiquidatableValue()
         {
-            var profile = Make.Profile(50);
+            var profile = Make.Profile(100);
             profile.OverflowItems.Add(Make.Item("rag", 6)); // 6 * 9 = 54
             var result = RecoveryKitPolicy.Evaluate(profile, _catalog);
             Assert.Equal(54, result.LiquidatableValue);
-            Assert.Equal(104, result.CombinedLiquidity);
+            Assert.Equal(154, result.CombinedLiquidity);
             Assert.False(result.Eligible);
         }
 
@@ -157,7 +157,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void FiveFailedRaidsThenARecoveryKitStillLeadToASuccessfulExtraction()
         {
-            var profile = Make.Profile(250);
+            var profile = Make.Profile(400);
             foreach (var spec in _catalog.Balance.StarterLoadout)
                 InventoryOperations.AddItem(profile.HomeInventory.Hotbar, InventoryOperations.CreateFromSpec(spec, _catalog, ItemOrigin.Starter), _catalog);
 
@@ -188,11 +188,11 @@ namespace DarkwoodExtraction.Domain.Tests
             var after = Settle(Make.WithRun(broke.Current, RunOutcomeKind.Extracted, survivors), out var report);
 
             Assert.Equal(3, report.ReclaimedIssuedCount);
-            Assert.Equal(108, report.EstimatedHaulValue);
+            Assert.Equal(245, report.EstimatedHaulValue);
             Assert.Equal("toolbox", Assert.Single(InventoryOperations.EnumerateItems(after.HomeInventory)).TypeId);
             Assert.Equal(string.Empty, after.ActiveRecoveryKitId);
             Assert.Equal(1, after.Standing);
-            Assert.True(after.Credits + EconomyCalculator.ComputeLiquidatableValue(after.HomeInventory, _catalog) >= 100);
+            Assert.True(after.Credits + EconomyCalculator.ComputeLiquidatableValue(after.HomeInventory, _catalog) >= 150);
         }
 
         private CampaignProfile Settle(CampaignProfile profile, out RaidSummaryReport report)
@@ -222,7 +222,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var stashItem = InventoryOperations.EnumerateItems(profile.HomeInventory.Stash).Single();
             var after = Settle(Make.WithRun(profile, outcome), out var report);
             Assert.Equal(stashItem.InstanceId, Assert.Single(InventoryOperations.EnumerateItems(after.HomeInventory)).InstanceId);
-            Assert.Equal(42, report.LostKitValue);
+            Assert.Equal(80, report.LostKitValue);
             Assert.Equal(0, report.StandingDelta);
             Assert.Equal(outcome == RunOutcomeKind.KilledInAction ? 1 : 0, after.TotalDeaths);
             Assert.Equal(outcome == RunOutcomeKind.Abandoned ? 1 : 0, after.TotalAbandons);
@@ -281,7 +281,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var twice = RaidSettlementCalculator.Settle(once, runId, _catalog, out var report);
             Assert.Equal(1, twice.TotalDeaths);
             Assert.Single(twice.CompletedRuns);
-            Assert.Equal(42, report.LostKitValue);
+            Assert.Equal(80, report.LostKitValue);
         }
 
         [Fact]
@@ -398,9 +398,9 @@ namespace DarkwoodExtraction.Domain.Tests
         public void ThePouchCountsForTheRecoveryKit()
         {
             var profile = Make.Profile(50);
-            profile.SecurePouch = Make.Pouch(Make.Item("toolbox")); // sells for 108
+            profile.SecurePouch = Make.Pouch(Make.Item("toolbox")); // sells for 245
             var result = RecoveryKitPolicy.Evaluate(profile, _catalog);
-            Assert.Equal((108, false), (result.LiquidatableValue, result.Eligible));
+            Assert.Equal((245, false), (result.LiquidatableValue, result.Eligible));
 
             var issued = RecoveryKitPolicy.IssueKit(Make.Profile(0), _catalog);
             issued.SecurePouch = Make.Pouch(issued.HomeInventory.Hotbar.Slots[2].Item);
@@ -514,8 +514,8 @@ namespace DarkwoodExtraction.Domain.Tests
 
             var after = Settle(profile, out var report);
             Assert.Equal(new[] { ("knife", 1), ("rag", 3) }, report.LostItems.Select(l => (l.TypeId, l.Amount)));
-            Assert.Equal(42 + 3 * 9, report.LostKitValue);
-            Assert.Equal((69, 4), (after.CompletedRuns[0].LostKitValue, after.CompletedRuns[0].LostItemCount));
+            Assert.Equal(80 + 3 * 9, report.LostKitValue);
+            Assert.Equal((107, 4), (after.CompletedRuns[0].LostKitValue, after.CompletedRuns[0].LostItemCount));
             Assert.Equal(kept.InstanceId, Assert.Single(after.SecurePouch.Slots).Item.InstanceId);
             Assert.Equal(0, report.ReclaimedIssuedCount); // it was not in the pouch that came back
         }
@@ -621,10 +621,10 @@ namespace DarkwoodExtraction.Domain.Tests
         [InlineData("nothing", 1)]
         public void RejectedPurchasesChangeNothing(string typeId, int quantity)
         {
-            var store = new MemoryStore(Make.Profile(100));
+            var store = new MemoryStore(Make.Profile(200)); // one knife costs 170
             var result = new TradeServiceCore(store, _catalog).BuyOffer(typeId, quantity);
             Assert.False(result.Success);
-            Assert.Equal(100, result.NewCredits);
+            Assert.Equal(200, result.NewCredits);
             Assert.Equal(1, store.Current.CampaignRevision);
         }
 
@@ -676,12 +676,12 @@ namespace DarkwoodExtraction.Domain.Tests
             InventoryOperations.SetSlot(profile.HomeInventory.Stash, 0, knife);
             Assert.Equal("wolfman", Core(profile).GetActiveMerchant().MerchantId);
             Assert.False(Core(profile).BuyOffer("wire", 1).Success);
-            Assert.Equal(48, Core(profile).GetSellPrice(knife));
-            Assert.Equal(48, Core(profile).SellItemInstance(knife.InstanceId, 1).CreditsDelta);
+            Assert.Equal(92, Core(profile).GetSellPrice(knife));
+            Assert.Equal(92, Core(profile).SellItemInstance(knife.InstanceId, 1).CreditsDelta);
 
             profile.MerchantState.ActiveMerchantId = "piotrek";
             Assert.True(Core(profile).BuyOffer("wire", 1).Success);
-            Assert.Equal(42, Core(profile).SellItemInstance(knife.InstanceId, 1).CreditsDelta);
+            Assert.Equal(80, Core(profile).SellItemInstance(knife.InstanceId, 1).CreditsDelta);
         }
 
         [Fact]
@@ -689,11 +689,11 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             _catalog.Merchants = new MerchantsCatalogConfig();
             _catalog.RebuildIndexes();
-            var core = Core(Make.Profile(100));
+            var core = Core(Make.Profile(200));
             Assert.Equal("THE WOLFMAN", core.GetActiveMerchant().DisplayName);
             Assert.Contains(core.GetVisibleOffers(), o => o.TypeId == "wire");
             Assert.True(core.BuyOffer("knife", 1).Success);
-            Assert.Equal(42, core.GetSellPrice(Make.Item("knife")));
+            Assert.Equal(80, core.GetSellPrice(Make.Item("knife")));
         }
 
         [Fact]

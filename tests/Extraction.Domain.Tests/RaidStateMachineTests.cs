@@ -153,8 +153,8 @@ namespace DarkwoodExtraction.Domain.Tests
             }, 4);
             store.CommitSiegeSettlement(id, catalog, 5, out var report);
             store.CommitSiegeSettlement(id, catalog, 0, out var again);
-            Assert.Equal((220, 1, 0, 6L), (store.Current.Credits, store.Current.Standing, store.Current.Hideout.Heat, store.Current.CampaignRevision));
-            Assert.Equal((4, 120, 120), (report.EnemiesDefeated, report.CreditsDelta, again.CreditsDelta));
+            Assert.Equal((340, 1, 0, 6L), (store.Current.Credits, store.Current.Standing, store.Current.Hideout.Heat, store.Current.CampaignRevision));
+            Assert.Equal((4, 240, 240), (report.EnemiesDefeated, report.CreditsDelta, again.CreditsDelta));
             Assert.Equal("axe", InventoryOperations.EnumerateItems(store.Current.HomeInventory.PlayerInventory).Single().TypeId);
         }
     }

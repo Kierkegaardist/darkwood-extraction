@@ -24,17 +24,15 @@ namespace DarkwoodExtraction.Domain.Services
         {
             return new List<HideoutPerkDefinition>
             {
-                Perk(HideoutPerkBranch.Survivor, 1, "Conditioning", "+10 Max Stamina"),
-                Perk(HideoutPerkBranch.Survivor, 2, "Second Wind", "+15% Stamina Regen"),
-                Perk(HideoutPerkBranch.Survivor, 3, "Field Surgeon", "Improved Emergency Treatment (40% trigger / 65% heal)"),
-                Perk(HideoutPerkBranch.Scavenger, 1, "Safecracker", "Vault Unlock Speed (3s -> 2s)"),
-                Perk(HideoutPerkBranch.Scavenger, 2, "Quick Exit", "Faster Extraction Holds (-1.5s)"),
-                Perk(HideoutPerkBranch.Scavenger, 3, "Early Intercept", "Earlier Last Transmission (+45s lead)"),
-                Perk(HideoutPerkBranch.Engineer, 1, "Fuel Efficiency", "Fuel Efficiency (-25% powered fuel costs)"),
-                Perk(HideoutPerkBranch.Engineer, 2, "Reserve Tank", "Reserve Tank (+30 capacity, future +30% barricade HP)",
-                    "Barricade HP bonus activates in M4B."),
-                Perk(HideoutPerkBranch.Engineer, 3, "Hardened Grid", "Hardened Grid (+30 capacity, future -20% siege drain)",
-                    "Siege fuel drain reduction activates in M4B.")
+                Perk(HideoutPerkBranch.Survivor, 1, "Conditioning", "+10 max stamina."),
+                Perk(HideoutPerkBranch.Survivor, 2, "Second Wind", "+15% stamina recovery."),
+                Perk(HideoutPerkBranch.Survivor, 3, "Field Surgeon", "Emergency treatment triggers at 40% HP and heals 65%."),
+                Perk(HideoutPerkBranch.Scavenger, 1, "Safecracker", "Vault unlock time: 3s -> 2s."),
+                Perk(HideoutPerkBranch.Scavenger, 2, "Quick Exit", "Extraction hold time -1.5s."),
+                Perk(HideoutPerkBranch.Scavenger, 3, "Early Intercept", "Radio cache signal arrives 45s earlier."),
+                Perk(HideoutPerkBranch.Engineer, 1, "Fuel Efficiency", "-25% generator fuel costs."),
+                Perk(HideoutPerkBranch.Engineer, 2, "Reserve Tank", "+30 tank capacity. +30% barricade durability.", futureNote: ""),
+                Perk(HideoutPerkBranch.Engineer, 3, "Hardened Grid", "+30 tank capacity. -20% siege fuel burn.", futureNote: "")
             };
         }
 

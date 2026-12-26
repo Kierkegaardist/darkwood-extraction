@@ -65,19 +65,19 @@ namespace DarkwoodExtraction.Domain.Campaign
             {
                 FixtureId = "med_hideout_04/DoorSmall1@-352,224",
                 Kind = KindDoor,
-                DisplayName = "West Porch Door",
+                DisplayName = "West Inner Door",
                 BaseDoorHealth = DefaultDoorHealth,
                 BaseBarricadeHealth = BaseDoorBarricadeHealth,
-                IsPerimeterDefense = true
+                IsPerimeterDefense = false
             },
             new FixtureBaselineSpec
             {
                 FixtureId = "med_hideout_04/DoorSmall1@224,224",
                 Kind = KindDoor,
-                DisplayName = "East Wing Door",
+                DisplayName = "East Inner Door",
                 BaseDoorHealth = DefaultDoorHealth,
                 BaseBarricadeHealth = BaseDoorBarricadeHealth,
-                IsPerimeterDefense = true
+                IsPerimeterDefense = false
             },
             new FixtureBaselineSpec
             {
@@ -145,7 +145,15 @@ namespace DarkwoodExtraction.Domain.Campaign
                 Kind = KindWindow,
                 DisplayName = "South Porch Window",
                 BaseBarricadeHealth = BaseWindowBarricadeHealth,
-                IsPerimeterDefense = false
+                IsPerimeterDefense = true
+            },
+            new FixtureBaselineSpec
+            {
+                FixtureId = "med_hideout_04/Window_2x1@-416,-96",
+                Kind = KindWindow,
+                DisplayName = "South-West Window",
+                BaseBarricadeHealth = BaseWindowBarricadeHealth,
+                IsPerimeterDefense = true
             }
         };
 

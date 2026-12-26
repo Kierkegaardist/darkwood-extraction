@@ -198,7 +198,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             _duskOwned = true;
             _active = true;
-            ShowBanner(_kind == SiegeKind.ScavengerRaid ? "SCAVENGERS AT THE FENCE" : "THE FOREST IS MOVING");
+            ShowBanner(_kind == SiegeKind.ScavengerRaid ? "SCAVENGERS OUTSIDE" : "SOMETHING IN THE TREES");
             UpdateHud();
             _diagnostics?.LogInfo(LogTag + _kind + " tier " + _threatTier + " started, standalone=" + _standalone
                 + ", generator " + (_lightsOn ? "on" : "off") + ", fuel reserve " + _fuelReserved + "/" + _totalFuelAtStart + ".");
@@ -391,7 +391,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _lightsOn = false;
             _blackout = true;
             ApplyBlackout();
-            ShowBanner("THE GENERATOR IS DRY");
+            ShowBanner("GENERATOR EMPTY");
             _diagnostics?.LogInfo(LogTag + "Generator ran dry at " + Mathf.RoundToInt(ElapsedSeconds) + "s.");
         }
 

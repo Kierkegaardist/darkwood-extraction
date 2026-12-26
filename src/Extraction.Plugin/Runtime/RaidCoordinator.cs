@@ -1160,7 +1160,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 return;
             if (isHvt)
             {
-                ShowBanner("HVT ELIMINATED: " + (string.IsNullOrEmpty(hvtName) ? "TARGET DOWN" : hvtName.ToUpperInvariant()));
+                ShowBanner("TARGET KILLED: " + (string.IsNullOrEmpty(hvtName) ? "UNKNOWN" : hvtName.ToUpperInvariant()));
             }
             var facts = PluginServices.Encounters?.CapturedFacts;
             if (facts == null)
@@ -1657,7 +1657,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Time.timeScale = 1f;
             ReleaseInput();
             SetPhase(SessionPhase.InSiege);
-            ShowBanner("DEFEND THE HIDEOUT!");
+            ShowBanner("DEFEND THE HIDEOUT");
         }
 
         private static SiegeSummaryReport BuildSiegeActivationMirrorReport(ActiveSiegeLedger siege)
@@ -2399,13 +2399,13 @@ namespace DarkwoodExtraction.Plugin.Runtime
             var before = _previousDaylight;
             _previousDaylight = remaining;
             if (Crossed(before, remaining, 0f))
-                ShowBanner("NIGHTFALL. GET OUT.");
+                ShowBanner("NIGHTFALL");
             else if (Crossed(before, remaining, ActiveRaid.FinalWarningSeconds))
-                ShowBanner("LAST LIGHT");
+                ShowBanner("ALMOST DARK");
             else if (Crossed(before, remaining, ActiveRaid.AmberWarningSeconds))
-                ShowBanner("DARKNESS IS CLOSE");
+                ShowBanner("DUSK APPROACHING");
             else if (Crossed(before, remaining, ActiveRaid.TwilightWarningSeconds))
-                ShowBanner("THE LIGHT IS FADING");
+                ShowBanner("GETTING DARK");
         }
 
         private static bool Crossed(float before, float now, float threshold)

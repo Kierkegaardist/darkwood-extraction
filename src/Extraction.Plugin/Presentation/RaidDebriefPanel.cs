@@ -45,7 +45,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal RaidDebriefPanel(Transform parent)
         {
-            var card = SovietUiStyle.CreateDocumentCard("Debrief", parent, new Vector2(1100f, 940f), "FIELD REPORT", "FORM 19\nFOR THE FILE");
+            var card = SovietUiStyle.CreateDocumentCard("Debrief", parent, new Vector2(1100f, 940f), "RAID SUMMARY", "");
             _root = card.gameObject;
             _title = card.Find("Title").GetComponent<Text>();
 
@@ -139,7 +139,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             _combat.text = "KILLS: " + summary.PlayerKills + "  (SCAVS: " + summary.ScavKills + " / MUTANTS: " + summary.MutantKills + ")";
             _hvtBadge.SetActive(summary.HvtDefeated);
-            _hvtText.text = "HVT DEFEATED: " + (string.IsNullOrEmpty(summary.HvtName) ? "UNIDENTIFIED" : summary.HvtName.ToUpperInvariant());
+            _hvtText.text = "HVT DEFEATED: " + (string.IsNullOrEmpty(summary.HvtName) ? "UNKNOWN" : summary.HvtName.ToUpperInvariant());
             FillContracts(summary.ContractUpdates);
             _next.text = string.IsNullOrEmpty(summary.NextMerchantName) ? string.Empty : "NEXT VISITOR: " + summary.NextMerchantName.ToUpperInvariant();
 
@@ -152,7 +152,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 badges.Add("[VAULTS UNLOCKED: " + summary.VaultsUnlocked + "]");
             _badges.text = string.Join("  ", badges.ToArray());
 
-            string heading = extracted ? "RECOVERED MATERIEL" : refunded ? "KIT RETURNED TO STORES" : "MATERIEL WRITTEN OFF";
+            string heading = extracted ? "BROUGHT BACK" : refunded ? "RETURNED" : "LOST";
             var secured = summary.SecuredItems;
             bool anySecured = secured != null && secured.Count > 0;
             SovietUiStyle.Clear(_items);
@@ -160,15 +160,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (anySecured)
             {
                 // First, because after a death this is all that is left.
-                _listHeading.text = "SECURED IN POUCH (" + (summary.SecuredItemCount > 0 ? summary.SecuredItemCount : secured.Count) + ")";
+                _listHeading.text = "SECURED (" + (summary.SecuredItemCount > 0 ? summary.SecuredItemCount : secured.Count) + ")";
                 FillItems(secured);
                 AddHeading(heading);
             }
             FillItems(kept ? summary.RecoveredItems : summary.LostItems);
 
-            string totals = extracted ? "ESTIMATED HAUL: " + summary.EstimatedHaulValue + " CR"
-                : refunded ? "NO LOSSES CHARGED"
-                : "KIT LOST: " + summary.LostKitValue + " CR";
+            string totals = extracted ? "HAUL VALUE: " + summary.EstimatedHaulValue + " CR"
+                : refunded ? "NO LOSSES"
+                : "LOST VALUE: " + summary.LostKitValue + " CR";
             totals += "     STANDING: " + SovietUiStyle.Signed(summary.StandingDelta);
             if (summary.ReclaimedIssuedCount > 0)
                 totals += "\nISSUED ITEMS RECLAIMED: " + summary.ReclaimedIssuedCount;
@@ -180,7 +180,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             // An unsaved report is provisional and does not know the heat yet.
             _heat.text = retryRequired ? string.Empty
                 : (summary.HeatDelta < 0 ? string.Empty : "+") + summary.HeatDelta + " HEAT \u2192 " + summary.HeatAfter + "/" + SiegeText.MaxHeat
-                    + (summary.SiegeTriggered ? "   SIEGE TRIGGERED \u2014 RETURN TO FORTIFY" : string.Empty);
+                    + (summary.SiegeTriggered ? "   ATTACK INCOMING" : string.Empty);
             _heat.color = summary.SiegeTriggered ? SovietUiStyle.BloodBright : SiegeText.HeatColor(summary.HeatAfter);
             FillFooter(retryRequired, errorMessage);
 
@@ -201,9 +201,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             bool refunded = summary.Outcome == SiegeOutcomeKind.Refunded;
             SovietUiStyle.SetStamp(_stamp, SiegeText.Outcome(summary.Outcome),
                 victory ? SovietUiStyle.MossBright : refunded ? SovietUiStyle.Ember : SovietUiStyle.BloodBright);
-            _facts.text = "ASSAULT: " + SiegeText.Kind(summary.Kind) + "\nTHREAT: TIER " + summary.ThreatTier
+            _facts.text = "ATTACK: " + SiegeText.Kind(summary.Kind) + "\nTHREAT: TIER " + summary.ThreatTier
                 + "\nSURVIVED: " + SovietUiStyle.Clock(summary.SurvivalSeconds) + "\nFUEL BURNED: " + summary.FuelConsumed;
-            _combat.text = "HOSTILES SLAIN: " + summary.EnemiesDefeated;
+            _combat.text = "KILLS: " + summary.EnemiesDefeated;
             _hvtBadge.SetActive(false);
             _badges.text = string.Empty;
             _next.text = string.Empty;
@@ -212,14 +212,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.Clear(_items);
             _listHeading.text = string.Empty;
             if (victory)
-                AddSection("SPOILS OF THE SIEGE", summary.RewardItems);
-            AddSection("LOST IN THE SIEGE", summary.LostItems);
+                AddSection("REWARDS", summary.RewardItems);
+            AddSection("LOST IN SIEGE", summary.LostItems);
             if (!victory)
-                AddSection("SPOILS OF THE SIEGE", summary.RewardItems);
-            AddSection(refunded ? "KIT RETURNED TO STORES" : "KIT RECOVERED", summary.RecoveredItems);
+                AddSection("REWARDS", summary.RewardItems);
+            AddSection(refunded ? "RETURNED" : "KEPT", summary.RecoveredItems);
             if (_listHeading.text.Length == 0)
             {
-                _listHeading.text = "MATERIEL";
+                _listHeading.text = "ITEMS";
                 FillItems(null);
             }
 
@@ -227,7 +227,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _credits.color = summary.CreditsDelta > 0 ? SovietUiStyle.MossBright : summary.CreditsDelta < 0 ? SovietUiStyle.BloodBright : SovietUiStyle.Bone;
             string totals = "STANDING: " + SovietUiStyle.Signed(summary.StandingDelta);
             if (summary.LostKitValue > 0)
-                totals += "     KIT LOST: " + summary.LostKitValue + " CR";
+                totals += "     LOST VALUE: " + summary.LostKitValue + " CR";
             if (summary.ReclaimedIssuedCount > 0)
                 totals += "\nISSUED ITEMS RECLAIMED: " + summary.ReclaimedIssuedCount;
             if (!string.IsNullOrEmpty(summary.Notes))
@@ -255,7 +255,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _siege = siege;
             _retry = retryRequired;
             _clickedAt = -100f;
-            _title.text = siege ? "SIEGE REPORT" : "FIELD REPORT";
+            _title.text = siege ? "SIEGE SUMMARY" : "RAID SUMMARY";
             _credits.gameObject.SetActive(siege);
             _items.anchoredPosition = Vector2.zero;
             _root.SetActive(true);
@@ -287,7 +287,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             bool hasError = retryRequired || !string.IsNullOrEmpty(errorMessage);
             _errorBanner.SetActive(hasError);
             _error.text = string.IsNullOrEmpty(errorMessage)
-                ? "THIS REPORT IS NOT SAVED YET. RETRY BEFORE LEAVING."
+                ? "NOT SAVED YET. RETRY BEFORE LEAVING."
                 : errorMessage;
 
             SovietUiStyle.SetButtonLabel(_action, retryRequired ? "[RETRY SAVE]" : "[RETURN TO HIDEOUT]");

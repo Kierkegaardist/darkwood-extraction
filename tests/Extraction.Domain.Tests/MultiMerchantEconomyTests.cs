@@ -131,13 +131,13 @@ namespace DarkwoodExtraction.Domain.Tests
         public void SpecialtyBonusAppliesToMatchingCategoriesOnly()
         {
             var wolfman = _catalog.FindMerchant("wolfman");
-            Assert.Equal(80, Sell("shovel", wolfman)); // 70 * 1.15 = 80.5
+            Assert.Equal(178, Sell("shovel", wolfman)); // 155 * 1.15 = 178.25
             Assert.Equal(9, Sell("rag", wolfman));
-            Assert.Equal(70, Sell("shovel", _catalog.FindMerchant("trader")));
-            Assert.Equal(70, Sell("shovel", null));
+            Assert.Equal(155, Sell("shovel", _catalog.FindMerchant("trader")));
+            Assert.Equal(155, Sell("shovel", null));
 
             wolfman.SpecialtyCategories[2] = "MELEE";
-            Assert.Equal(80, Sell("shovel", wolfman));
+            Assert.Equal(178, Sell("shovel", wolfman));
             _catalog.FindItem("shovel").BaseSellPrice = 100;
             Assert.Equal(115, Sell("shovel", wolfman)); // not 114, although 1.15f is below 1.15
         }
@@ -153,8 +153,8 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Theory]
-        [InlineData(49, false)]
-        [InlineData(48, true)] // exactly what the Wolfman pays
+        [InlineData(93, false)]
+        [InlineData(92, true)] // exactly what the Wolfman pays
         public void BuyingFromOneMerchantAndSellingToAnotherMustLoseMoney(int price, bool flagged)
         {
             _catalog.FindMerchant("the_three").Offers.Single(o => o.TypeId == "knife").BuyPriceOverride = price;
@@ -176,7 +176,7 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var molotovs = _catalog.Recipes.Recipes.Where(r => r.OutputTypeId == "molotov").ToList();
             Assert.Equal(new[] { 3, 3 }, molotovs.Select(m => m.WorkbenchLevel));
-            molotovs[0].OutputAmount = 3; // 129 for 80
+            molotovs[0].OutputAmount = 3; // 219 for 102
             Assert.Contains(EconomyCalculator.ValidateNoArbitrage(_catalog), i => i.Rule == "RecipeResale" && i.Detail.Contains("molotov"));
         }
 
@@ -199,10 +199,10 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void NativeRecipesAreJudgedInTheSameMarket()
         {
-            Assert.True(Native("knife", 1, In("shovel")));                          // 48 for 150
-            Assert.False(Native("weapon_pistol_02_semi", 1, In("axe")));            // arrives loaded: 384 for 260
-            Assert.False(Native("nail", 5, In("rag")));                             // 5 * 4 for 20: breaks even
-            Assert.True(Native("nail", 4, In("rag")));
+            Assert.True(Native("knife", 1, In("shovel")));                          // 92 for 320
+            Assert.False(Native("weapon_pistol_02_semi", 1, In("axe")));            // arrives loaded: 731 for 560
+            Assert.False(Native("nail", 4, In("wood")));                            // 4 * 4 for 16: breaks even
+            Assert.True(Native("nail", 3, In("wood")));
             Assert.True(Native("axe", 1, In("axe_edge")));                          // nobody sells axe blades
             Assert.False(Native("knife", 1));
             Assert.False(Native("knife", 0, In("shovel")));
@@ -228,10 +228,10 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void TheRestOfAPartlyUsedIngredientCountsAsResold()
         {
-            // 90% of a 50 credit canister leaves one that still sells for 27, so the real cost is 23, not 45.
+            // 90% of a 110 credit canister leaves one that still sells for 59, so the real cost is 51, not 99.
             var most = new RecipeIngredientSpec { TypeId = "gasoline", DurabilityFraction = 0.9f };
-            Assert.True(Native("nail", 5, most));   // 20
-            Assert.False(Native("nail", 6, most));  // 24
+            Assert.True(Native("nail", 12, most));  // 48
+            Assert.False(Native("nail", 13, most)); // 52
         }
 
         [Theory]
@@ -257,7 +257,7 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var store = Radio(on, fuel, engineerRank);
             Assert.False(new MerchantRotationService(store, _catalog).CallMerchant("piotrek").Success);
-            Assert.Equal((100, 1L, fuel), (store.Current.Credits, store.Current.CampaignRevision, store.Current.Hideout.GeneratorFuelUnits));
+            Assert.Equal((175, 1L, fuel), (store.Current.Credits, store.Current.CampaignRevision, store.Current.Hideout.GeneratorFuelUnits));
             Assert.Equal("wolfman", store.Current.MerchantState.ActiveMerchantId);
         }
 
@@ -272,7 +272,7 @@ namespace DarkwoodExtraction.Domain.Tests
 
         private static MemoryStore Radio(bool on, int fuel, int engineerRank)
         {
-            var profile = Make.Profile(100);
+            var profile = Make.Profile(175);
             profile.Upgrades.FieldRadioLevel = 2;
             profile.Hideout.GeneratorOn = on;
             profile.Hideout.GeneratorFuelUnits = fuel;

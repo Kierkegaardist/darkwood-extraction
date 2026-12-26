@@ -45,7 +45,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal SecurePouchPanel(Transform parent, Action onClose)
         {
-            _root = SovietUiStyle.CreateDocumentCard("SecurePouch", parent, new Vector2(Width, Height), "SECURE CASE", "FORM 44\nSURVIVES THE BEARER");
+            _root = SovietUiStyle.CreateDocumentCard("SecurePouch", parent, new Vector2(Width, Height), "SECURE CASE", "KEPT ON DEATH");
 
             _mode = SovietUiStyle.CreateText("Mode", _root, string.Empty, 16, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
             _mode.verticalOverflow = VerticalWrapMode.Truncate;
@@ -78,7 +78,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.TopLeft(_channelText.rectTransform, 12f, 6f, Width - 104f, 24f);
             _channelBar = SovietUiStyle.CreateProgressBar("Bar", channel.transform, SovietUiStyle.SurfaceRow, SovietUiStyle.Ember);
             SovietUiStyle.TopLeft(_channelBar, 12f, 32f, Width - 104f, 24f);
-            var warning = SovietUiStyle.CreateText("Warning", channel.transform, "MOVE OR ESC TO CANCEL — VULNERABLE TO ATTACK", 17, SovietUiStyle.BloodBright, TextAnchor.MiddleLeft, FontStyle.Bold);
+            var warning = SovietUiStyle.CreateText("Warning", channel.transform, "MOVE OR ESC TO CANCEL. YOU CAN BE ATTACKED.", 17, SovietUiStyle.BloodBright, TextAnchor.MiddleLeft, FontStyle.Bold);
             SovietUiStyle.FitText(warning, 12);
             SovietUiStyle.TopLeft(warning.rectTransform, 12f, 62f, Width - 104f, 24f);
 
@@ -112,10 +112,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _channelWasActive = false;
             // Off-centre in a raid: the player has to see what is coming.
             SovietUiStyle.Anchor(_root, new Vector2(inRaid ? 1f : 0.5f, 0.5f), new Vector2(inRaid ? -34f : 0f, 0f), new Vector2(Width, Height));
-            _mode.text = inRaid ? "FIELD USE \u2014 SURVIVES DEATH (ABANDON RETURNS ONLY UNTOUCHED DEPLOYED ITEMS)" : "HIDEOUT — TRANSFERS ARE IMMEDIATE";
+            _mode.text = inRaid ? "KEPT ON DEATH (ABANDONING ONLY KEEPS UNMOVED ITEMS)" : "HIDEOUT — INSTANT TRANSFER";
             _idleHint.text = inRaid
-                ? "DEPOSIT TAKES 2s, WITHDRAWAL 1s. STAND STILL.\nMOVE OR ESC TO CANCEL — VULNERABLE TO ATTACK"
-                : "THE CASE IS CARRIED INTO EVERY RAID.\nSURVIVES DEATH. ON ABANDON, ONLY UNTOUCHED DEPLOYED ITEMS RETURN.";
+                ? "DEPOSIT 2s, WITHDRAW 1s. STAND STILL.\nMOVE OR ESC TO CANCEL. YOU CAN BE ATTACKED."
+                : "CARRIED INTO EVERY RAID. KEPT ON DEATH.\nABANDONING ONLY KEEPS UNMOVED ITEMS.";
             SetStatus(string.Empty, true);
             _root.gameObject.SetActive(true);
             Refresh();
@@ -219,7 +219,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _shown = signature;
 
             int used = UsedSlots(pouch);
-            _slotHeading.text = "PROTECTED SLOTS: " + used + "/" + capacity;
+            _slotHeading.text = "CASE SLOTS: " + used + "/" + capacity;
             SovietUiStyle.Clear(_slots);
             for (int i = 0; i < capacity; i++)
                 AddSlotRow(i, ItemAt(pouch, i), !busy);

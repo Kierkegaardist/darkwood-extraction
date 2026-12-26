@@ -19,6 +19,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const string LayoutId = HideoutState.DefaultLayoutId;
         private const string BarricadedSuffix = "_barricaded"; // Door.destroyBarricade cuts these 11 characters blindly
 
+        // The layout has a hole in its south wall, which a native window closes and makes fortifiable.
+        private const string SouthWindowPrefab = "Prefabs/Tiles/Window/Window_2x1";
+        private const string SouthWindowName = "Window_2x1";
+        private const string SouthWindowFixtureId = "med_hideout_04/Window_2x1@-416,-96";
+        private const string BreachDebrisName = "wall_big_destroyed_1";
+        private const float BreachDebrisRadius = 130f;
+        private static readonly Vector3 SouthWindowPosition = new Vector3(-416f, 0f, -96f);
+        private static readonly Quaternion SouthWindowRotation = Quaternion.Euler(90f, 180f, 0f);
+        private static readonly Vector3 SouthBreachCenter = new Vector3(-384f, 0f, -96f);
+        private static readonly Bounds SouthBreachGraphBounds = new Bounds(new Vector3(-384f, 0f, -96f), new Vector3(240f, 80f, 140f));
+
         private static readonly System.Reflection.MethodInfo PathfindingClosed = AccessTools.Method(typeof(Door), "setPathfindingClosed");
         private static readonly System.Reflection.MethodInfo PathfindingOpen = AccessTools.Method(typeof(Door), "setPathfindingOpen");
 
@@ -46,6 +57,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private readonly IDiagnosticsService _diagnostics;
         private readonly List<Fixture> _fixtures = new List<Fixture>();
+        private readonly List<GameObject> _disabledBreachDebris = new List<GameObject>();
+        private GameObject _spawnedSouthWindow;
+        private GameObject _retiredSouthWindow; // Destroy only takes effect at the end of the frame
 
         public HideoutFortificationService(IDiagnosticsService diagnostics)
         {
@@ -77,6 +91,15 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return;
             }
 
+            try
+            {
+                EnsureSouthBreachWindow();
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogError(LogTag + "Could not close the south breach: " + ex);
+            }
+
             // Includes objects that the world grid has switched off, but not prefabs.
             foreach (var door in Resources.FindObjectsOfTypeAll<Door>())
             {
@@ -85,7 +108,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
             foreach (var window in Resources.FindObjectsOfTypeAll<Window>())
             {
-                if (IsInLayout(window))
+                if (IsLiveLayoutWindow(window))
                     _fixtures.Add(new Fixture { Id = BuildId(window), Window = window });
             }
 
@@ -176,6 +199,119 @@ namespace DarkwoodExtraction.Plugin.Hideout
         public void Cleanup()
         {
             _fixtures.Clear();
+            foreach (var debris in _disabledBreachDebris)
+            {
+                if (debris != null)
+                    debris.SetActive(true);
+            }
+            _disabledBreachDebris.Clear();
+            if (_spawnedSouthWindow != null)
+            {
+                _spawnedSouthWindow.SetActive(false);
+                UnityEngine.Object.Destroy(_spawnedSouthWindow);
+                _retiredSouthWindow = _spawnedSouthWindow;
+            }
+            _spawnedSouthWindow = null;
+        }
+
+        // ---- south breach ----------------------------------------------------------------
+
+        private void EnsureSouthBreachWindow()
+        {
+            var windows = Resources.FindObjectsOfTypeAll<Window>().Where(IsLiveLayoutWindow).ToList();
+            if (windows.Any(w => BuildId(w) == SouthWindowFixtureId))
+                return;
+
+            var parent = FindLayoutParent(windows);
+            if (parent == null)
+            {
+                _diagnostics?.LogWarning(LogTag + "No layout object to attach the south window to");
+                return;
+            }
+            var prefab = Resources.Load<GameObject>(SouthWindowPrefab);
+            if (prefab == null)
+            {
+                _diagnostics?.LogWarning(LogTag + "Prefab not found: " + SouthWindowPrefab);
+                return;
+            }
+
+            var go = UnityEngine.Object.Instantiate(prefab, SouthWindowPosition, SouthWindowRotation, parent);
+            _spawnedSouthWindow = go;
+            go.name = SouthWindowName; // the fixture id is built from it
+            foreach (var saveable in go.GetComponentsInChildren<SaveableObject>(true))
+                saveable.dontSave = true;
+
+            DisableBreachDebris();
+
+            var win = go.GetComponent<Window>();
+            if (win != null)
+                win.init();
+            Physics.SyncTransforms();
+            if (AstarPath.active != null)
+            {
+                AstarPath.active.UpdateGraphs(SouthBreachGraphBounds);
+                AstarPath.active.FlushGraphUpdates();
+            }
+            // After the rescan, so that the window's own path tag is the last word.
+            if (win != null && win.graphUpdate != null)
+            {
+                win.graphUpdate.setTag = win.blocked ? 10 : 4;
+                win.graphUpdate.Apply();
+                if (AstarPath.active != null)
+                    AstarPath.active.FlushGraphUpdates();
+            }
+        }
+
+        private static Transform FindLayoutParent(List<Window> windows)
+        {
+            var doors = Resources.FindObjectsOfTypeAll<Door>().Where(d => d.transform.parent != null && IsInLayout(d)).ToList();
+            var window = windows.FirstOrDefault(w => w.transform.parent != null && w.transform.parent.gameObject.activeInHierarchy);
+            if (window != null)
+                return window.transform.parent;
+            var door = doors.FirstOrDefault(d => d.transform.parent.gameObject.activeInHierarchy);
+            if (door != null)
+                return door.transform.parent;
+            var layoutRoot = Resources.FindObjectsOfTypeAll<Transform>().FirstOrDefault(t => t.gameObject.scene.IsValid()
+                && t.gameObject.activeInHierarchy
+                && t.name.IndexOf(LayoutId, StringComparison.OrdinalIgnoreCase) >= 0);
+            if (layoutRoot != null)
+                return layoutRoot;
+            window = windows.FirstOrDefault(w => w.transform.parent != null);
+            if (window != null)
+                return window.transform.parent;
+            door = doors.FirstOrDefault();
+            if (door != null)
+                return door.transform.parent;
+            return Resources.FindObjectsOfTypeAll<Transform>().FirstOrDefault(t => t.gameObject.scene.IsValid()
+                && t.name.IndexOf(LayoutId, StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        /// <summary>Only the rubble in the breach itself; the same prefab also lies around the generator shed.</summary>
+        private void DisableBreachDebris()
+        {
+            foreach (var transform in Resources.FindObjectsOfTypeAll<Transform>())
+            {
+                if (!transform.gameObject.activeSelf || !IsBreachDebrisName(transform.name) || !IsInLayout(transform))
+                    continue;
+                var dx = transform.position.x - SouthBreachCenter.x;
+                var dz = transform.position.z - SouthBreachCenter.z;
+                if (dx * dx + dz * dz > BreachDebrisRadius * BreachDebrisRadius)
+                    continue;
+                transform.gameObject.SetActive(false);
+                _disabledBreachDebris.Add(transform.gameObject);
+            }
+        }
+
+        /// <summary>Also matches "(Clone)" and " (1)" copies, but not another prefab such as wall_big_destroyed_10.</summary>
+        private static bool IsBreachDebrisName(string name)
+        {
+            return name.StartsWith(BreachDebrisName, StringComparison.Ordinal)
+                && (name.Length == BreachDebrisName.Length || name[BreachDebrisName.Length] == '(' || name[BreachDebrisName.Length] == ' ');
+        }
+
+        private bool IsLiveLayoutWindow(Window window)
+        {
+            return !ReferenceEquals(window.gameObject, _retiredSouthWindow) && IsInLayout(window);
         }
 
         /// <summary>The object itself must stay: native code reads it without a null check.</summary>
@@ -281,6 +417,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 window.destroyBarricade(true);
             window.barricadeHealth = 0;
             window.playerBarricade = false;
+            if (firstTime && window.graphUpdate != null)
+            {
+                window.graphUpdate.setTag = window.blocked ? 10 : 4;
+                window.graphUpdate.Apply(); // the open window's path tag
+                if (AstarPath.active != null)
+                    AstarPath.active.FlushGraphUpdates();
+            }
         }
 
         // ---- reading ---------------------------------------------------------------------

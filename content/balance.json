@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "starterCredits": 250,
-  "minimumViableKitCost": 100,
+  "starterCredits": 400,
+  "minimumViableKitCost": 150,
   "stashCapacity": 24,
   "playerInventoryCapacity": 12,
   "hotbarCapacity": 3,

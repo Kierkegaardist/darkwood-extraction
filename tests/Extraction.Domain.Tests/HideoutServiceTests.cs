@@ -57,12 +57,12 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void ACallInChargesAndLeavesTheRotationAlone()
         {
-            var store = Radio(2, 75);
+            var store = Radio(2, 150);
             store.Current.MerchantState.RotationIndex = 4;
             var service = new MerchantRotationService(store, _catalog);
             var result = service.CallMerchant("piotrek");
             Assert.True(result.Success, result.Message);
-            Assert.Equal(-75, result.CreditsDelta);
+            Assert.Equal(-150, result.CreditsDelta);
             Assert.Equal(0, store.Current.Credits);
             Assert.Equal(HideoutState.StarterGeneratorFuelUnits - 8, store.Current.Hideout.GeneratorFuelUnits);
             var state = store.Current.MerchantState;
@@ -75,7 +75,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [InlineData("WOLFMAN", 500)]
         [InlineData("nobody", 500)]
         [InlineData(null, 500)]
-        [InlineData("piotrek", 74)]
+        [InlineData("piotrek", 149)]
         public void RejectedCallInsChangeNothing(string merchantId, int credits)
         {
             var store = Radio(2, credits);
@@ -191,7 +191,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void TheSecureCaseAddsASecondProtectedSlot()
         {
-            var profile = Make.NewCampaign(600);
+            var profile = Make.NewCampaign(1200);
             Give(profile.HomeInventory.Stash, "toolbox", 1);
             Give(profile.HomeInventory.Stash, "fabric", 1);
             Give(profile.HomeInventory.Stash, "fabric", 1);
@@ -212,7 +212,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void MaterialsComeFromTheStashThenTheBackpackThenTheHotbarAndNeverFromIssuedGear()
         {
-            var profile = Make.NewCampaign(220);
+            var profile = Make.NewCampaign(400);
             var home = profile.HomeInventory;
             InventoryOperations.SetSlot(home.Stash, 0, Make.Item("rag", 5, ItemOrigin.IssuedRecovery));
             InventoryOperations.SetSlot(home.Stash, 1, Make.Item("rag", 1));
@@ -234,7 +234,7 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             _catalog.FindUpgrade("pack_rig").Levels.Single(l => l.Level == 1).Materials =
                 new List<RecipeIngredientSpec> { new RecipeIngredientSpec { TypeId = "gasoline", Amount = 2 } };
-            var profile = Make.NewCampaign(220);
+            var profile = Make.NewCampaign(400);
             var empty = Make.Item("gasoline", durability: 99f);
             InventoryOperations.SetSlot(profile.HomeInventory.Stash, 0, empty);
             InventoryOperations.SetSlot(profile.HomeInventory.PlayerInventory, 0, Make.Item("gasoline", durability: 100f));
@@ -249,9 +249,9 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Theory]
-        [InlineData(219, 3, ItemOrigin.Standard)]
-        [InlineData(220, 2, ItemOrigin.Standard)]
-        [InlineData(220, 3, ItemOrigin.IssuedRecovery)]
+        [InlineData(399, 3, ItemOrigin.Standard)]
+        [InlineData(400, 2, ItemOrigin.Standard)]
+        [InlineData(400, 3, ItemOrigin.IssuedRecovery)]
         public void InsufficientCreditsOrMaterialsAreRejected(int credits, int rags, ItemOrigin origin)
         {
             var profile = Make.NewCampaign(credits);
@@ -268,7 +268,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void LargerExistingCapacitiesAreNeverCut()
         {
-            var profile = Make.Profile(160); // 54 stash slots
+            var profile = Make.Profile(320); // 54 stash slots
             Give(profile.HomeInventory.Stash, "wood", 3);
             Give(profile.HomeInventory.Stash, "nail", 8);
             Assert.True(Service(profile, out var store).PurchaseUpgrade("smuggler_stash").Success);
@@ -469,8 +469,8 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.True(result.Success, result.Message);
 
             var after = store.Current;
-            Assert.Equal(170, result.CreditsDelta);
-            Assert.Equal((170, 1), (after.Credits, after.Standing));
+            Assert.Equal(300, result.CreditsDelta);
+            Assert.Equal((300, 1), (after.Credits, after.Standing));
             Assert.Equal(1, InventoryOperations.CountItems(InventoryOperations.EnumerateItems(after.HomeInventory), "gasoline"));
             Assert.Equal(1, InventoryOperations.CountItems(InventoryOperations.EnumerateItems(after.HomeInventory.Stash), "flare"));
             Assert.Equal(new[] { "deliver_gas_2" }, after.Contracts.CompletedHistory);
@@ -492,7 +492,7 @@ namespace DarkwoodExtraction.Domain.Tests
 
             store.Current.Contracts.ActiveContracts[0].Progress = 1;
             Assert.True(service.TurnInContract(entry.InstanceId).Success);
-            Assert.Equal((300, 2), (store.Current.Credits, store.Current.Standing));
+            Assert.Equal((600, 2), (store.Current.Credits, store.Current.Standing));
             Assert.Equal("pills", Assert.Single(store.Current.OverflowItems).TypeId);
 
             entry.Completed = true;
@@ -501,22 +501,22 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
-        public void ARerollCostsTwentyFiveAndSwapsOnlyThatSlot()
+        public void ARerollCostsFiftyAndSwapsOnlyThatSlot()
         {
             var profile = With("kill_any_3", "kill_hvt_1", "transmission_1");
-            profile.Credits = 49;
+            profile.Credits = 99;
             var seed = profile.Contracts.RerollSeed;
             var service = Service(profile, out var store);
             var result = service.RerollContract(profile.Contracts.ActiveContracts[1].InstanceId);
             Assert.True(result.Success, result.Message);
-            Assert.Equal(-25, result.CreditsDelta);
+            Assert.Equal(-50, result.CreditsDelta);
             var active = store.Current.Contracts.ActiveContracts;
             Assert.Equal(("kill_any_3", "transmission_1"), (active[0].ContractId, active[2].ContractId));
             Assert.DoesNotContain(active[1].ContractId, new[] { "kill_any_3", "kill_hvt_1", "transmission_1" });
             Assert.NotEqual(seed, store.Current.Contracts.RerollSeed);
 
-            Assert.False(service.RerollContract(active[1].InstanceId).Success); // 24 left
-            Assert.Equal(24, store.Current.Credits);
+            Assert.False(service.RerollContract(active[1].InstanceId).Success); // 49 left
+            Assert.Equal(49, store.Current.Credits);
         }
 
         [Fact]
@@ -608,7 +608,7 @@ namespace DarkwoodExtraction.Domain.Tests
             foreach (var reroll in new[] { false, true })
             {
                 var profile = WoodsVeteran("kill_any_3", "kill_hvt_1", "transmission_1");
-                profile.Credits = 25;
+                profile.Credits = 50;
                 profile.Contracts.ActiveContracts[1].Progress = reroll ? 0 : 1;
                 var service = Service(profile, out var store);
                 service.EnsureContractsPopulated(profile);
@@ -653,7 +653,7 @@ namespace DarkwoodExtraction.Domain.Tests
             // Reward, key, flag and follow-up contract arrive in one write.
             Assert.True(service.TurnInContract(profile.Contracts.ActiveContracts[0].InstanceId).Success);
             var after = store.Current;
-            Assert.Equal((2L, 400, 7), (after.CampaignRevision, after.Credits, after.Standing));
+            Assert.Equal((2L, 800, 7), (after.CampaignRevision, after.Credits, after.Standing));
             Assert.Equal(1, InventoryOperations.CountItems(InventoryOperations.EnumerateItems(after.HomeInventory.Stash), "key_outside_doctor_01_rozwalonyDom"));
             Assert.Equal(new[] { "old_woods_alpha_defeated", "zz_other" }, after.UnlockedFlags);
             Assert.Equal("gate_woods_vault", after.Contracts.ActiveContracts[0].ContractId);
@@ -661,7 +661,7 @@ namespace DarkwoodExtraction.Domain.Tests
             after.Contracts.ActiveContracts[0].Completed = true;
             Assert.True(service.TurnInContract(after.Contracts.ActiveContracts[0].InstanceId).Success);
             after = store.Current;
-            Assert.Equal((3L, 1000, 10), (after.CampaignRevision, after.Credits, after.Standing));
+            Assert.Equal((3L, 2000, 10), (after.CampaignRevision, after.Credits, after.Standing));
             Assert.Equal(new[] { "chapter2_swamp_key", "old_woods_alpha_defeated", "zz_other" }, after.UnlockedFlags);
             Assert.True(SectorUnlockPolicy.IsUnlocked(after, new RaidDefinition { SectorId = "swamp", UnlockRequiredFlags = { "chapter2_swamp_key" } }));
 

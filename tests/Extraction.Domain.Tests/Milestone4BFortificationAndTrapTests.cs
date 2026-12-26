@@ -18,6 +18,7 @@ namespace DarkwoodExtraction.Domain.Tests
         private const string BrokenDoor = "med_hideout_04/DoorSmall1@-96,416";
         private const string StarterWindow = "med_hideout_04/Window_2x1@-544,416";
         private const string Window = "med_hideout_04/Window_2x1@416,608";
+        private const string SouthWestWindow = "med_hideout_04/Window_2x1@-416,-96";
 
         private readonly ContentCatalog _catalog = Content.Load();
         private readonly MemoryStore _store;
@@ -34,6 +35,55 @@ namespace DarkwoodExtraction.Domain.Tests
         private HideoutState Hideout => _store.Current.Hideout;
         private HomeInventorySnapshot Home => _store.Current.HomeInventory;
         private HideoutActionService Service => ServiceOn(_store);
+
+        // ---- the layout ----
+
+        [Fact]
+        public void TheHideoutHasTwelveFixturesAndEightOfThemKeepIntrudersOut()
+        {
+            var specs = HideoutFortificationCatalog.GetSpecs("med_hideout_04", 1);
+            Assert.Equal(12, specs.Select(s => s.FixtureId).Distinct().Count());
+            Assert.Equal((12, 5, 7), (specs.Count, specs.Count(s => s.Kind == "door"), specs.Count(s => s.Kind == "window")));
+            Assert.Equal(new[]
+            {
+                Door,
+                "med_hideout_04/Window_2x1@-544,416", "med_hideout_04/Window_2x1@-288,608", "med_hideout_04/Window_2x1@416,608",
+                "med_hideout_04/Window_2x1@608,224", "med_hideout_04/Window_2x1@416,-96", "med_hideout_04/Window_2x1@-32,-96", SouthWestWindow
+            }, specs.Where(s => s.IsPerimeterDefense).Select(s => s.FixtureId));
+            foreach (var (id, name) in new[] { ("med_hideout_04/DoorSmall1@-352,224", "West Inner Door"), ("med_hideout_04/DoorSmall1@224,224", "East Inner Door") })
+            {
+                var door = specs.Single(s => s.FixtureId == id);
+                Assert.Equal((name, false), (door.DisplayName, door.IsPerimeterDefense));
+            }
+        }
+
+        [Fact]
+        public void TheSouthWestWindowCanBeBarricadedRepairedAndDismantled()
+        {
+            var spec = HideoutFortificationCatalog.FindSpec("med_hideout_04", 1, SouthWestWindow);
+            Assert.Equal(("window", "South-West Window", 200, false), (spec.Kind, spec.DisplayName, spec.BaseBarricadeHealth, spec.InitiallyBarricaded));
+
+            var home = Materials(3, 7);
+            var quote = Service.QuoteBarricadeFixture(_store.Current, home, SouthWestWindow);
+            Assert.True(quote.Allowed, quote.RefusalReason);
+            Assert.Equal(new[] { ("wood", -3), ("nail", -7) }, quote.MaterialDeltas.Select(d => (d.TypeId, d.Amount)));
+            Succeeded(Service.BarricadeFixture(home, SouthWestWindow), HideoutActionKind.BarricadeFixture);
+            Assert.Equal((true, 200, 200), (Fixture(SouthWestWindow).Barricaded, Fixture(SouthWestWindow).BarricadeHealth, Fixture(SouthWestWindow).MaxBarricadeHealth));
+
+            Fixture(SouthWestWindow).BarricadeHealth = 40;
+            home = Materials(1, 3);
+            quote = Service.QuoteRepairFixture(_store.Current, home, SouthWestWindow);
+            Assert.True(quote.Allowed, quote.RefusalReason);
+            Assert.Equal(new[] { ("wood", -1), ("nail", -3) }, quote.MaterialDeltas.Select(d => (d.TypeId, d.Amount)));
+            Succeeded(Service.RepairFixture(home, SouthWestWindow), HideoutActionKind.RepairFixture, 3);
+            Assert.Equal(200, Fixture(SouthWestWindow).BarricadeHealth);
+
+            quote = Service.QuoteDismantleFortification(_store.Current, Home, SouthWestWindow);
+            Assert.True(quote.Allowed, quote.RefusalReason);
+            Assert.Equal(new[] { ("wood", 2), ("nail", 5) }, quote.Outputs.Select(o => (o.TypeId, o.Amount)));
+            Succeeded(Service.DismantleFortification(Home.Clone(), SouthWestWindow), HideoutActionKind.DismantleFortification, 4);
+            Assert.Equal((false, 2, 5), (Fixture(SouthWestWindow).Barricaded, Count("wood"), Count("nail")));
+        }
 
         // ---- barricades ----
 

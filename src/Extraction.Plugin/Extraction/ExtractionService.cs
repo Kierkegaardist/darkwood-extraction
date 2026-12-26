@@ -333,8 +333,8 @@ namespace DarkwoodExtraction.Plugin.Extraction
             Phase = ExtractionPhase.Signalling;
 
             RaidWorldUtil.Say(isShortcut
-                ? "SIGNAL FIRED \u2014 CONSUMABLE SPENT (FORFEITED IF CANCELLED)"
-                : "*click* ...transmitting. They will hear this.");
+                ? "Flare lit. Hold position."
+                : "Radio on. Hold position.");
             _signalAudio = RaidWorldUtil.PlayFirstValid(site.Position, 0.6f, "radio_revers", "radio_message_01", "radio_01");
             PulseAlert();
             _diagnostics?.LogInfo("Extraction: signalling from " + site.Info.DisplayName + ".");
@@ -351,7 +351,7 @@ namespace DarkwoodExtraction.Plugin.Extraction
             Phase = ExtractionPhase.Idle;
             RemainingSeconds = 0f;
             ActivePointKind = ExtractionPointKind.StandardRadio;
-            RaidWorldUtil.Say(wasShortcut ? "SIGNAL LOST \u2014 CONSUMABLE FORFEITED" : "Signal lost.");
+            RaidWorldUtil.Say(wasShortcut ? "Signal lost. Item spent." : "Signal lost.");
         }
 
         public void Tick(long sessionGenerationId, float deltaTime)

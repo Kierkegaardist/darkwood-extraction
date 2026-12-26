@@ -888,6 +888,46 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         }
     }
 
+    /// <summary>Tooltips show what the mod pays for an item instead of its native value.</summary>
+    [HarmonyPatch(typeof(InvItemClass), "getSellValue", new Type[0])]
+    internal static class ItemSellValuePatch
+    {
+        private static void Postfix(InvItemClass __instance, ref int __result)
+        {
+            try
+            {
+                if (!(PluginServices.IsInExtractionHideout || PluginServices.IsInExtractionRun) || PluginServices.Catalog == null
+                    || InvItemClass.isNull(__instance) || string.IsNullOrEmpty(__instance.type))
+                    return;
+
+                // Native barter balances both sides with this value.
+                var invType = __instance.slot?.inventory?.invType;
+                if (invType == Inventory.InvType.shop || invType == Inventory.InvType.shopExchangeTrader
+                    || invType == Inventory.InvType.shopExchangePlayer)
+                    return;
+
+                // Not SerializeLiveItem, which would start tracking every item that is hovered.
+                var baseClass = __instance.baseClass;
+                var probe = new SerializedItem
+                {
+                    TypeId = __instance.type,
+                    Amount = 1,
+                    Durability = baseClass != null && baseClass.hasDurability ? Math.Max(0f, __instance.durability) : -1f,
+                    Ammo = baseClass != null && baseClass.hasAmmo ? __instance.ammo : 0,
+                    IsRecipe = __instance.isRecipe,
+                    Origin = ProvenanceTracker.IsIssued(__instance) ? ItemOrigin.IssuedRecovery : ItemOrigin.Standard
+                };
+                __result = PluginServices.IsInExtractionHideout && PluginServices.TradeService != null
+                    ? PluginServices.TradeService.GetSellPrice(probe)
+                    : EconomyCalculator.GetUnitSellValue(probe, PluginServices.Catalog);
+            }
+            catch (Exception ex)
+            {
+                PluginServices.Diagnostics?.LogError("[Inventory] Problem while valuing an item: " + ex);
+            }
+        }
+    }
+
     /// <summary>Also decides InvItemClass.canRepair and the repair icons, which ask this method.</summary>
     [HarmonyPatch(typeof(RepairRequirements), "requirementsMet", new Type[0])]
     internal static class RepairRequirementsMetPatch

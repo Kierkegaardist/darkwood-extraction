@@ -113,8 +113,13 @@ namespace DarkwoodExtraction.Domain.Tests
                 Assert.All(ranks, p => Assert.Equal(branch, p.Branch.ToString().ToLowerInvariant()));
             }
             Assert.All(perks, p => Assert.True(p.ActiveInM4A));
-            Assert.Equal(new[] { "Barricade HP bonus activates in M4B.", "Siege fuel drain reduction activates in M4B." },
-                perks.Select(p => p.FutureNote).Where(n => n.Length > 0));
+            Assert.All(perks, p => Assert.Equal(string.Empty, p.FutureNote)); // every perk works now
+            Assert.Equal(new[]
+            {
+                "+10 max stamina.", "+15% stamina recovery.", "Emergency treatment triggers at 40% HP and heals 65%.",
+                "Vault unlock time: 3s -> 2s.", "Extraction hold time -1.5s.", "Radio cache signal arrives 45s earlier.",
+                "-25% generator fuel costs.", "+30 tank capacity. +30% barricade durability.", "+30 tank capacity. -20% siege fuel burn."
+            }, perks.Select(p => p.Description));
 
             perks[0].CookedEssenceCost = 0; // a caller cannot change the price
             Assert.Equal(2, _perks.GetAllPerks()[0].CookedEssenceCost);
@@ -462,8 +467,8 @@ namespace DarkwoodExtraction.Domain.Tests
             var result = Service.CallMerchant("piotrek");
             Assert.True(result.Success, result.Feedback);
             Assert.True(result.RequiresMerchantRefresh);
-            Assert.Equal((-75, 425, left - 50), (result.CreditsDelta, result.NewCredits, result.FuelDelta));
-            Assert.Equal((2L, 425, left), (_store.Current.CampaignRevision, _store.Current.Credits, Hideout.GeneratorFuelUnits));
+            Assert.Equal((-150, 350, left - 50), (result.CreditsDelta, result.NewCredits, result.FuelDelta));
+            Assert.Equal((2L, 350, left), (_store.Current.CampaignRevision, _store.Current.Credits, Hideout.GeneratorFuelUnits));
             var state = _store.Current.MerchantState;
             Assert.Equal(("piotrek", "piotrek", 2L), (state.CalledMerchantId, state.ActiveMerchantId, state.VisitSequence));
         }
@@ -475,9 +480,9 @@ namespace DarkwoodExtraction.Domain.Tests
             _store.Current.Upgrades.FieldRadioLevel = 2;
             Refused(Service.CallMerchant("wolfman"));
             Refused(Service.CallMerchant("nobody"));
-            _store.Current.Credits = 74;
+            _store.Current.Credits = 149;
             Refused(Service.CallMerchant("piotrek"));
-            _store.Current.Credits = 75;
+            _store.Current.Credits = 150;
             Hideout.GeneratorOn = false;
             Refused(Service.CallMerchant("piotrek"));
             Hideout.GeneratorOn = true;

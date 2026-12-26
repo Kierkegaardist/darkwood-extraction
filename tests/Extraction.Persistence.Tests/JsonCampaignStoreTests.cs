@@ -37,7 +37,7 @@ namespace DarkwoodExtraction.Persistence.Tests
         {
             var profile = Open().Current;
             Assert.Equal(1, profile.CampaignRevision);
-            Assert.Equal(250, profile.Credits);
+            Assert.Equal(400, profile.Credits);
             Assert.Equal(new[] { "plank_nails", "bandages", "torch" }, profile.HomeInventory.Hotbar.Slots.Select(s => s.Item.TypeId));
             Assert.Equal("rag", Assert.Single(profile.HomeInventory.PlayerInventory.Slots).Item.TypeId);
             Assert.Equal(_catalog.Balance.StarterStash.Count, profile.HomeInventory.Stash.Slots.Count);
@@ -66,7 +66,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             }
             var reopened = Open();
             Assert.Equal(6, reopened.Current.CampaignRevision);
-            Assert.Equal(255, reopened.Current.Credits);
+            Assert.Equal(405, reopened.Current.Credits);
             Assert.False(reopened.RecoveredFromBackup);
             Assert.Equal(5, JsonConvert.DeserializeObject<CampaignProfile>(File.ReadAllText(Previous)).CampaignRevision);
         }
@@ -80,7 +80,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             store.ApplyProfileMutation(p => leaked = p, 1);
             leaked.Credits = 999999;
             store.ApplyProfileMutation(AddCredit, 2);
-            Assert.Equal(251, Open().Current.Credits);
+            Assert.Equal(401, Open().Current.Credits);
         }
 
         [Fact]
@@ -128,7 +128,7 @@ namespace DarkwoodExtraction.Persistence.Tests
 
             var recovered = Open();
             Assert.Equal(newRevisionExpected ? 3 : 2, recovered.Current.CampaignRevision);
-            Assert.Equal(newRevisionExpected ? 252 : 251, recovered.Current.Credits);
+            Assert.Equal(newRevisionExpected ? 402 : 401, recovered.Current.Credits);
             Assert.Equal(boundary == WriteBoundary.AfterRotate, recovered.RecoveredFromBackup);
             Assert.Empty(TempFiles);
 
@@ -258,7 +258,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             var store = Open();
             Assert.True(store.RecoveredFromBackup);
             Assert.Equal(1, store.Current.CampaignRevision);
-            Assert.Equal(250, store.Current.Credits);
+            Assert.Equal(400, store.Current.Credits);
             Assert.Equal(damaged, File.ReadAllText(Assert.Single(Directory.GetFiles(_dir, "campaign.corrupt-*.json"))));
 
             // The next write must not replace the good backup with the damaged file.
@@ -363,7 +363,7 @@ namespace DarkwoodExtraction.Persistence.Tests
                 first.ApplyProfileMutation(AddCredit, 1); // the owner is not disturbed
                 first.LoadOrCreate(_catalog);             // and may load again
                 first.Dispose();
-                Assert.Equal(251, second.LoadOrCreate(_catalog).Credits);
+                Assert.Equal(401, second.LoadOrCreate(_catalog).Credits);
             }
             Assert.Throws<ObjectDisposedException>(() => first.ApplyProfileMutation(AddCredit, 2));
             Assert.Throws<ObjectDisposedException>(() => first.LoadOrCreate(_catalog));

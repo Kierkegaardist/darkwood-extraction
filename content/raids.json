@@ -4,7 +4,7 @@
     {
       "sectorId": "dry_meadow",
       "displayName": "DRY MEADOW",
-      "description": "Nine sun-bleached meadow sectors — burned farms, cottage ruins, and an overgrown bunker yard. Expanded salvage ground.",
+      "description": "Open fields, burned houses, and an old bunker. Mostly scrap and dogs.",
       "biomeTypeName": "meadow",
       "expectedChunkCount": 9,
       "threatTier": 1,
@@ -243,7 +243,7 @@
     {
       "sectorId": "silent_forest",
       "displayName": "SILENT FOREST",
-      "description": "Twelve fog-bound forest sectors — pig sheds, Piotrek's compound, a derailed train, and poacher camps across deep woods.",
+      "description": "Thick woods, pig sheds, Piotrek's yard, and armed scavengers.",
       "biomeTypeName": "forest",
       "expectedChunkCount": 12,
       "threatTier": 2,
@@ -499,7 +499,7 @@
     {
       "sectorId": "old_woods",
       "displayName": "OLD WOODS",
-      "description": "Five corrupted sectors choked with Chompers, Banshees, and desperate armed scavs. Highest-tier salvage.",
+      "description": "Deep overgrown woods. Chompers, banshees, and armed raiders.",
       "biomeTypeName": "forest_mutated",
       "expectedChunkCount": 5,
       "threatTier": 3,

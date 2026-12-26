@@ -227,19 +227,19 @@ namespace DarkwoodExtraction.Plugin.Nightfall
             {
                 _twilightCue = true;
                 SetPhase(LightPhase.Twilight);
-                RaidWorldUtil.Say("The light is going. Five minutes, maybe.");
+                RaidWorldUtil.Say("Getting dark.");
             }
 
             if (!_amberCue && remaining <= _raid.AmberWarningSeconds)
             {
                 _amberCue = true;
-                RaidWorldUtil.Say("The light has gone amber. I should head for a radio.");
+                RaidWorldUtil.Say("Dusk. Find a radio.");
             }
 
             if (!_finalCue && remaining <= _raid.FinalWarningSeconds)
             {
                 _finalCue = true;
-                RaidWorldUtil.Say("My watch is ticking down. One minute of light.");
+                RaidWorldUtil.Say("Almost night.");
                 Vector3 position;
                 if (RaidWorldUtil.TryGetPlayerPosition(out position))
                     RaidWorldUtil.PlayFirstValid(position, 0.8f, "endOfNight_pre");
@@ -248,7 +248,7 @@ namespace DarkwoodExtraction.Plugin.Nightfall
             if (_nightApplied && CurrentLightPhase != LightPhase.Night)
             {
                 SetPhase(LightPhase.Night);
-                RaidWorldUtil.Say("Night. They are awake.");
+                RaidWorldUtil.Say("Nightfall.");
             }
         }
 
