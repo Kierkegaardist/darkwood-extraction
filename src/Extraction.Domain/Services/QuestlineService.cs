@@ -84,6 +84,8 @@ namespace DarkwoodExtraction.Domain.Services
             };
             updated.Credits = (int)Math.Min(int.MaxValue, (long)updated.Credits + result.CreditsEarned);
             updated.Standing = (int)Math.Min(int.MaxValue, (long)updated.Standing + result.StandingEarned);
+            if (result.StandingEarned > 0 && FactionStandingPolicy.IsKnownFaction(merchantId))
+                FactionStandingPolicy.Adjust(updated, merchantId, result.StandingEarned);
             updated.Hideout.RawEssence = (int)Math.Min(int.MaxValue, (long)updated.Hideout.RawEssence + result.RawEssenceEarned);
             if (contract.BonusItemAmount > 0 && !string.IsNullOrEmpty(contract.BonusItemTypeId))
             {

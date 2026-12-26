@@ -32,9 +32,9 @@
     { "typeId": "fabric", "displayName": "Fabric", "category": "material", "baseBuyPrice": 360, "baseSellPrice": 185, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
     { "typeId": "nail", "displayName": "Nails", "category": "material", "baseBuyPrice": 10, "baseSellPrice": 4, "ignoreDurabilityInValue": true, "maxStack": 50, "sellable": true },
     { "typeId": "wood", "displayName": "Wood", "category": "material", "baseBuyPrice": 16, "baseSellPrice": 7, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
-    { "typeId": "woodLog", "displayName": "Wood Log", "category": "material", "baseBuyPrice": 56, "baseSellPrice": 16, "ignoreDurabilityInValue": true, "maxStack": 2, "sellable": true },
+    { "typeId": "woodLog", "displayName": "Wood Log", "category": "material", "baseBuyPrice": 60, "baseSellPrice": 16, "ignoreDurabilityInValue": true, "maxStack": 2, "sellable": true },
     { "typeId": "tape", "displayName": "Electrical Tape", "category": "material", "baseBuyPrice": 85, "baseSellPrice": 40, "ignoreDurabilityInValue": true, "maxStack": 3, "sellable": true },
-    { "typeId": "wire", "displayName": "Wire", "category": "material", "baseBuyPrice": 34, "baseSellPrice": 15, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
+    { "typeId": "wire", "displayName": "Wire", "category": "material", "baseBuyPrice": 36, "baseSellPrice": 15, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
     { "typeId": "pipe_metal", "displayName": "Metal Pipe", "category": "material", "baseBuyPrice": 110, "baseSellPrice": 52, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
 
     { "typeId": "firecraft_handgunFrame", "displayName": "Handgun Frame", "category": "valuable", "baseBuyPrice": 620, "baseSellPrice": 320, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
@@ -56,7 +56,7 @@
     { "typeId": "gasoline", "displayName": "Gasoline", "category": "utility", "baseBuyPrice": 110, "baseSellPrice": 52, "ignoreDurabilityInValue": false, "nominalDurability": 200.0, "maxStack": 1, "sellable": true },
     { "typeId": "lockpick", "displayName": "Lockpick", "category": "utility", "baseBuyPrice": 75, "baseSellPrice": 34, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
     { "typeId": "molotov", "displayName": "Molotov Cocktail", "category": "utility", "baseBuyPrice": 140, "baseSellPrice": 64, "ignoreDurabilityInValue": true, "maxStack": 3, "sellable": true },
-    { "typeId": "bottle", "displayName": "Empty Bottle", "category": "utility", "baseBuyPrice": 14, "baseSellPrice": 6, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+    { "typeId": "bottle", "displayName": "Empty Bottle", "category": "utility", "baseBuyPrice": 16, "baseSellPrice": 6, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
     { "typeId": "matchstick", "displayName": "Matchstick", "category": "utility", "baseBuyPrice": 6, "baseSellPrice": 2, "ignoreDurabilityInValue": true, "maxStack": 50, "sellable": true },
     { "typeId": "stone", "displayName": "Stone", "category": "utility", "baseBuyPrice": 8, "baseSellPrice": 3, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
 
@@ -66,7 +66,7 @@
     { "typeId": "key_radioTower_01", "displayName": "Swamp Pass", "category": "key", "baseBuyPrice": 950, "baseSellPrice": 220, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
     { "typeId": "key_doctorHideout", "displayName": "Drowned Vault Key", "category": "key", "baseBuyPrice": 3600, "baseSellPrice": 850, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
 
-    { "typeId": "junk", "displayName": "Scrap Metal", "category": "material", "baseBuyPrice": 26, "baseSellPrice": 11, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
+    { "typeId": "junk", "displayName": "Scrap Metal", "category": "material", "baseBuyPrice": 28, "baseSellPrice": 11, "ignoreDurabilityInValue": true, "maxStack": 5, "sellable": true },
     { "typeId": "beartrap", "displayName": "Bear Trap", "category": "utility", "baseBuyPrice": 115, "baseSellPrice": 52, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
     { "typeId": "chainTrap", "displayName": "Chain Trap", "category": "utility", "baseBuyPrice": 90, "baseSellPrice": 40, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
     { "typeId": "brokenGlass", "displayName": "Broken Glass", "category": "utility", "baseBuyPrice": 28, "baseSellPrice": 12, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },

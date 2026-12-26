@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Hideout;
+using DarkwoodExtraction.Plugin.Raid;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 using UnityEngine.UI;
@@ -26,6 +29,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float SiegeHeight = 134f;
         private const int SiegeFinalSeconds = 20;
         private const int SiegeLowFuel = 15;
+        private const int MaxFactionTags = 6;
+        private const float FactionTagHoverPixels = 95f;
+        private const float FactionTagHoverWorldRange = 650f;
+        private const float FactionTagProximityRange = 340f;
+        private const float FactionTagHeightOffset = 28f;
+        private const int WallLayerMask = 1 << 15;
         private const string InterceptTitle = "RADIO SIGNAL";
         private const string DaylightTitle = "NIGHTFALL";
         private const string DuskTitle = "DUSK";
@@ -43,6 +52,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
             internal int Row;
             internal int LastMetres = -1;
             internal string LastName;
+        }
+
+        private sealed class FactionTag
+        {
+            internal GameObject Root;
+            internal RectTransform Rect;
+            internal Image Accent;
+            internal Text Label;
         }
 
         private readonly GameObject _root;
@@ -83,6 +100,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Text _toastText;
         private readonly GameObject _prompt;
         private readonly Text _promptText;
+        private readonly RectTransform _tagLayer;
+        private readonly FactionTag[] _factionTags = new FactionTag[MaxFactionTags];
 
         private readonly GameObject _siege;
         private readonly Text _siegeHeader;
@@ -100,6 +119,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private bool _siegeRequested;
         private int _siegeSecond = -1;
         private SiegeKind _siegeKind;
+        private string _siegeAttackerFactionId = string.Empty;
         private int _siegeTier = -1;
         private int _siegeWaveIndex = -1;
         private int _siegeWaveTotal = -1;
@@ -291,6 +311,27 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.Stretch(_promptText.rectTransform, 12f, 2f, 12f, 2f);
             SovietUiStyle.FitText(_promptText, 10);
 
+            _tagLayer = SovietUiStyle.NewRect("FactionTags", parent);
+            SovietUiStyle.Stretch(_tagLayer, 0f, 0f, 0f, 0f);
+            for (int i = 0; i < _factionTags.Length; i++)
+            {
+                var pill = CreateCard("FactionTag" + i, _tagLayer, SovietUiStyle.SurfaceDeep, 0.82f);
+                SovietUiStyle.CreateFrame("Outer", pill.transform, SovietUiStyle.BorderDim);
+                var accent = SovietUiStyle.CreateDivider(pill.transform, 0f, 0f, 2f, 22f, SovietUiStyle.Bone);
+                var label = CreateLabel("Label", pill.transform, string.Empty, 11, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
+                label.horizontalOverflow = HorizontalWrapMode.Overflow;
+                SovietUiStyle.Stretch(label.rectTransform, 8f, 2f, 6f, 2f);
+                pill.rectTransform.sizeDelta = new Vector2(150f, 22f);
+                pill.gameObject.SetActive(false);
+                _factionTags[i] = new FactionTag
+                {
+                    Root = pill.gameObject,
+                    Rect = pill.rectTransform,
+                    Accent = accent,
+                    Label = label
+                };
+            }
+
             _root.SetActive(false);
             _prompt.SetActive(false);
         }
@@ -406,11 +447,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             _siegeRequested = true;
 
-            if (snapshot.Kind != _siegeKind || snapshot.ThreatTier != _siegeTier)
+            string attackerId = snapshot.AttackerFactionId ?? string.Empty;
+            if (snapshot.Kind != _siegeKind || snapshot.ThreatTier != _siegeTier || attackerId != _siegeAttackerFactionId)
             {
                 _siegeKind = snapshot.Kind;
                 _siegeTier = snapshot.ThreatTier;
-                _siegeHeader.text = SiegeText.Kind(_siegeKind) + "  \u2022  TIER " + _siegeTier;
+                _siegeAttackerFactionId = attackerId;
+                _siegeHeader.text = SiegeText.Kind(_siegeKind, _siegeAttackerFactionId) + "  \u2022  TIER " + _siegeTier;
             }
 
             int second = Mathf.Max(0, Mathf.CeilToInt(snapshot.RemainingSeconds));
@@ -476,6 +519,77 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (showPrompt && !ReferenceEquals(_promptText.text, _promptValue))
                 _promptText.text = _promptValue;
             SetActive(_prompt, showPrompt);
+            UpdateFactionTags(blocked);
+        }
+
+        private void UpdateFactionTags(bool blocked)
+        {
+            int used = 0;
+            if (!blocked && (_requested || _siegeRequested))
+            {
+                Camera cam = Camera.main;
+                if (cam == null && CamMain.Instance != null)
+                    cam = CamMain.Instance.GetComponent<Camera>();
+                Player player = Player.Instance;
+                if (cam != null && player != null)
+                {
+                    Vector3 playerPos = player.transform.position;
+                    Vector2 mouse = Input.mousePosition;
+                    EncounterDirector encounters = PluginServices.Encounters as EncounterDirector;
+                    IReadOnlyList<Character> chars = _siegeRequested
+                        ? (PluginServices.SiegeDirector as HideoutSiegeDirector)?.GetActiveHostileCharacters()
+                        : encounters?.GetTrackedFactionCharacters();
+                    if (chars != null)
+                    {
+                        for (int i = 0; i < chars.Count && used < _factionTags.Length; i++)
+                        {
+                            Character ch = chars[i];
+                            if (ch == null || !ch.alive || ch.dying || !ch.gameObject.activeInHierarchy)
+                                continue;
+                            RaidEncounterIdentity id = ch.GetComponent<RaidEncounterIdentity>();
+                            if (id == null || string.IsNullOrEmpty(id.FactionId))
+                                continue;
+                            var descriptor = FactionStandingPolicy.Find(id.FactionId);
+                            if (descriptor == null)
+                                continue;
+                            Vector3 worldPos = ch.transform.position;
+                            float dist = RaidWorldUtil.FlatDistance(playerPos, worldPos);
+                            if (dist > FactionTagHoverWorldRange)
+                                continue;
+                            Vector3 screen = cam.WorldToScreenPoint(worldPos + Vector3.forward * FactionTagHeightOffset);
+                            if (screen.z <= 0f)
+                                continue;
+                            bool hovered = Vector2.Distance(new Vector2(screen.x, screen.y), mouse) <= FactionTagHoverPixels;
+                            if (!hovered && dist > FactionTagProximityRange)
+                                continue;
+                            if (Physics.Linecast(playerPos, worldPos, WallLayerMask))
+                                continue;
+                            Vector2 local;
+                            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_tagLayer, new Vector2(screen.x, screen.y), null, out local))
+                                continue;
+
+                            FactionStance stance = _siegeRequested
+                                ? FactionStance.Hostile
+                                : (encounters != null ? encounters.GetLiveStance(descriptor.FactionId) : FactionStance.Neutral);
+                            string labelText = descriptor.ShortName + " \u00b7 " + FactionStandingPolicy.FormatStanceLabel(stance);
+                            FactionTag tag = _factionTags[used++];
+                            SetActive(tag.Root, true);
+                            tag.Accent.color = FactionCombatAdapter.GetFactionAccentColor(descriptor.FactionId);
+                            tag.Label.color = stance == FactionStance.Hostile ? SovietUiStyle.BloodBright
+                                : stance == FactionStance.Friendly ? SovietUiStyle.MossBright : SovietUiStyle.Bone;
+                            if (tag.Label.text != labelText)
+                            {
+                                tag.Label.text = labelText;
+                                tag.Rect.sizeDelta = new Vector2(Mathf.Max(110f, tag.Label.preferredWidth + 20f), 22f);
+                            }
+                            tag.Rect.anchoredPosition = local;
+                        }
+                    }
+                }
+            }
+
+            for (int i = used; i < _factionTags.Length; i++)
+                SetActive(_factionTags[i].Root, false);
         }
 
         private void UpdateClockAndKills(RaidHudSnapshot snapshot)

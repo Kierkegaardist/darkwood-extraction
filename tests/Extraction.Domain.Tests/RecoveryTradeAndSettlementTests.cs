@@ -595,6 +595,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.DoesNotContain(Core(profile).GetVisibleOffers(), o => o.TypeId == "axe");
             Assert.False(Core(profile).BuyOffer("axe", 1).Success);
             profile.Standing = 3;
+            profile.FactionStanding["wolfman"] = 3;
             Assert.Contains(Core(profile).GetVisibleOffers(), o => o.TypeId == "axe");
             Assert.True(Core(profile).BuyOffer("axe", 1).Success);
         }

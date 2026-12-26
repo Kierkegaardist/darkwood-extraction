@@ -993,6 +993,8 @@ namespace DarkwoodExtraction.Persistence
                     hideoutError = FindInsuranceError(changed);
                 if (hideoutError.Length == 0)
                     hideoutError = FindEntryKeyError(changed);
+                if (hideoutError.Length == 0)
+                    hideoutError = FindFactionStateError(changed);
                 if (hideoutError.Length > 0)
                     throw new InvalidOperationException($"The change would make the campaign invalid: {hideoutError}.");
                 updated.LoadoutPresets = CampaignProfile.NormalizeLoadoutPresets(updated.LoadoutPresets);
@@ -1329,6 +1331,8 @@ namespace DarkwoodExtraction.Persistence
                         ResetMilestone5(profile);
                     else
                         profile.LoadoutPresets = CampaignProfile.NormalizeLoadoutPresets(profile.LoadoutPresets);
+                    if (profile.MinimumReaderMilestone < CampaignProfile.TargetMilestone6ReaderMilestone)
+                        UpgradeMilestone6(profile);
                 }
             }
             return error.Length == 0;
@@ -1341,6 +1345,12 @@ namespace DarkwoodExtraction.Persistence
             profile.Questlines = new List<MerchantQuestProgress>();
             profile.InsuranceDeliveries = new List<InsuranceDelivery>();
             profile.ConditionEpoch = 0;
+        }
+
+        /// <summary>Seeds per-faction standing for pre-430 saves from the legacy global standing value.</summary>
+        private static void UpgradeMilestone6(CampaignProfile profile)
+        {
+            FactionStandingPolicy.EnsureInitialized(profile, Math.Max(0, profile.Standing));
         }
 
         /// <summary>
@@ -1405,7 +1415,78 @@ namespace DarkwoodExtraction.Persistence
             if (raw["ConditionEpoch"]?.Type != JTokenType.Integer)
                 return "condition epoch is missing";
             var error = FindEntryKeyError((raw["ActiveRun"] as JObject)?["EntryKeyEscrow"], profile);
-            return error.Length > 0 ? error : FindInsuranceError(raw["InsuranceDeliveries"], (raw["ActiveRun"] as JObject)?["Insurance"], profile);
+            if (error.Length == 0)
+                error = FindInsuranceError(raw["InsuranceDeliveries"], (raw["ActiveRun"] as JObject)?["Insurance"], profile);
+            return error.Length > 0 || profile.MinimumReaderMilestone < CampaignProfile.TargetMilestone6ReaderMilestone
+                ? error
+                : FindMilestone6Error(raw, profile);
+        }
+
+        private static string FindMilestone6Error(JObject raw, CampaignProfile profile)
+        {
+            var error = FindFactionStandingError(raw["FactionStanding"]);
+            if (error.Length > 0)
+                return error;
+            return FindAttackerFactionError(
+                (raw["Hideout"] as JObject)?["PendingSiege"], raw["ActiveSiege"], profile);
+        }
+
+        private static string FindFactionStateError(CampaignProfile profile)
+        {
+            var standings = profile.FactionStanding == null
+                ? null
+                : JObject.Parse(JsonConvert.SerializeObject(profile.FactionStanding, Json));
+            var error = FindFactionStandingError(standings);
+            if (error.Length > 0)
+                return error;
+            var pending = profile.Hideout?.PendingSiege == null
+                ? null
+                : JObject.Parse(JsonConvert.SerializeObject(profile.Hideout.PendingSiege, Json));
+            var active = profile.ActiveSiege == null
+                ? null
+                : JObject.Parse(JsonConvert.SerializeObject(profile.ActiveSiege, Json));
+            return FindAttackerFactionError(pending, active, profile);
+        }
+
+        private static string FindFactionStandingError(JToken token)
+        {
+            if (!(token is JObject standings))
+                return "faction standing is missing";
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var prop in standings.Properties())
+            {
+                if (!FactionStandingPolicy.IsKnownFaction(prop.Name))
+                    return $"unknown faction '{prop.Name}'";
+                if (!seen.Add(prop.Name))
+                    return $"faction '{prop.Name}' is listed twice";
+                if (!IsInteger(prop.Value, FactionStandingPolicy.MinStanding, out var value)
+                    || value > FactionStandingPolicy.MaxStanding)
+                    return $"faction '{prop.Name}' has invalid standing";
+            }
+            return string.Empty;
+        }
+
+        private static string FindAttackerFactionError(JToken pendingToken, JToken activeToken, CampaignProfile profile)
+        {
+            var pendingErr = CheckAttackerToken(pendingToken, "pending siege", profile.Hideout?.PendingSiege?.AttackerFactionId);
+            if (pendingErr.Length > 0)
+                return pendingErr;
+            return CheckAttackerToken(activeToken, "active siege", profile.ActiveSiege?.AttackerFactionId);
+
+            string CheckAttackerToken(JToken token, string label, string modelValue)
+            {
+                if (token is JObject obj && obj["AttackerFactionId"] != null && obj["AttackerFactionId"].Type != JTokenType.Null)
+                {
+                    if (obj["AttackerFactionId"].Type != JTokenType.String)
+                        return $"{label} has an invalid attacker faction";
+                    var rawId = (string)obj["AttackerFactionId"];
+                    if (!string.IsNullOrEmpty(rawId) && !FactionStandingPolicy.IsKnownFaction(rawId))
+                        return $"{label} references unknown attacker faction '{rawId}'";
+                }
+                if (!string.IsNullOrEmpty(modelValue) && !FactionStandingPolicy.IsKnownFaction(modelValue))
+                    return $"{label} references unknown attacker faction '{modelValue}'";
+                return string.Empty;
+            }
         }
 
         /// <summary>The same check for a profile about to be written.</summary>
@@ -1764,7 +1845,7 @@ namespace DarkwoodExtraction.Persistence
                 Place(home.Stash, spec);
 
             var now = DateTime.UtcNow;
-            return new CampaignProfile
+            var starter = new CampaignProfile
             {
                 CampaignRevision = 1,
                 Credits = balance.StarterCredits,
@@ -1774,6 +1855,8 @@ namespace DarkwoodExtraction.Persistence
                 CreatedUtc = now,
                 UpdatedUtc = now
             };
+            FactionStandingPolicy.EnsureInitialized(starter, 0);
+            return starter;
 
             void Place(SerializedInventory target, Domain.Economy.StarterItemSpec spec)
             {
@@ -1935,6 +2018,7 @@ namespace DarkwoodExtraction.Persistence
                     SiegeId = Guid.NewGuid().ToString("N"),
                     Kind = pending.Kind,
                     Seed = pending.Seed,
+                    AttackerFactionId = pending.AttackerFactionId ?? string.Empty,
                     ThreatTier = pending.ThreatTier,
                     Status = SiegeLedgerStatus.Prepared,
                     DeployedLoadout = home.ToLoadout(),

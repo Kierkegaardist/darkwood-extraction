@@ -5,6 +5,8 @@ using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Raid;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -218,12 +220,32 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _title.text = MerchantName(merchant) + (string.IsNullOrEmpty(role) ? string.Empty : " \u2014 " + role.ToUpperInvariant());
             _portrait.ShowPortrait(MerchantPortraitPath(merchant));
             _greeting.text = merchant != null && !string.IsNullOrEmpty(merchant.Greeting) ? "\"" + merchant.Greeting + "\"" : string.Empty;
-            _specialty.text = merchant != null ? "PAYS " + BonusTag(merchant) + ": " + Specialties(merchant) : string.Empty;
+
+            var faction = merchant != null ? FactionStandingPolicy.Find(merchant.MerchantId) : null;
+            int factionStanding = faction != null ? FactionStandingPolicy.GetStanding(profile, faction.FactionId) : profile.Standing;
+            FactionStance stance = FactionStandingPolicy.GetStance(factionStanding);
+            bool friendly = faction != null && stance == FactionStance.Friendly;
+            _specialty.text = merchant != null
+                ? "PAYS " + BonusTag(merchant) + ": " + Specialties(merchant) + (friendly ? "  \u2022  -10% FRIENDLY BUY" : string.Empty)
+                : string.Empty;
 
             var next = RadioLevel(profile) >= 1 ? PluginServices.MerchantRotation?.GetNextMerchant(profile) : null;
             _next.text = next != null ? "NEXT: " + MerchantName(next) : string.Empty;
             _credits.text = "CREDITS " + profile.Credits;
-            _standing.text = "STANDING " + profile.Standing;
+            _standing.text = faction != null
+                ? faction.ShortName + "  " + SovietUiStyle.Signed(factionStanding) + " (" + FactionStandingPolicy.FormatStanceLabel(stance) + ")"
+                : "STANDING " + profile.Standing;
+            _standing.color = StanceColor(stance);
+        }
+
+        private static Color StanceColor(FactionStance stance)
+        {
+            switch (stance)
+            {
+                case FactionStance.Friendly: return SovietUiStyle.MossBright;
+                case FactionStance.Hostile: return SovietUiStyle.BloodBright;
+                default: return SovietUiStyle.Bone;
+            }
         }
 
         private void SetTab(Tab tab)
@@ -367,7 +389,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return "UNKNOWN";
             string text = definition.RewardCredits + " CR";
             if (definition.RewardStanding != 0)
-                text += "   " + SovietUiStyle.Signed(definition.RewardStanding) + " STANDING";
+            {
+                var faction = FactionStandingPolicy.Find(definition.IssuerMerchantId);
+                text += "   " + SovietUiStyle.Signed(definition.RewardStanding) + " " + (faction != null ? faction.ShortName + " REP" : "STANDING");
+            }
             if (!string.IsNullOrEmpty(definition.BonusItemTypeId) && definition.BonusItemAmount > 0)
                 text += "   " + definition.BonusItemAmount + "x " + ItemText.Name(definition.BonusItemTypeId).ToUpperInvariant();
             return text;
@@ -643,7 +668,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             bool pending = hideout.PendingSiege != null;
             var row = SovietUiStyle.CreateRow(_rows, 68f, pending ? SovietUiStyle.Alpha(SovietUiStyle.Blood, 0.45f) : SovietUiStyle.RowTint);
             string note = pending
-                ? SiegeText.Kind(hideout.PendingSiege.Kind) + " TIER " + hideout.PendingSiege.ThreatTier + " INCOMING"
+                ? SiegeText.Kind(hideout.PendingSiege.Kind, hideout.PendingSiege.AttackerFactionId) + " TIER " + hideout.PendingSiege.ThreatTier + " INCOMING"
                 : SiegeText.HeatNote(hideout);
             AddText(row, "HIDEOUT DEFENSE" + (note.Length > 0 ? " \u2014 " + note : string.Empty), 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 900f, 22f);
             AddText(row, "HEAT: " + SiegeText.Heat(hideout) + "/" + SiegeText.MaxHeat, 13, SiegeText.HeatColor(hideout), FontStyle.Bold, 14f, 36f, 180f, 22f);
@@ -801,8 +826,19 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 bool visiting = active != null && string.Equals(active.MerchantId, merchantId, StringComparison.OrdinalIgnoreCase);
 
                 var row = SovietUiStyle.CreateRow(_rows, 114f, SovietUiStyle.RowTint);
+                var faction = FactionStandingPolicy.Find(merchantId);
+                string factionLine = string.Empty;
+                Color factionColor = SovietUiStyle.Ash;
+                if (faction != null)
+                {
+                    int rep = FactionStandingPolicy.GetStanding(profile, faction.FactionId);
+                    FactionStance stance = FactionStandingPolicy.GetStance(rep);
+                    string homeName = PluginServices.Catalog?.FindRaid(faction.HomeSectorId)?.DisplayName ?? faction.HomeSectorId.ToUpperInvariant();
+                    factionLine = "  \u2022  " + faction.ShortName + " (" + homeName + "): " + SovietUiStyle.Signed(rep) + " " + FactionStandingPolicy.FormatStanceLabel(stance);
+                    factionColor = StanceColor(stance);
+                }
                 AddText(row, name + " \u2014 " + merchant.RoleTag, 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 10f, 880f, 24f);
-                AddText(row, "PAYS " + BonusTag(merchant) + ": " + Specialties(merchant), 13, SovietUiStyle.MossBright, FontStyle.Bold, 14f, 38f, 880f, 22f);
+                AddText(row, "PAYS " + BonusTag(merchant) + ": " + Specialties(merchant) + factionLine, 13, faction != null ? factionColor : SovietUiStyle.MossBright, FontStyle.Bold, 14f, 38f, 880f, 22f);
                 AddText(row, "\"" + merchant.Greeting + "\"", 12, SovietUiStyle.Ash, FontStyle.Italic, 14f, 64f, 880f, 38f);
                 string refusal = null;
                 if (!visiting)

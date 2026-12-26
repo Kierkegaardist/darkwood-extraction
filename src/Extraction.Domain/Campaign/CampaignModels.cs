@@ -49,6 +49,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public SiegeKind Kind { get; set; }
         public int ThreatTier { get; set; } = 1;
         public int Seed { get; set; }
+        public string AttackerFactionId { get; set; } = string.Empty;
         public DateTime TriggeredUtc { get; set; } = DateTime.UtcNow;
 
         public PendingSiegeRecord Clone()
@@ -58,6 +59,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 Kind = Kind,
                 ThreatTier = ThreatTier,
                 Seed = Seed,
+                AttackerFactionId = AttackerFactionId ?? string.Empty,
                 TriggeredUtc = TriggeredUtc
             };
         }
@@ -191,6 +193,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public string SiegeId { get; set; } = string.Empty;
         public SiegeKind Kind { get; set; }
         public int Seed { get; set; }
+        public string AttackerFactionId { get; set; } = string.Empty;
         public int ThreatTier { get; set; } = 1;
         public SiegeLedgerStatus Status { get; set; } = SiegeLedgerStatus.Prepared;
         public LoadoutSnapshot DeployedLoadout { get; set; } = new LoadoutSnapshot();
@@ -220,6 +223,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 SiegeId = SiegeId ?? string.Empty,
                 Kind = Kind,
                 Seed = Seed,
+                AttackerFactionId = AttackerFactionId ?? string.Empty,
                 ThreatTier = ThreatTier,
                 Status = Status,
                 DeployedLoadout = DeployedLoadout?.Clone() ?? new LoadoutSnapshot(),
@@ -279,6 +283,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int HeatAfter { get; set; }
         public int LostKitValue { get; set; }
         public int EnemiesDefeated { get; set; }
+        public string AttackerFactionId { get; set; } = string.Empty;
         public string FailureReason { get; set; } = string.Empty;
         public string BonusNotes { get; set; } = string.Empty;
         public DateTime CompletedUtc { get; set; } = DateTime.UtcNow;
@@ -299,6 +304,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 HeatAfter = HeatAfter,
                 LostKitValue = LostKitValue,
                 EnemiesDefeated = EnemiesDefeated,
+                AttackerFactionId = AttackerFactionId ?? string.Empty,
                 FailureReason = FailureReason ?? string.Empty,
                 BonusNotes = BonusNotes ?? string.Empty,
                 CompletedUtc = CompletedUtc
@@ -342,6 +348,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<string> ContractUpdates { get; set; } = new List<string>();
         public List<string> QuestUpdates { get; set; } = new List<string>();
         public string BonusNotes { get; set; } = string.Empty;
+        public string AttackerFactionId { get; set; } = string.Empty;
         public string Notes { get; set; } = string.Empty;
     }
 
@@ -473,6 +480,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int FieldCachesLooted { get; set; }
         public int TransmissionsLooted { get; set; }
         public Dictionary<string, int> KillsByCategory { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, int> FactionKills { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         public CapturedRaidFacts Clone()
         {
@@ -491,7 +499,8 @@ namespace DarkwoodExtraction.Domain.Campaign
                 VaultIdsUnlocked = new List<string>(),
                 FieldCachesLooted = FieldCachesLooted,
                 TransmissionsLooted = TransmissionsLooted,
-                KillsByCategory = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                KillsByCategory = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
+                FactionKills = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             };
             if (VaultIdsUnlocked != null)
             {
@@ -507,6 +516,14 @@ namespace DarkwoodExtraction.Domain.Campaign
                 {
                     if (!string.IsNullOrEmpty(kv.Key))
                         copy.KillsByCategory[kv.Key] = kv.Value;
+                }
+            }
+            if (FactionKills != null)
+            {
+                foreach (var kv in FactionKills)
+                {
+                    if (!string.IsNullOrEmpty(kv.Key))
+                        copy.FactionKills[kv.Key] = kv.Value;
                 }
             }
             return copy;
@@ -742,6 +759,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public string InsuranceStatus { get; set; } = string.Empty;
         public string ConditionId { get; set; } = string.Empty;
         public int CreditsDelta { get; set; }
+        public Dictionary<string, int> FactionStandingDeltas { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         public DateTime CompletedUtc { get; set; } = DateTime.UtcNow;
 
         public CompletedRunRecord Clone()
@@ -780,6 +798,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 InsuranceStatus = InsuranceStatus ?? string.Empty,
                 ConditionId = ConditionId ?? string.Empty,
                 CreditsDelta = CreditsDelta,
+                FactionStandingDeltas = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
                 CompletedUtc = CompletedUtc
             };
             if (VaultIdsUnlocked != null)
@@ -788,6 +807,14 @@ namespace DarkwoodExtraction.Domain.Campaign
                 {
                     if (!string.IsNullOrEmpty(id))
                         copy.VaultIdsUnlocked.Add(id);
+                }
+            }
+            if (FactionStandingDeltas != null)
+            {
+                foreach (var kv in FactionStandingDeltas)
+                {
+                    if (!string.IsNullOrEmpty(kv.Key))
+                        copy.FactionStandingDeltas[kv.Key] = kv.Value;
                 }
             }
             return copy;
@@ -852,6 +879,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public string ConditionId { get; set; } = string.Empty;
         public string ConditionDisplayName { get; set; } = string.Empty;
         public int CreditsDelta { get; set; }
+        public Dictionary<string, int> FactionStandingDeltas { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         public List<SummaryItemLine> SecuredItems { get; set; } = new List<SummaryItemLine>();
         public string NextMerchantName { get; set; } = string.Empty;
         public List<string> ContractUpdates { get; set; } = new List<string>();
@@ -877,9 +905,10 @@ namespace DarkwoodExtraction.Domain.Campaign
         public const int CurrentSchemaVersion = 4;
         public const int TargetMilestone3SchemaVersion = 3;
         public const int TargetMilestone4SchemaVersion = 4;
-        public const int CurrentReaderMilestone = 420;
+        public const int CurrentReaderMilestone = 430;
         public const int TargetMilestone4BReaderMilestone = 410;
         public const int TargetMilestone5ReaderMilestone = 420;
+        public const int TargetMilestone6ReaderMilestone = 430;
         public const int LoadoutPresetSlots = 3;
 
         public int SchemaVersion { get; set; } = CurrentSchemaVersion;
@@ -887,6 +916,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public long CampaignRevision { get; set; }
         public int Credits { get; set; }
         public int Standing { get; set; }
+        public Dictionary<string, int> FactionStanding { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         public HomeInventorySnapshot HomeInventory { get; set; } = new HomeInventorySnapshot();
         public SerializedInventory SecurePouch { get; set; } = SerializedInventory.Empty(1);
         public List<string> UnlockedFlags { get; set; } = new List<string>();
@@ -921,6 +951,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 CampaignRevision = CampaignRevision,
                 Credits = Credits,
                 Standing = Standing,
+                FactionStanding = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
                 HomeInventory = HomeInventory?.Clone() ?? new HomeInventorySnapshot(),
                 SecurePouch = SecurePouch?.Clone() ?? SerializedInventory.Empty(1),
                 UnlockedFlags = new List<string>(),
@@ -952,6 +983,15 @@ namespace DarkwoodExtraction.Domain.Campaign
                 {
                     if (!string.IsNullOrEmpty(flag))
                         copy.UnlockedFlags.Add(flag);
+                }
+            }
+
+            if (FactionStanding != null)
+            {
+                foreach (var kv in FactionStanding)
+                {
+                    if (!string.IsNullOrEmpty(kv.Key))
+                        copy.FactionStanding[kv.Key] = kv.Value;
                 }
             }
 

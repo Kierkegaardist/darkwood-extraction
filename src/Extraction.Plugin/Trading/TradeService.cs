@@ -38,7 +38,7 @@ namespace DarkwoodExtraction.Plugin.Trading
         public int GetSellPriceForMerchant(SerializedItem item, MerchantProfileConfig merchant)
             => EconomyCalculator.GetSellPriceForMerchant(item, merchant, _catalog);
 
-        public int GetBuyPrice(TraderOfferEntry offer) => EconomyCalculator.GetBuyPrice(offer, _catalog);
+        public int GetBuyPrice(TraderOfferEntry offer) => _core.GetBuyPrice(offer);
 
         public TradeResult BuyOffer(string typeId, int quantity) => Trade(() => _core.BuyOffer(typeId, quantity));
 

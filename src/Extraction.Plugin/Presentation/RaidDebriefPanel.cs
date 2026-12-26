@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Inventory;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 using UnityEngine.UI;
@@ -185,6 +186,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 : refunded ? "NO LOSSES"
                 : "LOST VALUE: " + summary.LostKitValue + " CR";
             totals += "     STANDING: " + SovietUiStyle.Signed(summary.StandingDelta);
+            string factionRep = FormatFactionDeltas(summary.FactionStandingDeltas);
+            if (factionRep.Length > 0)
+                totals += "\nFACTION REP: " + factionRep;
             if (!string.IsNullOrEmpty(summary.EntryKeyConsumedName))
                 totals += (summary.EntryKeyRefunded ? "\nENTRY KEY REFUNDED: " : "\nENTRY KEY USED: ") + summary.EntryKeyConsumedName.ToUpperInvariant();
             if (summary.InsuranceFeePaid > 0 || !string.IsNullOrEmpty(summary.InsuranceStatus))
@@ -217,7 +221,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             bool refunded = summary.Outcome == SiegeOutcomeKind.Refunded;
             SovietUiStyle.SetStamp(_stamp, SiegeText.Outcome(summary.Outcome),
                 victory ? SovietUiStyle.MossBright : refunded ? SovietUiStyle.Ember : SovietUiStyle.BloodBright);
-            _facts.text = "ATTACK: " + SiegeText.Kind(summary.Kind) + "\nTHREAT: TIER " + summary.ThreatTier
+            _facts.text = "ATTACK: " + SiegeText.Kind(summary.Kind, summary.AttackerFactionId) + "\nTHREAT: TIER " + summary.ThreatTier
                 + "\nSURVIVED: " + SovietUiStyle.Clock(summary.SurvivalSeconds) + "\nFUEL BURNED: " + summary.FuelConsumed;
             _combat.text = "KILLS: " + summary.EnemiesDefeated;
             _hvtBadge.SetActive(false);
@@ -425,6 +429,34 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.Stretch(name.rectTransform, nameLeft, 0f, 136f, 0f);
             var value = SovietUiStyle.CreateText("Value", row, right, 13, right == "ISSUED" ? SovietUiStyle.Ash : SovietUiStyle.Ember, TextAnchor.MiddleRight, FontStyle.Bold);
             SovietUiStyle.Anchor(value.rectTransform, new Vector2(1f, 0.5f), new Vector2(-10f, 0f), new Vector2(124f, 38f));
+        }
+
+        private static string FormatFactionDeltas(Dictionary<string, int> deltas)
+        {
+            if (deltas == null || deltas.Count == 0)
+                return string.Empty;
+            var parts = new List<string>();
+            for (int i = 0; i < FactionStandingPolicy.All.Count; i++)
+            {
+                var descriptor = FactionStandingPolicy.All[i];
+                int delta = 0;
+                if (deltas.TryGetValue(descriptor.FactionId, out var direct))
+                    delta = direct;
+                else
+                {
+                    foreach (var kv in deltas)
+                    {
+                        if (string.Equals(kv.Key, descriptor.FactionId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            delta = kv.Value;
+                            break;
+                        }
+                    }
+                }
+                if (delta != 0)
+                    parts.Add(descriptor.ShortName + " " + SovietUiStyle.Signed(delta));
+            }
+            return string.Join("  \u2022  ", parts.ToArray());
         }
 
         private static string OutcomeText(RunOutcomeKind outcome)

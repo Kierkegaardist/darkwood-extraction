@@ -112,7 +112,7 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Theory]
-        [InlineData("junk", 26, 11, 5)]
+        [InlineData("junk", 28, 11, 5)]
         [InlineData("beartrap", 115, 52, 1)]
         [InlineData("chainTrap", 90, 40, 1)]
         [InlineData("brokenGlass", 28, 12, 1)]

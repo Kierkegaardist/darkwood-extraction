@@ -90,6 +90,7 @@ namespace DarkwoodExtraction.Domain.Raids
     {
         public bool Active { get; set; }
         public DarkwoodExtraction.Domain.Campaign.SiegeKind Kind { get; set; }
+        public string AttackerFactionId { get; set; } = string.Empty;
         public int ThreatTier { get; set; } = 1;
         public float RemainingSeconds { get; set; }
         public float TotalDurationSeconds { get; set; }
@@ -320,6 +321,8 @@ namespace DarkwoodExtraction.Domain.Raids
         public List<string> UnlockRequiredFlags { get; set; } = new List<string>();
         /// <summary>The key used up by deploying here. Empty means that none is needed.</summary>
         public string EntryKeyTypeId { get; set; } = string.Empty;
+        public string HomeFactionId { get; set; } = string.Empty;
+        public List<string> RivalFactionIds { get; set; } = new List<string>();
         public VaultDefinitionConfig Vault { get; set; } = new VaultDefinitionConfig();
         public KeyDropConfig KeyDrops { get; set; } = new KeyDropConfig();
         public string StandardLootTierId { get; set; } = "forest_standard";
@@ -361,6 +364,7 @@ namespace DarkwoodExtraction.Domain.Raids
         {
             var copy = (RaidDefinition)MemberwiseClone();
             copy.UnlockRequiredFlags = CloneList.Values(UnlockRequiredFlags);
+            copy.RivalFactionIds = CloneList.Values(RivalFactionIds);
             copy.Vault = Vault?.Clone();
             copy.KeyDrops = KeyDrops?.Clone();
             copy.SealedTransitionLocations = CloneList.Values(SealedTransitionLocations);

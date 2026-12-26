@@ -93,6 +93,8 @@ namespace DarkwoodExtraction.Domain.Services
 
             updated.Credits = (int)Math.Min(int.MaxValue, (long)updated.Credits + Math.Max(0, definition.RewardCredits));
             updated.Standing += Math.Max(0, definition.RewardStanding);
+            if (definition.RewardStanding > 0 && FactionStandingPolicy.IsKnownFaction(definition.IssuerMerchantId))
+                FactionStandingPolicy.Adjust(updated, definition.IssuerMerchantId, definition.RewardStanding);
             if (definition.BonusItemAmount > 0 && !string.IsNullOrEmpty(definition.BonusItemTypeId))
             {
                 var bonus = new SerializedItem { TypeId = definition.BonusItemTypeId, Amount = definition.BonusItemAmount };

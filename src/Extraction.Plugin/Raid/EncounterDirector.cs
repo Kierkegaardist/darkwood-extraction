@@ -94,13 +94,20 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             public Vector3 Center;
             public bool IsHuman;
+            public string SideId = string.Empty;
         }
 
         private readonly IRaidDropService _drops;
         private readonly IDiagnosticsService _diagnostics;
         private readonly List<Character> _owned = new List<Character>();
         private readonly List<Character> _awaitingCulling = new List<Character>();
+        private readonly List<Character> _trackedFactionCharacters = new List<Character>();
+        private readonly Dictionary<string, int> _initialFactionStanding = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _provokedFactions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<string> _visitingRivals = new List<string>();
         private readonly HashSet<string> _countedSpawns = new HashSet<string>(StringComparer.Ordinal);
+
+        private string _homeFactionId = string.Empty;
 
         private RaidDefinition _raid;
         private ISectorContainment _sector;
@@ -171,6 +178,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _sector = sector;
             _rng = new System.Random(worldSeed ^ SeedSalt);
             _hvtKeyRng = new System.Random(worldSeed ^ HvtKeySeedSalt);
+            InitFactionState(raid, worldSeed);
             CapturedFacts.SectorId = raid.SectorId ?? string.Empty;
             HvtPlaced = raid.HvtBoss == null || !raid.HvtBoss.Enabled;
 
@@ -253,6 +261,11 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             _owned.Clear();
             _awaitingCulling.Clear();
+            _trackedFactionCharacters.Clear();
+            _initialFactionStanding.Clear();
+            _provokedFactions.Clear();
+            _visitingRivals.Clear();
+            _homeFactionId = string.Empty;
             _countedSpawns.Clear();
             _drops?.Cleanup();
             RemoveHvtCamp();
@@ -295,6 +308,130 @@ namespace DarkwoodExtraction.Plugin.Raid
                 CapturedFacts.HvtDefeated = true;
                 CapturedFacts.HvtName = identity.HvtName;
             }
+
+            if (!string.IsNullOrEmpty(identity.FactionId))
+            {
+                var descriptor = FactionStandingPolicy.Find(identity.FactionId);
+                if (descriptor != null)
+                {
+                    CapturedFacts.FactionKills.TryGetValue(descriptor.FactionId, out var prev);
+                    CapturedFacts.FactionKills[descriptor.FactionId] = prev + 1;
+
+                    bool wasHostile = IsFactionHostile(descriptor.FactionId);
+                    ProvokeFaction(descriptor.FactionId, "MEMBER KILLED", null, 0f, false);
+                    var merchantName = PluginServices.Catalog?.FindMerchant(descriptor.MerchantId)?.DisplayName ?? descriptor.ShortName;
+                    string toast = wasHostile
+                        ? merchantName.ToUpperInvariant() + " STANDING -1 (" + descriptor.ShortName + " KILLED)"
+                        : descriptor.DisplayName + " HOSTILE \u2022 " + merchantName.ToUpperInvariant() + " STANDING -1";
+                    PluginServices.Coordinator?.NotifyContractToast(toast);
+                }
+            }
+        }
+
+        public bool IsFactionHostile(string factionId)
+        {
+            var descriptor = FactionStandingPolicy.Find(factionId);
+            if (descriptor == null)
+                return true;
+            return _provokedFactions.Contains(descriptor.FactionId) || GetInitialStanding(descriptor.FactionId) < 0;
+        }
+
+        public FactionStance GetLiveStance(string factionId)
+        {
+            var descriptor = FactionStandingPolicy.Find(factionId);
+            if (descriptor == null)
+                return FactionStance.Hostile;
+            return _provokedFactions.Contains(descriptor.FactionId)
+                ? FactionStance.Hostile
+                : FactionStandingPolicy.GetStance(GetInitialStanding(descriptor.FactionId));
+        }
+
+        public void RegisterFactionCharacter(Character character)
+        {
+            if (character != null && !_trackedFactionCharacters.Contains(character))
+                _trackedFactionCharacters.Add(character);
+        }
+
+        public IReadOnlyList<Character> GetTrackedFactionCharacters()
+        {
+            return _trackedFactionCharacters;
+        }
+
+        public void ProvokeFaction(string factionId, string reason, Vector3? alertOrigin = null, float alertRadius = 850f)
+        {
+            ProvokeFaction(factionId, reason, alertOrigin, alertRadius, true);
+        }
+
+        private void ProvokeFaction(string factionId, string reason, Vector3? alertOrigin, float alertRadius, bool showToast)
+        {
+            var descriptor = FactionStandingPolicy.Find(factionId);
+            if (descriptor == null)
+                return;
+            bool newlyProvoked = _provokedFactions.Add(descriptor.FactionId);
+            bool wasPeaceful = GetInitialStanding(descriptor.FactionId) >= 0;
+            Transform playerTransform = Player.Instance != null ? Player.Instance.transform : null;
+            for (int i = _trackedFactionCharacters.Count - 1; i >= 0; i--)
+            {
+                Character ch = _trackedFactionCharacters[i];
+                if (ch == null)
+                {
+                    _trackedFactionCharacters.RemoveAt(i);
+                    continue;
+                }
+                RaidEncounterIdentity id = ch.GetComponent<RaidEncounterIdentity>();
+                if (id == null || !string.Equals(id.FactionId, descriptor.FactionId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                bool shouldAlert = alertOrigin.HasValue && ch.gameObject.activeInHierarchy
+                    && RaidWorldUtil.FlatDistance(ch.transform.position, alertOrigin.Value) <= alertRadius;
+                FactionCombatAdapter.SetHostileToPlayer(ch, shouldAlert, playerTransform);
+            }
+            if (showToast && newlyProvoked && wasPeaceful)
+                PluginServices.Coordinator?.NotifyContractToast(descriptor.DisplayName + " ARE NOW HOSTILE (" + reason + ")");
+        }
+
+        private void InitFactionState(RaidDefinition raid, int worldSeed)
+        {
+            _initialFactionStanding.Clear();
+            _provokedFactions.Clear();
+            _visitingRivals.Clear();
+            _homeFactionId = FactionStandingPolicy.HomeFactionForSector(raid.SectorId, PluginServices.Catalog);
+
+            CampaignProfile profile = PluginServices.Coordinator?.CurrentProfile;
+            for (int i = 0; i < FactionStandingPolicy.All.Count; i++)
+            {
+                string id = FactionStandingPolicy.All[i].FactionId;
+                _initialFactionStanding[id] = FactionStandingPolicy.GetStanding(profile, id);
+            }
+
+            if (raid.RivalFactionIds != null)
+            {
+                foreach (string rival in raid.RivalFactionIds)
+                {
+                    var desc = FactionStandingPolicy.Find(rival);
+                    if (desc == null || string.Equals(desc.FactionId, _homeFactionId, StringComparison.OrdinalIgnoreCase)
+                        || _visitingRivals.Exists(r => string.Equals(r, desc.FactionId, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+                    _visitingRivals.Add(desc.FactionId);
+                }
+            }
+            if (_visitingRivals.Count > 1)
+                RaidWorldUtil.Shuffle(_visitingRivals, new System.Random(worldSeed ^ 0x5249564C));
+        }
+
+        private int GetInitialStanding(string factionId)
+        {
+            return _initialFactionStanding.TryGetValue(factionId, out var standing) ? standing : 0;
+        }
+
+        private string PickPatrolFaction(int scavIndex)
+        {
+            if (string.IsNullOrEmpty(_homeFactionId) || _visitingRivals.Count == 0)
+                return _homeFactionId;
+            if (scavIndex == 1)
+                return _visitingRivals[0];
+            if (scavIndex == 3)
+                return _visitingRivals.Count > 1 ? _visitingRivals[1] : _visitingRivals[0];
+            return _homeFactionId;
         }
 
         /// <summary>
@@ -433,7 +570,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             identity.HvtName = config.BossName ?? string.Empty;
 
             bool isHuman = RaidEncounterIdentity.IsHumanPrefab(config.BossPrefab);
-            sites.Add(new GroupSite { Center = post, IsHuman = isHuman });
+            sites.Add(new GroupSite { Center = post, IsHuman = isHuman, SideId = isHuman ? "army" : "mutant" });
             PublishIntel(config, area, areaPosition, spawn);
             HvtPlaced = true;
 
@@ -635,12 +772,13 @@ namespace DarkwoodExtraction.Plugin.Raid
                 }
 
                 bool isHuman = IsScavRole(config.Role);
+                string factionId = isHuman ? _homeFactionId : string.Empty;
                 int spawned = SpawnGroup(post, config.Prefabs, config.MinCount, config.MaxCount, config.GroupId,
-                    EncounterOrigin.PoiDefender, config.DropTierId, isHuman, config.RangedArmed, config.RangedArchetype);
+                    EncounterOrigin.PoiDefender, config.DropTierId, isHuman, config.RangedArmed, config.RangedArchetype, factionId);
                 if (spawned == 0)
                     continue;
 
-                sites.Add(new GroupSite { Center = post, IsHuman = isHuman });
+                sites.Add(new GroupSite { Center = post, IsHuman = isHuman, SideId = isHuman ? (string.IsNullOrEmpty(factionId) ? "army" : factionId) : "mutant" });
                 groups++;
                 defenders += spawned;
             }
@@ -686,24 +824,27 @@ namespace DarkwoodExtraction.Plugin.Raid
             int clashesPlanned = 0;
             int maxClashes = Math.Max(1, _raid.MaxPlannedClashes);
             int groups = 0;
+            int scavIndex = 0;
             for (int i = 0; i < _raid.MaxDaytimePatrolGroups; i++)
             {
                 DaytimePatrolGroupConfig config = configs[i % configs.Count];
                 bool isHuman = IsScavRole(config.Role);
+                string factionId = isHuman ? PickPatrolFaction(scavIndex++) : string.Empty;
+                string sideId = isHuman ? (string.IsNullOrEmpty(factionId) ? "army" : factionId) : "mutant";
                 Vector3 center = Vector3.zero;
                 GroupSite rival = null;
                 bool clashes = clashesPlanned < maxClashes
                     // A lone clash may start anywhere next to its rival. Several must stay apart, or they become one brawl.
-                    && TryFindRivalSpot(isHuman, patrolSites, clashingSites, maxClashes > 1 ? sites : null, spawn, out rival, out center);
+                    && TryFindRivalSpot(isHuman, sideId, patrolSites, clashingSites, maxClashes > 1 ? sites : null, spawn, out rival, out center);
                 if (!clashes && !TryFindPatrolSpot(spawn, sites, out center))
                 {
                     _diagnostics?.LogWarning("Encounters: no room for patrol '" + config.GroupId + "'.");
                     continue;
                 }
 
-                if (SpawnPatrolGroup(config, i, center, isHuman) == 0)
+                if (SpawnPatrolGroup(config, i, center, isHuman, factionId) == 0)
                     continue;
-                GroupSite site = new GroupSite { Center = center, IsHuman = isHuman };
+                GroupSite site = new GroupSite { Center = center, IsHuman = isHuman, SideId = sideId };
                 sites.Add(site);
                 patrolSites.Add(site);
                 groups++;
@@ -736,21 +877,21 @@ namespace DarkwoodExtraction.Plugin.Raid
             // Only Redneck02 can shoot; an armed group goes through the list in order, so it always leads.
             string archetype = IsSector(DryMeadowSector) ? ArmedScavConfigurator.PistolArchetype : ArmedScavConfigurator.ShotgunArchetype;
             int spawned = SpawnGroup(center, new List<string> { "Redneck02", "Redneck" }, ConvoySize, ConvoySize, ConvoyGroupId,
-                EncounterOrigin.DaytimePatrol, "scav_drop", true, true, archetype);
+                EncounterOrigin.DaytimePatrol, "scav_drop", true, true, archetype, _homeFactionId);
             if (spawned > 0)
-                sites.Add(new GroupSite { Center = center, IsHuman = true });
+                sites.Add(new GroupSite { Center = center, IsHuman = true, SideId = string.IsNullOrEmpty(_homeFactionId) ? "army" : _homeFactionId });
             _diagnostics?.RecordCheck("encounters", "convoy_placed", spawned > 0, spawned + "/" + ConvoySize + " scavs, " + archetype);
         }
 
-        private int SpawnPatrolGroup(DaytimePatrolGroupConfig config, int groupIndex, Vector3 center, bool isHuman)
+        private int SpawnPatrolGroup(DaytimePatrolGroupConfig config, int groupIndex, Vector3 center, bool isHuman, string factionId)
         {
             return SpawnGroup(center, config.Prefabs, config.MinCount, config.MaxCount, config.GroupId + "#" + groupIndex,
-                EncounterOrigin.DaytimePatrol, config.DropTierId, isHuman, config.RangedArmed, config.RangedArchetype);
+                EncounterOrigin.DaytimePatrol, config.DropTierId, isHuman, config.RangedArmed, config.RangedArchetype, factionId);
         }
 
         private int SpawnGroup(
             Vector3 center, List<string> prefabs, int minCount, int maxCount, string encounterId, EncounterOrigin origin,
-            string dropTierId, bool isHuman, bool rangedArmed, string rangedArchetype)
+            string dropTierId, bool isHuman, bool rangedArmed, string rangedArchetype, string factionId = "")
         {
             int min = Math.Max(1, minCount);
             int count = _rng.Next(min, Math.Max(min, maxCount) + 1);
@@ -762,7 +903,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Vector3 position = center;
                 if (i > 0 && !TryFindMemberSpot(center, out position))
                     continue;
-                if (Spawn(position, prefabs[pick], encounterId, origin, dropTierId, isHuman, rangedArmed, rangedArchetype) != null)
+                if (Spawn(position, prefabs[pick], encounterId, origin, dropTierId, isHuman, rangedArmed, rangedArchetype, factionId) != null)
                     spawned++;
             }
 
@@ -775,22 +916,28 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>
-        /// One scav and one mutant group start as neighbours, so their patrols run into each other. A group clashes at
-        /// most once. Every site in <paramref name="avoid"/> except the rival's own keeps the normal separation.
+        /// Pairs two opposing groups as neighbours so their patrols meet. Prefers rival human factions when present,
+        /// falling back to any opposing side (human vs mutant). A group clashes at most once.
         /// </summary>
         private bool TryFindRivalSpot(
-            bool isHuman, List<GroupSite> patrolSites, HashSet<GroupSite> clashingSites, List<GroupSite> avoid, Vector3 spawn,
+            bool isHuman, string sideId, List<GroupSite> patrolSites, HashSet<GroupSite> clashingSites, List<GroupSite> avoid, Vector3 spawn,
             out GroupSite rival, out Vector3 position)
         {
-            foreach (GroupSite candidate in patrolSites)
+            bool[] preferHumanRivalPasses = isHuman ? new[] { true, false } : new[] { false };
+            foreach (bool humanRivalOnly in preferHumanRivalPasses)
             {
-                if (candidate.IsHuman == isHuman || clashingSites.Contains(candidate))
-                    continue;
-                List<GroupSite> others = avoid != null ? avoid.FindAll(site => site != candidate) : null;
-                if (TryFindSpot(candidate.Center, ClashMinDistance, ClashMaxDistance, spawn, MinPatrolDistanceFromSpawn, others, MinGroupSeparation, 40, out position))
+                foreach (GroupSite candidate in patrolSites)
                 {
-                    rival = candidate;
-                    return true;
+                    if (clashingSites.Contains(candidate)
+                        || string.Equals(candidate.SideId, sideId, StringComparison.OrdinalIgnoreCase)
+                        || (humanRivalOnly && !candidate.IsHuman))
+                        continue;
+                    List<GroupSite> others = avoid != null ? avoid.FindAll(site => site != candidate) : null;
+                    if (TryFindSpot(candidate.Center, ClashMinDistance, ClashMaxDistance, spawn, MinPatrolDistanceFromSpawn, others, MinGroupSeparation, 40, out position))
+                    {
+                        rival = candidate;
+                        return true;
+                    }
                 }
             }
 
@@ -922,7 +1069,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private Character Spawn(
             Vector3 position, string prefabName, string encounterId, EncounterOrigin origin, string dropTierId, bool groupIsHuman, bool rangedArmed,
-            string rangedArchetype)
+            string rangedArchetype, string factionId = "")
         {
             Character character = SpawnStationed(Player.Instance.gameObject, position, prefabName, _diagnostics);
             if (character == null)
@@ -930,14 +1077,22 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             _owned.Add(character);
             _awaitingCulling.Add(character);
-            FactionCombatAdapter.ConfigureGroupMember(character, RaidEncounterIdentity.IsHumanPrefab(prefabName), groupIsHuman);
+            if (!string.IsNullOrEmpty(factionId))
+            {
+                FactionCombatAdapter.ConfigureFactionMember(character, RaidEncounterIdentity.IsHumanPrefab(prefabName), factionId, IsFactionHostile(factionId));
+                RegisterFactionCharacter(character);
+            }
+            else
+            {
+                FactionCombatAdapter.ConfigureGroupMember(character, RaidEncounterIdentity.IsHumanPrefab(prefabName), groupIsHuman);
+            }
             if (rangedArmed)
                 ArmedScavConfigurator.TryArm(character, _diagnostics, rangedArchetype);
 
             string spawnId = "day/" + encounterId + "/" + _nextSpawnNumber++;
             RaidEncounterIdentity.Attach(
                 character, _sessionId, encounterId, spawnId, origin, EncounterLootPolicy.AllowSalvageAndCorpse,
-                RaidEncounterIdentity.CategoryForPrefab(prefabName), dropTierId);
+                RaidEncounterIdentity.CategoryForPrefab(prefabName), dropTierId, factionId);
             return character;
         }
 

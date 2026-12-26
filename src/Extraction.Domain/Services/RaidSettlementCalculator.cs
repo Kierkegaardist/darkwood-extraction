@@ -47,7 +47,11 @@ namespace DarkwoodExtraction.Domain.Services
 
             var updated = profile.Clone();
             updated.ActiveRun = null;
+            FactionStandingPolicy.EnsureInitialized(updated);
             var facts = ResolveFacts(run);
+            var factionDeltas = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            if (run.CapturedOutcome != RunOutcomeKind.Refunded)
+                ApplyFactionKillPenalties(updated, facts, factionDeltas);
             var condition = RaidConditionService.Find(run.ConditionId);
             report = new RaidSummaryReport
             {
@@ -103,6 +107,7 @@ namespace DarkwoodExtraction.Domain.Services
                         + (facts.LastTransmissionIntercepted ? catalog.Trader.StandingBonusLastTransmission : 0)
                         + (facts.NightfallReached ? catalog.Trader.StandingBonusNightExtraction : 0)
                         + (facts.HvtDefeated ? StandingBonusHvt : 0);
+                    ApplyHomeFactionGain(updated, run.SectorId, facts, standing, catalog, factionDeltas);
                     // What the ledger promised at deployment counts, on top of the essence limit.
                     if (!condition.CreditBonusRequiresNight || facts.NightfallReached)
                         report.CreditsDelta = Math.Max(0, run.ConditionCreditBonus);
@@ -185,6 +190,7 @@ namespace DarkwoodExtraction.Domain.Services
 
             updated.Standing = Math.Max(0, profile.Standing + standing);
             report.StandingDelta = updated.Standing - profile.Standing;
+            report.FactionStandingDeltas = new Dictionary<string, int>(factionDeltas, StringComparer.OrdinalIgnoreCase);
             report.HeatAfter = updated.Hideout.Heat;
 
             updated.CompletedRuns.Add(new CompletedRunRecord
@@ -222,6 +228,7 @@ namespace DarkwoodExtraction.Domain.Services
                 InsuranceStatus = report.InsuranceStatus,
                 ConditionId = report.ConditionId,
                 CreditsDelta = report.CreditsDelta,
+                FactionStandingDeltas = new Dictionary<string, int>(factionDeltas, StringComparer.OrdinalIgnoreCase),
                 CompletedUtc = DateTime.UtcNow
             });
             // At least the latest run must stay: it is what makes a repeated settlement recognisable.
@@ -273,6 +280,7 @@ namespace DarkwoodExtraction.Domain.Services
                 ConditionId = condition.ConditionId,
                 ConditionDisplayName = condition.DisplayName,
                 CreditsDelta = record.CreditsDelta,
+                FactionStandingDeltas = new Dictionary<string, int>(record.FactionStandingDeltas ?? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase),
                 EstimatedHaulValue = record.EstimatedHaulValue,
                 LostKitValue = record.LostKitValue,
                 StandingDelta = record.StandingDelta
@@ -343,14 +351,72 @@ namespace DarkwoodExtraction.Domain.Services
                 return;
 
             var hash = HideoutFortificationCatalog.ComputeFnv1a(run.RunId);
+            var worst = FactionStandingPolicy.PickMostHostileFaction(updated, hash, out var lowestStanding);
+            SiegeKind kind;
+            string attackerFactionId;
+            if (!string.IsNullOrEmpty(worst) && lowestStanding <= FactionStandingPolicy.ForcedSiegeHostilityThreshold)
+            {
+                kind = SiegeKind.ScavengerRaid;
+                attackerFactionId = worst;
+            }
+            else
+            {
+                kind = hash % 2 == 0 ? SiegeKind.ScavengerRaid : SiegeKind.NightfallSwarm;
+                attackerFactionId = kind == SiegeKind.ScavengerRaid ? worst : string.Empty;
+            }
             hideout.PendingSiege = new PendingSiegeRecord
             {
-                Kind = hash % 2 == 0 ? SiegeKind.ScavengerRaid : SiegeKind.NightfallSwarm,
+                Kind = kind,
                 ThreatTier = Math.Max(1, Math.Min(3, catalog.FindRaid(run.SectorId)?.ThreatTier ?? 1)),
                 Seed = hash,
+                AttackerFactionId = attackerFactionId,
                 TriggeredUtc = DateTime.UtcNow
             };
             report.SiegeTriggered = true;
+        }
+
+        private static void ApplyFactionKillPenalties(CampaignProfile updated, CapturedRaidFacts facts, Dictionary<string, int> deltas)
+        {
+            if (facts?.FactionKills == null)
+                return;
+            foreach (var kv in facts.FactionKills)
+            {
+                if (kv.Value <= 0 || !FactionStandingPolicy.IsKnownFaction(kv.Key))
+                    continue;
+                var id = FactionStandingPolicy.Find(kv.Key).FactionId;
+                var applied = FactionStandingPolicy.Adjust(updated, id, kv.Value * FactionStandingPolicy.KillPenaltyPerMember);
+                if (applied != 0)
+                    AddFactionDelta(deltas, id, applied);
+            }
+        }
+
+        private static void ApplyHomeFactionGain(
+            CampaignProfile updated, string sectorId, CapturedRaidFacts facts, int standing, ContentCatalog catalog, Dictionary<string, int> deltas)
+        {
+            var homeFaction = FactionStandingPolicy.HomeFactionForSector(sectorId, catalog);
+            if (string.IsNullOrEmpty(homeFaction) || standing <= 0)
+                return;
+            if (facts?.FactionKills != null)
+            {
+                foreach (var kv in facts.FactionKills)
+                {
+                    if (kv.Value > 0 && string.Equals(kv.Key, homeFaction, StringComparison.OrdinalIgnoreCase))
+                        return;
+                }
+            }
+            var applied = FactionStandingPolicy.Adjust(updated, homeFaction, standing);
+            if (applied != 0)
+                AddFactionDelta(deltas, homeFaction, applied);
+        }
+
+        private static void AddFactionDelta(Dictionary<string, int> deltas, string factionId, int amount)
+        {
+            deltas.TryGetValue(factionId, out var current);
+            var next = current + amount;
+            if (next == 0)
+                deltas.Remove(factionId);
+            else
+                deltas[factionId] = next;
         }
 
         private static int HeatFor(string sectorId, CapturedRaidFacts facts)

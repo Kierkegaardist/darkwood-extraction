@@ -126,7 +126,11 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 identity.LastAttackerIsPlayer = hit.ByPlayer;
                 if (hit.ByPlayer)
+                {
                     identity.LastPlayerHitTime = Time.time;
+                    if (!string.IsNullOrEmpty(identity.FactionId))
+                        (PluginServices.Encounters as EncounterDirector)?.ProvokeFaction(identity.FactionId, "ATTACKED", victim.transform.position, 850f);
+                }
                 return;
             }
 
@@ -139,17 +143,20 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         /// <summary>
         /// Banshees release their brood with a plain AddPrefab, day or night. Tagging each one as it wakes up leaves
-        /// no moment in which it can drop loot or count as a kill.
+        /// no moment in which it can drop loot or count as a kill. Also teaches ambient mutants about custom factions.
         /// </summary>
         [HarmonyPatch(typeof(Character), "Awake", new Type[0])]
         internal static class AwakePatch
         {
             private static void Postfix(Character __instance)
             {
-                if (!PluginServices.IsInExtractionRun || __instance == null || !IsBansheeBaby(__instance))
+                if (!PluginServices.IsInExtractionRun || __instance == null)
                     return;
                 try
                 {
+                    FactionCombatAdapter.EnsureAmbientHostileSeesFactions(__instance);
+                    if (!IsBansheeBaby(__instance))
+                        return;
                     var coordinator = PluginServices.Coordinator;
                     // Attach also removes the native loot, because of DenyAll.
                     RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
@@ -162,6 +169,24 @@ namespace DarkwoodExtraction.Plugin.Raid
                 {
                     PluginServices.Diagnostics?.LogError("Encounters: tagging a banshee baby failed: " + ex.Message);
                 }
+            }
+        }
+
+        /// <summary>Neutral or friendly faction members ignore alerts pointing at the player until provoked.</summary>
+        [HarmonyPatch(typeof(Character), "beAlerted", new[] { typeof(Transform), typeof(bool) })]
+        internal static class BeAlertedPatch
+        {
+            private static bool Prefix(Character __instance, Transform destTarget)
+            {
+                if (!PluginServices.IsInExtractionRun || __instance == null || destTarget == null)
+                    return true;
+                Player player = Player.Instance;
+                if (player == null || destTarget != player.transform)
+                    return true;
+                RaidEncounterIdentity identity = __instance.GetComponent<RaidEncounterIdentity>();
+                if (identity == null || string.IsNullOrEmpty(identity.FactionId))
+                    return true;
+                return __instance.attacksFaction(Faction.player);
             }
         }
 

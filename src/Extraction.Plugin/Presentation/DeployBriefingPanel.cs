@@ -249,7 +249,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             // The same roll the deployment makes, so what is shown here is what will be played.
             var condition = RaidConditionService.RollForSector(profile, raid.SectorId);
             raid = RaidConditionService.ApplyToRaid(raid, condition);
-            _conditions.text = OverviewText(raid, condition);
+            _conditions.text = OverviewText(profile, raid, condition);
             FillEntryKey(profile, raid);
             _exits.text = ExitText(raid, profile);
             _description.text = raid.Description;
@@ -471,14 +471,24 @@ namespace DarkwoodExtraction.Plugin.Presentation
         }
 
         /// <summary>A special condition needs up to three lines, so the usual ones move closer together then.</summary>
-        private static string OverviewText(RaidDefinition raid, RaidConditionDefinition condition)
+        private static string OverviewText(CampaignProfile profile, RaidDefinition raid, RaidConditionDefinition condition)
         {
             bool special = ConditionText.IsSpecial(condition.DisplayName);
             string text = "THREAT: TIER " + raid.ThreatTier + (special ? "  \u2022  " : "\n")
                 + "LOOT: " + raid.LootTierLabel + "\n"
                 + "DAYLIGHT: " + SovietUiStyle.Clock(raid.DaylightDurationSeconds) + "\n"
-                + "AREA: " + AreaText(raid) + StashText(raid);
+                + "AREA: " + AreaText(raid) + StashText(raid) + FactionText(profile, raid);
             return special ? text + "\nCONDITION: " + condition.DisplayName + "\n" + condition.Summary : text;
+        }
+
+        private static string FactionText(CampaignProfile profile, RaidDefinition raid)
+        {
+            var id = FactionStandingPolicy.HomeFactionForSector(raid.SectorId, PluginServices.Catalog);
+            var faction = FactionStandingPolicy.Find(id);
+            if (faction == null)
+                return string.Empty;
+            int rep = FactionStandingPolicy.GetStanding(profile, faction.FactionId);
+            return "\nFACTION: " + faction.DisplayName + " (" + FactionStandingPolicy.FormatStanceLabel(FactionStandingPolicy.GetStance(rep)) + ", " + SovietUiStyle.Signed(rep) + ")";
         }
 
         private static string AreaText(RaidDefinition raid)
@@ -519,7 +529,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _deploy.interactable = false;
             if (_siegePending)
             {
-                SovietUiStyle.SetButtonLabel(_defend, "DEFEND HIDEOUT \u2014 " + SiegeText.Kind(siege.Kind) + " TIER " + siege.ThreatTier);
+                SovietUiStyle.SetButtonLabel(_defend, "DEFEND HIDEOUT \u2014 " + SiegeText.Kind(siege.Kind, siege.AttackerFactionId) + " TIER " + siege.ThreatTier);
                 if (_status.text.Length == 0)
                     SetStatus(string.Empty, false);
             }
@@ -970,12 +980,19 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal static string Kind(SiegeKind kind)
         {
-            switch (kind)
+            return Kind(kind, string.Empty);
+        }
+
+        internal static string Kind(SiegeKind kind, string attackerFactionId)
+        {
+            if (kind == SiegeKind.ScavengerRaid)
             {
-                case SiegeKind.ScavengerRaid: return "SCAVENGER RAID";
-                case SiegeKind.NightfallSwarm: return "NIGHTFALL SWARM";
-                default: return "HIDEOUT SIEGE";
+                var faction = FactionStandingPolicy.Find(attackerFactionId);
+                return faction != null ? faction.DisplayName + " RAID" : "SCAVENGER RAID";
             }
+            if (kind == SiegeKind.NightfallSwarm)
+                return "NIGHTFALL SWARM";
+            return "HIDEOUT SIEGE";
         }
 
         internal static string Outcome(SiegeOutcomeKind outcome)

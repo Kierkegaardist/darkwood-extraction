@@ -47,6 +47,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         public string HvtName = string.Empty;
         public string CategoryTag = MutantCategory;
         public string DropTierId = string.Empty;
+        public string FactionId = string.Empty;
+        public string GuardedCacheId = string.Empty;
         public bool LastAttackerIsPlayer;
         public float LastPlayerHitTime = float.NegativeInfinity;
         public bool TerminalProcessed;
@@ -73,6 +75,20 @@ namespace DarkwoodExtraction.Plugin.Raid
             string categoryTag,
             string dropTierId)
         {
+            return Attach(character, sessionGenerationId, encounterId, spawnId, origin, lootPolicy, categoryTag, dropTierId, string.Empty);
+        }
+
+        public static RaidEncounterIdentity Attach(
+            Character character,
+            long sessionGenerationId,
+            string encounterId,
+            string spawnId,
+            EncounterOrigin origin,
+            EncounterLootPolicy lootPolicy,
+            string categoryTag,
+            string dropTierId,
+            string factionId)
+        {
             RaidEncounterIdentity identity = character.GetComponent<RaidEncounterIdentity>();
             if (identity == null)
                 identity = character.gameObject.AddComponent<RaidEncounterIdentity>();
@@ -88,6 +104,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             identity.KillCreditEligible = true;
             identity.CategoryTag = categoryTag;
             identity.DropTierId = dropTierId ?? string.Empty;
+            identity.FactionId = factionId ?? string.Empty;
 
             if (lootPolicy == EncounterLootPolicy.DenyAll)
                 identity.RemoveNativeLoot();

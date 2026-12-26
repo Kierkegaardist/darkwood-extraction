@@ -36,12 +36,18 @@ namespace DarkwoodExtraction.Domain.Services
             return EconomyCalculator.GetSellPriceForMerchant(item, GetActiveMerchant(), _catalog);
         }
 
+        /// <summary>What the present merchant charges for one bundle, including any Friendly faction discount.</summary>
+        public int GetBuyPrice(TraderOfferEntry offer)
+        {
+            return EconomyCalculator.GetBuyPriceForStanding(offer, ActiveMerchantStanding(_store.Current), _catalog);
+        }
+
         public IReadOnlyList<TraderOfferEntry> GetVisibleOffers()
         {
             var profile = _store.Current;
-            var standing = profile?.Standing ?? 0;
+            var standing = ActiveMerchantStanding(profile);
             return (GetActiveMerchant().Offers ?? new List<TraderOfferEntry>())
-                .Where(o => o != null && o.MinStanding <= standing && _catalog.FindItem(o.TypeId) != null
+                .Where(o => o != null && (o.MinStanding <= 0 || o.MinStanding <= standing) && _catalog.FindItem(o.TypeId) != null
                     && (string.IsNullOrEmpty(o.RequiredFlag) || ContractProgressEvaluator.IsFlagUnlocked(profile, o.RequiredFlag)))
                 .ToList();
         }
@@ -58,7 +64,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (offer == null)
                 return Fail(profile, $"{GetActiveMerchant().DisplayName} does not offer that at your standing.");
 
-            var cost = (long)EconomyCalculator.GetBuyPrice(offer, _catalog) * quantity;
+            var cost = (long)GetBuyPrice(offer) * quantity;
             if (cost > profile.Credits)
                 return Fail(profile, $"Not enough credits: {cost} needed, {profile.Credits} available.");
 
@@ -135,6 +141,12 @@ namespace DarkwoodExtraction.Domain.Services
         private static TradeResult Fail(CampaignProfile profile, string message)
         {
             return ProfileTransaction.Fail(profile, message);
+        }
+
+        private int ActiveMerchantStanding(CampaignProfile profile)
+        {
+            var merchant = MerchantRotationService.ResolveActive(profile, _catalog);
+            return FactionStandingPolicy.GetStanding(profile, merchant?.MerchantId);
         }
 
         private string DisplayName(string typeId)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 
@@ -55,6 +56,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             public GameObject Crate;
             public Inventory Inventory;
             public Vector3 Position;
+            public string GuardFactionId = string.Empty;
+            public readonly List<Character> Guards = new List<Character>();
         }
 
         private readonly IDiagnosticsService _diagnostics;
@@ -137,6 +140,15 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (!inventory.open)
                 return;
 
+            if (!string.IsNullOrEmpty(cache.GuardFactionId))
+            {
+                EncounterDirector encounters = PluginServices.Encounters as EncounterDirector;
+                if (encounters != null
+                    && encounters.GetLiveStance(cache.GuardFactionId) == FactionStance.Neutral
+                    && cache.Guards.Exists(g => g != null && g.alive && !g.dying))
+                    encounters.ProvokeFaction(cache.GuardFactionId, "STASH RAIDED", cache.Position, 900f);
+            }
+
             inventory.RefreshingItems = true;
             RaidWorldUtil.PlayFirstValid(cache.Position, 1f, "open_drawer");
             player.deselectObject(true);
@@ -212,10 +224,25 @@ namespace DarkwoodExtraction.Plugin.Raid
                 unusedChunks.Add(i);
             RaidWorldUtil.Shuffle(unusedChunks, rng);
             List<int> usedChunks = new List<int>();
+            string homeFaction = FactionStandingPolicy.HomeFactionForSector(raid.SectorId, PluginServices.Catalog);
+            List<string> rivals = new List<string>();
+            if (raid.RivalFactionIds != null)
+            {
+                foreach (string rival in raid.RivalFactionIds)
+                {
+                    var desc = FactionStandingPolicy.Find(rival);
+                    if (desc != null && !string.Equals(desc.FactionId, homeFaction, StringComparison.OrdinalIgnoreCase)
+                        && !rivals.Exists(r => string.Equals(r, desc.FactionId, StringComparison.OrdinalIgnoreCase)))
+                        rivals.Add(desc.FactionId);
+                }
+            }
 
             for (int i = 0; i < raid.FieldCaches.Count; i++)
             {
                 string cacheId = CacheIdPrefix + i;
+                string cacheFaction = (i >= 2 && rivals.Count > 0)
+                    ? rivals[(int)(unchecked((uint)(seed + i - 2)) % (uint)rivals.Count)]
+                    : homeFaction;
                 using (new UnityRandomScope(unchecked(seed + i * 97)))
                 {
                     // A chunk of its own first; sharing one only when no free chunk has room.
@@ -235,7 +262,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     if (unusedChunks.Remove(chunk))
                         usedChunks.Add(chunk);
                     reservations?.AddExclusion(position.x, position.z, ExclusionRadius, cacheId);
-                    SpawnGuards(raid.FieldCaches, cache, rng, sector);
+                    SpawnGuards(raid.FieldCaches, cache, cacheFaction, rng, sector);
                 }
             }
         }
@@ -394,7 +421,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         // ---- Guards ----
 
-        private void SpawnGuards(FieldCacheConfig config, FieldCache cache, System.Random rng, ISectorContainment sector)
+        private void SpawnGuards(FieldCacheConfig config, FieldCache cache, string cacheFaction, System.Random rng, ISectorContainment sector)
         {
             try
             {
@@ -415,11 +442,15 @@ namespace DarkwoodExtraction.Plugin.Raid
                     groupIsHuman |= RaidEncounterIdentity.IsHumanPrefab(prefab);
                 }
 
+                string assignedFaction = groupIsHuman ? (cacheFaction ?? string.Empty) : string.Empty;
+                if (!string.IsNullOrEmpty(assignedFaction))
+                    cache.GuardFactionId = assignedFaction;
+
                 for (int i = 0; i < picks.Count; i++)
                 {
                     Vector3 spot;
                     if (TryFindGuardSpot(cache.Position, rng, sector, out spot))
-                        SpawnGuard(config, cache.Id, i, picks[i], groupIsHuman, spot);
+                        SpawnGuard(config, cache, i, picks[i], groupIsHuman, assignedFaction, spot);
                 }
             }
             catch (Exception ex)
@@ -428,20 +459,32 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
         }
 
-        private void SpawnGuard(FieldCacheConfig config, string cacheId, int index, string prefab, bool groupIsHuman, Vector3 spot)
+        private void SpawnGuard(FieldCacheConfig config, FieldCache cache, int index, string prefab, bool groupIsHuman, string factionId, Vector3 spot)
         {
             Character guard = EncounterDirector.SpawnStationed(Player.Instance.gameObject, spot, prefab, _diagnostics);
             if (guard == null)
                 return;
 
             _guards.Add(guard);
+            cache.Guards.Add(guard);
             _awaitingCulling.Add(guard);
-            FactionCombatAdapter.ConfigureGroupMember(guard, RaidEncounterIdentity.IsHumanPrefab(prefab), groupIsHuman);
+            EncounterDirector encounters = PluginServices.Encounters as EncounterDirector;
+            if (!string.IsNullOrEmpty(factionId))
+            {
+                FactionCombatAdapter.ConfigureFactionMember(guard, RaidEncounterIdentity.IsHumanPrefab(prefab), factionId, encounters != null && encounters.IsFactionHostile(factionId));
+                encounters?.RegisterFactionCharacter(guard);
+            }
+            else
+            {
+                FactionCombatAdapter.ConfigureGroupMember(guard, RaidEncounterIdentity.IsHumanPrefab(prefab), groupIsHuman);
+            }
             if (config.GuardsRangedArmed)
                 ArmedScavConfigurator.TryArm(guard, _diagnostics, config.GuardsRangedArchetype);
-            RaidEncounterIdentity.Attach(
-                guard, _sessionId, cacheId, cacheId + "/" + index, EncounterOrigin.FieldCacheGuard,
-                EncounterLootPolicy.AllowSalvageAndCorpse, RaidEncounterIdentity.CategoryForPrefab(prefab), config.GuardDropTierId);
+            var identity = RaidEncounterIdentity.Attach(
+                guard, _sessionId, cache.Id, cache.Id + "/" + index, EncounterOrigin.FieldCacheGuard,
+                EncounterLootPolicy.AllowSalvageAndCorpse, RaidEncounterIdentity.CategoryForPrefab(prefab), config.GuardDropTierId, factionId);
+            if (!string.IsNullOrEmpty(factionId))
+                identity.GuardedCacheId = cache.Id;
         }
 
         /// <summary>False when there is no free spot around the crate; the guard is then left out.</summary>

@@ -78,6 +78,15 @@ namespace DarkwoodExtraction.Domain.Services
             return ToCredits((double)entry.BaseBuyPrice * Math.Max(1, offer.BundleAmount));
         }
 
+        /// <summary>Price of one bundle after applying the Friendly standing buy discount, if eligible.</summary>
+        public static int GetBuyPriceForStanding(TraderOfferEntry offer, int factionStanding, ContentCatalog catalog)
+        {
+            var basePrice = GetBuyPrice(offer, catalog);
+            if (factionStanding < FactionStandingPolicy.FriendlyThreshold)
+                return basePrice;
+            return Math.Max(1, ToCredits(Math.Floor(basePrice * FactionStandingPolicy.FriendlyBuyDiscountMultiplier + Epsilon)));
+        }
+
         public static int ComputeLiquidatableValue(HomeInventorySnapshot home, ContentCatalog catalog)
         {
             return ToCredits(InventoryOperations.EnumerateItems(home).Sum(i => (double)GetStackSellValue(i, catalog)));
@@ -103,6 +112,11 @@ namespace DarkwoodExtraction.Domain.Services
         /// </summary>
         public static List<EconomyValidationIssue> ValidateNoArbitrage(ContentCatalog catalog)
         {
+            return ValidateNoArbitrage(catalog, false);
+        }
+
+        public static List<EconomyValidationIssue> ValidateNoArbitrage(ContentCatalog catalog, bool assumeFriendlyDiscount)
+        {
             if (catalog == null)
                 throw new ArgumentNullException(nameof(catalog));
 
@@ -110,15 +124,22 @@ namespace DarkwoodExtraction.Domain.Services
             CheckItemIds(catalog, issues);
             CheckOtherIds(catalog, issues);
             CheckMapLayouts(catalog, issues);
-            CheckOffers(catalog, issues);
-            CheckRecipes(catalog, issues);
-            CheckVaultsAndKeys(catalog, issues);
+            CheckOffers(catalog, assumeFriendlyDiscount, issues);
+            CheckRecipes(catalog, assumeFriendlyDiscount, issues);
+            CheckVaultsAndKeys(catalog, assumeFriendlyDiscount, issues);
             CheckEntryKeys(catalog, issues);
-            CheckHideoutSalvage(catalog, issues);
-            CheckSawLogConversion(catalog, issues);
+            CheckHideoutSalvage(catalog, assumeFriendlyDiscount, issues);
+            CheckSawLogConversion(catalog, assumeFriendlyDiscount, issues);
             CheckFlagGraph(catalog, issues);
-            CheckQuestDeliveries(catalog, issues);
+            CheckQuestDeliveries(catalog, assumeFriendlyDiscount, issues);
             return issues;
+        }
+
+        private static int OfferBuyPrice(TraderOfferEntry offer, ContentCatalog catalog, bool assumeFriendlyDiscount)
+        {
+            return assumeFriendlyDiscount
+                ? GetBuyPriceForStanding(offer, FactionStandingPolicy.FriendlyThreshold, catalog)
+                : GetBuyPrice(offer, catalog);
         }
 
         /// <summary>
@@ -154,7 +175,7 @@ namespace DarkwoodExtraction.Domain.Services
             return model.Converged && model.Profit(recipe) < -Epsilon;
         }
 
-        private static void CheckOffers(ContentCatalog catalog, List<EconomyValidationIssue> issues)
+        private static void CheckOffers(ContentCatalog catalog, bool assumeFriendlyDiscount, List<EconomyValidationIssue> issues)
         {
             // Buying looks an offer up by its item, so a second one could never be bought.
             CheckUnique("traders.json", TraderOffers(catalog));
@@ -167,7 +188,7 @@ namespace DarkwoodExtraction.Domain.Services
                 if (entry == null)
                     continue; // already reported as an unknown id
 
-                var price = GetBuyPrice(offer, catalog);
+                var price = OfferBuyPrice(offer, catalog, assumeFriendlyDiscount);
                 if (price <= 0)
                     Add(issues, "NonPositivePrice", $"Offer '{offer.TypeId}' costs {price}.", 0);
 
@@ -204,11 +225,11 @@ namespace DarkwoodExtraction.Domain.Services
             }
         }
 
-        private static void CheckRecipes(ContentCatalog catalog, List<EconomyValidationIssue> issues)
+        private static void CheckRecipes(ContentCatalog catalog, bool assumeFriendlyDiscount, List<EconomyValidationIssue> issues)
         {
             // ExplicitlyApprovedProgressionReward is deliberately not an exemption: a recipe whose ingredients are
             // all for sale can be repeated forever, so approving a profit would approve unlimited credits.
-            var model = new ValueModel(catalog);
+            var model = new ValueModel(catalog, null, assumeFriendlyDiscount);
             foreach (var recipe in Recipes(catalog))
             {
                 if (recipe.OutputAmount <= 0 || Ingredients(recipe).Count == 0)
@@ -234,9 +255,9 @@ namespace DarkwoodExtraction.Domain.Services
         /// hard upper bound rather than an average: every guaranteed item plus the most valuable rolls, all at their
         /// largest amount, fully loaded and undamaged.
         /// </summary>
-        private static void CheckVaultsAndKeys(ContentCatalog catalog, List<EconomyValidationIssue> issues)
+        private static void CheckVaultsAndKeys(ContentCatalog catalog, bool assumeFriendlyDiscount, List<EconomyValidationIssue> issues)
         {
-            var model = new ValueModel(catalog);
+            var model = new ValueModel(catalog, null, assumeFriendlyDiscount);
             var vaultByKey = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var raid in Raids(catalog))
             {
@@ -351,9 +372,9 @@ namespace DarkwoodExtraction.Domain.Services
         /// Barricades and traps that are built from bought goods and taken apart again must lose money, also when the
         /// salvage is crafted onward. Doors have the better refund rate, so an undamaged door is the worst case.
         /// </summary>
-        private static void CheckHideoutSalvage(ContentCatalog catalog, List<EconomyValidationIssue> issues)
+        private static void CheckHideoutSalvage(ContentCatalog catalog, bool assumeFriendlyDiscount, List<EconomyValidationIssue> issues)
         {
-            var model = new ValueModel(catalog);
+            var model = new ValueModel(catalog, null, assumeFriendlyDiscount);
             HideoutFortificationCatalog.GetDismantleRefund(HideoutFortificationCatalog.KindDoor, 1, 1, out var wood, out var nails);
             var refund = model.BestWorth(HideoutFortificationCatalog.WoodTypeId, 0) * wood
                 + model.BestWorth(HideoutFortificationCatalog.NailTypeId, 0) * nails;
@@ -379,7 +400,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// Boards sawn from a bought log on bought fuel must sell for less than both cost, even at the engineer's fuel
         /// discount. Anything nobody sells is priced at its catalog buy price.
         /// </summary>
-        private static void CheckSawLogConversion(ContentCatalog catalog, List<EconomyValidationIssue> issues)
+        private static void CheckSawLogConversion(ContentCatalog catalog, bool assumeFriendlyDiscount, List<EconomyValidationIssue> issues)
         {
             const string log = "woodLog";
             const string gasoline = "gasoline";
@@ -387,7 +408,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (catalog.FindItem(log) == null || catalog.FindItem(wood) == null || catalog.FindItem(gasoline) == null)
                 return;
 
-            var model = new ValueModel(catalog);
+            var model = new ValueModel(catalog, null, assumeFriendlyDiscount);
             var fuelPerLog = (int)Math.Ceiling(GeneratorFuelService.BaseSawLogFuelCost * 0.75);
             var fuelPerCan = GeneratorFuelService.GasolineNominalDurability / GeneratorFuelService.DurabilityPerFuelUnit;
             var income = (double)HideoutActionService.SawBoardsPerLog * model.BestWorth(wood, 0);
@@ -496,9 +517,9 @@ namespace DarkwoodExtraction.Domain.Services
         /// Goods that a quest asks for should come from raids. If they can be bought or crafted after all, the reward
         /// must be worth less than that costs. Standing, essence and unlocks have no price and are not counted.
         /// </summary>
-        private static void CheckQuestDeliveries(ContentCatalog catalog, List<EconomyValidationIssue> issues)
+        private static void CheckQuestDeliveries(ContentCatalog catalog, bool assumeFriendlyDiscount, List<EconomyValidationIssue> issues)
         {
-            var model = new ValueModel(catalog);
+            var model = new ValueModel(catalog, null, assumeFriendlyDiscount);
             foreach (var step in QuestSteps(catalog).Where(s => s.Kind == ContractObjectiveKind.DeliverItems))
             {
                 var cost = model.CheapestSource(step.TargetItemTypeId) * Math.Max(1, step.TargetCount);
@@ -650,6 +671,19 @@ namespace DarkwoodExtraction.Domain.Services
                     .Where(p => !string.IsNullOrEmpty(p?.DropTierId)).Select(p => p.DropTierId));
                 foreach (var tierId in used.Where(t => !tiers.Contains(t ?? string.Empty)).Distinct())
                     Add(issues, "LootTierId", $"raids.json '{raid.SectorId}' references unknown loot tier '{tierId}'.", 0);
+
+                if (catalog.Merchants?.Merchants?.Count > 0)
+                {
+                    if (!string.IsNullOrEmpty(raid.HomeFactionId) && catalog.FindMerchant(raid.HomeFactionId) == null)
+                        Add(issues, "FactionId", $"raids.json '{raid.SectorId}' homeFactionId references unknown merchant '{raid.HomeFactionId}'.", 0);
+                    foreach (var rival in raid.RivalFactionIds ?? new List<string>())
+                    {
+                        if (string.IsNullOrEmpty(rival) || catalog.FindMerchant(rival) == null)
+                            Add(issues, "FactionId", $"raids.json '{raid.SectorId}' rivalFactionIds references unknown merchant '{rival}'.", 0);
+                        else if (!string.IsNullOrEmpty(raid.HomeFactionId) && string.Equals(rival, raid.HomeFactionId, StringComparison.OrdinalIgnoreCase))
+                            Add(issues, "FactionId", $"raids.json '{raid.SectorId}' rivalFactionIds includes its own homeFactionId '{rival}'.", 0);
+                    }
+                }
             }
         }
 
@@ -788,18 +822,20 @@ namespace DarkwoodExtraction.Domain.Services
         private sealed class ValueModel
         {
             private readonly ContentCatalog _catalog;
+            private readonly bool _assumeFriendlyDiscount;
             private readonly Dictionary<string, double> _cost = new Dictionary<string, double>(StringComparer.Ordinal);
             private readonly Dictionary<string, double> _worth = new Dictionary<string, double>(StringComparer.Ordinal);
 
             public bool Converged { get; }
 
-            public ValueModel(ContentCatalog catalog, RecipeWhitelistEntry extraRecipe = null)
+            public ValueModel(ContentCatalog catalog, RecipeWhitelistEntry extraRecipe = null, bool assumeFriendlyDiscount = false)
             {
                 _catalog = catalog;
+                _assumeFriendlyDiscount = assumeFriendlyDiscount;
                 foreach (var offer in Offers(catalog))
                 {
                     if (catalog.FindItem(offer.TypeId) != null)
-                        Lower(_cost, offer.TypeId, GetBuyPrice(offer, catalog) / (double)Math.Max(1, offer.BundleAmount));
+                        Lower(_cost, offer.TypeId, OfferBuyPrice(offer, catalog, assumeFriendlyDiscount) / (double)Math.Max(1, offer.BundleAmount));
                 }
 
                 var recipes = Recipes(catalog).Concat(new[] { extraRecipe, SawConversionRecipe(catalog) }).Where(r => r != null).Where(r => r.OutputAmount > 0 && Ingredients(r).Count > 0).ToList();
@@ -894,7 +930,7 @@ namespace DarkwoodExtraction.Domain.Services
             {
                 var prices = Offers(_catalog)
                     .Where(o => string.Equals(o.TypeId, typeId, StringComparison.Ordinal) && _catalog.FindItem(o.TypeId) != null)
-                    .Select(o => GetBuyPrice(o, _catalog) / (double)Math.Max(1, o.BundleAmount))
+                    .Select(o => OfferBuyPrice(o, _catalog, _assumeFriendlyDiscount) / (double)Math.Max(1, o.BundleAmount))
                     .ToList();
                 return prices.Count == 0 ? double.PositiveInfinity : prices.Min();
             }

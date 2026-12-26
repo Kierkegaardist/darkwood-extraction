@@ -284,6 +284,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private Bullet _bullet;
         private Vector3 _direction;
         private Transform _shooter;
+        private Character _shooterChar;
         private bool _hasShooterFaction;
         private Faction _shooterFaction;
         private float _travelled;
@@ -309,6 +310,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             _shooter = _bullet != null ? _bullet.objectThatSpawnedMe : null;
             Character shooter = _shooter != null ? _shooter.GetComponent<Character>() : null;
+            _shooterChar = shooter;
             if (shooter != null)
             {
                 _hasShooterFaction = true;
@@ -349,6 +351,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 pellet._isChildPellet = true;
                 ArmedScavConfigurator.Track(clone);
                 pellet._shooter = _shooter;
+                pellet._shooterChar = _shooterChar;
                 pellet._hasShooterFaction = _hasShooterFaction;
                 pellet._shooterFaction = _shooterFaction;
 
@@ -436,7 +439,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             CharBase victim = other.GetComponent<CharBase>();
             if (victim == null && other.transform.parent != null)
                 victim = other.transform.parent.GetComponent<CharBase>();
-            return victim != null && victim.alive && !(_hasShooterFaction && victim.faction == _shooterFaction);
+            if (victim == null || !victim.alive || (_hasShooterFaction && victim.faction == _shooterFaction))
+                return false;
+            // Neutral or friendly faction allies never deal friendly-fire bullet damage to the player.
+            if (victim.faction == Faction.player && _shooterChar != null && !_shooterChar.attacksFaction(Faction.player))
+                return false;
+            return true;
         }
 
         private void Impact(Collider other, Vector3 point)

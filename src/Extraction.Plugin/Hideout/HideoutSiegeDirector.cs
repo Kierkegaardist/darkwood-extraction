@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Raid;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
@@ -93,11 +94,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private readonly List<Wave> _waves = new List<Wave>();
         private readonly List<PendingSpawn> _pendingSpawns = new List<PendingSpawn>();
         private readonly List<Hostile> _hostiles = new List<Hostile>();
+        private readonly List<Character> _activeHostileCharacters = new List<Character>();
 
         private bool _active;
         private bool _victoryNotified;
         private long _sessionId;
         private SiegeKind _kind;
+        private string _attackerFactionId = string.Empty;
         private int _threatTier = 1;
         private System.Random _rng;
         private int _nextWave;
@@ -186,6 +189,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             _sessionId = sessionGenerationId;
             _kind = ledger.Kind;
+            _attackerFactionId = _kind == SiegeKind.ScavengerRaid ? (ledger.AttackerFactionId ?? string.Empty) : string.Empty;
             _threatTier = Mathf.Clamp(ledger.ThreatTier, 1, 3);
             _rng = new System.Random(ledger.Seed ^ 0x53494547);
             TotalDurationSeconds = _kind == SiegeKind.ScavengerRaid ? ScavengerDuration : SwarmDuration;
@@ -208,7 +212,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             _duskOwned = true;
             _active = true;
-            ShowBanner(_kind == SiegeKind.ScavengerRaid ? "SCAVENGERS OUTSIDE" : "SOMETHING IN THE TREES");
+            var attacker = _kind == SiegeKind.ScavengerRaid ? FactionStandingPolicy.Find(_attackerFactionId) : null;
+            ShowBanner(_kind == SiegeKind.ScavengerRaid
+                ? (attacker != null ? attacker.DisplayName + " OUTSIDE" : "SCAVENGERS OUTSIDE")
+                : "SOMETHING IN THE TREES");
             UpdateHud();
             _diagnostics?.LogInfo(LogTag + _kind + " tier " + _threatTier + " started, standalone=" + _standalone
                 + ", generator " + (_lightsOn ? "on" : "off") + ", fuel reserve " + _fuelReserved + "/" + _totalFuelAtStart + ".");
@@ -274,6 +281,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _victoryNotified = false;
             _sessionId = 0;
             _kind = SiegeKind.None;
+            _attackerFactionId = string.Empty;
             _threatTier = 1;
             _rng = null;
             _nextWave = 0;
@@ -585,7 +593,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private void Configure(Character character, string prefab)
         {
             // One side per siege, so the attackers do not fight each other or the merchant.
-            if (RaidEncounterIdentity.IsHumanPrefab(prefab))
+            bool isHuman = RaidEncounterIdentity.IsHumanPrefab(prefab);
+            bool factionSiege = _kind == SiegeKind.ScavengerRaid && isHuman && FactionStandingPolicy.IsKnownFaction(_attackerFactionId);
+            if (factionSiege)
+                FactionCombatAdapter.ConfigureFactionMember(character, true, _attackerFactionId, true);
+            else if (isHuman)
                 FactionCombatAdapter.ConfigureScav(character);
             else
                 FactionCombatAdapter.ConfigureMutant(character);
@@ -597,9 +609,22 @@ namespace DarkwoodExtraction.Plugin.Hideout
             // DenyAll strips every native drop; the reward comes from the ledger's manifest.
             RaidEncounterIdentity.Attach(
                 character, _sessionId, "siege", "siege/" + _nextSpawnNumber++, EncounterOrigin.NightPursuit,
-                EncounterLootPolicy.DenyAll, RaidEncounterIdentity.CategoryForPrefab(prefab), string.Empty)
+                EncounterLootPolicy.DenyAll, RaidEncounterIdentity.CategoryForPrefab(prefab), string.Empty,
+                factionSiege ? _attackerFactionId : string.Empty)
                 .KillCreditEligible = false;
             character.attackPlayer();
+        }
+
+        internal IReadOnlyList<Character> GetActiveHostileCharacters()
+        {
+            _activeHostileCharacters.Clear();
+            for (int i = 0; i < _hostiles.Count; i++)
+            {
+                Character ch = _hostiles[i].Character;
+                if (ch != null && ch.alive && !ch.dying)
+                    _activeHostileCharacters.Add(ch);
+            }
+            return _activeHostileCharacters;
         }
 
         private void ChooseGround(Player player)
@@ -823,6 +848,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var hud = HudSnapshot;
             hud.Active = _active;
             hud.Kind = _kind;
+            hud.AttackerFactionId = _attackerFactionId;
             hud.ThreatTier = _threatTier;
             hud.RemainingSeconds = Mathf.Max(0f, TotalDurationSeconds - ElapsedSeconds);
             hud.TotalDurationSeconds = TotalDurationSeconds;

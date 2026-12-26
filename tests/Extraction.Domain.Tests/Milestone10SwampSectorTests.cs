@@ -140,6 +140,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var profile = Make.NewCampaign(2000);
             profile.MerchantState.ActiveMerchantId = "trader";
             profile.Standing = 5;
+            profile.FactionStanding["trader"] = 5;
             var store = new MemoryStore(profile);
             var trade = new TradeServiceCore(store, _catalog);
             Assert.DoesNotContain(trade.GetVisibleOffers(), o => o.TypeId == Pass);
@@ -150,10 +151,11 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Contains(trade.GetVisibleOffers(), o => o.TypeId == Pass);
             var bought = trade.BuyOffer(Pass, 1);
             Assert.True(bought.Success, bought.Message);
-            Assert.Equal(1050, store.Current.Credits);
+            Assert.Equal(1145, store.Current.Credits);
             Assert.Equal(Pass, Assert.Single(InventoryOperations.EnumerateItems(store.Current.HomeInventory)).TypeId);
 
             store.Current.Standing = 4;
+            store.Current.FactionStanding["trader"] = 4;
             Assert.DoesNotContain(trade.GetVisibleOffers(), o => o.TypeId == Pass);
         }
 

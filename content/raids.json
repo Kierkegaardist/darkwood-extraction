@@ -4,6 +4,8 @@
     {
       "sectorId": "dry_meadow",
       "displayName": "DRY MEADOW",
+      "homeFactionId": "trader",
+      "rivalFactionIds": [ "piotrek", "wolfman" ],
       "description": "Open fields, burned houses, and an old bunker. Mostly scrap and dogs.",
       "biomeTypeName": "meadow",
       "expectedChunkCount": 9,
@@ -243,6 +245,8 @@
     {
       "sectorId": "silent_forest",
       "displayName": "SILENT FOREST",
+      "homeFactionId": "piotrek",
+      "rivalFactionIds": [ "wolfman", "trader" ],
       "description": "Thick woods, pig sheds, Piotrek's yard, and armed scavengers.",
       "biomeTypeName": "forest",
       "expectedChunkCount": 12,
@@ -500,6 +504,8 @@
     {
       "sectorId": "old_woods",
       "displayName": "OLD WOODS",
+      "homeFactionId": "wolfman",
+      "rivalFactionIds": [ "the_three", "piotrek" ],
       "description": "Deep overgrown woods. Chompers, banshees, and armed raiders.",
       "biomeTypeName": "forest_mutated",
       "expectedChunkCount": 12,
@@ -758,6 +764,8 @@
     {
       "sectorId": "swamp",
       "displayName": "THE SWAMP",
+      "homeFactionId": "the_three",
+      "rivalFactionIds": [ "wolfman", "trader" ],
       "description": "Black water and dead trees. Swampers, centipedes, and scavengers with shotguns. Every entry uses up a Swamp Pass.",
       "biomeTypeName": "swamp",
       "expectedChunkCount": 12,

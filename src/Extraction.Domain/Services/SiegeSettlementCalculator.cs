@@ -135,6 +135,7 @@ namespace DarkwoodExtraction.Domain.Services
                 ThreatTier = tier,
                 SurvivalSeconds = siege.SurvivalSeconds,
                 EnemiesDefeated = siege.EnemiesDefeated,
+                AttackerFactionId = siege.AttackerFactionId ?? string.Empty,
                 Notes = siege.FailureReason
             };
 
@@ -206,6 +207,10 @@ namespace DarkwoodExtraction.Domain.Services
                     hideout.RawEssence += rawEssence;
                     report.RawEssenceEarned = rawEssence;
                     updated.Standing += VictoryStanding;
+                    var activeMerchantId = MerchantRotationService.ResolveActive(updated, catalog)?.MerchantId;
+                    if (FactionStandingPolicy.IsKnownFaction(activeMerchantId)
+                        && !string.Equals(activeMerchantId, siege.AttackerFactionId, StringComparison.OrdinalIgnoreCase))
+                        FactionStandingPolicy.Adjust(updated, activeMerchantId, VictoryStanding);
                     hideout.PendingSiege = null;
                     hideout.Heat = 0;
                     RecoveryKitPolicy.ClearConsumedKit(updated);
@@ -263,6 +268,7 @@ namespace DarkwoodExtraction.Domain.Services
                 HeatAfter = report.HeatAfter,
                 LostKitValue = report.LostKitValue,
                 EnemiesDefeated = report.EnemiesDefeated,
+                AttackerFactionId = report.AttackerFactionId ?? string.Empty,
                 FailureReason = report.Notes,
                 BonusNotes = report.BonusNotes,
                 CompletedUtc = DateTime.UtcNow
@@ -299,6 +305,7 @@ namespace DarkwoodExtraction.Domain.Services
                 HeatAfter = record.HeatAfter,
                 EnemiesDefeated = record.EnemiesDefeated,
                 LostKitValue = record.LostKitValue,
+                AttackerFactionId = record.AttackerFactionId ?? string.Empty,
                 BonusNotes = record.BonusNotes ?? string.Empty,
                 Notes = record.FailureReason ?? string.Empty
             };

@@ -585,6 +585,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             for (int i = 0; i < wanted; i++)
                 groupIsHuman |= RaidEncounterIdentity.IsHumanPrefab(types[i]);
 
+            EncounterDirector encounters = PluginServices.Encounters as EncounterDirector;
+            string homeFaction = groupIsHuman ? FactionStandingPolicy.HomeFactionForSector(_raid.SectorId, PluginServices.Catalog) : string.Empty;
+
             int spawned = 0;
             for (int i = 0; i < wanted; i++)
             {
@@ -598,11 +601,19 @@ namespace DarkwoodExtraction.Plugin.Raid
 
                 drop.Guards.Add(guard);
                 bool isHuman = RaidEncounterIdentity.IsHumanPrefab(types[i]);
-                FactionCombatAdapter.ConfigureGroupMember(guard, isHuman, groupIsHuman);
+                if (groupIsHuman && !string.IsNullOrEmpty(homeFaction))
+                {
+                    FactionCombatAdapter.ConfigureFactionMember(guard, isHuman, homeFaction, encounters != null && encounters.IsFactionHostile(homeFaction));
+                    encounters?.RegisterFactionCharacter(guard);
+                }
+                else
+                {
+                    FactionCombatAdapter.ConfigureGroupMember(guard, isHuman, groupIsHuman);
+                }
                 RaidEncounterIdentity.Attach(
                     guard, _sessionId, drop.TargetId, drop.GuardPrefix + i, EncounterOrigin.TransmissionGuard,
                     EncounterLootPolicy.AllowSalvageAndCorpse, RaidEncounterIdentity.CategoryForPrefab(types[i]),
-                    isHuman ? "scav_drop" : "mutant_drop");
+                    isHuman ? "scav_drop" : "mutant_drop", homeFaction);
                 spawned++;
             }
 
