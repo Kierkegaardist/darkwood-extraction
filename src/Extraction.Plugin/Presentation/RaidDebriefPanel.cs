@@ -159,7 +159,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (summary.ReachedNightfall)
                 badges.Add("NIGHTFALL REACHED");
             if (summary.LootedLastTransmission)
-                badges.Add("LAST TRANSMISSION RECOVERED");
+                badges.Add("RADIO CACHE RECOVERED");
             if (summary.VaultsUnlocked > 0)
                 badges.Add("VAULTS UNLOCKED: " + summary.VaultsUnlocked);
             _badges.text = string.Join("  \u2022  ", badges.ToArray());
@@ -215,7 +215,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _hvtBadge.SetActive(false);
             _badges.text = string.Empty;
             _next.text = string.Empty;
-            FillContracts(null);
+            FillContracts(summary.ContractUpdates);
 
             SovietUiStyle.Clear(_items);
             _listHeading.text = string.Empty;
@@ -240,6 +240,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 totals += "\nISSUED ITEMS RECLAIMED: " + summary.ReclaimedIssuedCount;
             if (!string.IsNullOrEmpty(summary.Notes))
                 totals += "\n" + summary.Notes;
+            if (!string.IsNullOrEmpty(summary.BonusNotes))
+                totals += "\n" + summary.BonusNotes;
             _totals.text = totals;
             FillEssence(summary.RawEssenceEarned, 654f, 60f);
             _heat.text = retryRequired ? string.Empty : "HEAT NOW: " + summary.HeatAfter + "/" + SiegeText.MaxHeat;

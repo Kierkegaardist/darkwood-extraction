@@ -40,6 +40,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const float SecondsPerFuelUnit = 5f;
         private const float CheckpointIntervalSeconds = 25f;
         private const float BannerSeconds = 4f;
+        private const float AlertPollSeconds = 0.5f;
+
+        private const int BannerNone = 0;
+        private const int BannerUnderAttack = 1;
+        private const int BannerWave = 2; // also power and the start of the siege
+        private const int BannerBreach = 3;
 
         private const int MorningMinute = 540;
         // Still day for Core.isDay (night starts at 1100), so no native night logic wakes up.
@@ -119,6 +125,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private string _bannerText = string.Empty;
         private float _bannerRemaining;
+        private int _bannerPriority;
+        private float _alertPollTimer;
 
         public HideoutSiegeDirector(IDiagnosticsService diagnostics)
         {
@@ -195,6 +203,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             ChooseGround(player);
             BuildWaves();
+            Guard("siege alert baseline", () => PluginServices.Fortifications?.ResetSiegeAlertBaseline());
 
             _duskOwned = true;
             _active = true;
@@ -285,6 +294,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _secondsPerUnit = SecondsPerFuelUnit;
             _bannerText = string.Empty;
             _bannerRemaining = 0f;
+            _bannerPriority = BannerNone;
+            _alertPollTimer = 0f;
             EnemiesDefeated = 0;
             ElapsedSeconds = 0f;
             TotalDurationSeconds = 0f;
@@ -301,12 +312,15 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             ElapsedSeconds = Mathf.Min(TotalDurationSeconds, ElapsedSeconds + deltaTime);
             _bannerRemaining = Mathf.Max(0f, _bannerRemaining - deltaTime);
+            if (_bannerRemaining <= 0f)
+                _bannerPriority = BannerNone;
 
             Guard("yard", ContainPlayer);
             BurnFuel(deltaTime);
             LaunchWaves();
             SpawnNext();
             WatchHostiles();
+            PollAlerts(deltaTime);
 
             if (IsWon())
             {
@@ -425,7 +439,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Guard("checkpoint", () =>
             {
                 // Null means "not captured", which is what a missing service must report: empty would mean "all gone".
-                var fortifications = PluginServices.Fortifications?.SnapshotCurrentState(coordinator.CurrentProfile);
+                var forts = PluginServices.Fortifications;
+                var fortifications = forts != null && forts.BoundFixtureCount > 0 ? forts.SnapshotCurrentState(coordinator.CurrentProfile) : null;
                 var traps = PluginServices.Traps?.SnapshotCurrentState();
                 coordinator.RequestCheckpointSiege(fortifications, traps, _fuelConsumed, ElapsedSeconds, EnemiesDefeated);
             });
@@ -768,10 +783,37 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         // ---- presentation ----------------------------------------------------------------
 
+        private void PollAlerts(float deltaTime)
+        {
+            _alertPollTimer += deltaTime;
+            if (_alertPollTimer < AlertPollSeconds)
+                return;
+            _alertPollTimer = 0f;
+            Guard("siege alerts", () =>
+            {
+                var fortifications = PluginServices.Fortifications;
+                if (fortifications == null || !fortifications.PollSiegeAlerts(out var alert, out var isBreach))
+                    return;
+                ShowBanner(alert, isBreach ? BannerBreach : BannerUnderAttack);
+                var player = Player.Instance;
+                if (isBreach && player != null)
+                    RaidWorldUtil.PlayFirstValid(player.transform.position, 1f, "megaphone_start_1", "hammer_barricade");
+            });
+        }
+
         private void ShowBanner(string text)
         {
+            ShowBanner(text, BannerWave);
+        }
+
+        /// <summary>A banner on screen only gives way to one that is at least as important.</summary>
+        private void ShowBanner(string text, int priority)
+        {
+            if (_bannerRemaining > 0f && priority < _bannerPriority)
+                return;
             _bannerText = text;
             _bannerRemaining = BannerSeconds;
+            _bannerPriority = priority;
         }
 
         private void UpdateHud()

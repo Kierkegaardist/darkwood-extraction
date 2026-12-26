@@ -22,7 +22,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(new[] { "wolfman", "trader", "piotrek", "the_three" }, _catalog.Merchants.RotationOrder);
             Assert.Equal(4, _catalog.Merchants.Merchants.Count);
             Assert.Equal(6, _catalog.Upgrades.Upgrades.Count);
-            Assert.Equal(19, _catalog.Contracts.Contracts.Count);
+            Assert.Equal(23, _catalog.Contracts.Contracts.Count);
             Assert.Equal(3, _catalog.Raids.Raids.Count);
             Assert.Equal(new[] { "firearm", "ammo", "melee" }, _catalog.FindMerchant("wolfman").SpecialtyCategories);
         }
@@ -188,11 +188,12 @@ namespace DarkwoodExtraction.Domain.Tests
             _catalog.FindContract("deliver_rags_4").TargetItemTypeId = "bad_target";
             _catalog.FindContract("kill_hvt_1").BonusItemTypeId = "bad_bonus";
             _catalog.FindContract("extract_meadow_1").SectorId = "bad_sector";
+            _catalog.FindContract("kill_any_3").IssuerMerchantId = "bad_issuer";
             _catalog.Merchants.RotationOrder[1] = "bad_merchant";
             _catalog.Raids.Raids[0].HvtBoss.DropTierId = "bad_tier";
             _catalog.Loot.Tiers.Single(t => t.TierId == "hvt_jackpot").Entries[0].TypeId = "bad_jackpot";
             var details = string.Join("|", EconomyCalculator.ValidateNoArbitrage(_catalog).Select(i => i.Detail));
-            foreach (var id in new[] { "bad_merchant_offer", "bad_material", "bad_target", "bad_bonus", "bad_sector", "'bad_merchant'", "bad_tier", "bad_jackpot" })
+            foreach (var id in new[] { "bad_merchant_offer", "bad_material", "bad_target", "bad_bonus", "bad_sector", "'bad_issuer'", "'bad_merchant'", "bad_tier", "bad_jackpot" })
                 Assert.Contains(id, details);
         }
 

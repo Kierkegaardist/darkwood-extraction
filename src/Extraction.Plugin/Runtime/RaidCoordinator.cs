@@ -94,11 +94,13 @@ namespace DarkwoodExtraction.Plugin.Runtime
         private float _contractToastUntil;
         private readonly HashSet<string> _toastedContracts = new HashSet<string>(StringComparer.Ordinal);
         private readonly List<string> _unlockedVaultIds = new List<string>();
+        private readonly HashSet<string> _lootedFieldCaches = new HashSet<string>(StringComparer.Ordinal);
         private SerializedInventory _frozenPouch;
         private float _nextMirrorRetryAt;
         private bool _activationMirrorPending;
         private bool _emergencyTreatmentArmed;
         private bool _emergencyTreatmentTriggered;
+        private bool _pendingEmergencyCureFollowup;
         private PendingSiegeSettlement _siegeSettlement;
         private long? _pendingSiegeVictoryGen;
         private bool _siegeActivationMirrorPending;
@@ -801,6 +803,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
         {
             _emergencyTreatmentArmed = CurrentProfile?.ActiveRun?.EmergencyTreatmentDeployed ?? false;
             _emergencyTreatmentTriggered = false;
+            _pendingEmergencyCureFollowup = false;
             _previousDaylight = PluginServices.RaidClock.RemainingDaylightSeconds;
             LightPhase = PluginServices.RaidClock.CurrentLightPhase;
             ReleaseInput();
@@ -1190,6 +1193,18 @@ namespace DarkwoodExtraction.Plugin.Runtime
             ToastCompletedContracts(ContractObjectiveKind.OpenVault, _unlockedVaultIds.Count);
         }
 
+        public void NotifyFieldCacheLooted(long sessionGenerationId, string cacheId)
+        {
+            if (!IsSessionCurrent(sessionGenerationId) || Phase != SessionPhase.InRaid
+                || string.IsNullOrEmpty(cacheId) || !_lootedFieldCaches.Add(cacheId))
+                return;
+            // Only mirrored here: BeginSettlement takes the count from the set, whatever the live facts say.
+            var facts = PluginServices.Encounters?.CapturedFacts;
+            if (facts != null)
+                facts.FieldCachesLooted = _lootedFieldCaches.Count;
+            ToastCompletedContracts(ContractObjectiveKind.LootFieldCache, _lootedFieldCaches.Count, true);
+        }
+
         public void NotifyPlayerDamaged(long sessionGenerationId)
         {
             if (!IsSessionCurrent(sessionGenerationId) || Phase != SessionPhase.InRaid
@@ -1215,9 +1230,32 @@ namespace DarkwoodExtraction.Plugin.Runtime
             _emergencyTreatmentArmed = false;
             var restored = Mathf.Min(player.maxHealth, player.Health + player.maxHealth * mods.EmergencyHealFraction);
             player.setHealth(restored);
+            if (mods.EmergencyCuresAndRestoresStamina)
+            {
+                // Guarded one by one, so that a native failure costs neither the other cures nor the banner.
+                Guarded("treatment.stamina", () => player.stamina = player.maxStamina);
+                ApplyEmergencyCure(player);
+                // MeleeSensor.OnTriggerEnter applies weapon effects after getHit returns, so clear again next tick.
+                _pendingEmergencyCureFollowup = true;
+            }
             ShowBanner("EMERGENCY TREATMENT TRIGGERED");
             _diagnostics.LogInfo("[Coordinator] Emergency treatment triggered: healed to "
                 + restored.ToString("0.#") + "/" + player.maxHealth.ToString("0.#") + ".");
+        }
+
+        private void ApplyEmergencyCure(Player player)
+        {
+            if (player == null)
+                return;
+            Guarded("treatment.bleeding", player.stopBleeding);
+            Guarded("treatment.poison", player.stopPoison);
+            Guarded("treatment.effects", () =>
+            {
+                if (player.effects == null)
+                    return;
+                player.effects.deleteThisTypeOfEffect(CharacterEffectType.poison);
+                player.effects.deleteThisTypeOfEffect(CharacterEffectType.bleeding);
+            });
         }
 
         public void RequestOpenGenerator()
@@ -1792,7 +1830,11 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
             List<HideoutFortificationRecord> fortifications = null;
             List<HideoutTrapRecord> traps = null;
-            Guarded("fortifications.snapshot", () => fortifications = PluginServices.Fortifications?.SnapshotCurrentState(CurrentProfile));
+            Guarded("fortifications.snapshot", () =>
+            {
+                var forts = PluginServices.Fortifications;
+                fortifications = forts != null && forts.BoundFixtureCount > 0 ? forts.SnapshotCurrentState(CurrentProfile) : null;
+            });
             Guarded("traps.snapshot", () => traps = PluginServices.Traps?.SnapshotCurrentState());
             var activeSiege = CurrentProfile?.ActiveSiege;
 
@@ -1988,6 +2030,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             facts.LastTransmissionIntercepted |= lootedTransmission;
             facts.VaultIdsUnlocked = new List<string>(_unlockedVaultIds);
             facts.VaultsUnlocked = _unlockedVaultIds.Count;
+            facts.FieldCachesLooted = _lootedFieldCaches.Count;
             facts.ExtractionKind = outcome == RunOutcomeKind.Extracted
                 ? (PluginServices.Extracts != null && PluginServices.Extracts.ActivePointKind == ExtractionPointKind.ConditionalShortcut
                     ? "shortcut"
@@ -2233,6 +2276,13 @@ namespace DarkwoodExtraction.Plugin.Runtime
             {
                 TickSiege();
                 return;
+            }
+
+            if (_pendingEmergencyCureFollowup)
+            {
+                _pendingEmergencyCureFollowup = false;
+                if (PlayerPhase == PlayerPhase.Alive && Player.Instance != null)
+                    ApplyEmergencyCure(Player.Instance);
             }
 
             TickRaid();
@@ -2706,7 +2756,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 (PluginServices.Presentation as RaidPresentationController)?.RefreshOpenPanels());
         }
 
-        private void ToastCompletedContracts(ContractObjectiveKind kind, int delta)
+        /// <param name="showProgress">Also reports a contract that moved but is not met yet, unless another one was just met.</param>
+        private void ToastCompletedContracts(ContractObjectiveKind kind, int delta, bool showProgress = false)
         {
             if (delta <= 0)
                 return;
@@ -2714,6 +2765,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
             var catalog = PluginServices.Catalog;
             if (contracts == null || catalog == null)
                 return;
+            string progress = null;
+            bool met = false;
             foreach (var entry in contracts)
             {
                 if (entry == null || entry.Claimed || entry.Completed)
@@ -2725,9 +2778,18 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     && (ActiveRaid == null || !string.Equals(def.SectorId, ActiveRaid.SectorId, StringComparison.OrdinalIgnoreCase)))
                     continue;
                 var target = Math.Max(1, entry.Target);
-                if (entry.Progress + delta >= target && _toastedContracts.Add(entry.InstanceId))
+                if (entry.Progress + delta < target)
+                {
+                    progress = "CONTRACT: " + def.Title + " " + (entry.Progress + delta) + "/" + target;
+                }
+                else if (_toastedContracts.Add(entry.InstanceId))
+                {
+                    met = true;
                     NotifyContractToast("CONTRACT OBJECTIVE MET: " + def.Title);
+                }
             }
+            if (showProgress && !met)
+                NotifyContractToast(progress);
         }
 
         private void NextGeneration()
@@ -2753,11 +2815,13 @@ namespace DarkwoodExtraction.Plugin.Runtime
             _contractToastUntil = 0f;
             _toastedContracts.Clear();
             _unlockedVaultIds.Clear();
+            _lootedFieldCaches.Clear();
             _frozenPouch = null;
             _nextMirrorRetryAt = 0f;
             _activationMirrorPending = false;
             _emergencyTreatmentArmed = false;
             _emergencyTreatmentTriggered = false;
+            _pendingEmergencyCureFollowup = false;
             _siegeSettlement = null;
             _pendingSiegeVictoryGen = null;
             _siegeActivationMirrorPending = false;

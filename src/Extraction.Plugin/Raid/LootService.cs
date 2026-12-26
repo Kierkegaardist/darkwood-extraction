@@ -355,17 +355,21 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (table == null)
                 return null;
 
+            int perkBonus = PluginServices.OvenPerks?.ResolveModifiers(PluginServices.Coordinator?.CurrentProfile)?.BonusHighValueContainerWeight ?? 0;
             bool pickHigh;
             if (_hotZoneIds.Count > 0 && _raid != null)
             {
                 inHotZone = IsInHotZone(sourceTransform);
-                pickHigh = _rng.Next(100) < Mathf.Clamp(inHotZone ? _raid.HotZoneHighValueWeight : _raid.OutskirtsHighValueWeight, 0, 100);
+                int highValueWeight = inHotZone ? _raid.HotZoneHighValueWeight : _raid.OutskirtsHighValueWeight;
+                pickHigh = _rng.Next(100) < Mathf.Clamp(highValueWeight + perkBonus, 0, 95);
             }
             else
             {
                 int standard = Math.Max(0, table.StandardContainerWeight);
-                int high = Math.Max(0, table.HighValueContainerWeight);
-                pickHigh = standard + high > 0 && _rng.Next(standard + high) >= standard;
+                int highValueWeight = Math.Max(0, table.HighValueContainerWeight);
+                // The bonus comes out of the standard share: the total, and with it the seeded roll, stays the same.
+                int total = standard + highValueWeight;
+                pickHigh = total > 0 && _rng.Next(total) >= total - Mathf.Clamp(highValueWeight + perkBonus, 0, 95);
             }
 
             LootTierConfig tier = pickHigh ? FindTier(_highValueTierId) : null;

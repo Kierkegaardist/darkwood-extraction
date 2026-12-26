@@ -33,12 +33,25 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private static readonly System.Reflection.MethodInfo PathfindingClosed = AccessTools.Method(typeof(Door), "setPathfindingClosed");
         private static readonly System.Reflection.MethodInfo PathfindingOpen = AccessTools.Method(typeof(Door), "setPathfindingOpen");
 
+        private const float DamageAlertCooldownSeconds = 9f;
+
+        /// <summary>What a fixture looked like at the previous siege alert poll.</summary>
+        private sealed class AlertSnapshot
+        {
+            public bool Barricaded;
+            public int BarricadeHealth;
+            public bool DoorDestroyed;
+            public int DoorHealth;
+            public float NextDamageAlertAt;
+        }
+
         private sealed class Fixture
         {
             public string Id;
             public Door Door;
             public Window Window;
             public bool Applied; // false: the live object does not show the campaign, so it must not be read back
+            public AlertSnapshot Alert; // null: no baseline yet
 
             public bool Alive
             {
@@ -196,9 +209,96 @@ namespace DarkwoodExtraction.Plugin.Hideout
             return result;
         }
 
+        // ---- siege alerts ----------------------------------------------------------------
+
+        /// <summary>Takes the fixtures as they are now, so that only damage from here on raises an alert.</summary>
+        public void ResetSiegeAlertBaseline()
+        {
+            foreach (var fixture in _fixtures)
+                fixture.Alert = fixture.Alive ? CaptureAlert(fixture, 0f) : null;
+        }
+
+        /// <summary>
+        /// Reports the most serious thing that happened to a fixture since the last poll. The snapshots of all
+        /// fixtures move on every time, so no event is reported twice.
+        /// </summary>
+        public bool PollSiegeAlerts(out string bannerText, out bool isBreach)
+        {
+            bannerText = string.Empty;
+            isBreach = false;
+            int bestPriority = 0;
+            AlertSnapshot bestAlert = null;
+            foreach (var fixture in _fixtures)
+            {
+                if (!fixture.Alive)
+                    continue;
+                var before = fixture.Alert;
+                var now = CaptureAlert(fixture, before != null ? before.NextDamageAlertAt : 0f);
+                fixture.Alert = now;
+                if (before == null)
+                    continue;
+
+                string suffix;
+                int priority = ClassifyAlert(fixture.Door != null, before, now, out suffix);
+                if (priority <= bestPriority)
+                    continue;
+                var spec = HideoutFortificationCatalog.FindSpec(LayoutId, HideoutState.DefaultLayoutVersion, fixture.Id);
+                if (spec == null)
+                    continue;
+                bestPriority = priority;
+                bestAlert = now;
+                bannerText = spec.DisplayName.ToUpperInvariant() + suffix;
+            }
+
+            isBreach = bestPriority >= 3;
+            // Only the alert that is reported uses up its fixture's cooldown.
+            if (bestPriority == 1)
+                bestAlert.NextDamageAlertAt = Time.unscaledTime + DamageAlertCooldownSeconds;
+            return bestPriority > 0;
+        }
+
+        private static AlertSnapshot CaptureAlert(Fixture fixture, float nextDamageAlertAt)
+        {
+            var door = fixture.Door;
+            bool barricaded = fixture.Barricaded;
+            bool destroyed = door != null && door.destroyed;
+            return new AlertSnapshot
+            {
+                Barricaded = barricaded,
+                BarricadeHealth = !barricaded ? 0 : door != null ? door.barricadeHealth : fixture.Window.barricadeHealth,
+                DoorDestroyed = destroyed,
+                DoorHealth = door != null && !destroyed ? door.health : 0,
+                NextDamageAlertAt = nextDamageAlertAt
+            };
+        }
+
+        /// <returns>3 for a breach, 2 for a door that lost its barricade, 1 for damage, 0 for nothing to report.</returns>
+        private static int ClassifyAlert(bool isDoor, AlertSnapshot before, AlertSnapshot now, out string suffix)
+        {
+            bool barricadeLost = before.Barricaded && !now.Barricaded;
+            if (isDoor ? now.DoorDestroyed && !before.DoorDestroyed : barricadeLost)
+            {
+                suffix = " BREACHED";
+                return 3;
+            }
+            if (isDoor && barricadeLost && !now.DoorDestroyed)
+            {
+                suffix = " BARRICADE DOWN";
+                return 2;
+            }
+            bool damaged = now.BarricadeHealth < before.BarricadeHealth || now.DoorHealth < before.DoorHealth;
+            if (damaged && Time.unscaledTime >= now.NextDamageAlertAt)
+            {
+                suffix = " UNDER ATTACK";
+                return 1;
+            }
+            suffix = string.Empty;
+            return 0;
+        }
+
         public void Cleanup()
         {
-            _fixtures.Clear();
+            _fixtures.Clear(); // the alert snapshots go with them
             foreach (var debris in _disabledBreachDebris)
             {
                 if (debris != null)

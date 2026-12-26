@@ -26,13 +26,13 @@ namespace DarkwoodExtraction.Domain.Services
             {
                 Perk(HideoutPerkBranch.Survivor, 1, "Conditioning", "+10 max stamina."),
                 Perk(HideoutPerkBranch.Survivor, 2, "Second Wind", "+15% stamina recovery."),
-                Perk(HideoutPerkBranch.Survivor, 3, "Field Surgeon", "Emergency treatment triggers at 40% HP and heals 65%."),
+                Perk(HideoutPerkBranch.Survivor, 3, "Field Surgeon", "Emergency treatment triggers at 40% HP, heals 65%, refills stamina and cures bleeding/poison."),
                 Perk(HideoutPerkBranch.Scavenger, 1, "Safecracker", "Vault unlock time: 3s -> 2s."),
                 Perk(HideoutPerkBranch.Scavenger, 2, "Quick Exit", "Extraction hold time -1.5s."),
-                Perk(HideoutPerkBranch.Scavenger, 3, "Early Intercept", "Radio cache signal arrives 45s earlier."),
+                Perk(HideoutPerkBranch.Scavenger, 3, "Early Intercept", "Radio cache arrives 45s earlier. +5% high-value container odds."),
                 Perk(HideoutPerkBranch.Engineer, 1, "Fuel Efficiency", "-25% generator fuel costs."),
                 Perk(HideoutPerkBranch.Engineer, 2, "Reserve Tank", "+30 tank capacity. +30% barricade durability.", futureNote: ""),
-                Perk(HideoutPerkBranch.Engineer, 3, "Hardened Grid", "+30 tank capacity. -20% siege fuel burn.", futureNote: "")
+                Perk(HideoutPerkBranch.Engineer, 3, "Hardened Grid", "+30 tank capacity. -20% siege fuel burn. Standing barricades mend 15% after siege victory.", futureNote: "")
             };
         }
 
@@ -54,6 +54,7 @@ namespace DarkwoodExtraction.Domain.Services
             {
                 modifiers.EmergencyTriggerHealthFraction = 0.40f;
                 modifiers.EmergencyHealFraction = 0.65f;
+                modifiers.EmergencyCuresAndRestoresStamina = true;
             }
 
             var scavenger = RankOf(profile, ScavengerBranchId);
@@ -62,17 +63,22 @@ namespace DarkwoodExtraction.Domain.Services
             if (scavenger >= 2)
                 modifiers.ExtractionDurationDeltaSeconds = -1.5f;
             if (scavenger >= 3)
+            {
                 modifiers.LastTransmissionLeadBonusSeconds = 45f;
+                modifiers.BonusHighValueContainerWeight = 5;
+            }
 
             var engineer = RankOf(profile, EngineerBranchId);
             modifiers.BonusGeneratorCapacity = GetBonusGeneratorCapacity(engineer);
             if (engineer >= 1)
                 modifiers.FuelCostMultiplier = 0.75f;
-            // Nothing reads the next two before Milestone 4B.
             if (engineer >= 2)
                 modifiers.BarricadeHpMultiplier = 1.30f;
             if (engineer >= 3)
+            {
                 modifiers.SiegeFuelDrainMultiplier = 0.80f;
+                modifiers.PostSiegeBarricadeRepairFraction = 0.15f;
+            }
 
             return modifiers;
         }

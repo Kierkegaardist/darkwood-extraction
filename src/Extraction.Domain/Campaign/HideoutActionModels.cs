@@ -68,6 +68,11 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int BonusGeneratorCapacity { get; set; }
         public float BarricadeHpMultiplier { get; set; } = 1f;
         public float SiegeFuelDrainMultiplier { get; set; } = 1f;
+        public bool EmergencyCuresAndRestoresStamina { get; set; }
+        /// <summary>Added to the high-value container weight of the loot table.</summary>
+        public int BonusHighValueContainerWeight { get; set; }
+        /// <summary>The share of its maximum that every standing barricade regains after a siege victory.</summary>
+        public float PostSiegeBarricadeRepairFraction { get; set; }
     }
 
     public sealed class HideoutMaterialDelta

@@ -457,9 +457,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                 _loot.PopulateCacheInventory(_cacheInventory, _raid.LastTransmissionLootTierId, unchecked(_worldSeed + 777));
             TryAddKey();
 
-            RaidWorldUtil.MakeInteractable(_cache, "TRANSMISSION CACHE", InteractionKind.LastTransmissionCache, CacheTargetId, _sessionId, "OPEN TRANSMISSION CACHE");
+            RaidWorldUtil.MakeInteractable(_cache, "RADIO CACHE", InteractionKind.LastTransmissionCache, CacheTargetId, _sessionId, "OPEN RADIO CACHE");
             SignalBeacon.Attach(_cache, new Color(0.86f, 0.48f, 0.16f, 1f), 480f, 1.4f, 3.2f, 0.7f);
-            _pin = RaidWorldUtil.AddMapPin(_cache, "TRANSMISSION CACHE");
+            _pin = RaidWorldUtil.AddMapPin(_cache, "RADIO CACHE");
         }
 
         /// <summary>

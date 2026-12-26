@@ -59,6 +59,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private readonly IDiagnosticsService _diagnostics;
         private readonly List<FieldCache> _caches = new List<FieldCache>();
+        private readonly HashSet<string> _lootedCacheIds = new HashSet<string>(StringComparer.Ordinal);
         private readonly List<Character> _guards = new List<Character>();
         private readonly List<Character> _awaitingCulling = new List<Character>();
 
@@ -139,6 +140,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             inventory.RefreshingItems = true;
             RaidWorldUtil.PlayFirstValid(cache.Position, 1f, "open_drawer");
             player.deselectObject(true);
+            if (_lootedCacheIds.Add(targetId))
+                PluginServices.Coordinator?.NotifyFieldCacheLooted(sessionGenerationId, targetId);
         }
 
         public void Tick(long sessionGenerationId, float deltaTime)
@@ -174,6 +177,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             _caches.Clear();
+            _lootedCacheIds.Clear();
             _guards.Clear();
             _awaitingCulling.Clear();
             _cullingTimer = 0f;

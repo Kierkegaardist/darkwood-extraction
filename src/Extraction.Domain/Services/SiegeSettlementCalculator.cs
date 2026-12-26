@@ -16,6 +16,13 @@ namespace DarkwoodExtraction.Domain.Services
         public const int VictoryCreditsPerTier = 240;
         public const int VictoryRawEssence = 2;
         public const int VictoryStanding = 1;
+        public const int PoweredDefenseCredits = 60;
+        public const int PerimeterHeldCredits = 80;
+        public const int PerimeterHeldRawEssence = 1;
+        public const int PerimeterHeldBarricades = 3;
+        public const int KillSalvageMinKills = 5;
+        public const int KillSalvageCreditsPerKill = 15;
+        public const int KillSalvageItemKills = 8;
         public const double DefeatCreditTaxFraction = 0.15;
         public const int DefeatResetHeat = 25;
 
@@ -131,6 +138,9 @@ namespace DarkwoodExtraction.Domain.Services
                 Notes = siege.FailureReason
             };
 
+            // The tank is only drained after the switch, so this is what the siege will leave in it.
+            var fuelConsumed = Math.Min(Math.Max(0, hideout.GeneratorFuelUnits), Math.Max(0, siege.FuelConsumed));
+
             switch (siege.CapturedOutcome)
             {
                 case SiegeOutcomeKind.Victory:
@@ -149,11 +159,45 @@ namespace DarkwoodExtraction.Domain.Services
                     ApplyDamage(hideout, siege);
                     foreach (var item in siege.RewardManifest)
                         StoreReward(updated, item, catalog);
-                    report.RewardItems = RaidSettlementCalculator.Lines(siege.RewardManifest, catalog);
+                    var rewards = new List<SerializedItem>(siege.RewardManifest);
+                    var credits = VictoryCreditsPerTier * tier;
+                    var rawEssence = VictoryRawEssence;
+                    var bonusNotes = new List<string>();
+                    var modifiers = new OvenPerkService().ResolveModifiers(updated);
 
-                    updated.Credits = (int)Math.Min(int.MaxValue, (long)updated.Credits + VictoryCreditsPerTier * tier);
-                    hideout.RawEssence += VictoryRawEssence;
-                    report.RawEssenceEarned = VictoryRawEssence;
+                    var poweredDefense = siege.GeneratorOnAtStart && hideout.GeneratorFuelUnits - fuelConsumed > 0;
+                    if (poweredDefense)
+                    {
+                        credits += PoweredDefenseCredits;
+                        bonusNotes.Add($"POWERED DEFENSE +{PoweredDefenseCredits} CR");
+                    }
+                    if (siege.CapturedFortifications != null && IsPerimeterHeld(hideout, modifiers.BarricadeHpMultiplier))
+                    {
+                        credits += PerimeterHeldCredits;
+                        rawEssence += PerimeterHeldRawEssence;
+                        bonusNotes.Add($"PERIMETER HELD +{PerimeterHeldCredits} CR +{PerimeterHeldRawEssence} ESSENCE");
+                    }
+                    if (siege.EnemiesDefeated >= KillSalvageMinKills)
+                    {
+                        var salvage = (int)Math.Min(KillSalvageCap(tier), (siege.EnemiesDefeated - KillSalvageMinKills + 1L) * KillSalvageCreditsPerKill);
+                        credits += salvage;
+                        bonusNotes.Add($"KILL SALVAGE +{salvage} CR");
+                    }
+                    var supply = siege.EnemiesDefeated >= KillSalvageItemKills ? CreateSalvageSupply(siege.Kind, catalog) : null;
+                    if (supply != null)
+                    {
+                        StoreReward(updated, supply, catalog);
+                        rewards.Add(supply); // not into the manifest: that one is what was promised before the siege
+                    }
+                    if (siege.CapturedFortifications != null)
+                        MendBarricades(hideout, modifiers.PostSiegeBarricadeRepairFraction);
+                    report.RewardItems = RaidSettlementCalculator.Lines(rewards, catalog);
+                    report.BonusNotes = string.Join(" \u2022 ", bonusNotes);
+                    report.ContractUpdates = ContractProgressEvaluator.EvaluateSiege(updated, siege.CapturedOutcome, poweredDefense, catalog);
+
+                    updated.Credits = (int)Math.Min(int.MaxValue, (long)updated.Credits + credits);
+                    hideout.RawEssence += rawEssence;
+                    report.RawEssenceEarned = rawEssence;
                     updated.Standing += VictoryStanding;
                     hideout.PendingSiege = null;
                     hideout.Heat = 0;
@@ -184,8 +228,8 @@ namespace DarkwoodExtraction.Domain.Services
 
             if (siege.CapturedOutcome != SiegeOutcomeKind.Refunded)
             {
-                report.FuelConsumed = Math.Min(Math.Max(0, hideout.GeneratorFuelUnits), Math.Max(0, siege.FuelConsumed));
-                hideout.GeneratorFuelUnits -= report.FuelConsumed;
+                report.FuelConsumed = fuelConsumed;
+                hideout.GeneratorFuelUnits -= fuelConsumed;
             }
             // A generator that is on with an empty tank would make the save invalid.
             if (hideout.GeneratorFuelUnits <= 0)
@@ -213,6 +257,7 @@ namespace DarkwoodExtraction.Domain.Services
                 LostKitValue = report.LostKitValue,
                 EnemiesDefeated = report.EnemiesDefeated,
                 FailureReason = report.Notes,
+                BonusNotes = report.BonusNotes,
                 CompletedUtc = DateTime.UtcNow
             });
             // At least the latest siege must stay: it is what makes a repeated settlement recognisable.
@@ -247,6 +292,7 @@ namespace DarkwoodExtraction.Domain.Services
                 HeatAfter = record.HeatAfter,
                 EnemiesDefeated = record.EnemiesDefeated,
                 LostKitValue = record.LostKitValue,
+                BonusNotes = record.BonusNotes ?? string.Empty,
                 Notes = record.FailureReason ?? string.Empty
             };
         }
@@ -258,6 +304,55 @@ namespace DarkwoodExtraction.Domain.Services
                 hideout.Fortifications = siege.CapturedFortifications;
             if (siege.CapturedTraps != null)
                 hideout.PlacedTraps = siege.CapturedTraps;
+        }
+
+        /// <summary>Enough boards still stand around the house, and no outer door was broken. Fixtures without a record count as built.</summary>
+        private static bool IsPerimeterHeld(HideoutState hideout, float barricadeHpMultiplier)
+        {
+            var standing = 0;
+            foreach (var spec in HideoutFortificationCatalog.GetSpecs(hideout.LayoutId, hideout.LayoutVersion))
+            {
+                if (!spec.IsPerimeterDefense)
+                    continue;
+                var fixture = HideoutFortificationCatalog.ResolveEffective(hideout, spec.FixtureId, barricadeHpMultiplier);
+                if (fixture.DoorDestroyed)
+                    return false;
+                if (fixture.Barricaded && fixture.BarricadeHealth > 0)
+                    standing++;
+            }
+            return standing >= PerimeterHeldBarricades;
+        }
+
+        /// <summary>Only what still stands is mended; nothing is rebuilt.</summary>
+        private static void MendBarricades(HideoutState hideout, float fraction)
+        {
+            if (fraction <= 0f || hideout.Fortifications == null)
+                return;
+            foreach (var r in hideout.Fortifications)
+            {
+                if (r == null || !r.Barricaded || r.BarricadeHealth <= 0 || r.MaxBarricadeHealth <= 0)
+                    continue;
+                // Rounded first: 0.15f is slightly more than 0.15, which must not mend an extra point (200 x 0.15 = 30).
+                var mended = (int)Math.Ceiling(Math.Round((double)r.MaxBarricadeHealth * fraction, 3));
+                r.BarricadeHealth = Math.Min(r.MaxBarricadeHealth, r.BarricadeHealth + mended);
+            }
+        }
+
+        private static int KillSalvageCap(int tier) => tier >= 3 ? 210 : tier == 2 ? 150 : 90;
+
+        /// <summary>What a long fight leaves behind, or null if the catalog does not know it.</summary>
+        private static SerializedItem CreateSalvageSupply(SiegeKind kind, ContentCatalog catalog)
+        {
+            var swarm = kind == SiegeKind.NightfallSwarm;
+            var typeId = swarm ? "bandages_alcohol" : "ammo_single_shotgun";
+            return catalog.FindItem(typeId) == null ? null : new SerializedItem
+            {
+                InstanceId = NewId(),
+                TypeId = typeId,
+                Amount = swarm ? 1 : 2,
+                Durability = -1f,
+                Origin = ItemOrigin.Standard
+            };
         }
 
         /// <summary>Tops up stacks in the stash, then uses free slots; the rest waits in the overflow.</summary>

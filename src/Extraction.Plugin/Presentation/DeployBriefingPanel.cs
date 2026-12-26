@@ -787,9 +787,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 case ContractObjectiveKind.EliminateScavs: return "ELIMINATE " + entry.Target + " SCAVS" + where;
                 case ContractObjectiveKind.EliminateMutants: return "ELIMINATE " + entry.Target + " MUTANTS" + where;
                 case ContractObjectiveKind.EliminateHvt: return "DEFEAT A SECTOR HVT" + where;
-                case ContractObjectiveKind.LootLastTransmission: return "OPEN A LAST TRANSMISSION CACHE" + where;
+                case ContractObjectiveKind.LootLastTransmission: return "OPEN A RADIO CACHE" + where;
                 case ContractObjectiveKind.OpenVault: return (entry.Target > 1 ? "UNLOCK " + entry.Target + " VAULTS" : "UNLOCK A VAULT") + where;
                 case ContractObjectiveKind.ExtractNightfall: return "EXTRACT AFTER NIGHTFALL" + where;
+                case ContractObjectiveKind.ExtractShortcut: return "EXTRACT VIA FLARE/GAS SHORTCUT" + where;
+                case ContractObjectiveKind.LootFieldCache: return (entry.Target > 1 ? "OPEN " + entry.Target + " FIELD STASHES" : "OPEN A FIELD STASH") + where;
+                case ContractObjectiveKind.SurviveSiege: return "SURVIVE A HIDEOUT SIEGE";
+                case ContractObjectiveKind.SurviveSiegePowered: return "SURVIVE A POWERED SIEGE";
                 default: return definition.Title;
             }
         }

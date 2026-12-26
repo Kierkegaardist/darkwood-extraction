@@ -78,6 +78,7 @@ namespace DarkwoodExtraction.Domain.Contracts
         void NotifyLastTransmissionLooted(long sessionGenerationId);
         void NotifyEnemyKilled(long sessionGenerationId, string category, bool isHvt, string hvtName);
         void NotifyVaultUnlocked(long sessionGenerationId, string vaultId, string vaultName);
+        void NotifyFieldCacheLooted(long sessionGenerationId, string cacheId);
         void NotifyContractToast(string text);
         void RequestOpenSecurePouch();
         void RequestHideoutPouchDeposit(NativeItemReference source);
@@ -458,6 +459,8 @@ namespace DarkwoodExtraction.Domain.Contracts
         string ResolveFixtureId(object fixtureComponent);
         void ResetFixtureBuildProgress(object fixtureComponent);
         List<HideoutFortificationRecord> SnapshotCurrentState(CampaignProfile profile);
+        void ResetSiegeAlertBaseline();
+        bool PollSiegeAlerts(out string bannerText, out bool isBreach);
         void Cleanup();
     }
 

@@ -252,7 +252,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     FillSell(trade, profile, merchant);
                     break;
                 case Tab.Contracts:
-                    FillContracts(profile);
+                    FillContracts(profile, merchant);
                     break;
                 case Tab.Upgrades:
                     FillUpgrades(profile);
@@ -288,7 +288,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         // ---- contracts -------------------------------------------------------------------
 
-        private void FillContracts(CampaignProfile profile)
+        private void FillContracts(CampaignProfile profile, MerchantProfileConfig merchant)
         {
             var active = ContractText.Active(profile);
             if (active.Count == 0)
@@ -297,22 +297,32 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             }
 
-            int rerollCost = PluginServices.Catalog?.Contracts != null ? PluginServices.Catalog.Contracts.RerollCost : 25;
+            int rerollCost = PluginServices.Catalog?.Contracts != null ? PluginServices.Catalog.Contracts.RerollCost : 50;
             foreach (var entry in active)
             {
                 var definition = ContractText.Definition(entry);
                 string title = (definition != null ? definition.Title : entry.ContractId).ToUpperInvariant();
                 bool priority = definition != null && definition.OneTime;
+                string issuer = string.IsNullOrEmpty(definition?.IssuerMerchantId)
+                    ? null
+                    : PluginServices.Catalog?.FindMerchant(definition.IssuerMerchantId)?.DisplayName;
+                bool hasIssuer = !string.IsNullOrEmpty(issuer);
                 string reason;
                 bool ready = ContractText.CanTurnIn(profile, entry, out reason);
                 int progress = ContractText.Progress(profile, entry, ready);
 
                 var row = SovietUiStyle.CreateRow(_rows, 146f, SovietUiStyle.RowTint);
-                AddText(row, title, 16, SovietUiStyle.Bone, FontStyle.Bold, 14f, 10f, priority ? 620f : 860f, 24f);
+                AddText(row, title, 16, SovietUiStyle.Bone, FontStyle.Bold, 14f, 10f, priority ? 620f : hasIssuer ? 730f : 860f, 24f);
                 if (priority)
                 {
                     var pTag = SovietUiStyle.CreateStamp("Priority", row, "PRIORITY", 11, SovietUiStyle.Ember, new Vector2(96f, 24f), 0f);
                     SovietUiStyle.TopLeft((RectTransform)pTag.transform.parent, 646f, 9f, 96f, 24f);
+                }
+                if (hasIssuer)
+                {
+                    bool present = merchant != null && string.Equals(merchant.MerchantId, definition.IssuerMerchantId, StringComparison.OrdinalIgnoreCase);
+                    AddText(row, "ISSUER: " + issuer.ToUpperInvariant(), 12, present ? SovietUiStyle.Ember : SovietUiStyle.Ash,
+                        FontStyle.Bold, 754f, 9f, 180f, 24f).alignment = TextAnchor.MiddleRight;
                 }
                 AddText(row, definition != null ? definition.Description : ContractText.Objective(entry), 13, SovietUiStyle.Ash, FontStyle.Normal, 14f, 36f, 860f, 22f);
 

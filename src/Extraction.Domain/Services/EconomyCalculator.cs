@@ -484,6 +484,8 @@ namespace DarkwoodExtraction.Domain.Services
                 var needsSector = contract.Kind == ContractObjectiveKind.ExtractSector || !string.IsNullOrEmpty(contract.SectorId);
                 if (needsSector && !sectors.Contains(contract.SectorId ?? string.Empty))
                     Add(issues, "SectorId", $"contracts.json '{contract.ContractId}' references unknown sector '{contract.SectorId}'.", 0);
+                if (!string.IsNullOrEmpty(contract.IssuerMerchantId) && catalog.FindMerchant(contract.IssuerMerchantId) == null)
+                    Add(issues, "MerchantId", $"contracts.json '{contract.ContractId}' references unknown merchant '{contract.IssuerMerchantId}'.", 0);
             }
 
             var tiers = new HashSet<string>((catalog.Loot?.Tiers ?? new List<LootTierConfig>()).Select(t => t?.TierId ?? string.Empty), StringComparer.Ordinal);

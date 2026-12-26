@@ -116,9 +116,9 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.All(perks, p => Assert.Equal(string.Empty, p.FutureNote)); // every perk works now
             Assert.Equal(new[]
             {
-                "+10 max stamina.", "+15% stamina recovery.", "Emergency treatment triggers at 40% HP and heals 65%.",
-                "Vault unlock time: 3s -> 2s.", "Extraction hold time -1.5s.", "Radio cache signal arrives 45s earlier.",
-                "-25% generator fuel costs.", "+30 tank capacity. +30% barricade durability.", "+30 tank capacity. -20% siege fuel burn."
+                "+10 max stamina.", "+15% stamina recovery.", "Emergency treatment triggers at 40% HP, heals 65%, refills stamina and cures bleeding/poison.",
+                "Vault unlock time: 3s -> 2s.", "Extraction hold time -1.5s.", "Radio cache arrives 45s earlier. +5% high-value container odds.",
+                "-25% generator fuel costs.", "+30 tank capacity. +30% barricade durability.", "+30 tank capacity. -20% siege fuel burn. Standing barricades mend 15% after siege victory."
             }, perks.Select(p => p.Description));
 
             perks[0].CookedEssenceCost = 0; // a caller cannot change the price
@@ -141,6 +141,7 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var m = _perks.ResolveModifiers(With("survivor", rank));
             Assert.Equal((stamina, regen, trigger, heal), (m.BonusMaxStamina, m.StaminaRegenMultiplier, m.EmergencyTriggerHealthFraction, m.EmergencyHealFraction));
+            Assert.Equal(rank == 3, m.EmergencyCuresAndRestoresStamina);
             Assert.Equal((0f, 1f, 0), (m.VaultUnlockDurationDeltaSeconds, m.FuelCostMultiplier, m.BonusGeneratorCapacity));
         }
 
@@ -152,6 +153,7 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var m = _perks.ResolveModifiers(With("scavenger", rank));
             Assert.Equal((vault, extraction, lead), (m.VaultUnlockDurationDeltaSeconds, m.ExtractionDurationDeltaSeconds, m.LastTransmissionLeadBonusSeconds));
+            Assert.Equal(rank == 3 ? 5 : 0, m.BonusHighValueContainerWeight);
         }
 
         [Theory]
@@ -162,6 +164,7 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var m = _perks.ResolveModifiers(With("engineer", rank));
             Assert.Equal((cost, capacity, barricades, drain), (m.FuelCostMultiplier, m.BonusGeneratorCapacity, m.BarricadeHpMultiplier, m.SiegeFuelDrainMultiplier));
+            Assert.Equal(rank == 3 ? 0.15f : 0f, m.PostSiegeBarricadeRepairFraction);
         }
 
         [Fact]

@@ -280,6 +280,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int LostKitValue { get; set; }
         public int EnemiesDefeated { get; set; }
         public string FailureReason { get; set; } = string.Empty;
+        public string BonusNotes { get; set; } = string.Empty;
         public DateTime CompletedUtc { get; set; } = DateTime.UtcNow;
 
         public CompletedSiegeRecord Clone()
@@ -299,6 +300,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 LostKitValue = LostKitValue,
                 EnemiesDefeated = EnemiesDefeated,
                 FailureReason = FailureReason ?? string.Empty,
+                BonusNotes = BonusNotes ?? string.Empty,
                 CompletedUtc = CompletedUtc
             };
         }
@@ -337,6 +339,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<SummaryItemLine> RecoveredItems { get; set; } = new List<SummaryItemLine>();
         public List<SummaryItemLine> RewardItems { get; set; } = new List<SummaryItemLine>();
         public List<SummaryItemLine> LostItems { get; set; } = new List<SummaryItemLine>();
+        public List<string> ContractUpdates { get; set; } = new List<string>();
+        public string BonusNotes { get; set; } = string.Empty;
         public string Notes { get; set; } = string.Empty;
     }
 
@@ -465,6 +469,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public bool NightfallReached { get; set; }
         public int VaultsUnlocked { get; set; }
         public List<string> VaultIdsUnlocked { get; set; } = new List<string>();
+        public int FieldCachesLooted { get; set; }
         public Dictionary<string, int> KillsByCategory { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         public CapturedRaidFacts Clone()
@@ -482,6 +487,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 NightfallReached = NightfallReached,
                 VaultsUnlocked = VaultsUnlocked,
                 VaultIdsUnlocked = new List<string>(),
+                FieldCachesLooted = FieldCachesLooted,
                 KillsByCategory = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             };
             if (VaultIdsUnlocked != null)

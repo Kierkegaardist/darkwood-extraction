@@ -369,7 +369,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             Assert.Null(after.ActiveSiege);
             Assert.Null(after.Hideout.PendingSiege);
             Assert.Equal((0, 30, true, true), (after.Hideout.Heat, after.Hideout.GeneratorFuelUnits, after.Hideout.GeneratorOn, after.Hideout.PreparedEmergencyTreatment));
-            Assert.Equal((before.Credits + 720, before.Standing + 1, before.Hideout.RawEssence + 2), (after.Credits, after.Standing, after.Hideout.RawEssence));
+            Assert.Equal((before.Credits + 780, before.Standing + 1, before.Hideout.RawEssence + 2), (after.Credits, after.Standing, after.Hideout.RawEssence));
             Assert.Equal(Text(Forts()), Text(after.Hideout.Fortifications));
             Assert.Empty(after.Hideout.PlacedTraps);
             Assert.Equal(1, InventoryOperations.FindByInstanceId(after.HomeInventory, "carried-rag").Amount);
@@ -380,8 +380,9 @@ namespace DarkwoodExtraction.Persistence.Tests
             foreach (var item in before.ActiveSiege.RewardManifest)
                 Assert.Equal(item.Amount, Count(after, item.TypeId) - Count(before, item.TypeId));
             Assert.Equal((1, 7, 3), (report.ReclaimedIssuedCount, report.RewardItems.Count, report.RecoveredItems.Count));
-            Assert.Equal((720, 1, 2, 0, 20, 3, 4), (report.CreditsDelta, report.StandingDelta, report.RawEssenceEarned, report.HeatAfter, report.FuelConsumed, report.ThreatTier, report.EnemiesDefeated));
-            Assert.Equal((720, 1, 2, 0, 20, 3, 4), (again.CreditsDelta, again.StandingDelta, again.RawEssenceEarned, again.HeatAfter, again.FuelConsumed, again.ThreatTier, again.EnemiesDefeated));
+            Assert.Equal((780, 1, 2, 0, 20, 3, 4), (report.CreditsDelta, report.StandingDelta, report.RawEssenceEarned, report.HeatAfter, report.FuelConsumed, report.ThreatTier, report.EnemiesDefeated));
+            Assert.Equal((780, 1, 2, 0, 20, 3, 4), (again.CreditsDelta, again.StandingDelta, again.RawEssenceEarned, again.HeatAfter, again.FuelConsumed, again.ThreatTier, again.EnemiesDefeated));
+            Assert.Equal(("POWERED DEFENSE +60 CR", "POWERED DEFENSE +60 CR"), (report.BonusNotes, again.BonusNotes)); // 50 fuel, 20 burnt
             Assert.Equal(SiegeOutcomeKind.Victory, Assert.Single(after.CompletedSieges).Outcome);
             AssertUniqueIds(after);
         }
@@ -742,7 +743,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             Assert.Equal(id, Assert.Single(end.CompletedSieges).SiegeId);
             Assert.Null(end.ActiveSiege);
             Assert.Null(end.Hideout.PendingSiege);
-            Assert.Equal((won ? 573 : 284, won ? 0 : 25, 43), (end.Credits, end.Hideout.Heat, end.Hideout.GeneratorFuelUnits));
+            Assert.Equal((won ? 633 : 284, won ? 0 : 25, 43), (end.Credits, end.Hideout.Heat, end.Hideout.GeneratorFuelUnits));
             Assert.Equal(won ? 1 : 0, Places(end, "carried-rag"));
             Assert.Equal(won ? 3 : 0, Count(end, "wood") - Count(start, "wood"));
             Assert.Equal(Text(start.SecurePouch), Text(end.SecurePouch));
@@ -791,7 +792,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             var end = Open().Current;
             var expected = status == SiegeLedgerStatus.Prepared ? (SiegeOutcomeKind.Refunded, 333, 100)
                 : status == SiegeLedgerStatus.Active ? (SiegeOutcomeKind.Defeat, 284, 25)
-                : (SiegeOutcomeKind.Victory, 573, 0);
+                : (SiegeOutcomeKind.Victory, 633, 0);
             Assert.Equal(expected, (Assert.Single(end.CompletedSieges).Outcome, end.Credits, end.Hideout.Heat));
             Assert.Equal(status == SiegeLedgerStatus.Active ? 0 : 1, Places(end, "carried-rag"));
             Assert.Null(end.ActiveSiege);

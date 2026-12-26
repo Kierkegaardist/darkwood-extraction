@@ -5,6 +5,7 @@
   "contracts": [
     {
       "contractId": "extract_meadow_1",
+      "issuerMerchantId": "trader",
       "title": "MEADOW RECON",
       "description": "Extract alive from Dry Meadow.",
       "kind": "ExtractSector",
@@ -17,6 +18,7 @@
     },
     {
       "contractId": "extract_forest_1",
+      "issuerMerchantId": "trader",
       "title": "FOREST COURIER",
       "description": "Extract alive from Silent Forest.",
       "kind": "ExtractSector",
@@ -29,6 +31,7 @@
     },
     {
       "contractId": "extract_woods_1",
+      "issuerMerchantId": "trader",
       "title": "INTO THE DEEP",
       "description": "Extract alive from Old Woods.",
       "kind": "ExtractSector",
@@ -43,6 +46,7 @@
     },
     {
       "contractId": "deliver_rags_4",
+      "issuerMerchantId": "the_three",
       "title": "RAGS NEEDED",
       "description": "Hand over 4 rags from your stash. Issued gear does not count.",
       "kind": "DeliverItems",
@@ -55,6 +59,7 @@
     },
     {
       "contractId": "deliver_tape_2",
+      "issuerMerchantId": "piotrek",
       "title": "TAPE NEEDED",
       "description": "Hand over 2 rolls of electrical tape from your stash.",
       "kind": "DeliverItems",
@@ -67,6 +72,7 @@
     },
     {
       "contractId": "deliver_gas_2",
+      "issuerMerchantId": "the_three",
       "title": "GENERATOR FUEL",
       "description": "Hand over 2 cans of gasoline from your stash.",
       "kind": "DeliverItems",
@@ -81,6 +87,7 @@
     },
     {
       "contractId": "deliver_parts_2",
+      "issuerMerchantId": "piotrek",
       "title": "WEAPON PARTS",
       "description": "Hand over 2 weapon parts from your stash.",
       "kind": "DeliverItems",
@@ -93,6 +100,7 @@
     },
     {
       "contractId": "deliver_toolbox_1",
+      "issuerMerchantId": "piotrek",
       "title": "WORKSHOP OVERHAUL",
       "description": "Hand over 1 toolbox from your stash.",
       "kind": "DeliverItems",
@@ -105,6 +113,7 @@
     },
     {
       "contractId": "kill_any_3",
+      "issuerMerchantId": "wolfman",
       "title": "CLEAR THE BRUSH",
       "description": "Kill 3 enemies in any sector.",
       "kind": "EliminateAny",
@@ -116,6 +125,7 @@
     },
     {
       "contractId": "kill_scavs_2",
+      "issuerMerchantId": "wolfman",
       "title": "POACHER BOUNTY",
       "description": "Kill 2 scavengers.",
       "kind": "EliminateScavs",
@@ -129,6 +139,7 @@
     },
     {
       "contractId": "kill_mutants_3",
+      "issuerMerchantId": "wolfman",
       "title": "CULL THE PACK",
       "description": "Kill 3 mutants in any sector.",
       "kind": "EliminateMutants",
@@ -140,6 +151,7 @@
     },
     {
       "contractId": "kill_hvt_1",
+      "issuerMerchantId": "wolfman",
       "title": "HEADHUNTER",
       "description": "Kill the boss of any sector.",
       "kind": "EliminateHvt",
@@ -153,6 +165,7 @@
     },
     {
       "contractId": "transmission_1",
+      "issuerMerchantId": "trader",
       "title": "SIGNAL CHASER",
       "description": "Open the radio cache during a raid.",
       "kind": "LootLastTransmission",
@@ -164,6 +177,7 @@
     },
     {
       "contractId": "night_extract_1",
+      "issuerMerchantId": "trader",
       "title": "NIGHT RUNNER",
       "description": "Extract alive after nightfall.",
       "kind": "ExtractNightfall",
@@ -177,6 +191,7 @@
     },
     {
       "contractId": "vault_any_1",
+      "issuerMerchantId": "trader",
       "title": "CRACK A VAULT",
       "description": "Unlock 1 vault in any sector.",
       "kind": "OpenVault",
@@ -188,6 +203,7 @@
     },
     {
       "contractId": "vault_forest_1",
+      "issuerMerchantId": "trader",
       "title": "POACHER ARMORY",
       "description": "Unlock the Poacher Armory in Silent Forest and extract alive.",
       "kind": "OpenVault",
@@ -202,6 +218,7 @@
     },
     {
       "contractId": "deliver_woods_key_1",
+      "issuerMerchantId": "trader",
       "title": "RELIC BROKER",
       "description": "Hand over 1 Reliquary Strongbox Key from your stash.",
       "kind": "DeliverItems",
@@ -214,6 +231,7 @@
     },
     {
       "contractId": "gate_woods_hvt",
+      "issuerMerchantId": "wolfman",
       "title": "THE ALPHA",
       "description": "Kill the Alpha Stalker in Old Woods.",
       "kind": "EliminateHvt",
@@ -230,6 +248,7 @@
     },
     {
       "contractId": "gate_woods_vault",
+      "issuerMerchantId": "trader",
       "title": "THE RELIQUARY",
       "description": "Unlock the Reliquary Strongbox in Old Woods and extract alive.",
       "kind": "OpenVault",
@@ -242,6 +261,54 @@
       "oneTime": true,
       "requiredFlags": [ "old_woods_alpha_defeated" ],
       "grantsFlag": "chapter2_swamp_key"
+    },
+    {
+      "contractId": "shortcut_extract_1",
+      "issuerMerchantId": "trader",
+      "title": "FLARE EXIT",
+      "description": "Extract via a flare or gasoline shortcut.",
+      "kind": "ExtractShortcut",
+      "targetCount": 1,
+      "minStanding": 0,
+      "rewardCredits": 380,
+      "rewardStanding": 1,
+      "persistProgressOnDeath": false
+    },
+    {
+      "contractId": "field_cache_2",
+      "issuerMerchantId": "piotrek",
+      "title": "HIDDEN STASHES",
+      "description": "Open 2 unmarked field stashes in any sector.",
+      "kind": "LootFieldCache",
+      "targetCount": 2,
+      "minStanding": 0,
+      "rewardCredits": 420,
+      "rewardStanding": 1,
+      "persistProgressOnDeath": true
+    },
+    {
+      "contractId": "survive_siege_1",
+      "issuerMerchantId": "wolfman",
+      "title": "HOLD THE HOUSE",
+      "description": "Survive a hideout siege.",
+      "kind": "SurviveSiege",
+      "targetCount": 1,
+      "minStanding": 0,
+      "rewardCredits": 450,
+      "rewardStanding": 1,
+      "persistProgressOnDeath": true
+    },
+    {
+      "contractId": "survive_siege_powered_1",
+      "issuerMerchantId": "the_three",
+      "title": "KEEP THE LIGHTS ON",
+      "description": "Survive a hideout siege with the generator running.",
+      "kind": "SurviveSiegePowered",
+      "targetCount": 1,
+      "minStanding": 1,
+      "rewardCredits": 620,
+      "rewardStanding": 2,
+      "persistProgressOnDeath": true
     }
   ]
 }

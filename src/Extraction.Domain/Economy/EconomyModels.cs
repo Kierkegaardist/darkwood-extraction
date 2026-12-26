@@ -65,7 +65,7 @@ namespace DarkwoodExtraction.Domain.Economy
     public sealed class MerchantsCatalogConfig
     {
         public int Version { get; set; } = 1;
-        public int RadioCallInCost { get; set; } = 75;
+        public int RadioCallInCost { get; set; } = 150;
         public List<string> RotationOrder { get; set; } = new List<string>();
         public List<MerchantProfileConfig> Merchants { get; set; } = new List<MerchantProfileConfig>();
     }
@@ -115,12 +115,17 @@ namespace DarkwoodExtraction.Domain.Economy
         EliminateHvt = 5,
         LootLastTransmission = 6,
         ExtractNightfall = 7,
-        OpenVault = 8
+        OpenVault = 8,
+        ExtractShortcut = 9,
+        LootFieldCache = 10,
+        SurviveSiege = 11,
+        SurviveSiegePowered = 12
     }
 
     public sealed class ContractDefinition
     {
         public string ContractId { get; set; } = string.Empty;
+        public string IssuerMerchantId { get; set; } = string.Empty;
         public string Title { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public ContractObjectiveKind Kind { get; set; }
@@ -177,7 +182,7 @@ namespace DarkwoodExtraction.Domain.Economy
     {
         public int Version { get; set; } = 1;
         public int MaxActiveContracts { get; set; } = 3;
-        public int RerollCost { get; set; } = 25;
+        public int RerollCost { get; set; } = 50;
         public List<ContractDefinition> Contracts { get; set; } = new List<ContractDefinition>();
     }
 
@@ -256,8 +261,8 @@ namespace DarkwoodExtraction.Domain.Economy
     public sealed class BalanceConfig
     {
         public int Version { get; set; } = 2;
-        public int StarterCredits { get; set; } = 250;
-        public int MinimumViableKitCost { get; set; } = 100;
+        public int StarterCredits { get; set; } = 400;
+        public int MinimumViableKitCost { get; set; } = 150;
         public int StashCapacity { get; set; } = 24;
         public int PlayerInventoryCapacity { get; set; } = 12;
         public int HotbarCapacity { get; set; } = 3;
