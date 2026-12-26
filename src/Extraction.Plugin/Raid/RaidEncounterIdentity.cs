@@ -16,7 +16,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         HvtBoss,
         HvtGuard,
         TransmissionGuard,
-        NightPursuit
+        NightPursuit,
+        PoiDefender,
+        FieldCacheGuard
     }
 
     public enum EncounterLootPolicy

@@ -292,7 +292,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var interactable = InteractionSupport.Find(__instance);
             if (interactable != null && (HideoutRules.Active
                 || interactable.Kind == InteractionKind.LockedVault
-                || interactable.Kind == InteractionKind.LastTransmissionCache))
+                || interactable.Kind == InteractionKind.LastTransmissionCache
+                || interactable.Kind == InteractionKind.FieldStashCache))
             {
                 InteractionSupport.Dispatch(interactable);
                 return false;
