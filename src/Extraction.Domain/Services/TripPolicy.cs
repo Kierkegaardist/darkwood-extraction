@@ -198,7 +198,7 @@ namespace DarkwoodExtraction.Domain.Services
         }
 
         /// <param name="supplies">Type ids of what they take along, one entry per item.</param>
-        public static TripOdds OddsOf(TeamConfig config, TeamTrip trip, ICollection<Person> party, TripTask task = null, ICollection<string> supplies = null)
+        public static TripOdds OddsOf(TeamConfig config, TeamTrip trip, ICollection<Person> party, TripTask task = null, ICollection<string> supplies = null, CampaignProfile profile = null)
         {
             var odds = new TripOdds { Strength = party.Sum(p => StrengthOf(config, p)) };
             if (party.Count == 0)
@@ -213,6 +213,12 @@ namespace DarkwoodExtraction.Domain.Services
                 odds.Wound *= supply.Wound;
                 odds.Missing *= supply.Missing;
             }
+            var mods = profile != null ? new OvenPerkService().ResolveModifiers(profile) : HideoutPerkModifiers.Default;
+            if (mods.TripRiskMultiplier < 0.999f)
+            {
+                odds.Wound = Clamp(odds.Wound * mods.TripRiskMultiplier, 0.01f, 1f);
+                odds.Missing = Clamp(odds.Missing * mods.TripRiskMultiplier, 0.01f, 1f);
+            }
             share = Math.Min(1f, share);
             odds.Rescue = task.Rescue * share;
             if (!string.IsNullOrEmpty(task.Effect))
@@ -220,7 +226,8 @@ namespace DarkwoodExtraction.Domain.Services
                     + (party.Any(p => p.Has(task.Trait)) ? TraitEffect : 0f) + help.Sum(s => s.Effect), 0f, SureEffect);
             if (task.FindsPerMan + task.ToolFinds > 0)
                 odds.Finds = Math.Max(1, (int)Math.Round(share * (help.Sum(s => s.Finds) + party.Sum(p => task.FindsPerMan
-                    + (HasTool(config, p, task) ? task.ToolFinds : 0) + SkillOf(config, p, task) + (p.Has(PeopleRoster.Carrier) ? 1 : 0)))));
+                    + (HasTool(config, p, task) ? task.ToolFinds : 0) + SkillOf(config, p, task) + (p.Has(PeopleRoster.Carrier) ? 1 : 0)))))
+                    + mods.BonusTripFinds;
             return odds;
         }
 
@@ -260,7 +267,7 @@ namespace DarkwoodExtraction.Domain.Services
         private static void Settle(ContentCatalog catalog, CampaignProfile profile, TeamTrip trip, TripTask task, List<Person> party, Random rng, List<string> lines)
         {
             var config = catalog.Team;
-            var odds = OddsOf(config, trip, party, task, party.SelectMany(p => p.TripGear).Select(i => i.TypeId).ToList());
+            var odds = OddsOf(config, trip, party, task, party.SelectMany(p => p.TripGear).Select(i => i.TypeId).ToList(), profile);
             var place = SectorName(catalog, trip.SectorId);
             var lost = MissingIn(profile, trip.SectorId);
             var home = new List<Person>();

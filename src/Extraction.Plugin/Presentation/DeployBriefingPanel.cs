@@ -310,7 +310,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             var home = profile?.HomeInventory;
             var catalog = PluginServices.Catalog;
-            _quote = (home != null && catalog != null ? RaidInsurancePolicy.Quote(home, catalog) : null) ?? new InsuranceQuote();
+            _quote = (home != null && catalog != null ? RaidInsurancePolicy.Quote(home, catalog, profile) : null) ?? new InsuranceQuote();
             bool offered = _quote.Enabled && _quote.EligibleCount > 0;
             bool affordable = profile != null && profile.Credits >= _quote.Fee;
             bool available = offered && affordable && !_siegePending;

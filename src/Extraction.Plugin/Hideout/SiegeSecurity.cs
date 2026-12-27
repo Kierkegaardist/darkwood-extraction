@@ -154,9 +154,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     continue;
                 }
                 device.IsWorking = true;
-                worked = Mathf.Min(device.Definition.Seconds, worked + deltaTime);
+                var winderMult = PluginServices.OvenPerks?.ResolveModifiers(PluginServices.Coordinator?.CurrentProfile)?.TrapWinderTimeMultiplier ?? 1f;
+                var targetSeconds = Mathf.Max(2f, device.Definition.Seconds * winderMult);
+                worked = Mathf.Min(targetSeconds, worked + deltaTime);
                 _winding[device] = worked;
-                if (worked < device.Definition.Seconds)
+                if (worked < targetSeconds)
                     continue;
                 // Nobody may stand in it: a trap only catches who walks into it.
                 var free = sprung.FindIndex(spot => !IsAnyoneAt(spot));
@@ -213,6 +215,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 damage = Mathf.Max(damage, box.Definition.Shock);
             if (damage > 0)
             {
+                var shockBonus = PluginServices.OvenPerks?.ResolveModifiers(PluginServices.Coordinator?.CurrentProfile)?.BonusShockWireDamage ?? 0;
+                damage += shockBonus;
                 for (var i = 0; i < Sparks; i++)
                 {
                     var at = new Vector3(wire.x + Random.Range(-SparkSpread, SparkSpread), Core.getYpos(PosType.character, false) + 5f, wire.z + Random.Range(-SparkSpread, SparkSpread));

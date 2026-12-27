@@ -214,7 +214,10 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>How much less heat a raid brings.</summary>
         public static int GuardRelief(TeamConfig config, CampaignProfile profile)
         {
-            return config == null ? 0 : Math.Min(OnDuty(profile, DutyGuard).Count, Math.Max(0, config.MaxGuards)) * Math.Max(0, config.GuardHeat);
+            if (config == null)
+                return 0;
+            var bonus = new OvenPerkService().ResolveModifiers(profile).BonusGuardHeatRelief;
+            return Math.Min(OnDuty(profile, DutyGuard).Count, Math.Max(0, config.MaxGuards)) * (Math.Max(0, config.GuardHeat) + bonus);
         }
 
         /// <summary>The men who have a place at a dummy, in the order they joined.</summary>
@@ -234,7 +237,9 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>The experience a man gets at a dummy during one raid.</summary>
         public static int TrainingGain(ContentCatalog catalog, CampaignProfile profile)
         {
-            return Math.Max(0, catalog.Team.ExperiencePerTraining) + HideoutRoomPolicy.BonusOf(catalog.Furniture, profile).Training;
+            return Math.Max(0, catalog.Team.ExperiencePerTraining)
+                + HideoutRoomPolicy.BonusOf(catalog.Furniture, profile).Training
+                + new OvenPerkService().ResolveModifiers(profile).BonusTrainingExperience;
         }
 
         internal static void Train(ContentCatalog catalog, CampaignProfile profile)
@@ -265,7 +270,7 @@ namespace DarkwoodExtraction.Domain.Services
             var lines = new List<string>();
             var config = catalog.Team;
             var finds = config.Finds.FindAll(f => f != null && f.Weight > 0);
-            var extra = HideoutRoomPolicy.ExtraFinds(catalog.Furniture, profile);
+            var extra = HideoutRoomPolicy.ExtraFinds(catalog.Furniture, profile) + new OvenPerkService().ResolveModifiers(profile).BonusHomeScavengeFinds;
             foreach (var man in men)
             {
                 var found = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -298,12 +303,13 @@ namespace DarkwoodExtraction.Domain.Services
         internal static List<string> RepairWhileAway(ContentCatalog catalog, CampaignProfile profile)
         {
             var lines = new List<string>();
+            var bonus = new OvenPerkService().ResolveModifiers(profile).BonusAwayRepairs;
             foreach (var man in OnDuty(profile, DutyRepair))
             {
                 var done = 0;
                 foreach (var barricade in HideoutBuildPolicy.Damaged(catalog.Furniture, profile))
                 {
-                    if (done >= catalog.Team.AwayRepairs + RankOf(catalog.Team, man))
+                    if (done >= catalog.Team.AwayRepairs + bonus + RankOf(catalog.Team, man))
                         break;
                     var definition = catalog.Furniture.Find(barricade.TypeId);
                     var health = HideoutBuildPolicy.MaxHealth(definition, profile);
@@ -377,7 +383,8 @@ namespace DarkwoodExtraction.Domain.Services
         public static int RestOf(FurnitureCatalogConfig config, CampaignProfile profile, Person person)
         {
             return (AssignBeds(config, profile).TryGetValue(person.Id, out var bed) ? Math.Max(0, config.Find(bed.TypeId).Rest) + HideoutRoomPolicy.RestAt(config, profile, bed.FurnitureId) : 0)
-                + Math.Max(0, HideoutBuildPolicy.ComfortNow(config, profile).Rest);
+                + Math.Max(0, HideoutBuildPolicy.ComfortNow(config, profile).Rest)
+                + new OvenPerkService().ResolveModifiers(profile).BonusWoundRecoveryRaids;
         }
 
         /// <summary>His gun, or null.</summary>

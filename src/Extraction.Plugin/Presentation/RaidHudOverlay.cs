@@ -95,6 +95,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly GameObject _treatment;
         private readonly Image _treatmentRule;
         private readonly Text _treatmentText;
+        private sealed class ActiveSkillTile
+        {
+            internal GameObject Root;
+            internal Image Border;
+            internal Image Icon;
+            internal Text Key;
+            internal Text Charges;
+            internal Text Timer;
+        }
+        private readonly GameObject _activeSkillsStrip;
+        private readonly ActiveSkillTile[] _activeSkillTiles = new ActiveSkillTile[3];
         private readonly GameObject _toast;
         private readonly CanvasGroup _toastFade;
         private readonly Text _toastText;
@@ -263,6 +274,38 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.Stretch(_treatmentText.rectTransform, 28f, 2f, 6f, 2f);
             SovietUiStyle.FitText(_treatmentText, 9);
             _treatment.SetActive(false);
+
+            // Bottom-left Active Essence Skill strip ([Z], [X], [C]).
+            var skillsStrip = SovietUiStyle.NewRect("ActiveSkillsStrip", parent);
+            SovietUiStyle.Anchor(skillsStrip, Vector2.zero, new Vector2(24f, 200f), new Vector2(194f, 58f));
+            _activeSkillsStrip = skillsStrip.gameObject;
+            string[] hotkeys = { "Z", "X", "C" };
+            for (int i = 0; i < _activeSkillTiles.Length; i++)
+            {
+                var tile = CreateCard("ActiveSkill" + hotkeys[i], skillsStrip, SovietUiStyle.SurfaceDeep, 0.85f);
+                SovietUiStyle.TopLeft(tile.rectTransform, i * 64f, 0f, 58f, 58f);
+                var border = SovietUiStyle.CreateFrame("Rule", tile.transform, SovietUiStyle.BorderMid);
+                var icon = SovietUiStyle.CreatePanel("Icon", tile.transform, Color.white, false);
+                icon.preserveAspect = true;
+                SovietUiStyle.Stretch(icon.rectTransform, 6f, 6f, 6f, 12f);
+                var key = CreateLabel("Key", tile.transform, hotkeys[i], 10, SovietUiStyle.Ember, TextAnchor.UpperLeft);
+                SovietUiStyle.TopLeft(key.rectTransform, 4f, 2f, 18f, 14f);
+                var charges = CreateLabel("Charges", tile.transform, string.Empty, 10, SovietUiStyle.Bone, TextAnchor.UpperRight);
+                SovietUiStyle.TopLeft(charges.rectTransform, 32f, 2f, 22f, 14f);
+                var timer = CreateLabel("Timer", tile.transform, string.Empty, 10, SovietUiStyle.MossBright, TextAnchor.LowerCenter);
+                SovietUiStyle.TopLeft(timer.rectTransform, 2f, 40f, 54f, 16f);
+                tile.gameObject.SetActive(false);
+                _activeSkillTiles[i] = new ActiveSkillTile
+                {
+                    Root = tile.gameObject,
+                    Border = border,
+                    Icon = icon,
+                    Key = key,
+                    Charges = charges,
+                    Timer = timer
+                };
+            }
+            _activeSkillsStrip.SetActive(false);
 
             // Siege HUD (top-left, right of native health/stamina bars).
             var siege = SovietUiStyle.NewRect("SiegeHud", parent);
@@ -520,6 +563,60 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _promptText.text = _promptValue;
             SetActive(_prompt, showPrompt);
             UpdateFactionTags(blocked);
+            UpdateActiveSkillsStrip(blocked);
+        }
+
+        private void UpdateActiveSkillsStrip(bool blocked)
+        {
+            var ctrl = PluginServices.ActiveSkills;
+            bool show = !blocked && (_requested || _siegeRequested) && ctrl != null && ctrl.HasAnyUnlocked;
+            SetActive(_activeSkillsStrip, show);
+            if (!show)
+                return;
+
+            var slots = ctrl.All;
+            float x = 0f;
+            for (int i = 0; i < _activeSkillTiles.Length; i++)
+            {
+                var tile = _activeSkillTiles[i];
+                var state = i < slots.Length ? slots[i] : null;
+                bool visible = state != null && state.Unlocked;
+                SetActive(tile.Root, visible);
+                if (!visible)
+                    continue;
+
+                SovietUiStyle.TopLeft((RectTransform)tile.Root.transform, x, 0f, 58f, 58f);
+                x += 64f;
+
+                if (tile.Icon.sprite == null)
+                    tile.Icon.sprite = DarkwoodAssetBridge.GetSkillIcon(state.IconSpriteName);
+
+                bool active = state.ActiveRemaining > 0f;
+                bool cooling = !active && state.CooldownRemaining > 0f;
+                bool empty = state.UsesLeft <= 0 && !active;
+
+                tile.Icon.color = active ? Color.white : (cooling || empty ? new Color(0.45f, 0.45f, 0.45f, 0.7f) : Color.white);
+                tile.Border.color = active ? SovietUiStyle.MossBright : (empty ? SovietUiStyle.BorderDim : cooling ? SovietUiStyle.AshDim : SovietUiStyle.Ember);
+                tile.Key.text = state.Hotkey;
+                tile.Key.color = active ? SovietUiStyle.MossBright : SovietUiStyle.Ember;
+                tile.Charges.text = state.UsesLeft.ToString();
+                tile.Charges.color = state.UsesLeft > 0 ? SovietUiStyle.Bone : SovietUiStyle.BloodBright;
+                if (active)
+                {
+                    tile.Timer.text = Mathf.CeilToInt(state.ActiveRemaining) + "s";
+                    tile.Timer.color = SovietUiStyle.MossBright;
+                }
+                else if (cooling)
+                {
+                    tile.Timer.text = Mathf.CeilToInt(state.CooldownRemaining) + "s";
+                    tile.Timer.color = SovietUiStyle.Ash;
+                }
+                else
+                {
+                    tile.Timer.text = empty ? "EMPTY" : "READY";
+                    tile.Timer.color = empty ? SovietUiStyle.BloodBright : SovietUiStyle.AshDim;
+                }
+            }
         }
 
         private void UpdateFactionTags(bool blocked)

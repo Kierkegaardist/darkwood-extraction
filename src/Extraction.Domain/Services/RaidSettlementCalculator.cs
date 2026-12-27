@@ -123,6 +123,8 @@ namespace DarkwoodExtraction.Domain.Services
                     report.RawEssenceEarned = RawEssenceFor(facts);
                     if (!condition.EssenceBonusRequiresNight || facts.NightfallReached)
                         report.RawEssenceEarned += Math.Max(0, run.ConditionEssenceBonus);
+                    var nightBonus = facts.NightfallReached ? new OvenPerkService().ResolveModifiers(updated).BonusNightRawEssence : 0;
+                    report.RawEssenceEarned += nightBonus;
                     updated.Hideout.RawEssence += report.RawEssenceEarned;
                     RaiseHeat(updated, run, facts, catalog, report);
                     break;
@@ -358,7 +360,11 @@ namespace DarkwoodExtraction.Domain.Services
         {
             var hideout = updated.Hideout;
             // The gain itself; HeatAfter shows what was left of it at the limit.
-            report.HeatDelta = HeatFor(run.SectorId, facts) + Math.Max(0, run.ConditionHeatBonus);
+            var rawHeat = HeatFor(run.SectorId, facts) + Math.Max(0, run.ConditionHeatBonus);
+            var heatMult = new OvenPerkService().ResolveModifiers(updated).HeatGainMultiplier;
+            if (heatMult < 0.999f)
+                rawHeat = (int)Math.Round(rawHeat * (double)heatMult);
+            report.HeatDelta = rawHeat;
             report.HeatDelta -= Math.Min(Math.Max(0, report.HeatDelta), TeamPolicy.GuardRelief(catalog.Team, updated));
             hideout.Heat = Math.Min(MaxHeat, hideout.Heat + report.HeatDelta);
             if (hideout.Heat < MaxHeat || hideout.PendingSiege != null)

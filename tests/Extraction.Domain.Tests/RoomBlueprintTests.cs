@@ -342,9 +342,10 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var profile = Make.NewCampaign(0);
             var looks = new List<string>();
-            foreach (var skills in new[] { 0, 2, 3, 6, 9 })
+            var allSkills = new OvenPerkService().GetAllSkills();
+            foreach (var skills in new[] { 0, 3, 4, 10, 20 })
             {
-                profile.Hideout.PerkRanks = new Dictionary<string, int> { ["a"] = skills };
+                profile.Hideout.UnlockedSkills = allSkills.Take(skills).Select(s => s.SkillId).ToList();
                 var pieces = HideoutVisualPolicy.PiecesAt(Catalog.HideoutVisuals, HideoutVisualPolicy.EssenceStoveId, HideoutVisualPolicy.LevelOf(profile, HideoutVisualPolicy.EssenceStoveId));
                 Assert.Single(pieces, HideoutVisualPolicy.IsStation);
                 looks.Add(string.Join(",", pieces.Select(p => p.Name)));

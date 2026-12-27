@@ -21,6 +21,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
         public static RaidInsuranceService Insurance { get; set; }
         public static IGeneratorFuelService GeneratorFuel { get; set; }
         public static IOvenPerkService OvenPerks { get; set; }
+        public static ActiveSkillController ActiveSkills { get; set; }
         public static IHideoutActionService HideoutActions { get; set; }
         public static IHideoutProjectionService HideoutProjection { get; set; }
         public static IHideoutFortificationService Fortifications { get; set; }

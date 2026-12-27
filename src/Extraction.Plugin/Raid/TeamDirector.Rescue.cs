@@ -84,7 +84,8 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             if (Selected == mate)
                 Selected = null;
-            PluginServices.Coordinator?.NotifyContractToast(mate.Person.Name + ": DOWN  \u2022  " + Mathf.CeilToInt(Config.DownSeconds) + "s");
+            float downSeconds = Config.DownSeconds + (PluginServices.OvenPerks?.ResolveModifiers(PluginServices.Coordinator?.CurrentProfile)?.BonusSquadDownSeconds ?? 0f);
+            PluginServices.Coordinator?.NotifyContractToast(mate.Person.Name + ": DOWN  \u2022  " + Mathf.CeilToInt(downSeconds) + "s");
             _diagnostics?.LogInfo(LogTag + mate.Person.Name + " went down.");
             return true;
         }
@@ -197,7 +198,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             bool helped = Patient == mate && _aid > 0f || _mates.Exists(one => one != null && one.Patient == mate && one.HelpFor > 0f);
             if (!helped)
                 mate.DownFor += elapsed;
-            if (mate.DownFor < Config.DownSeconds)
+            float downSeconds = Config.DownSeconds + (PluginServices.OvenPerks?.ResolveModifiers(PluginServices.Coordinator?.CurrentProfile)?.BonusSquadDownSeconds ?? 0f);
+            if (mate.DownFor < downSeconds)
                 return;
             mate.Down = false;
             Character character = mate.Character;

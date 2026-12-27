@@ -70,7 +70,8 @@ namespace DarkwoodExtraction.Domain.Services
                     if (StageOf(config, bed) == Ripe)
                     {
                         var crop = CropOf(config, bed);
-                        var item = new SerializedItem { InstanceId = Guid.NewGuid().ToString("N"), TypeId = crop.TypeId, Amount = crop.Yield + Math.Max(0, config.FarmerYield), Durability = -1f };
+                        var farmBonus = new OvenPerkService().ResolveModifiers(profile).BonusFarmYield;
+                        var item = new SerializedItem { InstanceId = Guid.NewGuid().ToString("N"), TypeId = crop.TypeId, Amount = crop.Yield + Math.Max(0, config.FarmerYield) + farmBonus, Durability = -1f };
                         picked += item.Amount;
                         bed.CropAge = 0;
                         TeamService.Store(profile, item, catalog);
@@ -116,11 +117,12 @@ namespace DarkwoodExtraction.Domain.Services
             var crop = FarmPolicy.CropOf(config, bed);
             if (FarmPolicy.StageOf(config, bed) == FarmPolicy.Ripe)
             {
-                var item = new SerializedItem { InstanceId = Guid.NewGuid().ToString("N"), TypeId = crop.TypeId, Amount = crop.Yield, Durability = -1f };
+                var yieldAmount = crop.Yield + new OvenPerkService().ResolveModifiers(updated).BonusFarmYield;
+                var item = new SerializedItem { InstanceId = Guid.NewGuid().ToString("N"), TypeId = crop.TypeId, Amount = yieldAmount, Durability = -1f };
                 if (ProfileTransaction.Place(item, _catalog, updated.HomeInventory.Stash, updated.HomeInventory.PlayerInventory) > 0)
                     return ProfileTransaction.Fail(profile, "NO SPACE");
                 bed.CropAge = 0;
-                return ProfileTransaction.Commit(_store, profile, updated, "+" + crop.Yield + " " + ItemName(crop.TypeId).ToUpperInvariant());
+                return ProfileTransaction.Commit(_store, profile, updated, "+" + yieldAmount + " " + ItemName(crop.TypeId).ToUpperInvariant());
             }
 
             var best = FarmPolicy.BestOwned(_catalog, updated);

@@ -126,8 +126,13 @@ namespace DarkwoodExtraction.Domain.Services
                     lines.AddRange(TeamPolicy.Scavenge(catalog, profile, scavengers, new Random(Hash((runId ?? string.Empty) + "/scavenge"))));
             }
 
+            var bonusRaidXp = timePasses ? new OvenPerkService().ResolveModifiers(profile).BonusRaidExperiencePerMan : 0;
             foreach (var person in timePasses ? squad : new List<Person>())
+            {
                 person.Raids++;
+                if (bonusRaidXp > 0)
+                    person.Training += bonusRaidXp;
+            }
 
             var recruits = new List<PersonFate>();
             // Found by the player, who did not get out with them.

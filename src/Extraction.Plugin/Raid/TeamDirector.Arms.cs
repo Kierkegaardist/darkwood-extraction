@@ -175,7 +175,11 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             Character character = mate.Character;
             if (character.health < character.maxHealth)
-                character.health = Mathf.Min(character.maxHealth, character.health + TeamPolicy.Healing(Config, character.maxHealth, elapsed, fights, mate.MendFor > 0f, HouseBonus.Healing));
+            {
+                var healMult = PluginServices.OvenPerks?.ResolveModifiers(PluginServices.Coordinator?.CurrentProfile)?.SquadHealingMultiplier ?? 1f;
+                var healBonus = HouseBonus.Healing + Mathf.RoundToInt((healMult - 1f) * 100f);
+                character.health = Mathf.Min(character.maxHealth, character.health + TeamPolicy.Healing(Config, character.maxHealth, elapsed, fights, mate.MendFor > 0f, healBonus));
+            }
             mate.MendFor = Mathf.Max(0f, mate.MendFor - elapsed);
         }
 

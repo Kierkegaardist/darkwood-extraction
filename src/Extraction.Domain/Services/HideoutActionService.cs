@@ -429,7 +429,8 @@ namespace DarkwoodExtraction.Domain.Services
 
             if (inHideout)
             {
-                quote.DiscountFraction = Math.Max(0f, Math.Min(0.9f, plan.RepairDiscountFraction));
+                var perkDiscount = _perkService.ResolveModifiers(profile).BonusRepairDiscountFraction;
+                quote.DiscountFraction = Math.Max(0f, Math.Min(0.60f, plan.RepairDiscountFraction + perkDiscount));
                 var discounted = Discount(original, quote.DiscountFraction);
                 quote.DiscountReducesCost = original.Where((o, i) => discounted[i].Amount < o.Amount
                     || discounted[i].DurabilityFraction < o.DurabilityFraction - 0.0001f).Any();
@@ -623,7 +624,78 @@ namespace DarkwoodExtraction.Domain.Services
                 consumedSpecimens > 0 ? home : null);
         }
 
-        /// <summary>Total oven essence worth of non-issued organic specimens in carried gear, stash and furniture.</summary>
+        public HideoutActionQuote QuoteCookAllEssence(CampaignProfile profile, HomeInventorySnapshot currentHome)
+        {
+            return SimulateCookAllEssence(WithHideout(profile), currentHome, out _, out _, out _);
+        }
+
+        public HideoutActionResult CookAllEssence(HomeInventorySnapshot currentHome)
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = SimulateCookAllEssence(profile, currentHome, out var updated, out var home, out var consumedAny);
+            if (!quote.Allowed)
+                return Fail(quote, profile);
+
+            return Commit(
+                quote.Action,
+                profile,
+                updated,
+                $"+{quote.EssenceOutput} COOKED ({quote.BatchCount}x, -{quote.ResolvedFuelCost} FUEL)",
+                consumedAny ? home : null);
+        }
+
+        private HideoutActionQuote SimulateCookAllEssence(
+            CampaignProfile profile,
+            HomeInventorySnapshot currentHome,
+            out CampaignProfile workingProfile,
+            out HomeInventorySnapshot workingHome,
+            out bool consumedAnySpecimens)
+        {
+            consumedAnySpecimens = false;
+            workingProfile = profile?.Clone();
+            workingHome = currentHome != null ? CopyHome(profile, currentHome) : null;
+            var total = NewQuote(profile, HideoutActionKind.CookAllEssence);
+            if (workingProfile == null)
+                return Decide(total, NoProfile);
+
+            var mergedDeltas = new Dictionary<string, int>(StringComparer.Ordinal);
+            HideoutActionQuote firstRefusal = null;
+            for (var i = 0; i < 50; i++)
+            {
+                var batch = SimulateCookEssenceBatch(workingProfile, workingHome, out var nextHome, out var consumedSpecimens);
+                if (!batch.Allowed)
+                {
+                    firstRefusal = batch;
+                    break;
+                }
+                total.BatchCount++;
+                total.BaseFuelCost += batch.BaseFuelCost;
+                total.ResolvedFuelCost += batch.ResolvedFuelCost;
+                total.EssenceCost += batch.EssenceCost;
+                total.EssenceOutput += batch.EssenceOutput;
+                foreach (var delta in batch.MaterialDeltas)
+                    mergedDeltas[delta.TypeId] = (mergedDeltas.TryGetValue(delta.TypeId, out var prev) ? prev : 0) + delta.Amount;
+
+                workingProfile.Hideout.RawEssence -= batch.EssenceCost;
+                workingProfile.Hideout.CookedEssence += batch.EssenceOutput;
+                GeneratorFuelService.Spend(workingProfile, batch.ResolvedFuelCost);
+                if (consumedSpecimens > 0)
+                {
+                    workingHome = nextHome;
+                    consumedAnySpecimens = true;
+                }
+            }
+
+            if (total.BatchCount == 0)
+            {
+                var refusal = firstRefusal != null ? firstRefusal.RefusalReason : "Nothing to cook.";
+                return Decide(total, refusal);
+            }
+
+            foreach (var kv in mergedDeltas.OrderBy(k => k.Key, StringComparer.Ordinal))
+                total.MaterialDeltas.Add(new HideoutMaterialDelta { TypeId = kv.Key, Amount = kv.Value });
+            return Decide(total, null);
+        }
         public static int CountSpecimenEssence(HomeInventorySnapshot home, ContentCatalog catalog)
         {
             if (home == null || catalog == null)
@@ -654,6 +726,9 @@ namespace DarkwoodExtraction.Domain.Services
             var refusal = BusyReason(profile);
             if (refusal != null)
                 return Decide(quote, refusal);
+
+            var maxBatch = _perkService.GetMaxCookBatch(profile);
+            var bonusOutput = _perkService.ResolveModifiers(profile).BonusCookEssenceOutput;
 
             // Pick specimens closest to spoiling first, then backpack -> hotbar -> stash -> furniture.
             var candidates = new List<(SerializedInventory Inventory, SerializedSlot Slot, int Value, double DurabilityFraction, int Order)>();
@@ -693,8 +768,8 @@ namespace DarkwoodExtraction.Domain.Services
                 var taken = 0;
                 for (var i = 0; i < amount; i++)
                 {
-                    var remaining = OvenPerkService.MaxCookBatch - specimenTotal;
-                    if (specimenTotal == 0 && candidate.Value > OvenPerkService.MaxCookBatch)
+                    var remaining = maxBatch - specimenTotal;
+                    if (specimenTotal == 0 && candidate.Value > maxBatch)
                     {
                         specimenTotal += candidate.Value;
                         taken = 1;
@@ -714,18 +789,19 @@ namespace DarkwoodExtraction.Domain.Services
                 else
                     candidate.Slot.Item.Amount -= taken;
 
-                if (specimenTotal >= OvenPerkService.MaxCookBatch)
+                if (specimenTotal >= maxBatch)
                     break;
             }
 
             var bankedRaw = Math.Max(0, profile?.Hideout?.RawEssence ?? 0);
-            var rawUsed = Math.Min(bankedRaw, Math.Max(0, OvenPerkService.MaxCookBatch - specimenTotal));
+            var rawUsed = Math.Min(bankedRaw, Math.Max(0, maxBatch - specimenTotal));
             foreach (var kv in usedByType.OrderBy(k => k.Key, StringComparer.Ordinal))
                 quote.MaterialDeltas.Add(new HideoutMaterialDelta { TypeId = kv.Key, Amount = -kv.Value });
             quote.EssenceCost = rawUsed;
-            quote.EssenceOutput = specimenTotal + rawUsed;
+            var baseOutput = specimenTotal + rawUsed;
+            quote.EssenceOutput = baseOutput > 0 ? baseOutput + bonusOutput : 0;
 
-            return Decide(quote, (quote.EssenceOutput < 1 ? "Needs glowing or night mushrooms, odd meat, insects, eggs or fish." : null)
+            return Decide(quote, (baseOutput < 1 ? "Needs glowing or night mushrooms, odd meat, insects, eggs or fish." : null)
                 ?? GeneratorFuelService.PowerRefusal(_fuelService, profile, quote.ResolvedFuelCost));
         }
 
@@ -761,7 +837,82 @@ namespace DarkwoodExtraction.Domain.Services
             var updated = profile.Clone();
             updated.Hideout.CookedEssence -= quote.EssenceCost;
             updated.Hideout.PerkRanks[perk.BranchId] = rank;
+            if (!string.IsNullOrEmpty(perk.SkillId))
+                RecordUnlockedSkill(updated.Hideout, perk.SkillId);
             return Commit(quote.Action, profile, updated, $"{perk.Title} unlocked.");
+        }
+
+        public HideoutActionQuote QuoteUnlockSkill(CampaignProfile profile, string skillId)
+        {
+            profile = WithHideout(profile);
+            var quote = NewQuote(profile, HideoutActionKind.UnlockPerk);
+            quote.EssenceCost = _perkService.FindSkill(skillId)?.CookedEssenceCost ?? 0;
+            var allowed = _perkService.CanUnlockSkill(profile, skillId, out var reason);
+            return Decide(quote, BusyReason(profile) ?? (allowed ? null : reason));
+        }
+
+        public HideoutActionResult UnlockSkill(string skillId)
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = QuoteUnlockSkill(profile, skillId);
+            var skill = _perkService.FindSkill(skillId);
+            if (!quote.Allowed || skill == null)
+                return Fail(quote, profile);
+
+            var updated = profile.Clone();
+            updated.Hideout.CookedEssence -= quote.EssenceCost;
+            RecordUnlockedSkill(updated.Hideout, skill.SkillId);
+            if (!string.IsNullOrEmpty(skill.LegacyBranchId) && skill.LegacyRank > 0)
+            {
+                var current = 0;
+                foreach (var entry in updated.Hideout.PerkRanks)
+                {
+                    if (string.Equals(entry.Key, skill.LegacyBranchId, StringComparison.OrdinalIgnoreCase))
+                        current = Math.Max(current, entry.Value);
+                }
+                updated.Hideout.PerkRanks[skill.LegacyBranchId] = Math.Max(current, skill.LegacyRank);
+            }
+            return Commit(quote.Action, profile, updated, "IMPRINTED: " + skill.Title);
+        }
+
+        public HideoutActionQuote QuotePurgeSkills(CampaignProfile profile)
+        {
+            profile = WithHideout(profile);
+            var quote = NewQuote(profile, HideoutActionKind.PurgeSkills);
+            quote.CreditsCost = OvenPerkService.PurgeSkillsCreditCost;
+            quote.EssenceOutput = _perkService.GetTotalSpentEssence(profile);
+            var count = _perkService.GetUnlockedSkillCount(profile);
+            var refusal = BusyReason(profile)
+                ?? (count == 0 ? "NO IMPRINTS TO PURGE" : null)
+                ?? (profile.Credits < OvenPerkService.PurgeSkillsCreditCost ? $"NEED {OvenPerkService.PurgeSkillsCreditCost} CR" : null);
+            return Decide(quote, refusal);
+        }
+
+        public HideoutActionResult PurgeSkills()
+        {
+            var profile = WithHideout(_store.Current);
+            var quote = QuotePurgeSkills(profile);
+            if (!quote.Allowed)
+                return Fail(quote, profile);
+
+            var updated = profile.Clone();
+            updated.Credits -= quote.CreditsCost;
+            updated.Hideout.CookedEssence += quote.EssenceOutput;
+            updated.Hideout.UnlockedSkills.Clear();
+            updated.Hideout.PerkRanks.Clear();
+            updated.Hideout.GeneratorFuelUnits = Math.Min(updated.Hideout.GeneratorFuelUnits, HideoutState.BaseGeneratorCapacity);
+            if (updated.Hideout.GeneratorFuelUnits == 0)
+                updated.Hideout.GeneratorOn = false;
+            return Commit(quote.Action, profile, updated,
+                $"PURGED: +{quote.EssenceOutput} COOKED (-{quote.CreditsCost} CR)");
+        }
+
+        private static void RecordUnlockedSkill(HideoutState hideout, string skillId)
+        {
+            if (hideout.UnlockedSkills == null)
+                hideout.UnlockedSkills = new List<string>();
+            if (!hideout.UnlockedSkills.Any(s => string.Equals(s, skillId, StringComparison.OrdinalIgnoreCase)))
+                hideout.UnlockedSkills.Add(skillId);
         }
 
         private HideoutPerkDefinition FindPerk(string branchId, int rank)

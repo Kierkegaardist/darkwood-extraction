@@ -122,25 +122,50 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var team = PluginServices.Team;
             var men = team?.Mates;
             var security = (PluginServices.SiegeDirector as Hideout.HideoutSiegeDirector)?.Security;
-            var camera = visible && men != null && (men.Count > 0 || security != null && security.IsWatching) && CamMain.Instance != null ? CamMain.Instance.GetComponent<Camera>() : null;
+            var thirdEye = PluginServices.ActiveSkills != null && PluginServices.ActiveSkills.IsThirdEyeActive
+                ? PluginServices.ActiveSkills.ThirdEyeContacts
+                : null;
+            var hasThirdEye = thirdEye != null && thirdEye.Count > 0;
+            var camera = visible && ((men != null && men.Count > 0) || (security != null && security.IsWatching) || hasThirdEye) && CamMain.Instance != null
+                ? CamMain.Instance.GetComponent<Camera>()
+                : null;
             if (_root.activeSelf != (camera != null))
                 _root.SetActive(camera != null);
             if (camera == null)
                 return;
             _taken.Clear();
-            for (var i = 0; i < MaxMen; i++)
+            if (men != null)
             {
-                var mate = i < men.Count ? men[i] : null;
-                var shows = mate != null && mate.IsUp && !mate.Lying;
-                Show(_marks[i].Tag, shows && PlaceTag(_marks[i], mate, team.Selected == mate, camera));
-                Show(_marks[i].Spot, shows && !mate.Down && PlaceSpot(_marks[i], mate, men, i, camera));
+                for (var i = 0; i < MaxMen; i++)
+                {
+                    var mate = i < men.Count ? men[i] : null;
+                    var shows = mate != null && mate.IsUp && !mate.Lying;
+                    Show(_marks[i].Tag, shows && PlaceTag(_marks[i], mate, team.Selected == mate, camera));
+                    Show(_marks[i].Spot, shows && !mate.Down && PlaceSpot(_marks[i], mate, men, i, camera));
+                }
+                PlacePlans(men, team.Selected, camera);
             }
-            PlacePlans(men, team.Selected, camera);
             var used = 0;
-            foreach (var enemy in team.Contacts())
+            var seen = new HashSet<Character>();
+            if (team != null)
             {
-                if (used < MaxContacts && PlaceContact(_contacts[used], enemy.transform.position, camera, security != null && security.Sees(enemy) || TeamDirector.IsHiddenFromPlayer(enemy)))
-                    used++;
+                foreach (var enemy in team.Contacts())
+                {
+                    if (enemy == null || !seen.Add(enemy))
+                        continue;
+                    if (used < MaxContacts && PlaceContact(_contacts[used], enemy.transform.position, camera, security != null && security.Sees(enemy) || TeamDirector.IsHiddenFromPlayer(enemy)))
+                        used++;
+                }
+            }
+            if (thirdEye != null)
+            {
+                foreach (var enemy in thirdEye)
+                {
+                    if (enemy == null || !enemy.alive || !seen.Add(enemy))
+                        continue;
+                    if (used < MaxContacts && PlaceContact(_contacts[used], enemy.transform.position, camera, true))
+                        used++;
+                }
             }
             for (var i = 0; i < MaxContacts; i++)
                 Show(_contacts[i], i < used);

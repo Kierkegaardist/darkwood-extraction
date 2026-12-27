@@ -23,7 +23,7 @@ namespace DarkwoodExtraction.Domain.Services
 
         public int GetMaxFuelCapacity(CampaignProfile profile)
         {
-            return HideoutState.BaseGeneratorCapacity + OvenPerkService.GetBonusGeneratorCapacity(EngineerRank(profile));
+            return HideoutState.BaseGeneratorCapacity + OvenPerkService.GetBonusGeneratorCapacity(profile?.Hideout);
         }
 
         public int GetCurrentFuelUnits(CampaignProfile profile)
@@ -45,8 +45,9 @@ namespace DarkwoodExtraction.Domain.Services
         {
             if (baseFuelCost <= 0)
                 return 0;
-            return EngineerRank(profile) >= 1
-                ? Math.Max(1, (int)Math.Ceiling(baseFuelCost * 0.75))
+            var mult = new OvenPerkService().ResolveModifiers(profile).FuelCostMultiplier;
+            return mult < 0.999f
+                ? Math.Max(1, (int)Math.Ceiling(Math.Round(baseFuelCost * (double)mult, 4)))
                 : baseFuelCost;
         }
 

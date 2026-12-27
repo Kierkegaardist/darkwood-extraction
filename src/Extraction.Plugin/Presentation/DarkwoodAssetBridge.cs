@@ -220,22 +220,38 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return found;
         }
 
+        internal static Sprite GetSkillIcon(string spriteName)
+        {
+            if (string.IsNullOrEmpty(spriteName))
+                return null;
+            return Extract(SkillIcons, spriteName, Vector4.zero, true)
+                ?? Extract(UiSprites, spriteName, Vector4.zero, true);
+        }
+
         internal static Sprite GetPerkIcon(HideoutPerkBranch branch, int rank)
         {
+            if (PluginServices.OvenPerks != null)
+            {
+                foreach (var p in PluginServices.OvenPerks.GetAllPerks())
+                {
+                    if (p.Branch == branch && p.Rank == rank && !string.IsNullOrEmpty(p.IconSpriteName))
+                        return GetSkillIcon(p.IconSpriteName);
+                }
+            }
             string name = null;
             switch (branch)
             {
                 case HideoutPerkBranch.Survivor:
-                    name = rank == 1 ? "skill_moreHealth" : rank == 2 ? "skill_runner" : rank == 3 ? "skill_armor" : null;
+                    name = rank == 1 ? "skill_moreStamina" : rank == 2 ? "skill_moreHealth" : rank == 3 ? "skill_mushroomHealing" : null;
                     break;
                 case HideoutPerkBranch.Scavenger:
-                    name = rank == 1 ? "skill_inventoryPlus" : rank == 2 ? "skill_thirdEye" : rank == 3 ? "skill_farSight" : null;
+                    name = rank == 1 ? "skill_inventoryPlus" : rank == 2 ? "skill_navigator" : rank == 3 ? "skill_perception1" : null;
                     break;
                 case HideoutPerkBranch.Engineer:
-                    name = rank == 1 ? "skill_electrician" : rank == 2 ? "skill_cook" : rank == 3 ? "skill_strong" : null;
+                    name = rank == 1 ? "skill_electrician" : rank == 2 ? "skill_narrowerFOV" : rank == 3 ? "skill_vigilant" : null;
                     break;
             }
-            return string.IsNullOrEmpty(name) ? null : Extract(SkillIcons, name, Vector4.zero, true);
+            return string.IsNullOrEmpty(name) ? null : GetSkillIcon(name);
         }
 
         internal static VideoClip LoadPortraitClip(string resourcePath)

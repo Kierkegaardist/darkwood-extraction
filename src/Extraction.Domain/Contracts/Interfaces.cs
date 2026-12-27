@@ -100,9 +100,12 @@ namespace DarkwoodExtraction.Domain.Contracts
         void RequestRefuelGenerator(NativeItemReference source);
         void RequestPrepareEmergencyTreatment();
         void RequestCookEssenceBatch();
+        void RequestCookAllEssence();
         /// <summary>Saws wood logs into boards. Zero saws as many as possible.</summary>
         HideoutActionResult RequestSawLogs(int logCount);
         void RequestUnlockPerk(string branchId, int rank);
+        void RequestUnlockSkill(string skillId);
+        void RequestPurgeSkills();
         void RequestStartSiege();
         void RequestAbandonActiveSiege(string reason);
         void NotifySiegeVictory(long sessionGenerationId);
@@ -418,10 +421,19 @@ namespace DarkwoodExtraction.Domain.Contracts
     public interface IOvenPerkService
     {
         IReadOnlyList<HideoutPerkDefinition> GetAllPerks();
+        IReadOnlyList<HideoutPerkDefinition> GetAllSkills();
+        HideoutPerkDefinition FindSkill(string skillId);
         int GetPerkRank(CampaignProfile profile, string branchId);
+        bool IsSkillUnlocked(CampaignProfile profile, string skillId);
+        HashSet<string> GetUnlockedSkillIds(CampaignProfile profile);
+        int GetUnlockedSkillCount(CampaignProfile profile);
+        int GetTotalSpentEssence(CampaignProfile profile);
         HideoutPerkModifiers ResolveModifiers(CampaignProfile profile);
+        int GetMaxCookBatch(CampaignProfile profile);
         int GetCookBatchCount(CampaignProfile profile);
         bool CanUnlockPerk(CampaignProfile profile, string branchId, int rank, out string reason);
+        bool CanUnlockSkill(CampaignProfile profile, string skillId, out string reason);
+        IReadOnlyList<string> SummarizeActiveModifiers(HideoutPerkModifiers modifiers);
     }
 
     public interface IHideoutActionService
@@ -435,8 +447,11 @@ namespace DarkwoodExtraction.Domain.Contracts
         HideoutActionQuote QuotePrepareEmergencyTreatment(CampaignProfile profile);
         HideoutActionQuote QuoteCookEssenceBatch(CampaignProfile profile);
         HideoutActionQuote QuoteCookEssenceBatch(CampaignProfile profile, HomeInventorySnapshot currentHome);
+        HideoutActionQuote QuoteCookAllEssence(CampaignProfile profile, HomeInventorySnapshot currentHome);
         HideoutActionQuote QuoteSawLogs(CampaignProfile profile, HomeInventorySnapshot currentHome, int logCount);
         HideoutActionQuote QuoteUnlockPerk(CampaignProfile profile, string branchId, int rank);
+        HideoutActionQuote QuoteUnlockSkill(CampaignProfile profile, string skillId);
+        HideoutActionQuote QuotePurgeSkills(CampaignProfile profile);
         HideoutActionQuote QuoteBarricadeFixture(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId);
         HideoutActionQuote QuoteRebuildDoor(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId);
         HideoutActionQuote QuoteRepairFixture(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId);
@@ -453,8 +468,11 @@ namespace DarkwoodExtraction.Domain.Contracts
         HideoutActionResult PrepareEmergencyTreatment();
         HideoutActionResult CookEssenceBatch();
         HideoutActionResult CookEssenceBatch(HomeInventorySnapshot currentHome);
+        HideoutActionResult CookAllEssence(HomeInventorySnapshot currentHome);
         HideoutActionResult SawLogs(HomeInventorySnapshot currentHome, int logCount);
         HideoutActionResult UnlockPerk(string branchId, int rank);
+        HideoutActionResult UnlockSkill(string skillId);
+        HideoutActionResult PurgeSkills();
         HideoutActionResult BarricadeFixture(HomeInventorySnapshot currentHome, string fixtureId);
         HideoutActionResult RebuildDoor(HomeInventorySnapshot currentHome, string fixtureId);
         HideoutActionResult RepairFixture(HomeInventorySnapshot currentHome, string fixtureId);

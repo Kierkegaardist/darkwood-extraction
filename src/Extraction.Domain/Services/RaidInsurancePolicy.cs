@@ -36,16 +36,19 @@ namespace DarkwoodExtraction.Domain.Services
         };
 
         /// <summary>For everything carried in the hotbar and backpack. The secure pouch survives a death anyway.</summary>
-        public static InsuranceQuote Quote(HomeInventorySnapshot home, ContentCatalog catalog)
+        public static InsuranceQuote Quote(HomeInventorySnapshot home, ContentCatalog catalog, CampaignProfile profile = null)
         {
             var config = catalog?.Balance?.Insurance;
             if (config == null || !config.Enabled)
                 return new InsuranceQuote { RefusalReason = "Raid insurance is not available." };
 
+            var mods = profile != null ? new OvenPerkService().ResolveModifiers(profile) : HideoutPerkModifiers.Default;
             var quote = new InsuranceQuote
             {
                 Enabled = true,
-                RecoveryPercent = Percent(config.RecoveryPercent),
+                RecoveryPercent = mods.BonusInsuranceRecoveryPercent > 0
+                    ? Math.Min(95, Percent(config.RecoveryPercent) + mods.BonusInsuranceRecoveryPercent)
+                    : Percent(config.RecoveryPercent),
                 MaturesAfterOperations = Math.Max(0, config.MaturesAfterOperations),
                 EligibleInstanceIds = new HashSet<string>(StringComparer.Ordinal)
             };
@@ -70,8 +73,12 @@ namespace DarkwoodExtraction.Domain.Services
                 return quote;
             }
             // Rounded first, so that a float error never costs an extra credit.
-            var fee = Math.Ceiling(Math.Round(value * Math.Max(0, config.FeePercent) / 100.0, 3));
-            quote.Fee = (int)Math.Min(int.MaxValue, Math.Max(Math.Max(0, config.MinimumFee), fee));
+            var rawFee = Math.Ceiling(Math.Round(value * Math.Max(0, config.FeePercent) / 100.0, 3));
+            var baseFee = Math.Max(Math.Max(0, config.MinimumFee), rawFee);
+            var scaledFee = mods.InsuranceFeeMultiplier < 0.999f
+                ? Math.Max(baseFee > 0 ? 1 : 0, Math.Ceiling(Math.Round(baseFee * (double)mods.InsuranceFeeMultiplier, 3)))
+                : baseFee;
+            quote.Fee = (int)Math.Min(int.MaxValue, scaledFee);
             return quote;
         }
 
@@ -122,7 +129,7 @@ namespace DarkwoodExtraction.Domain.Services
         {
             if (options?.Insure != true)
                 return null;
-            var quote = Quote(home, catalog);
+            var quote = Quote(home, catalog, profile);
             if (!quote.Enabled || quote.EligibleCount == 0)
                 throw new InvalidOperationException(quote.RefusalReason);
             if (options.QuotedInsuranceFee > 0 && quote.Fee > options.QuotedInsuranceFee)

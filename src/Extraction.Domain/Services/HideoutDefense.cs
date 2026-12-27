@@ -106,6 +106,7 @@ namespace DarkwoodExtraction.Domain.Services
             var cameras = (hideout.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>())
                 .Where(b => b != null && HideoutBuildPolicy.IsDevice(config?.Find(b.TypeId), FurnitureDefinition.DeviceCamera)).ToList();
             var traps = (hideout.PlacedTraps ?? new List<HideoutTrapRecord>()).Where(t => t != null && !t.Triggered).ToList();
+            var rangeMult = new OvenPerkService().ResolveModifiers(profile).SecurityDeviceRangeMultiplier;
             foreach (var o in result)
             {
                 float outX = o.X + o.OutX * Outside, outZ = o.Z + o.OutZ * Outside, inX = o.X - o.OutX * Inside, inZ = o.Z - o.OutZ * Inside;
@@ -117,7 +118,7 @@ namespace DarkwoodExtraction.Domain.Services
                     // It hangs on the wall itself.
                     var turn = c.RotationY * Math.PI / 180.0;
                     float x = c.WorldX - (float)Math.Sin(turn) * CameraClear, z = c.WorldZ - (float)Math.Cos(turn) * CameraClear;
-                    return HideoutBuildPolicy.IsInView(config.Find(c.TypeId), c.WorldX, c.WorldZ, c.RotationY, outX, outZ) && CanSee(grid, x, z, outX, outZ, shut.Contains);
+                    return HideoutBuildPolicy.IsInView(config.Find(c.TypeId), c.WorldX, c.WorldZ, c.RotationY, outX, outZ, rangeMult) && CanSee(grid, x, z, outX, outZ, shut.Contains);
                 });
             }
             return result.OrderByDescending(o => o.Z).ThenBy(o => o.X).ToList();

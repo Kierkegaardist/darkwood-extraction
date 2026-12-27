@@ -123,9 +123,15 @@ namespace DarkwoodExtraction.Plugin.Raid
                 PluginServices.Coordinator?.NotifyContractToast("NO WAY THERE");
         }
 
+        private static int BagCapacity(Person person)
+        {
+            var bonus = PluginServices.OvenPerks?.ResolveModifiers(PluginServices.Coordinator?.CurrentProfile)?.BonusSquadBagStacks ?? 0;
+            return Config.BagOf(person) + bonus;
+        }
+
         private static bool HasRoom(TeamMate mate)
         {
-            return mate.Identity.Carried.Count < Config.BagOf(mate.Person);
+            return mate.Identity.Carried.Count < BagCapacity(mate.Person);
         }
 
         // ---- searching ----
@@ -203,7 +209,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (mate.WorkedFor <= 0f)
                 global::AudioController.Play("open_drawer", mate.Container.transform);
             mate.WorkedFor += elapsed;
-            if (mate.WorkedFor < Config.SearchSeconds)
+            var searchMult = PluginServices.OvenPerks?.ResolveModifiers(PluginServices.Coordinator?.CurrentProfile)?.SquadSearchSpeedMultiplier ?? 1f;
+            if (mate.WorkedFor < Mathf.Max(1f, Config.SearchSeconds * searchMult))
                 return true;
             Take(mate, mate.Container);
             mate.PassedBy.Add(mate.Container);
@@ -224,14 +231,14 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         public static string BagText(TeamMate mate)
         {
-            return "BAG " + mate.Identity.Carried.Count + "/" + Mathf.Max(mate.Identity.Carried.Count, Config.BagOf(mate.Person));
+            return "BAG " + mate.Identity.Carried.Count + "/" + Mathf.Max(mate.Identity.Carried.Count, BagCapacity(mate.Person));
         }
 
         /// <summary>The most valuable first. Ammo that fits his gun is loaded.</summary>
         private void Take(TeamMate mate, Inventory container)
         {
             List<SerializedItem> bag = mate.Identity.Carried;
-            int limit = Config.BagOf(mate.Person);
+            int limit = BagCapacity(mate.Person);
             int loaded = 0;
             List<string> names = new List<string>();
             foreach (KeyValuePair<global::InvSlot, SerializedItem> pair in LootService.Contents(container)

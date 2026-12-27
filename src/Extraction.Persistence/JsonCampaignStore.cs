@@ -1435,6 +1435,23 @@ namespace DarkwoodExtraction.Persistence
                 return "hideout cooked essence is missing";
             if (hideout["Heat"]?.Type != JTokenType.Integer)
                 return "hideout heat is missing";
+            var unlockedToken = hideout["UnlockedSkills"];
+            if (unlockedToken != null && unlockedToken.Type != JTokenType.Null)
+            {
+                if (!(unlockedToken is JArray unlockedArr))
+                    return "hideout unlocked skills must be an array";
+                var seenSkills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var item in unlockedArr)
+                {
+                    if (item.Type != JTokenType.String)
+                        return "hideout unlocked skill id must be a string";
+                    var id = (string)item;
+                    if (string.IsNullOrWhiteSpace(id))
+                        return "hideout unlocked skill id is empty";
+                    if (!seenSkills.Add(id))
+                        return $"hideout skill '{id}' is listed twice";
+                }
+            }
             // The same branch in two spellings would leave it to chance which rank counts.
             var branches = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var rank in ranks.Properties())
@@ -1942,20 +1959,29 @@ namespace DarkwoodExtraction.Persistence
 
         private static string FindHideoutStateError(HideoutState hideout)
         {
-            var engineerRank = 0;
             foreach (var perk in hideout.PerkRanks)
             {
                 if (!PerkBranches.Contains(perk.Key))
                     return $"unknown hideout perk '{perk.Key}'";
                 if (perk.Value < 0 || perk.Value > MaxPerkRank)
                     return $"hideout perk '{perk.Key}' has invalid rank {perk.Value}";
-                if (string.Equals(perk.Key, EngineerPerk, StringComparison.OrdinalIgnoreCase))
-                    engineerRank = perk.Value;
             }
 
-            var capacity = HideoutState.BaseGeneratorCapacity
-                + (engineerRank >= 2 ? EngineerCapacityBonus : 0)
-                + (engineerRank >= 3 ? EngineerCapacityBonus : 0);
+            if (hideout.UnlockedSkills != null)
+            {
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var skillId in hideout.UnlockedSkills)
+                {
+                    if (string.IsNullOrWhiteSpace(skillId))
+                        return "hideout unlocked skill id is empty";
+                    if (!seen.Add(skillId))
+                        return $"hideout skill '{skillId}' is listed twice";
+                    if (!OvenPerkService.IsKnownSkillId(skillId))
+                        return $"unknown hideout skill '{skillId}'";
+                }
+            }
+
+            var capacity = HideoutState.BaseGeneratorCapacity + OvenPerkService.GetBonusGeneratorCapacity(hideout);
             if (hideout.GeneratorFuelUnits < 0 || hideout.GeneratorFuelUnits > capacity)
                 return $"generator fuel {hideout.GeneratorFuelUnits} is outside 0 to {capacity}";
             if (hideout.GeneratorOn && hideout.GeneratorFuelUnits == 0)

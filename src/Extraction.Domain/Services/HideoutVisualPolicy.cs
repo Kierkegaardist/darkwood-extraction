@@ -108,11 +108,11 @@ namespace DarkwoodExtraction.Domain.Services
             return Is(upgradeId, EssenceStoveId) ? EssenceLook(profile) : LevelOf(profile?.Upgrades, upgradeId);
         }
 
-        /// <summary>From 1. The last look takes every skill.</summary>
+        /// <summary>From 1 to 4 across the 46-skill Essence tree.</summary>
         public static int EssenceLook(CampaignProfile profile)
         {
-            const int skillsPerLook = 3;
-            return 1 + (profile?.Hideout?.PerkRanks?.Values.Sum(rank => Math.Max(0, rank)) ?? 0) / skillsPerLook;
+            var count = OvenPerkService.CountUnlockedSkills(profile);
+            return count >= 20 ? 4 : count >= 10 ? 3 : count >= 4 ? 2 : 1;
         }
 
         public static int LevelOf(HideoutUpgradeState upgrades, string upgradeId)

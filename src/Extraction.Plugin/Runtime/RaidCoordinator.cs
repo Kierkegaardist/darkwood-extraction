@@ -1179,6 +1179,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 PluginServices.LastTransmission.InitializeForSession(
                     gen, raid, _worldSeed, sector, PluginServices.Extracts, PluginServices.LootService);
                 PluginServices.Hideout?.ApplyHideoutStatsProjection();
+                PluginServices.ActiveSkills?.ResetForOperation(CurrentProfile);
                 player.setHealth(player.maxHealth);
                 player.stamina = player.maxStamina;
                 RequireSaveIsolation();
@@ -1859,6 +1860,17 @@ namespace DarkwoodExtraction.Plugin.Runtime
             }
         }
 
+        public void RequestCookAllEssence()
+        {
+            var result = RunHomeAction(HideoutActionKind.CookAllEssence, "cook all essence",
+                (actions, home) => actions.CookAllEssence(home));
+            if (result.Success)
+            {
+                Guarded("projection.gen", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(CurrentProfile));
+                Guarded("bench.refresh", () => PluginServices.InventoryBridge?.RefreshCraftingAndRepairUi());
+            }
+        }
+
         public void RequestUnlockPerk(string branchId, int rank)
         {
             if (Phase != SessionPhase.Hideout || SettlementRetryPending)
@@ -1876,9 +1888,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 else
                 {
                     LastError = string.Empty;
-                    Guarded("stats.projection", () => PluginServices.Hideout?.ApplyHideoutStatsProjection());
-                    Guarded("fortifications.apply", () => PluginServices.Fortifications?.ApplyState(CurrentProfile));
-                    Guarded("projection.gen", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(CurrentProfile));
+                    ApplySkillSideEffects();
                     TellPlayer(result.Feedback);
                 }
             }
@@ -1887,6 +1897,70 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 SetError("Perk unlock failed: " + ex.Message);
             }
             RefreshOpenPanels();
+        }
+
+        public void RequestUnlockSkill(string skillId)
+        {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            try
+            {
+                var result = PluginServices.HideoutActions?.UnlockSkill(skillId);
+                if (result == null || !result.Success)
+                {
+                    SetError(result != null ? result.Feedback : "Skill unlock refused.");
+                }
+                else
+                {
+                    LastError = string.Empty;
+                    ApplySkillSideEffects();
+                    TellPlayer(result.Feedback);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Skill unlock failed: " + ex.Message);
+            }
+            RefreshOpenPanels();
+        }
+
+        public void RequestPurgeSkills()
+        {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            try
+            {
+                var result = PluginServices.HideoutActions?.PurgeSkills();
+                if (result == null || !result.Success)
+                {
+                    SetError(result != null ? result.Feedback : "Purge refused.");
+                }
+                else
+                {
+                    LastError = string.Empty;
+                    ApplySkillSideEffects();
+                    TellPlayer(result.Feedback);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Purge failed: " + ex.Message);
+            }
+            RefreshOpenPanels();
+        }
+
+        private void ApplySkillSideEffects()
+        {
+            Guarded("stats.projection", () => PluginServices.Hideout?.ApplyHideoutStatsProjection());
+            Guarded("fortifications.apply", () => PluginServices.Fortifications?.ApplyState(CurrentProfile));
+            Guarded("projection.all", () => PluginServices.HideoutProjection?.RefreshAll(CurrentProfile));
+            Guarded("projection.gen", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(CurrentProfile));
         }
 
         public void RequestOpenSecurePouch()
@@ -2085,6 +2159,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     throw new InvalidOperationException(string.IsNullOrEmpty(startErr) ? "Siege director refused to start." : startErr);
 
                 Guarded("team.siege", () => PluginServices.Team?.BeginSiege());
+                Guarded("activeSkills.siege", () => PluginServices.ActiveSkills?.ResetForOperation(CurrentProfile));
 
                 PluginServices.CampaignStore.CommitSiegeActive(activeSiege.SiegeId, CurrentProfile.CampaignRevision);
                 for (int attempt = 0; attempt < 2 && CurrentProfile?.ActiveSiege?.CheckpointMirrorPending == true; attempt++)
@@ -2420,6 +2495,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Guarded("menu.close", CloseNativePauseMenu);
 
             var settled = TryCompleteSiegeSettlement();
+            Guarded("cleanup.activeSkills", () => PluginServices.ActiveSkills?.Cleanup());
             Guarded("cleanup.siege", () => director?.StopAndCleanup());
             PluginServices.IsInSiege = false;
             Present(p => p.HideSiegeHud());
@@ -2901,6 +2977,11 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 Guarded("siege.tick", () => PluginServices.SiegeDirector?.Tick(gen, delta));
             if (Phase == SessionPhase.InSiege && IsSessionCurrent(gen))
                 Guarded("team.tick", () => PluginServices.Team?.Tick(delta));
+            if (Phase == SessionPhase.InSiege && IsSessionCurrent(gen))
+            {
+                var powered = PluginServices.SiegeDirector?.HudSnapshot?.GeneratorOn == true;
+                Guarded("activeSkills.tick", () => PluginServices.ActiveSkills?.Tick(delta, CurrentProfile, false, true, powered));
+            }
 
             if (PlayerPhase != PlayerPhase.Alive && Time.realtimeSinceStartup - _dyingSince >= DeathDelaySeconds)
             {
@@ -2975,6 +3056,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
             TickWhileInRaid(gen, "encounters", () => PluginServices.Encounters?.Tick(gen, LightPhase, delta));
             TickWhileInRaid(gen, "team", () => PluginServices.Team?.Tick(delta));
+            TickWhileInRaid(gen, "activeSkills", () => PluginServices.ActiveSkills?.Tick(delta, CurrentProfile, true, false, false));
             TickWhileInRaid(gen, "fieldCaches", () => PluginServices.FieldCaches?.Tick(gen, delta));
             TickWhileInRaid(gen, "threats", () => PluginServices.Threats.Tick(
                 gen, LightPhase, PluginServices.RaidClock.ElapsedNightSeconds, delta));
@@ -3479,6 +3561,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         private void CleanupRaidServices()
         {
+            Guarded("cleanup.activeSkills", () => PluginServices.ActiveSkills?.Cleanup());
             Guarded("cleanup.atmosphere", _atmosphere.Cleanup);
             Guarded("cleanup.clock", () => PluginServices.RaidClock?.Stop());
             Guarded("cleanup.extracts", () => PluginServices.Extracts?.Cleanup());

@@ -60,13 +60,15 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         internal bool Reaches(Vector3 spot)
         {
-            return RaidWorldUtil.FlatDistance(spot, Position) <= Definition.Reach;
+            var mult = PluginServices.OvenPerks?.ResolveModifiers(PluginServices.Coordinator?.CurrentProfile)?.SecurityDeviceRangeMultiplier ?? 1f;
+            return RaidWorldUtil.FlatDistance(spot, Position) <= Definition.Reach * mult;
         }
 
         internal bool CanSee(Vector3 spot)
         {
             var from = Position;
-            if (!HideoutBuildPolicy.IsInView(Definition, from.x, from.z, Yaw, spot.x, spot.z))
+            var mult = PluginServices.OvenPerks?.ResolveModifiers(PluginServices.Coordinator?.CurrentProfile)?.SecurityDeviceRangeMultiplier ?? 1f;
+            if (!HideoutBuildPolicy.IsInView(Definition, from.x, from.z, Yaw, spot.x, spot.z, mult))
                 return false;
             spot.y = 0f;
             return !Physics.Linecast(from + (spot - from).normalized * 12f, spot, EncounterDirector.WallLayerMask, QueryTriggerInteraction.Ignore);

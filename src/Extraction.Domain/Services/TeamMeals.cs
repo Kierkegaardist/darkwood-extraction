@@ -93,10 +93,13 @@ namespace DarkwoodExtraction.Domain.Services
             }).Where(p => p.Value > 0).ToList();
         }
 
-        /// <summary>Factor on his health: the house, and what he has eaten.</summary>
+        /// <summary>Factor on his health: the house, what he has eaten, and command skills.</summary>
         public static float HealthFactor(FurnitureCatalogConfig config, CampaignProfile profile, Person person)
         {
-            return HideoutRoomPolicy.TeamHealth(config, profile) + (Math.Max(0, person?.FedHealth ?? 0) + SleepOf(config, profile, person)) / 100f;
+            var mods = new OvenPerkService().ResolveModifiers(profile);
+            var mealBonus = person != null && person.FedHealth > 0 ? mods.BonusMealHealthPercent : 0;
+            return (HideoutRoomPolicy.TeamHealth(config, profile) + (Math.Max(0, person?.FedHealth ?? 0) + mealBonus + SleepOf(config, profile, person)) / 100f)
+                * mods.SquadHealthMultiplier;
         }
 
         /// <summary>More health from the room he sleeps in, in percent.</summary>

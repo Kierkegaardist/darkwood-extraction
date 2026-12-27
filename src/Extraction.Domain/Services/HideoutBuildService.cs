@@ -345,19 +345,23 @@ namespace DarkwoodExtraction.Domain.Services
         public static int DeviceFuelPercent(FurnitureCatalogConfig config, CampaignProfile profile)
         {
             var percent = (profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>()).Select(b => config?.Find(b?.TypeId)).Where(IsDevice).Sum(d => Math.Max(0, d.FuelPercent));
-            return percent == 0 ? 0 : percent * (100 - HideoutRoomPolicy.BonusOf(config, profile).DeviceFuel) / 100;
+            if (percent == 0)
+                return 0;
+            var adjusted = percent * (100 - HideoutRoomPolicy.BonusOf(config, profile).DeviceFuel) / 100.0;
+            var mult = new OvenPerkService().ResolveModifiers(profile).SecurityDeviceFuelMultiplier;
+            return (int)Math.Round(adjusted * (double)mult);
         }
 
         /// <summary>
         /// Whether a camera at this spot could see the point if nothing stood between them. It looks away from its wall,
         /// which is towards -Z at yaw 0.
         /// </summary>
-        public static bool IsInView(FurnitureDefinition camera, float x, float z, float yaw, float atX, float atZ)
+        public static bool IsInView(FurnitureDefinition camera, float x, float z, float yaw, float atX, float atZ, float rangeMultiplier = 1f)
         {
             if (camera == null)
                 return false;
             double dx = atX - x, dz = atZ - z, far = Math.Sqrt(dx * dx + dz * dz), turn = yaw * Math.PI / 180.0;
-            if (far > camera.Reach)
+            if (far > camera.Reach * Math.Max(0.1f, rangeMultiplier))
                 return false;
             return far < 1.0 || (-Math.Sin(turn) * dx - Math.Cos(turn) * dz) / far >= Math.Cos(camera.Angle * Math.PI / 360.0) - 1e-6;
         }

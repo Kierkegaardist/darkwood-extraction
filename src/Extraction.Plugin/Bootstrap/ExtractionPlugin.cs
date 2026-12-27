@@ -113,6 +113,7 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
             var ovenPerks = new OvenPerkService();
             PluginServices.GeneratorFuel = generatorFuel;
             PluginServices.OvenPerks = ovenPerks;
+            PluginServices.ActiveSkills = new ActiveSkillController();
             PluginServices.HideoutActions = new HideoutActionService(
                 PluginServices.CampaignStore, catalog, generatorFuel, ovenPerks);
             PluginServices.MerchantRotation = new MerchantRotationService(

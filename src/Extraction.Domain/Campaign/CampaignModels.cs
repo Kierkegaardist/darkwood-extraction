@@ -195,6 +195,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int RawEssence { get; set; }
         public int CookedEssence { get; set; }
         public Dictionary<string, int> PerkRanks { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        public List<string> UnlockedSkills { get; set; } = new List<string>();
         public int Heat { get; set; }
         public PendingSiegeRecord PendingSiege { get; set; }
         public List<HideoutFortificationRecord> Fortifications { get; set; } = new List<HideoutFortificationRecord>();
@@ -225,6 +226,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 RawEssence = RawEssence,
                 CookedEssence = CookedEssence,
                 PerkRanks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
+                UnlockedSkills = new List<string>((UnlockedSkills ?? new List<string>()).Where(s => !string.IsNullOrEmpty(s))),
                 Heat = Heat,
                 PendingSiege = PendingSiege?.Clone(),
                 Fortifications = new List<HideoutFortificationRecord>(),

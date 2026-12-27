@@ -26,7 +26,9 @@ namespace DarkwoodExtraction.Domain.Campaign
         SortStash = 16,
         SaveLoadoutPreset = 17,
         EquipLoadoutPreset = 18,
-        SawLogs = 19
+        SawLogs = 19,
+        PurgeSkills = 20,
+        CookAllEssence = 21
     }
 
     public sealed class TrapPlacementRequest
@@ -42,15 +44,28 @@ namespace DarkwoodExtraction.Domain.Campaign
     {
         Survivor = 0,
         Scavenger = 1,
-        Engineer = 2
+        Engineer = 2,
+        Combat = 3,
+        Command = 4
     }
 
     public sealed class HideoutPerkDefinition
     {
+        public string SkillId { get; set; } = string.Empty;
         public string BranchId { get; set; } = string.Empty;
         public HideoutPerkBranch Branch { get; set; }
         public string BranchDisplayName { get; set; } = string.Empty;
         public int Rank { get; set; }
+        public int Tier { get; set; } = 1;
+        public int Column { get; set; } = 1;
+        public int Row { get; set; }
+        public List<string> PrerequisiteIds { get; set; } = new List<string>();
+        public string IconSpriteName { get; set; } = string.Empty;
+        public string ShortTag { get; set; } = string.Empty;
+        public string ActiveHotkey { get; set; } = string.Empty;
+        public bool IsCapstone { get; set; }
+        public string LegacyBranchId { get; set; } = string.Empty;
+        public int LegacyRank { get; set; }
         public string Title { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public int CookedEssenceCost { get; set; }
@@ -62,6 +77,7 @@ namespace DarkwoodExtraction.Domain.Campaign
     {
         public static HideoutPerkModifiers Default => new HideoutPerkModifiers();
 
+        // Legacy & core modifiers
         public float BonusMaxStamina { get; set; }
         public float StaminaRegenMultiplier { get; set; } = 1f;
         public float EmergencyTriggerHealthFraction { get; set; } = 0.35f;
@@ -78,6 +94,73 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int BonusHighValueContainerWeight { get; set; }
         /// <summary>The share of its maximum that every standing barricade regains after a siege victory.</summary>
         public float PostSiegeBarricadeRepairFraction { get; set; }
+
+        // Body
+        public float BonusMaxHealth { get; set; }
+        public float IncomingDamageMultiplier { get; set; } = 1f;
+        public float SprintDrainMultiplier { get; set; } = 1f;
+        public float RunSpeedMultiplier { get; set; } = 1f;
+        public float WalkSpeedMultiplier { get; set; } = 1f;
+        public float DodgeStaminaMultiplier { get; set; } = 1f;
+        public float BleedDamageMultiplier { get; set; } = 1f;
+        public float BonusPoisonResistance { get; set; }
+        public float HealthRegenMultiplier { get; set; } = 1f;
+        public float AcidBloodReflectDamage { get; set; }
+        public bool ActiveAdrenalineUnlocked { get; set; }
+
+        // Combat
+        public float MeleeDamageMultiplier { get; set; } = 1f;
+        public float MeleeStaminaMultiplier { get; set; } = 1f;
+        public float FirearmDamageMultiplier { get; set; } = 1f;
+        public float HandlingMultiplier { get; set; } = 1f;
+        public float RecoilMultiplier { get; set; } = 1f;
+        public float DurabilityDrainMultiplier { get; set; } = 1f;
+        public float MutantDamageMultiplier { get; set; } = 1f;
+        public float HumanDamageMultiplier { get; set; } = 1f;
+        public float MeleeKillStaminaRestore { get; set; }
+        public bool ActiveScreamUnlocked { get; set; }
+
+        // Scavenger
+        public float FovBonusFraction { get; set; }
+        public bool VigilantInventoryVision { get; set; }
+        public bool FarsightUnlocked { get; set; }
+        public float PouchChannelMultiplier { get; set; } = 1f;
+        public float ElectricityDrainMultiplier { get; set; } = 1f;
+        public int BonusNightRawEssence { get; set; }
+        public int BonusCookBatchSize { get; set; }
+        public int BonusCookEssenceOutput { get; set; }
+        public bool ActiveThirdEyeUnlocked { get; set; }
+
+        // Engineer
+        public float BonusRepairDiscountFraction { get; set; }
+        public float InsuranceFeeMultiplier { get; set; } = 1f;
+        public int BonusInsuranceRecoveryPercent { get; set; }
+        public float HeatGainMultiplier { get; set; } = 1f;
+        public float SecurityDeviceFuelMultiplier { get; set; } = 1f;
+        public float SecurityDeviceRangeMultiplier { get; set; } = 1f;
+        public float TrapWinderTimeMultiplier { get; set; } = 1f;
+        public int BonusShockWireDamage { get; set; }
+        public float MothLightHealingPerSecond { get; set; }
+
+        // Command
+        public float SquadHealthMultiplier { get; set; } = 1f;
+        public float SquadDamageMultiplier { get; set; } = 1f;
+        public float SquadSpreadMultiplier { get; set; } = 1f;
+        public float SquadFireIntervalMultiplier { get; set; } = 1f;
+        public int BonusSquadBagStacks { get; set; }
+        public float SquadSearchSpeedMultiplier { get; set; } = 1f;
+        public float BonusSquadDownSeconds { get; set; }
+        public float SquadHealingMultiplier { get; set; } = 1f;
+        public int BonusTrainingExperience { get; set; }
+        public int BonusRaidExperiencePerMan { get; set; }
+        public int BonusTripFinds { get; set; }
+        public float TripRiskMultiplier { get; set; } = 1f;
+        public int BonusFarmYield { get; set; }
+        public int BonusMealHealthPercent { get; set; }
+        public int BonusWoundRecoveryRaids { get; set; }
+        public int BonusHomeScavengeFinds { get; set; }
+        public int BonusGuardHeatRelief { get; set; }
+        public int BonusAwayRepairs { get; set; }
     }
 
     public sealed class HideoutMaterialDelta
@@ -99,6 +182,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int EssenceCost { get; set; }
         public int FuelDelta { get; set; }
         public int EssenceOutput { get; set; }
+        public int BatchCount { get; set; }
         public List<HideoutMaterialDelta> MaterialDeltas { get; set; } = new List<HideoutMaterialDelta>();
         public List<RecipeOutputSpec> Outputs { get; set; } = new List<RecipeOutputSpec>();
         public string RefusalReason { get; set; } = string.Empty;

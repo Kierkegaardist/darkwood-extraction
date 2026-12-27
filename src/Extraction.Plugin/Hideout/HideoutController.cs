@@ -72,6 +72,18 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private float _baseMaxHealth;
         private float _baseMaxStamina;
         private float _baseStaminaRegenValue;
+        private float _baseStaminaRunDrain;
+        private float _baseDodgeStaminaDrain;
+        private float _baseWalkSpeed;
+        private float _baseRunSpeed;
+        private float _baseHandlingModifier;
+        private float _baseDurabilityModifier;
+        private float _baseElectricityModifier;
+        private float _baseFovSkillModifier;
+        private float _basePoisonResistance;
+        private float _baseHealthRegenModifier;
+        private float _baseSeeDistance = 5.2f;
+        private Vector3 _baseCursorMaskScale = new Vector3(1.3f, 1.3f, 1.3f);
 
         private bool _wasInventoryOpen;
         private bool _commitPending;
@@ -614,8 +626,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         }
 
         /// <summary>
-        /// Shows the health and stamina bonuses of upgrades and oven perks on the live player. Always computed from the values the
-        /// player started with, so it can be called as often as needed.
+        /// Shows the health, stamina, speed, handling, sight, and defense bonuses of upgrades and Essence skills on the live player.
+        /// Always computed from the values the player started with, so it can be called as often as needed.
         /// </summary>
         public void ApplyHideoutStatsProjection()
         {
@@ -629,15 +641,58 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 _baseMaxHealth = player.maxHealth;
                 _baseMaxStamina = player.maxStamina;
                 _baseStaminaRegenValue = player.staminaRegenValue;
+                _baseStaminaRunDrain = player.baseStaminaRunDrainValue > 0f ? player.baseStaminaRunDrainValue : player.staminaRunDrainValue;
+                _baseDodgeStaminaDrain = player.dodgeStaminaDrain;
+                _baseWalkSpeed = player.walkSpeed;
+                _baseRunSpeed = player.runSpeed;
+                _baseHandlingModifier = player.handlingModifier;
+                _baseDurabilityModifier = player.durabilityModifier;
+                _baseElectricityModifier = player.electricityModifier;
+                _baseFovSkillModifier = player.FOVskillModifier;
+                _basePoisonResistance = player.poisonResistance;
+                _baseHealthRegenModifier = player.healthRegenModifier;
+                _baseSeeDistance = CamMain.Instance != null ? CamMain.Instance.seeDistance : 5.2f;
+                var cursorMask = player._transform != null ? player._transform.Find("CursorTopMask")?.GetComponent<tk2dSprite>() : null;
+                if (cursorMask != null)
+                    _baseCursorMaskScale = cursorMask.scale;
                 _statsPlayer = player;
             }
 
             var plan = CapacityPlanResolver.Resolve(profile, PluginServices.Catalog);
             var perks = PluginServices.OvenPerks?.ResolveModifiers(profile) ?? HideoutPerkModifiers.Default;
-            player.maxHealth = _baseMaxHealth + plan.BonusMaxHealth;
+            var adrenalineSpeed = PluginServices.ActiveSkills?.IsAdrenalineActive == true ? 1.25f : 1f;
+
+            player.maxHealth = _baseMaxHealth + plan.BonusMaxHealth + perks.BonusMaxHealth;
             player.maxStamina = _baseMaxStamina + plan.BonusMaxStamina + perks.BonusMaxStamina + HideoutRoomPolicy.StaminaOf(PluginServices.Catalog?.Furniture, profile);
             player.staminaRegenValue = _baseStaminaRegenValue * perks.StaminaRegenMultiplier;
-            if (plan.AutoHealInHideout)
+            player.walkSpeed = _baseWalkSpeed * perks.WalkSpeedMultiplier * adrenalineSpeed;
+            player.runSpeed = _baseRunSpeed * perks.RunSpeedMultiplier * adrenalineSpeed;
+            player.baseStaminaRunDrainValue = _baseStaminaRunDrain * perks.SprintDrainMultiplier;
+            player.staminaRunDrainValue = PluginServices.ActiveSkills?.IsAdrenalineActive == true ? 0f : player.baseStaminaRunDrainValue;
+            player.dodgeStaminaDrain = _baseDodgeStaminaDrain * perks.DodgeStaminaMultiplier;
+            player.handlingModifier = _baseHandlingModifier * perks.HandlingMultiplier;
+            player.durabilityModifier = _baseDurabilityModifier * perks.DurabilityDrainMultiplier;
+            player.electricityModifier = _baseElectricityModifier * perks.ElectricityDrainMultiplier;
+            player.FOVskillModifier = _baseFovSkillModifier + perks.FovBonusFraction;
+            player.poisonResistance = Mathf.Clamp(_basePoisonResistance + perks.BonusPoisonResistance, 0f, 0.85f);
+            player.healthRegenModifier = _baseHealthRegenModifier * perks.HealthRegenMultiplier;
+
+            if (player.skills != null)
+                player.skills.Vigilant = perks.VigilantInventoryVision;
+            if (CamMain.Instance != null)
+                CamMain.Instance.seeDistance = perks.FarsightUnlocked ? 3.4f : _baseSeeDistance;
+            try
+            {
+                var cursorMask = player._transform != null ? player._transform.Find("CursorTopMask")?.GetComponent<tk2dSprite>() : null;
+                if (cursorMask != null)
+                    cursorMask.scale = perks.FarsightUnlocked ? new Vector3(1.85f, 1.85f, 1.85f) : _baseCursorMaskScale;
+            }
+            catch (Exception)
+            {
+                // Optional visual mask transform.
+            }
+
+            if (plan.AutoHealInHideout && PluginServices.IsInExtractionHideout && !PluginServices.IsInSiege)
             {
                 // Clamped to maxHealth by the game, which is why the maximum is raised first.
                 player.setHealth(player.maxHealth);

@@ -168,9 +168,21 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private TeamMate Spawn(Person person, Vector3 at)
         {
+            var mods = PluginServices.OvenPerks?.ResolveModifiers(PluginServices.Coordinator?.CurrentProfile) ?? HideoutPerkModifiers.Default;
             TeamRank rank = TeamPolicy.Rank(Config, person);
-            TeamWeapon gun = TeamPolicy.GunOf(Config, person)?.InHandsOf(rank);
-            TeamWeapon melee = TeamPolicy.MeleeOf(Config, person);
+            TeamWeapon baseGun = TeamPolicy.GunOf(Config, person);
+            TeamWeapon gun = baseGun != null ? baseGun.InHandsOf(rank) : null;
+            if (gun != null)
+            {
+                gun.Spread *= mods.SquadSpreadMultiplier;
+                gun.Interval *= mods.SquadFireIntervalMultiplier;
+                gun.Recover *= mods.SquadFireIntervalMultiplier;
+                gun.Damage = Mathf.Max(1, Mathf.RoundToInt(gun.Damage * mods.SquadDamageMultiplier));
+            }
+            TeamWeapon baseMelee = TeamPolicy.MeleeOf(Config, person);
+            TeamWeapon melee = baseMelee != null ? baseMelee.InHandsOf(null) : null;
+            if (melee != null)
+                melee.Damage = Mathf.Max(1, Mathf.RoundToInt(melee.Damage * mods.SquadDamageMultiplier));
             Character character = EncounterDirector.SpawnStationed(Player.Instance.gameObject, at, TeamPolicy.ModelFor(Config, person), _diagnostics);
             if (character == null)
                 return null;

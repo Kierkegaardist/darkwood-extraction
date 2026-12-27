@@ -239,7 +239,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 + "  \u2022  SUPPLIES " + _supplies.Count + "/" + slots : string.Empty);
             foreach (Row row in _rows)
             {
-                TripOdds odds = TripPolicy.OddsOf(config, row.Trip, party, task, _supplies);
+                TripOdds odds = TripPolicy.OddsOf(config, row.Trip, party, task, _supplies, profile);
                 List<Person> away = TripPolicy.PartyIn(profile, row.Trip.SectorId);
                 List<Person> missing = TripPolicy.MissingIn(profile, row.Trip.SectorId);
                 bool open = SectorUnlockPolicy.IsUnlocked(profile, row.Raid);

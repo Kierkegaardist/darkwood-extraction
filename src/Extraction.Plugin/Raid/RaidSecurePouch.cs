@@ -270,7 +270,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (!CanBeginChannel(sessionGenerationId, out error) || !CheckDeposit(source, out var fresh, out var item, out error))
                 return false;
             _depositSource = fresh;
-            StartChannel(PouchTransferKind.Deposit, DepositSeconds, "SECURING " + NameOf(item).ToUpperInvariant());
+            var channelMult = PluginServices.OvenPerks?.ResolveModifiers(PluginServices.Coordinator?.CurrentProfile)?.PouchChannelMultiplier ?? 1f;
+            StartChannel(PouchTransferKind.Deposit, Mathf.Max(0.35f, DepositSeconds * channelMult), "SECURING " + NameOf(item).ToUpperInvariant());
             return true;
         }
 
@@ -291,7 +292,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
             _withdrawSlotIndex = pouchSlotIndex;
             _withdrawInstanceId = item.InstanceId;
-            StartChannel(PouchTransferKind.Withdraw, WithdrawSeconds, "TAKING OUT " + NameOf(item).ToUpperInvariant());
+            var channelMult = PluginServices.OvenPerks?.ResolveModifiers(PluginServices.Coordinator?.CurrentProfile)?.PouchChannelMultiplier ?? 1f;
+            StartChannel(PouchTransferKind.Withdraw, Mathf.Max(0.35f, WithdrawSeconds * channelMult), "TAKING OUT " + NameOf(item).ToUpperInvariant());
             return true;
         }
 
