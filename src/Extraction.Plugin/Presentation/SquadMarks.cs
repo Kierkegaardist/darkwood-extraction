@@ -171,7 +171,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var size = _canvas.rect.size;
             var inside = at.x > 0f && at.x < size.x && at.y > 0f && at.y < size.y;
             // Someone who bleeds to death is shown at the edge of the screen too.
-            if (!inside && !mate.Down)
+            if (!inside && (!mate.Down || mate.Missing))
                 return false;
             at = new Vector2(Mathf.Clamp(at.x, EdgeMargin, size.x - EdgeMargin), Mathf.Clamp(at.y, EdgeMargin, size.y - EdgeMargin));
             // One below the other where men stand close together.

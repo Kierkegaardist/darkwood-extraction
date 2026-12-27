@@ -127,6 +127,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             _diagnostics?.RecordCheck("team", "squad", _mates.Count == TeamPolicy.Squad(profile).Count, _mates.Count + " men");
+            PlaceMissing(profile, spawn);
         }
 
         public void Cleanup()
@@ -312,6 +313,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             fate.BandagesUsed = mate.BandagesUsed;
             fate.Carried = dead ? new List<SerializedItem>() : mate.Identity.Carried.ConvertAll(item => item.Clone());
             fate.Recruited = mate.Recruited;
+            fate.Rescued = mate.Rescued;
             fate.RecruitPrice = mate.RecruitPrice;
             fate.Wounded = !dead && GroupReactions.FallsBack(mate.Character.health, mate.Character.maxHealth);
         }
@@ -321,7 +323,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             foreach (TeamMate mate in _raid ? _mates : new List<TeamMate>())
             {
-                if (mate != null && mate.IsUp)
+                if (mate != null && mate.IsUp && !mate.Missing)
                     Note(mate, RaidPeople.FateOf(mate.Identity), false);
             }
         }

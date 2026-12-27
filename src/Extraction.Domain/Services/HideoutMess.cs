@@ -212,7 +212,7 @@ namespace DarkwoodExtraction.Domain.Services
             var mess = profile?.Hideout?.Mess;
             if (config == null || mess == null)
                 return lines;
-            foreach (var man in TeamPolicy.Members(profile).Where(p => p.Duty == TeamPolicy.DutyClean && !p.InSquad && p.WoundedFor == 0))
+            foreach (var man in TeamPolicy.Members(profile).Where(p => p.Duty == TeamPolicy.DutyClean && TeamPolicy.IsAtHome(p) && p.WoundedFor == 0))
             {
                 var done = Math.Min(mess.Count, Math.Max(0, config.AwaySpots));
                 if (done == 0)

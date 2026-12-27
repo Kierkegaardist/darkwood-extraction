@@ -117,6 +117,12 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>The rank, from 0, beyond which only raids help.</summary>
         public int MaxTrainedRank { get; set; } = 2;
 
+        public List<TeamTrip> Trips { get; set; } = new List<TeamTrip>();
+        /// <summary>The largest party without the player.</summary>
+        public int TripMen { get; set; } = 3;
+        /// <summary>Raids until a missing man is lost for good.</summary>
+        public int MissingRaids { get; set; } = 3;
+
         public int BagOf(Person person)
         {
             return Math.Max(0, BagStacks) + (person != null && person.Has(PeopleRoster.Carrier) ? Math.Max(0, CarrierBagStacks) : 0);
@@ -163,7 +169,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>The men at home and in good health who have this duty.</summary>
         public static List<Person> OnDuty(CampaignProfile profile, string duty)
         {
-            return Members(profile).FindAll(p => p.Duty == duty && !p.InSquad && p.WoundedFor == 0);
+            return Members(profile).FindAll(p => p.Duty == duty && IsAtHome(p) && p.WoundedFor == 0);
         }
 
         /// <summary>How much less heat a raid brings.</summary>
@@ -273,6 +279,12 @@ namespace DarkwoodExtraction.Domain.Services
             return person != null && string.Equals(person.FactionId, TeamId, StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>Neither on a raid with the player nor on his own.</summary>
+        public static bool IsAtHome(Person person)
+        {
+            return person != null && !person.InSquad && !TripPolicy.IsAway(person);
+        }
+
         /// <summary>In the order they joined.</summary>
         public static List<Person> Members(CampaignProfile profile)
         {
@@ -358,7 +370,7 @@ namespace DarkwoodExtraction.Domain.Services
     }
 
     /// <summary>Gear and orders for the men at home. Each action is one atomic write.</summary>
-    public sealed class TeamService
+    public sealed partial class TeamService
     {
         private const string BusyMessage = "Closed while a raid or siege is unresolved.";
 
@@ -481,6 +493,8 @@ namespace DarkwoodExtraction.Domain.Services
         {
             if (person == null)
                 return "He is no longer here.";
+            if (TripPolicy.IsAway(person))
+                return "Away.";
             if (person.WoundedFor > 0)
                 return "Wounded: " + person.WoundedFor + (person.WoundedFor == 1 ? " raid." : " raids.");
             var others = TeamPolicy.Members(profile).Count(p => p.InSquad && p.Id != person.Id && p.WoundedFor == 0);
@@ -536,6 +550,8 @@ namespace DarkwoodExtraction.Domain.Services
             var person = TeamPolicy.Find(updated, personId);
             if (person == null)
                 return ProfileTransaction.Fail(profile, "He is no longer here.");
+            if (TripPolicy.IsAway(person))
+                return ProfileTransaction.Fail(profile, person.Name + " is away.");
             var refusal = change(updated, person);
             return refusal.Length > 0 ? ProfileTransaction.Fail(profile, refusal) : ProfileTransaction.Commit(_store, profile, updated, describe(person));
         }

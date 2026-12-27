@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
@@ -248,7 +249,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _conditions.text = OverviewText(profile, raid, condition);
             FillEntryKey(profile, raid);
             _exits.text = ExitText(raid, profile);
-            _vault.text = VaultText(raid);
+            _vault.text = VaultText(raid) + MissingText(profile, raid);
             _case.text = "SECURE CASE: " + SecurePouchPanel.UsedSlots(profile?.SecurePouch) + "/" + SecurePouchPanel.PlannedCapacity(profile) + " SLOTS";
             FillSectors(profile);
             FillContracts(profile);
@@ -560,6 +561,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 text += "\n1x FLARE/GAS SHORTCUT \u2022 " + shortcutHold.ToString("0.#", CultureInfo.InvariantCulture) + "s (LOUD)";
             }
             return text;
+        }
+
+        private static string MissingText(CampaignProfile profile, RaidDefinition raid)
+        {
+            var men = TripPolicy.MissingIn(profile, raid.SectorId);
+            return men.Count == 0 ? string.Empty
+                : "\nMISSING HERE: " + string.Join(", ", men.Select(m => m.Name + " (" + m.MissingFor + (m.MissingFor == 1 ? " RAID LEFT)" : " RAIDS LEFT)")).ToArray());
         }
 
         private static string VaultText(RaidDefinition raid)

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using DarkwoodExtraction.Plugin.Raid;
 using DarkwoodExtraction.Plugin.Runtime;
@@ -109,7 +110,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             if (used == 0)
                 return;
-            Set(_keys, "[" + SquadInput.SendKey + "] " + team.DescribeOrder(SquadInput.Point) + "  [" + SquadInput.HoldKey + "] HOLD/FOLLOW  [" + SquadInput.FireKey + "] FIRE  [" + SquadInput.ShapeKey + "] " + team.Shape.ToString().ToUpperInvariant() + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty));
+            bool anyone = men.Any(mate => mate != null && mate.IsUp && !mate.Missing);
+            Set(_keys, !anyone ? string.Empty : "[" + SquadInput.SendKey + "] " + team.DescribeOrder(SquadInput.Point) + "  [" + SquadInput.HoldKey + "] HOLD/FOLLOW  [" + SquadInput.FireKey + "] FIRE  [" + SquadInput.ShapeKey + "] " + team.Shape.ToString().ToUpperInvariant() + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty));
             ((RectTransform)_root.transform).anchoredPosition = new Vector2(Left, PluginServices.IsInSiege ? -SiegeTop : -Top);
             _keys.rectTransform.anchoredPosition = new Vector2(2f, -used * (RowHeight + 4f));
         }

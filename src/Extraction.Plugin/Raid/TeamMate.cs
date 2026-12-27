@@ -135,6 +135,10 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>On the ground, and dead when his time is up.</summary>
         public bool Down;
         public bool WasDown;
+        /// <summary>He lies where he went missing, and nobody has found him yet.</summary>
+        public bool Missing;
+        public bool Rescued;
+        public MapElement Pin;
         /// <summary>Darkwood takes a man apart for good when he has fallen. Kept here until he gets up.</summary>
         public System.Action<tk2dSpriteAnimator, tk2dSpriteAnimationClip> OnClipDone;
         public System.Action<tk2dSpriteAnimator, tk2dSpriteAnimationClip, int> OnClipEvent;
@@ -180,6 +184,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             get
             {
+                if (Missing)
+                    return "MISSING";
                 if (Down)
                     return "DOWN  " + Mathf.CeilToInt(Mathf.Max(0f, PluginServices.Catalog.Team.DownSeconds - DownFor)) + "s";
                 if (Patient != null)

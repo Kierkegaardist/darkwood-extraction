@@ -97,7 +97,7 @@ namespace DarkwoodExtraction.Domain.Services
             var ranks = TeamPolicy.Members(profile).ToDictionary(p => p.Id, p => TeamPolicy.RankOf(catalog?.Team, p));
             if (timePasses)
             {
-                var scavengers = TeamPolicy.Members(profile).FindAll(p => p.Duty == TeamPolicy.DutyScavenge && !p.InSquad && p.WoundedFor == 0);
+                var scavengers = TeamPolicy.Members(profile).FindAll(p => p.Duty == TeamPolicy.DutyScavenge && TeamPolicy.IsAtHome(p) && p.WoundedFor == 0);
                 if (catalog != null)
                     lines.AddRange(HideoutMessPolicy.CleanWhileAway(catalog.Mess, profile));
                 var rest = TeamPolicy.Members(profile).Where(p => p.WoundedFor > 0 && catalog != null)
@@ -120,6 +120,8 @@ namespace DarkwoodExtraction.Domain.Services
                 person.Raids++;
 
             var recruits = new List<PersonFate>();
+            // Found by the player, who did not get out with them.
+            var found = new List<string>();
             var lost = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (var fate in facts?.People ?? new List<PersonFate>())
             {
@@ -136,9 +138,19 @@ namespace DarkwoodExtraction.Domain.Services
                     lost[person.FactionId] = before + 1;
                     continue;
                 }
+                if (own && fate.Rescued && !extracted)
+                {
+                    found.Add(person.Id);
+                    lines.Add("STILL MISSING: " + person.Name);
+                    continue;
+                }
                 if (own)
                 {
+                    if (fate.Rescued)
+                        lines.Add("FOUND: " + person.Name);
                     CameThrough(person, fate, lines);
+                    if (fate.Rescued)
+                        TripPolicy.BringBack(person);
                     continue;
                 }
                 if (fate.Recruited && extracted && !fate.HitByPlayer)
@@ -159,6 +171,8 @@ namespace DarkwoodExtraction.Domain.Services
                 }
             }
 
+            if (timePasses && catalog != null)
+                lines.AddRange(TripPolicy.Pass(catalog, profile, found, new Random(Hash((runId ?? string.Empty) + "/trips"))));
             lines.AddRange(Promotions(catalog, profile, ranks));
 
             foreach (var fate in recruits)

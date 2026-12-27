@@ -69,14 +69,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             Character character = mate.Character;
             Interrupt?.Invoke(character, null);
-            character.health = 1f;
-            character.target = null;
-            character.superTarget = null;
-            character.dontMoveTemporary = false;
-            character.setBehaviour(Character.Behaviour.idle, true);
-            character.invulnerable = true;
-            character.ignoreMe = true;
-            SetBody(mate, false);
+            PutDown(mate);
             Collapse(mate);
             foreach (Character enemy in EnemiesOf(mate))
             {
@@ -147,6 +140,12 @@ namespace DarkwoodExtraction.Plugin.Raid
         private void GetUp(TeamMate mate, string how)
         {
             mate.Down = false;
+            if (mate.Missing)
+            {
+                Found(mate);
+                how = "FOUND";
+            }
+
             Character character = mate.Character;
             character.invulnerable = false;
             character.ignoreMe = false;
@@ -187,8 +186,10 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             // Whoever walks away and comes back wakes everyone in that part of the woods.
-            if (mate.Character.enabled)
+            if (mate.Character.enabled && mate.gameObject.activeInHierarchy)
                 Collapse(mate);
+            if (mate.Missing)
+                return;
             // Nobody bleeds to death while a hand is on the wound.
             bool helped = Patient == mate && _aid > 0f || _mates.Exists(one => one != null && one.Patient == mate && one.HelpFor > 0f);
             if (!helped)

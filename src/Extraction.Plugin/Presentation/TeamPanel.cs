@@ -51,6 +51,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly UButton _dismiss;
         private readonly HideoutFeedback _feedback;
 
+        private readonly TripView _trips;
+        private readonly UButton _tripsButton;
+        private readonly List<string> _party = new List<string>();
+
+        private bool _plansTrip;
         private string _chosen;
         private bool _dismissArmed;
 
@@ -62,7 +67,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _counts = SovietUiStyle.CreateHeading("Counts", card, string.Empty, 16, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
             SovietUiStyle.TopLeft(_counts.rectTransform, 24f, 64f, ListWidth, 30f);
             SovietUiStyle.FitText(_counts, 11);
-            _men = SovietUiStyle.CreateScrollArea("Men", card, 24f, 98f, ListWidth, Height - 98f - 78f, 4f);
+            _men = SovietUiStyle.CreateScrollArea("Men", card, 24f, 98f, ListWidth, Height - 98f - 78f - 50f, 4f);
+            _tripsButton = SovietUiStyle.CreateButton("TripsButton", card, "TRIPS", 15, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, ToggleTrips);
+            SovietUiStyle.TopLeft((RectTransform)_tripsButton.transform, 24f, Height - 78f - 42f, ListWidth, 42f);
+            _trips = new TripView(card, RightX, 64f, RightWidth, Height - 64f - 78f, SendParty);
 
             _empty = SovietUiStyle.CreateHeading("Empty", card, string.Empty, 16, SovietUiStyle.Ash, TextAnchor.MiddleCenter);
             SovietUiStyle.TopLeft(_empty.rectTransform, RightX, 98f, RightWidth, 120f);
@@ -146,6 +154,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!string.IsNullOrEmpty(personId))
                 _chosen = personId;
             _dismissArmed = false;
+            _plansTrip = false;
+            _party.Clear();
             _root.SetActive(true);
             Refresh();
         }
@@ -176,9 +186,23 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Person chosen = men.Find(p => p.Id == _chosen) ?? men.FirstOrDefault();
             _chosen = chosen?.Id;
             SovietUiStyle.Clear(_men);
+            _party.RemoveAll(id => !men.Exists(p => p.Id == id && CanGo(p)));
+            _plansTrip &= men.Count > 0;
             foreach (Person man in men)
-                AddMan(man, man == chosen);
+                AddMan(man, _plansTrip ? _party.Contains(man.Id) : man == chosen);
+            _tripsButton.gameObject.SetActive(men.Count > 0);
+            int away = men.Count(TripPolicy.IsAway);
+            SovietUiStyle.SetButtonLabel(_tripsButton, away > 0 ? "TRIPS  \u2022  " + away + " AWAY" : "TRIPS");
+            SovietUiStyle.SetButtonChosen(_tripsButton, _plansTrip);
+            if (_plansTrip)
+            {
+                _detail.SetActive(false);
+                _empty.gameObject.SetActive(false);
+                _trips.Show(profile, men.FindAll(p => _party.Contains(p.Id)));
+                return;
+            }
 
+            _trips.Hide();
             _detail.SetActive(chosen != null);
             _empty.gameObject.SetActive(chosen == null);
             _empty.text = free > 0 ? "NO MEN\nRECRUIT OUTSIDERS ON RAIDS" : "NO MEN\nNO FREE BED: BUILD [B] > LIVING";
@@ -195,15 +219,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Text name = SovietUiStyle.CreateHeading("Name", button.transform, man.Name, 16, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
             SovietUiStyle.FitText(name, 11);
             SovietUiStyle.Stretch(name.rectTransform, 12f, 5f, 70f, 28f);
-            Text state = Line(button.transform, "State", 11, man.WoundedFor > 0 ? SovietUiStyle.BloodBright : man.InSquad ? SovietUiStyle.MossBright : SovietUiStyle.Ash, 0f, 0f, 1f, 1f);
+            Text state = Line(button.transform, "State", 11, man.WoundedFor > 0 || man.MissingFor > 0 ? SovietUiStyle.BloodBright : man.TripRaids > 0 ? SovietUiStyle.Ember : man.InSquad ? SovietUiStyle.MossBright : SovietUiStyle.Ash, 0f, 0f, 1f, 1f);
             SovietUiStyle.Stretch(state.rectTransform, 12f, 30f, 70f, 6f);
-            state.text = StateOf(man) + "  \u2022  " + GearOf(man);
+            state.text = man.MissingFor > 0 ? "MISSING  \u2022  " + TripView.Raids(man.MissingFor) + " LEFT"
+                : man.TripRaids > 0 ? TripPolicy.SectorName(PluginServices.Catalog, man.TripSector) + "  \u2022  " + TripView.Raids(man.TripRaids) : StateOf(man) + "  \u2022  " + GearOf(man);
             if (man.Weapon != null)
                 SovietUiStyle.CreateItemSlot(button.transform, man.Weapon.TypeId, ListWidth - 21f - 52f, 7f, 44f);
         }
 
         private static string StateOf(Person man)
         {
+            if (TripPolicy.IsAway(man))
+                return TripPolicy.SectorName(PluginServices.Catalog, man.TripSector) + ": " + (man.MissingFor > 0 ? "MISSING, " + TripView.Raids(man.MissingFor) + " LEFT" : "BACK IN " + TripView.Raids(man.TripRaids));
             return man.WoundedFor > 0 ? "WOUNDED: " + man.WoundedFor + (man.WoundedFor == 1 ? " RAID" : " RAIDS") : man.InSquad ? "SQUAD" : string.IsNullOrEmpty(man.Duty) ? "HOME" : TeamPolicy.LabelOf(man.Duty);
         }
 
@@ -230,11 +257,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void FillDetail(CampaignProfile profile, TeamConfig config, FurnitureCatalogConfig furniture, Person man)
         {
+            bool home = !TripPolicy.IsAway(man);
+            _dismiss.interactable = _duty.interactable = home;
             _name.text = man.Name;
             _state.text = StateOf(man) + (man.Traits.Count > 0 ? "  \u2022  " + string.Join("  \u2022  ", man.Traits.ToArray()) : string.Empty);
             _record.text = RankOf(config, man) + "  \u2022  RAIDS " + man.Raids + "  \u2022  KILLS " + man.Kills;
             string refusal = man.InSquad ? string.Empty : PluginServices.TeamGear.FindSquadRefusal(profile, man);
-            SovietUiStyle.SetButtonLabel(_squad, man.InSquad ? "SEND HOME" : man.WoundedFor > 0 ? "WOUNDED" : refusal.Length > 0 ? "SQUAD FULL" : "ADD TO SQUAD");
+            SovietUiStyle.SetButtonLabel(_squad, man.InSquad ? "SEND HOME" : TripPolicy.IsAway(man) ? "AWAY" : man.WoundedFor > 0 ? "WOUNDED" : refusal.Length > 0 ? "SQUAD FULL" : "ADD TO SQUAD");
             _squad.interactable = refusal.Length == 0;
             MessConfig mess = PluginServices.Catalog.Mess;
             SovietUiStyle.SetButtonLabel(_duty, "HOME: " + TeamPolicy.LabelOf(man.Duty) + "  \u2022  " + (man.Duty == TeamPolicy.DutyScavenge
@@ -253,7 +282,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.CreateItemSlot(_weaponIcon, man.Weapon?.TypeId, 0f, 0f, 64f, man.Weapon != null);
             _weapon.text = man.Weapon != null ? ItemText.Name(man.Weapon.TypeId).ToUpperInvariant() : "UNARMED";
             _weaponStats.text = StatsOf(weapon);
-            _unarm.interactable = man.Weapon != null;
+            _unarm.interactable = home && man.Weapon != null;
             bool gun = weapon != null && weapon.IsGun;
             _rounds.gameObject.SetActive(gun);
             _roundsBar.gameObject.SetActive(gun);
@@ -268,22 +297,22 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 SovietUiStyle.SetProgress(_roundsBar, man.Rounds / (float)Mathf.Max(1, weapon.MaxRounds));
                 SovietUiStyle.SetButtonLabel(_ammoOne, "+" + weapon.RoundsPerItem);
                 SovietUiStyle.SetButtonLabel(_ammoFill, "FILL (+" + fill * weapon.RoundsPerItem + ")");
-                _ammoOne.interactable = _ammoFill.interactable = fill > 0;
+                _ammoOne.interactable = _ammoFill.interactable = home && fill > 0;
             }
 
             int bandages = InventoryOperations.CountItems(InventoryOperations.EnumerateItems(profile.HomeInventory).Where(i => !InventoryOperations.IsIssued(i)), config.BandageTypeId);
             _bandages.text = "BANDAGES " + man.Bandages + "/" + config.MaxBandages + "  \u2022  STORAGE " + bandages + "  \u2022  BAG " + config.BagOf(man);
-            _bandageGive.interactable = bandages > 0 && man.Bandages < config.MaxBandages;
-            _bandageTake.interactable = man.Bandages > 0;
+            _bandageGive.interactable = home && bandages > 0 && man.Bandages < config.MaxBandages;
+            _bandageTake.interactable = home && man.Bandages > 0;
 
             List<SerializedItem> weapons = PluginServices.TeamGear.Weapons(profile);
             _storage.text = weapons.Count > 0 ? "WEAPONS IN STORAGE" : "NO WEAPONS IN STORAGE";
             SovietUiStyle.Clear(_weapons);
             foreach (SerializedItem item in weapons)
-                AddWeapon(item, config.Find(item.TypeId));
+                AddWeapon(item, config.Find(item.TypeId), home);
         }
 
-        private void AddWeapon(SerializedItem item, TeamWeapon weapon)
+        private void AddWeapon(SerializedItem item, TeamWeapon weapon, bool canGive)
         {
             RectTransform row = SovietUiStyle.CreateRow(_weapons, WeaponHeight, SovietUiStyle.RowTint);
             SovietUiStyle.CreateItemSlot(row, item.TypeId, 6f, 4f, 40f);
@@ -294,13 +323,54 @@ namespace DarkwoodExtraction.Plugin.Presentation
             string id = item.InstanceId;
             UButton give = SovietUiStyle.CreateButton("Give", row, "GIVE", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone,
                 () => Change("hand over a weapon", s => s.Arm(_chosen, id)));
+            give.interactable = canGive;
             SovietUiStyle.TopLeft((RectTransform)give.transform, RightWidth - 21f - 106f, 6f, 100f, 36f);
         }
 
         // ---- what it does ----
 
+        private static bool CanGo(Person man)
+        {
+            return man.WoundedFor == 0 && !TripPolicy.IsAway(man);
+        }
+
+        private void ToggleTrips()
+        {
+            _plansTrip = !_plansTrip;
+            _dismissArmed = false;
+            _feedback.Clear();
+            Refresh();
+        }
+
+        /// <summary>Or calls back the party that has just left for there.</summary>
+        private void SendParty(string sectorId)
+        {
+            bool back = PluginServices.TeamGear.CanCallBack(Profile, sectorId);
+            List<string> ids = _party.ToList();
+            Change(back ? "call them back" : "send them out", s => back ? s.CallBack(sectorId) : s.SendOnTrip(sectorId, ids));
+        }
+
+        /// <summary>For a party, puts him in or takes him out.</summary>
+        private void PickForTrip(string personId)
+        {
+            Person man = TeamPolicy.Find(Profile, personId);
+            bool full = !_party.Contains(personId) && _party.Count >= PluginServices.Catalog.Team.TripMen;
+            if (man == null || !CanGo(man) || full)
+                _feedback.Set(full ? "PARTY FULL" : man != null && man.WoundedFor > 0 ? "WOUNDED" : "AWAY", false);
+            else if (!_party.Remove(personId))
+                _party.Add(personId);
+            Refresh();
+        }
+
         private void Choose(string personId)
         {
+            if (_plansTrip)
+            {
+                _feedback.Clear();
+                PickForTrip(personId);
+                return;
+            }
+
             _chosen = personId;
             _dismissArmed = false;
             _feedback.Clear();

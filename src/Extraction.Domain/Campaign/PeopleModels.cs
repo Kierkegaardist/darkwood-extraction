@@ -36,6 +36,12 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int Kills { get; set; }
         /// <summary>Experience from the training dummy.</summary>
         public int Training { get; set; }
+        /// <summary>Where he is on his own or has gone missing. Empty at home.</summary>
+        public string TripSector { get; set; } = string.Empty;
+        /// <summary>Raids until he is due back.</summary>
+        public int TripRaids { get; set; }
+        /// <summary>Raids during which he can still be found.</summary>
+        public int MissingFor { get; set; }
 
         public bool Has(string trait)
         {
@@ -80,6 +86,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         /// <summary>He follows the player and joins if both get out.</summary>
         public bool Recruited { get; set; }
         public int RecruitPrice { get; set; }
+        /// <summary>He was missing, and the player has found him.</summary>
+        public bool Rescued { get; set; }
         /// <summary>Rounds he has used up.</summary>
         public int Shots { get; set; }
         public int Kills { get; set; }

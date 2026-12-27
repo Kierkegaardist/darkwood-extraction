@@ -37,6 +37,26 @@
     { "typeId": "bandages", "amount": 1, "weight": 1 },
     { "typeId": "gasoline", "amount": 1, "weight": 1 }
   ],
+  "tripMen": 3,
+  "missingRaids": 3,
+  "trips": [
+    { "sectorId": "dry_meadow", "raids": 1, "strength": 2, "woundChance": 0.08, "findsPerMan": 4, "finds": [
+      { "typeId": "wood", "amount": 3, "weight": 5 }, { "typeId": "nail", "amount": 4, "weight": 5 }, { "typeId": "rag", "amount": 2, "weight": 4 },
+      { "typeId": "junk", "amount": 2, "weight": 4 }, { "typeId": "ammo_single_pellet", "amount": 4, "weight": 3 }, { "typeId": "bandages", "amount": 1, "weight": 2 },
+      { "typeId": "gasoline", "amount": 1, "weight": 2 }, { "typeId": "fabric", "amount": 1, "weight": 1 } ] },
+    { "sectorId": "silent_forest", "raids": 1, "strength": 4, "woundChance": 0.12, "findsPerMan": 4, "finds": [
+      { "typeId": "ammo_single_shotgun", "amount": 2, "weight": 5 }, { "typeId": "wire", "amount": 2, "weight": 4 }, { "typeId": "tape", "amount": 1, "weight": 4 },
+      { "typeId": "pipe_metal", "amount": 1, "weight": 3 }, { "typeId": "bandages", "amount": 1, "weight": 3 }, { "typeId": "soup_01", "amount": 1, "weight": 2 },
+      { "typeId": "fabric", "amount": 1, "weight": 2 }, { "typeId": "ammo_clip_smallCal", "amount": 1, "weight": 1 } ] },
+    { "sectorId": "old_woods", "raids": 2, "strength": 7, "woundChance": 0.16, "findsPerMan": 4, "finds": [
+      { "typeId": "ammo_single_mediumCal", "amount": 3, "weight": 5 }, { "typeId": "ammo_clip_smallCal", "amount": 1, "weight": 4 }, { "typeId": "gasoline", "amount": 2, "weight": 4 },
+      { "typeId": "firecraft_weaponParts", "amount": 1, "weight": 2 }, { "typeId": "toolbox", "amount": 1, "weight": 2 }, { "typeId": "old_medical_bag", "amount": 1, "weight": 2 },
+      { "typeId": "firecraft_handgunFrame", "amount": 1, "weight": 1 }, { "typeId": "stone_weird_01", "amount": 1, "weight": 1 } ] },
+    { "sectorId": "swamp", "raids": 2, "strength": 10, "woundChance": 0.2, "findsPerMan": 4, "finds": [
+      { "typeId": "ammo_clip_mediumCal", "amount": 1, "weight": 5 }, { "typeId": "chitin", "amount": 2, "weight": 4 }, { "typeId": "antidote_poison", "amount": 2, "weight": 3 },
+      { "typeId": "firecraft_longBarrel", "amount": 1, "weight": 2 }, { "typeId": "firecraft_tubularMagazine", "amount": 1, "weight": 2 }, { "typeId": "firecraft_boltHandle", "amount": 1, "weight": 2 },
+      { "typeId": "ring_wedding", "amount": 1, "weight": 2 }, { "typeId": "scalpel", "amount": 1, "weight": 1 } ] }
+  ],
   "weapons": [
     { "typeId": "stick", "model": "Villager3_plank", "damage": 12 },
     { "typeId": "plank_nails", "model": "Villager3_plank", "damage": 18 },

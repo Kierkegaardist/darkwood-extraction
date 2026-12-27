@@ -91,6 +91,30 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
         }
 
+        private const float LostGuardChance = 0.7f;
+
+        /// <summary>Somewhere away from everyone else, where mutants may have gathered.</summary>
+        internal bool TryFindLostPlace(Vector3 spawn, string personId, out Vector3 at)
+        {
+            at = Vector3.zero;
+            if (!(_sector is BiomeRaidSector) || _raid == null || _rng == null || !TryFindPatrolSpot(spawn, _sites, out at))
+                return false;
+            _sites.Add(new GroupSite { Center = at, IsHuman = true });
+            DaytimePatrolGroupConfig pack = _raid.DaytimePatrols?.Find(
+                config => config != null && !IsScavRole(config.Role) && config.Prefabs != null && config.Prefabs.Count > 0);
+            Vector3 lair;
+            if (pack != null && _rng.NextDouble() < LostGuardChance
+                && TryFindSpot(at, HuntedMinDistance, HuntedMaxDistance, spawn, MinPatrolDistanceFromSpawn, null, 0f, 40, out lair))
+                SpawnGroup(lair, pack.Prefabs, 1, 2, "lost/" + personId, EncounterOrigin.DaytimePatrol, pack.DropTierId, false, false, string.Empty);
+            return true;
+        }
+
+        /// <summary>As everyone else who is not with the player.</summary>
+        internal void SleepWhileFar(Character character)
+        {
+            _awaitingCulling.Add(character);
+        }
+
         private int SpawnSearchers(BiomeRaidSector sector, Vector3 spawn, List<GroupSite> sites, int index, int count)
         {
             Vector3 center;

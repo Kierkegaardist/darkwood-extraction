@@ -49,7 +49,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             if (!_home || _siege)
                 return;
-            List<Person> people = TeamPolicy.Members(profile);
+            List<Person> people = TeamPolicy.Members(profile).FindAll(p => !TripPolicy.IsAway(p));
             foreach (TeamMate mate in _mates.ToList())
             {
                 if (mate != null && people.Exists(p => p.Id == mate.Person.Id))
