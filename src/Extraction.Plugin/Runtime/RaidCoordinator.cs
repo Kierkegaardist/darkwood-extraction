@@ -666,7 +666,19 @@ namespace DarkwoodExtraction.Plugin.Runtime
         internal void RequestUndoBuilding()
         {
             var structure = PluginServices.Undo.IsStructureNext(CurrentProfile);
-            RunBuildAction("undo", () => PluginServices.Undo.Undo(Hideout.HideoutBuildMode.Scenery()), structure ? ShowStructure : (Action)null, false);
+            RunBuildAction("undo", () => PluginServices.Undo.Undo(Hideout.HideoutBuildMode.Scenery()), structure ? ShowStructure : (Action)ShowDefense, false);
+        }
+
+        /// <summary>Boards and traps, from the builder.</summary>
+        internal void RequestDefense(string actionName, Func<HideoutDefenseService, Domain.Economy.TradeResult> execute)
+        {
+            RunBuildAction(actionName, () => execute(PluginServices.Defense), ShowDefense);
+        }
+
+        private void ShowDefense()
+        {
+            Guarded("defense.fixtures", () => PluginServices.Fortifications?.ApplyState(CurrentProfile));
+            Guarded("defense.traps", () => (PluginServices.Traps as Hideout.HideoutTrapService)?.ShowTraps(CurrentProfile));
         }
 
         /// <summary>

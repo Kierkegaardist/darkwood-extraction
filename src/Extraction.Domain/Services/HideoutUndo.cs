@@ -25,6 +25,33 @@ namespace DarkwoodExtraction.Domain.Services
             /// <summary>Paid is above zero, received is below.</summary>
             public Dictionary<string, int> Materials;
             public int Credits;
+            /// <summary>Doors, windows and traps before and after, or null.</summary>
+            public Defense DefenseBefore;
+            public Defense DefenseAfter;
+        }
+
+        private sealed class Defense
+        {
+            public List<HideoutFortificationRecord> Fixtures;
+            public List<HideoutTrapRecord> Traps;
+
+            public static Defense Of(CampaignProfile profile)
+            {
+                return new Defense
+                {
+                    Fixtures = (profile.Hideout.Fortifications ?? new List<HideoutFortificationRecord>()).Where(f => f != null).Select(f => f.Clone()).ToList(),
+                    Traps = (profile.Hideout.PlacedTraps ?? new List<HideoutTrapRecord>()).Where(t => t != null).Select(t => t.Clone()).ToList()
+                };
+            }
+
+            public bool Same(Defense other)
+            {
+                return Fixtures.Count == other.Fixtures.Count && Traps.Count == other.Traps.Count
+                    && Fixtures.All(a => other.Fixtures.Exists(b => a.FixtureId == b.FixtureId && a.Barricaded == b.Barricaded && a.BarricadeHealth == b.BarricadeHealth
+                        && a.DoorDestroyed == b.DoorDestroyed && a.DoorHealth == b.DoorHealth))
+                    && Traps.All(a => other.Traps.Exists(b => a.TrapId == b.TrapId && a.Triggered == b.Triggered && a.WorldX.Equals(b.WorldX) && a.WorldZ.Equals(b.WorldZ)
+                        && a.RotationY.Equals(b.RotationY)));
+            }
         }
 
         private readonly ICampaignStore _store;
@@ -49,7 +76,16 @@ namespace DarkwoodExtraction.Domain.Services
             var step = new Step { IsStructure = !HideoutStructureService.SamePlan(HideoutStructurePolicy.PlanOf(before), HideoutStructurePolicy.PlanOf(after)) };
             var isSame = SameSpots(Copy(before.Hideout.BuiltFurniture), after.Hideout.BuiltFurniture) && SameMoves(CopyMoved(before), CopyMoved(after));
             if (isSame && !step.IsStructure)
-                return;
+            {
+                step.DefenseBefore = Defense.Of(before);
+                step.DefenseAfter = Defense.Of(after);
+                if (step.DefenseBefore.Same(step.DefenseAfter))
+                    return;
+                // Nothing else changes hands with it.
+                step.Materials = new[] { HideoutFortificationCatalog.WoodTypeId, HideoutFortificationCatalog.NailTypeId, HideoutFortificationCatalog.ScrapTypeId }
+                    .Concat(HideoutFortificationCatalog.SupportedTrapTypes)
+                    .ToDictionary(t => t, t => ProfileTransaction.CountOwned(before.HomeInventory, t, _catalog) - ProfileTransaction.CountOwned(after.HomeInventory, t, _catalog));
+            }
             if (!isSame)
             {
                 step.Before = Copy(before.Hideout.BuiltFurniture);
@@ -77,6 +113,12 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>How many steps can be taken back. All are forgotten once the house is not what they left behind.</summary>
         public int Count(CampaignProfile profile)
         {
+            if (_steps.Count == 0)
+                return 0;
+            // Damage in a siege, or work by hand.
+            var defense = _steps.FindLast(s => s.DefenseAfter != null);
+            if (defense != null && profile?.Hideout != null && !defense.DefenseAfter.Same(Defense.Of(profile)))
+                _steps.RemoveAll(s => s.DefenseAfter != null);
             if (_steps.Count == 0)
                 return 0;
             var last = _steps.FindLast(s => s.After != null);
@@ -108,8 +150,15 @@ namespace DarkwoodExtraction.Domain.Services
         private TradeResult Restore(CampaignProfile profile, Step step)
         {
             var updated = profile.Clone();
-            var error = Restore(profile, updated, step);
+            var error = step.DefenseBefore != null ? RestoreDefense(profile, updated, step) : Restore(profile, updated, step);
             return error.Length > 0 ? ProfileTransaction.Fail(profile, error) : ProfileTransaction.Commit(_store, profile, updated, "Undone.");
+        }
+
+        private string RestoreDefense(CampaignProfile profile, CampaignProfile updated, Step step)
+        {
+            updated.Hideout.Fortifications = step.DefenseBefore.Fixtures.Select(f => f.Clone()).ToList();
+            updated.Hideout.PlacedTraps = step.DefenseBefore.Traps.Select(t => t.Clone()).ToList();
+            return Settle(profile, updated, step);
         }
 
         /// <summary>Returns why it cannot go back, or an empty string.</summary>
@@ -140,6 +189,12 @@ namespace DarkwoodExtraction.Domain.Services
                     return "Blocked: " + error + ".";
             }
 
+            return Settle(profile, updated, step);
+        }
+
+        /// <summary>Gives back what was paid and takes back what was received.</summary>
+        private string Settle(CampaignProfile profile, CampaignProfile updated, Step step)
+        {
             updated.Credits += step.Credits;
             var missing = step.Materials.Where(m => m.Value < 0)
                 .Select(m => new { m.Key, Value = -m.Value, Owned = ProfileTransaction.CountOwned(profile.HomeInventory, m.Key, _catalog) })

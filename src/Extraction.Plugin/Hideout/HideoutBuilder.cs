@@ -26,6 +26,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         CopyRoom,
         /// <summary>The post and the bed of one man.</summary>
         Station,
+        /// <summary>A trap hangs on the pointer.</summary>
+        Trap,
         /// <summary>A piece of furniture hangs on the pointer.</summary>
         Place
     }
@@ -122,7 +124,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Tool = tool;
             if (tool != BuilderTool.Select && tool != BuilderTool.Place)
                 _picked.Clear();
-            _overlay.ShowGrid(tool != BuilderTool.Select && tool != BuilderTool.Place && tool != BuilderTool.Station);
+            _overlay.ShowGrid(tool != BuilderTool.Select && tool != BuilderTool.Place && tool != BuilderTool.Station && tool != BuilderTool.Trap);
             Revision++;
         }
 
@@ -199,6 +201,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return;
             // Also after a placement, which hands the input back.
             InputGate.Placing = true;
+            if (BuilderInput.GetKeyDown(KeyCode.Space))
+                _camera.ToggleOverview();
             _camera.Tick(ReadPan(), overUi);
             _overlay.ShowDirt(HideoutMessPolicy.Of(Profile));
             var fresh = Time.frameCount > _startFrame + 1;
@@ -233,6 +237,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     break;
                 case BuilderTool.Station:
                     TickStation(at, press, overUi);
+                    break;
+                case BuilderTool.Trap:
+                    TickTrap(at, press, overUi);
                     break;
                 case BuilderTool.SmallDoor:
                 case BuilderTool.Door:
@@ -280,6 +287,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             var found = overUi ? null : PluginServices.Furniture?.BuiltAt(at);
             var native = overUi || found != null ? null : PluginServices.Furniture?.NativeAt(at);
+            if (TickDefense(at, press, overUi, found == null && native == null && _picked.Count == 0 && !_boxing))
+                return;
             if (TickGroup(at, press, overUi, found?.FurnitureId ?? (native != null ? PluginServices.Furniture.IdOf(native) : null)))
                 return;
             if (found?.FurnitureId != _hovered?.FurnitureId || native != _hoveredNative)
@@ -313,7 +322,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (_hovered == null)
             {
                 Label = string.Empty;
-                Hint = UiInput.ControllerMode ? "[A] MOVE FURNITURE   [HOLD A] SELECT AREA   [LB] UNDO   [B] EXIT" : "[LMB] MOVE FURNITURE   [DRAG] SELECT AREA   [WASD] CAMERA   [WHEEL] ZOOM   [CTRL+Z] UNDO   [RMB] EXIT";
+                Hint = UiInput.ControllerMode ? "[A] MOVE FURNITURE   [HOLD A] SELECT AREA   [LB] UNDO   [B] EXIT" : "[LMB] MOVE FURNITURE   [DRAG] SELECT AREA   [WASD] CAMERA   [WHEEL] ZOOM   [SPACE] WHOLE HOUSE   [CTRL+Z] UNDO   [RMB] EXIT";
                 return;
             }
 
@@ -686,6 +695,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Label = string.Empty;
             _reachShown = null;
             _reachText = string.Empty;
+            _defenseShown = null;
+            DropTrap();
             _overlay.ClearStroke();
         }
 

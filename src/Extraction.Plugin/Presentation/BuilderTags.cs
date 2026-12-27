@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Hideout;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -21,6 +22,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private const float RowHeight = 17f;
         private const float TagBelow = 62f;
+        private const float OpeningTagIn = 48f;
 
         private readonly RectTransform _canvas;
         private readonly RectTransform _root;
@@ -61,19 +63,33 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
         }
 
+        /// <summary>How strong each way in is, and what covers it.</summary>
+        internal void ShowDefense(List<DefenseOpening> openings)
+        {
+            Hide();
+            foreach (var o in openings)
+            {
+                var cover = (o.Men > 0 ? "MEN " + o.Men + "  " : string.Empty) + (o.Traps > 0 ? "TRAPS " + o.Traps + "  " : string.Empty) + (o.Cameras > 0 ? "CAM " + o.Cameras : string.Empty);
+                Put(HideoutBuilder.StateOf(o), o.IsOpen ? SovietUiStyle.BloodBright : o.IsDamaged || !o.Record.Barricaded ? SovietUiStyle.Ember : SovietUiStyle.MossBright,
+                    cover.Length > 0 ? cover.Trim() : "NO COVER", o.IsCovered ? SovietUiStyle.MossBright : SovietUiStyle.Ash, new Vector3(o.X - o.OutX * OpeningTagIn, 0f, o.Z - o.OutZ * OpeningTagIn), -o.OutX);
+            }
+        }
+
         private void Hide()
         {
             foreach (var tag in _tags)
                 tag.Used = false;
         }
 
-        private void Put(string name, Color nameColor, string state, Color stateColor, Vector3 at)
+        /// <param name="side">-1 ends there, 1 begins there, 0 is centered.</param>
+        private void Put(string name, Color nameColor, string state, Color stateColor, Vector3 at, float side = 0f)
         {
             var tag = _tags.Find(t => !t.Used);
             if (tag == null)
                 _tags.Add(tag = Create());
             tag.Used = true;
             tag.At = at;
+            tag.Rect.pivot = new Vector2(0.5f - side / 2f, 0.5f);
             tag.Name.text = name;
             tag.Name.color = nameColor;
             tag.State.text = state;

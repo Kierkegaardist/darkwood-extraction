@@ -24,6 +24,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private static readonly Color IdleLine = new Color(1f, 1f, 1f, 0.55f);
         private static readonly Color ReachFill = new Color(0.45f, 0.8f, 1f, 0.10f);
         private static readonly Color ReachLine = new Color(0.55f, 0.85f, 1f, 0.75f);
+        private static readonly Color AllFill = new Color(0.55f, 0.85f, 1f, 0.15f);
+        private static readonly Color AllLine = new Color(0.65f, 0.9f, 1f, 0.8f);
         private const float GridY = 0.5f;
         private const float StrokeY = 24f;
 
@@ -33,6 +35,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private GameObject _dirt;
         private GameObject _reach;
         private GameObject _stations;
+        private GameObject _defense;
         private int _dirtCount;
         private readonly List<Vector3> _vertices = new List<Vector3>();
         private readonly List<Color> _colors = new List<Color>();
@@ -101,35 +104,78 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return;
             Begin();
             foreach (var device in devices)
-            {
-                var center = device.Center;
-                for (var i = 0; i + 1 < device.Edge.Count; i++)
-                {
-                    Vector3 a = device.Edge[i], b = device.Edge[i + 1];
-                    Corner(center, ReachFill);
-                    Corner(a, ReachFill);
-                    Corner(b, ReachFill);
-                    Corner(b, ReachFill);
-                    Line(a, b, 1.5f, ReachLine);
-                }
-                if (device.Edge.Count > 0 && !device.IsRound)
-                {
-                    Line(center, device.Edge[0], 1.5f, ReachLine);
-                    Line(center, device.Edge[device.Edge.Count - 1], 1.5f, ReachLine);
-                }
-                foreach (var target in device.Targets)
-                {
-                    Line(center, target, 2f, OpeningInk);
-                    Frame(new Rect(target.x - 26f, target.z - 26f, 52f, 52f), 2f, OpeningInk);
-                }
-            }
+                Reach(device, ReachFill, ReachLine, 1.5f, true);
             _reach = End("DWX_BuildReach", StrokeY - 1f);
+        }
+
+        private void Reach(DeviceReach device, Color fill, Color line, float half, bool withTargets)
+        {
+            var center = device.Center;
+            for (var i = 0; i + 1 < device.Edge.Count; i++)
+            {
+                Vector3 a = device.Edge[i], b = device.Edge[i + 1];
+                Corner(center, fill);
+                Corner(a, fill);
+                Corner(b, fill);
+                Corner(b, fill);
+                Line(a, b, half, line);
+            }
+            if (device.Edge.Count > 0 && !device.IsRound)
+            {
+                Line(center, device.Edge[0], half, line);
+                Line(center, device.Edge[device.Edge.Count - 1], half, line);
+            }
+            foreach (var target in withTargets ? device.Targets : new List<Vector3>())
+            {
+                Line(center, target, 2f, OpeningInk);
+                Frame(new Rect(target.x - 26f, target.z - 26f, 52f, 52f), 2f, OpeningInk);
+            }
+        }
+
+        /// <summary>The whole defense at once, or nothing without openings. Red is open, yellow damaged or only a door, green boarded up.</summary>
+        internal void ShowDefense(List<DefenseOpening> openings, List<DeviceReach> reaches, List<HideoutTrapRecord> traps)
+        {
+            if (_defense != null)
+                Destroy(_defense);
+            _defense = null;
+            if (openings == null)
+                return;
+            Begin();
+            foreach (var reach in reaches)
+                Reach(reach, AllFill, AllLine, 3f, false);
+            foreach (var trap in traps.Where(t => t != null))
+                Ring(new Vector3(trap.WorldX, 0f, trap.WorldZ), 26f, trap.Triggered ? BadLine : OpeningInk);
+            const float along = HideoutPlanGrid.OpeningEdges * HideoutPlanGrid.CellSize / 2f;
+            foreach (var o in openings)
+            {
+                var color = o.IsOpen ? BadLine : o.IsDamaged || !o.Record.Barricaded ? OpeningInk : GoodLine;
+                float x = o.Vertical ? 7f : along, z = o.Vertical ? along : 7f;
+                Quad(o.X - x, o.Z - z, o.X + x, o.Z + z, color);
+                if (!o.IsOpen)
+                    continue;
+                // An arrow from outside.
+                var tip = new Vector3(o.X + o.OutX * 16f, 0f, o.Z + o.OutZ * 16f);
+                var back = new Vector3(o.OutX, 0f, o.OutZ);
+                Line(tip, tip + back * 70f, 4f, color);
+                Line(tip, tip + Quaternion.Euler(0f, 38f, 0f) * back * 32f, 4f, color);
+                Line(tip, tip + Quaternion.Euler(0f, -38f, 0f) * back * 32f, 4f, color);
+            }
+            if (_vertices.Count > 0)
+                _defense = End("DWX_BuildDefense", StrokeY - 2f);
+        }
+
+        private void Ring(Vector3 center, float radius, Color color)
+        {
+            const int sides = 20;
+            for (var i = 0; i < sides; i++)
+                Line(center + Quaternion.Euler(0f, i * 360f / sides, 0f) * Vector3.forward * radius, center + Quaternion.Euler(0f, (i + 1) * 360f / sides, 0f) * Vector3.forward * radius, 2f, color);
         }
 
         internal void Destroy()
         {
             ClearStroke();
             ShowStations(new List<KeyValuePair<Vector2, float>>());
+            ShowDefense(null, null, null);
             if (_grid != null)
                 Destroy(_grid);
             _grid = null;
@@ -202,7 +248,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return;
             Begin();
             foreach (var station in stations)
-                Station(station.Key, station.Value, ReachFill, ReachLine);
+                Station(station.Key, station.Value, AllFill, AllLine);
             _stations = End("DWX_BuildStations", StrokeY - 1f);
         }
 

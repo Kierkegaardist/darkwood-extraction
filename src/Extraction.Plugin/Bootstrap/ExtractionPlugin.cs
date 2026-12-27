@@ -121,6 +121,7 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
             PluginServices.Building = new HideoutBuildService(PluginServices.CampaignStore, catalog);
             PluginServices.Structure = new HideoutStructureService(PluginServices.CampaignStore, catalog);
             PluginServices.Undo = new HideoutUndoService(PluginServices.CampaignStore, catalog, PluginServices.Structure, PluginServices.Building);
+            PluginServices.Defense = new HideoutDefenseService(PluginServices.CampaignStore, catalog);
             PluginServices.Rooms = new RoomBlueprintService(PluginServices.CampaignStore, catalog, PluginServices.Structure, PluginServices.Building);
             PluginServices.SavedRooms = new SavedRoomStore(System.IO.Path.Combine(SaveIsolationState.ExtractionRoot, "rooms.json"));
             PluginServices.Mess = new HideoutMessService(PluginServices.CampaignStore, catalog);

@@ -539,6 +539,17 @@ namespace DarkwoodExtraction.Domain.Campaign
             }));
         }
 
+        /// <summary>The openings of <see cref="PerimeterOpenings"/>, each with the way outside along its axis: -1 or 1.</summary>
+        public List<KeyValuePair<HideoutPlanOpening, int>> PerimeterSides()
+        {
+            var outdoors = Outdoors();
+            return PerimeterOpenings().Select(o =>
+            {
+                Sides(o, out var a, out _);
+                return new KeyValuePair<HideoutPlanOpening, int>(o, outdoors.Contains(a) ? -1 : 1);
+            }).ToList();
+        }
+
         /// <summary>A gap in the outer walls of the main house, which no barricade can close.</summary>
         public bool IsHouseOpen
         {

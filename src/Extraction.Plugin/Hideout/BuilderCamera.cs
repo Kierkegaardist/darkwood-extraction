@@ -19,6 +19,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const float Smooth = 5f;
         private const float RefreshDistance = 250f;
         private const float ViewRadius = 7000f;
+        private const float OverviewMargin = 120f;
+        // The bars at the top and bottom cover the rest.
+        private const float OverviewPart = 0.62f;
+        private const float OverviewDown = 0.11f;
 
         private struct LightState
         {
@@ -38,6 +42,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private Vector3 _refreshedAt;
         private Vector3 _dragFrom;
         private bool _dragging;
+        private bool _overview;
+        private float _zoomBefore;
+        private Vector3 _before;
 
         /// <summary>While set, the game does not narrow the player's view.</summary>
         internal static bool IsActive { get; private set; }
@@ -75,7 +82,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (!IsActive)
                 return;
             IsActive = false;
-            _dragging = false;
+            _dragging = _overview = false;
             var camera = CamMain.Instance;
             if (camera != null)
             {
@@ -95,6 +102,30 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _target = null;
             if (Player.Instance != null)
                 WorldGrid.Instance?.refreshPosition(Player.Instance.transform.position, true, true);
+        }
+
+        /// <summary>The whole house above the bar, and back to the picture before.</summary>
+        internal void ToggleOverview()
+        {
+            var view = PluginServices.StructureView;
+            var camera = CamMain.Instance != null ? CamMain.Instance.GetComponent<Camera>() : null;
+            if (!IsActive || _target == null || camera == null || view == null)
+                return;
+            if (_overview)
+            {
+                _overview = false;
+                _wantedZoom = _zoomBefore;
+                _target.transform.position = _before;
+                return;
+            }
+            var area = view.Bounds(OverviewMargin);
+            float height = (camera.ScreenToWorldPoint(new Vector3(0f, Screen.height, 0f)) - camera.ScreenToWorldPoint(Vector3.zero)).z * _zoom;
+            var width = height * Screen.width / Screen.height;
+            _overview = true;
+            _zoomBefore = _wantedZoom;
+            _before = _target.transform.position;
+            _wantedZoom = Mathf.Clamp(Mathf.Min(width / area.width, height * OverviewPart / area.height), MinZoom, MaxZoom);
+            _target.transform.position = new Vector3(area.center.x, 0f, area.center.y - height / _wantedZoom * OverviewDown);
         }
 
         internal void Tick(Vector2 pan, bool overUi)
@@ -130,6 +161,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _target.transform.position = at;
 
             var wheel = overUi ? 0f : Input.mouseScrollDelta.y;
+            if (Mathf.Abs(wheel) > 0.01f || _dragging || pan != Vector2.zero)
+                _overview = false;
             if (Mathf.Abs(wheel) > 0.01f)
                 _wantedZoom = Mathf.Clamp(_wantedZoom * (wheel > 0f ? 1.13f : 1f / 1.13f), MinZoom, MaxZoom);
             _zoom = Mathf.Lerp(_zoom, _wantedZoom, 1f - Mathf.Exp(-12f * step));

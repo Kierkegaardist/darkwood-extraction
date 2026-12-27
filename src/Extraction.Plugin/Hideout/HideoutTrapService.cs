@@ -158,6 +158,34 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
         }
 
+        /// <summary>After traps were laid, moved or taken away in the campaign.</summary>
+        internal void ShowTraps(CampaignProfile profile)
+        {
+            if (!AcceptsPlacement || _siege)
+                return;
+            var saved = (profile?.Hideout?.PlacedTraps ?? new List<HideoutTrapRecord>()).Where(r => r != null).ToList();
+            foreach (var trap in _live.Where(t => !saved.Exists(r => r.TrapId == t.Record.TrapId && r.Triggered == t.Record.Triggered && r.WorldX.Equals(t.Record.WorldX)
+                && r.WorldZ.Equals(t.Record.WorldZ) && r.RotationY.Equals(t.Record.RotationY))).ToList())
+                RemoveTrapObject(trap.Record.TrapId);
+            foreach (var record in saved)
+                SpawnPlacedTrap(record, false);
+        }
+
+        /// <summary>Only the picture of a trap, for the builder. Null if there is none.</summary>
+        internal static GameObject CreatePreview(string typeId)
+        {
+            var prefab = Prefabs.TryGetValue(typeId ?? string.Empty, out var path) ? Resources.Load<GameObject>(path) : null;
+            var source = prefab != null ? prefab.GetComponentInChildren<tk2dBaseSprite>(true) : null;
+            if (source == null)
+                return null;
+            var go = new GameObject("DWX_TrapPreview") { layer = source.gameObject.layer };
+            var sprite = tk2dSprite.AddComponent(go, source.Collection, source.spriteId);
+            sprite.scale = source.scale;
+            sprite.color = new Color(1f, 1f, 1f, 0.8f);
+            go.transform.localScale = source.transform.lossyScale;
+            return go;
+        }
+
         public void RemoveTrapObject(string trapId)
         {
             _notShown.RemoveAll(r => r.TrapId == trapId);
