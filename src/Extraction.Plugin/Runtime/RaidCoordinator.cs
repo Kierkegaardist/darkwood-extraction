@@ -672,6 +672,16 @@ namespace DarkwoodExtraction.Plugin.Runtime
             RunBuildAction("build", () => PluginServices.Rooms.Build(room, x, z, quarters, furnished, Hideout.HideoutBuildMode.Scenery()), ShowStructure);
         }
 
+        internal void RequestAutoFixOpenings()
+        {
+            RunBuildAction("auto-open", () => PluginServices.Structure.AutoFixOpenings(Hideout.HideoutBuildMode.Scenery()), ShowStructure);
+        }
+
+        internal HideoutOpeningReport CurrentOpeningAudit()
+        {
+            return HideoutOpeningPolicy.Analyze(PluginServices.Catalog?.Furniture, CurrentProfile);
+        }
+
         internal void RequestUndoBuilding()
         {
             var structure = PluginServices.Undo.IsStructureNext(CurrentProfile);
@@ -1040,6 +1050,13 @@ namespace DarkwoodExtraction.Plugin.Runtime
             if (!SectorUnlockPolicy.IsUnlocked(CurrentProfile, raid))
             {
                 SetError(raid.DisplayName + " " + SectorUnlockPolicy.FormatRequirement(raid) + ".");
+                ShowDeployBriefing();
+                return;
+            }
+            var openingAudit = CurrentOpeningAudit();
+            if (openingAudit != null && !openingAudit.IsCompliant)
+            {
+                SetError("BASE INVALID: " + openingAudit.Summary + " [B]");
                 ShowDeployBriefing();
                 return;
             }
@@ -2008,6 +2025,14 @@ namespace DarkwoodExtraction.Plugin.Runtime
             if (pending == null)
             {
                 SetError("No hostile force is approaching.");
+                RefreshOpenPanels();
+                return;
+            }
+            var openingAudit = CurrentOpeningAudit();
+            if (openingAudit != null && !openingAudit.IsCompliant)
+            {
+                SetError("BASE INVALID: " + openingAudit.Summary + " [B]");
+                TellPlayer(LastError);
                 RefreshOpenPanels();
                 return;
             }

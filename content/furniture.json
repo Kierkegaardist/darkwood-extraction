@@ -73,7 +73,9 @@
     "wall": { "per": 5, "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ] },
     "doorSmall": { "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 2 } ] },
     "door": { "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 3 } ] },
-    "window": { "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ] },
+    "window": { "materials": [] },
+    "minPerimeterOpenings": 5, "maxEdgesPerOpening": 12, "maxSolidPerimeterSpan": 12, "minSideEdgesForOpening": 6, "minSameWallFlankGap": 5,
+    "maxApproachDetourRatio": 2.5, "requireTwoWayRooms": true, "requireFloorForWalls": true,
     "scenery": [
       { "label": "WORKBENCH", "machineId": "fixture/workbench", "x0": -529, "z0": 512, "x1": -379, "z1": 592 },
       { "label": "TABLE SAW", "machineId": "fixture/saw", "x0": -570, "z0": 628, "x1": -395, "z1": 715 },
@@ -472,7 +474,7 @@
     },
     {
       "displayName": "STORE ROOM", "width": 5, "depth": 5,
-      "openings": [ { "kind": "door_small", "line": 0, "start": 1 } ],
+      "openings": [ { "kind": "door_small", "line": 0, "start": 1 }, { "kind": "window", "line": 5, "start": 1 } ],
       "pieces": [
         { "typeId": "shelf", "x": -50, "z": 124, "yaw": 0 },
         { "typeId": "shelf", "x": 124, "z": -20, "yaw": 90 },
@@ -494,7 +496,7 @@
     },
     {
       "displayName": "KITCHEN", "width": 6, "depth": 5,
-      "openings": [ { "kind": "door_small", "line": 0, "start": 1 }, { "kind": "window", "vertical": true, "line": 6, "start": 1, "flip": true } ],
+      "openings": [ { "kind": "door_small", "line": 0, "start": 1 }, { "kind": "window", "vertical": true, "line": 6, "start": 2, "flip": true } ],
       "pieces": [
         { "typeId": "decor_stove", "x": -139, "z": 108, "yaw": 0 },
         { "typeId": "decor_oven", "x": -38, "z": 112, "yaw": 0 },

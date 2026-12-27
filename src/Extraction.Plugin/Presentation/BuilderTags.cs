@@ -75,6 +75,26 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
         }
 
+        /// <summary>Adds what makes the house invalid to the labels that are shown.</summary>
+        internal void AppendCompliance(HideoutOpeningReport report)
+        {
+            if (report == null || report.IsCompliant)
+                return;
+            foreach (var span in report.SolidWallSpans)
+                Put("NEEDS OPENING", SovietUiStyle.BloodBright, "SOLID " + span.Length + "/" + span.MaxAllowed, SovietUiStyle.Ember, new Vector3(span.CenterX, 0f, span.CenterZ));
+            foreach (var choke in report.ChokeRooms)
+                Put(choke.Reason, SovietUiStyle.BloodBright, choke.Reason == "CLUSTERED ENTRIES" ? "SPREAD ENTRIES" : "NEEDS 2 WAYS", SovietUiStyle.Ember, new Vector3(choke.CenterX, 0f, choke.CenterZ));
+            foreach (var s in report.ShieldedOpenings)
+                Put("SHIELDED", SovietUiStyle.BloodBright, "BLOCKED OUTSIDE", SovietUiStyle.Ember, new Vector3(s.WorldX, 0f, s.WorldZ));
+            if (report.FreestandingWalls.Count > 0)
+            {
+                const float half = HideoutPlanGrid.CellSize / 2f;
+                var x = report.FreestandingWalls.Average(e => HideoutPlanGrid.ToWorld(e.Vertical ? e.Line : e.At) + (e.Vertical ? 0f : half));
+                var z = report.FreestandingWalls.Average(e => HideoutPlanGrid.ToWorld(e.Vertical ? e.At : e.Line) + (e.Vertical ? half : 0f));
+                Put("YARD WALL", SovietUiStyle.BloodBright, "NEEDS FLOOR", SovietUiStyle.Ember, new Vector3(x, 0f, z));
+            }
+        }
+
         private void Hide()
         {
             foreach (var tag in _tags)

@@ -34,6 +34,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         // From the outermost walls, whatever the size of the house.
         private const float SpawnMinMargin = 450f;
         private const float SpawnMaxMargin = 850f;
+        private const float SpawnLateralJitter = 180f;
         private const float PreferredPlayerDistance = 700f;
         private const float MinimumPlayerDistance = 450f;
 
@@ -111,6 +112,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private readonly List<Hostile> _hostiles = new List<Hostile>();
         private readonly List<HideoutMessRecord> _traces = new List<HideoutMessRecord>();
         private readonly List<Character> _activeHostileCharacters = new List<Character>();
+        private readonly List<TrackedOpening> _trackedOpenings = new List<TrackedOpening>();
+        private readonly List<OpeningFacing> _occupiedSides = new List<OpeningFacing>();
+        private readonly List<Transform> _openingTransforms = new List<Transform>();
+        private int _nextSpawnSide;
 
         private bool _active;
         private bool _victoryNotified;
@@ -229,6 +234,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             ChooseGround(player);
             Guard("security", () => Security.Begin(_lightsOn));
             BuildWaves();
+            // After the waves: it draws from the same random numbers, and a seed must keep its attackers.
+            Guard("tracked openings", () => PopulateTrackedOpenings(profile));
             Guard("siege alert baseline", () => PluginServices.Fortifications?.ResetSiegeAlertBaseline());
             Guard("barricades", () =>
             {
@@ -244,7 +251,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 : "SOMETHING IN THE TREES");
             UpdateHud();
             _diagnostics?.LogInfo(LogTag + _kind + " tier " + _threatTier + " started, standalone=" + _standalone
-                + ", generator " + (_lightsOn ? "on" : "off") + ", fuel reserve " + _fuelReserved + "/" + _totalFuelAtStart + ".");
+                + ", generator " + (_lightsOn ? "on" : "off") + ", fuel reserve " + _fuelReserved + "/" + _totalFuelAtStart
+                + ", " + _trackedOpenings.Count + " openings across " + _occupiedSides.Count + " sides.");
             return true;
         }
 
@@ -336,6 +344,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _waves.Clear();
             _pendingSpawns.Clear();
             _traces.Clear();
+            _trackedOpenings.Clear();
+            _occupiedSides.Clear();
+            _openingTransforms.Clear();
+            _nextSpawnSide = 0;
             _victoryNotified = false;
             _sessionId = 0;
             _kind = SiegeKind.None;
@@ -645,6 +657,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     LastPosition = character.transform.position,
                     NextWatchAt = ElapsedSeconds + FirstWatchSeconds
                 });
+                _nextSpawnSide++;
                 return true;
             }
             catch (Exception ex)
@@ -713,11 +726,109 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 position.x + FallbackYardHalfExtent, position.z + FallbackYardHalfExtent);
         }
 
+        /// <summary>The ways into the house, the sides they are on in random order, and their objects in the scene.</summary>
+        private void PopulateTrackedOpenings(CampaignProfile profile)
+        {
+            var audit = HideoutOpeningPolicy.Analyze(PluginServices.Catalog?.Furniture, profile);
+            _trackedOpenings.AddRange(audit.Openings.Where(o => o.IsEffectiveExterior && o.Placement == OpeningPlacement.MainPerimeter));
+            if (_trackedOpenings.Count == 0)
+                _trackedOpenings.AddRange(audit.Openings.Where(o => o.IsEffectiveExterior));
+
+            _occupiedSides.AddRange(_trackedOpenings.Select(o => o.Facing).Where(f => f != OpeningFacing.None).Distinct());
+            // Sides that are open only through gaps in the wall.
+            foreach (var stats in audit.MainSides.Values)
+            {
+                if (stats.EffectiveOpenings > 0 && stats.Facing != OpeningFacing.None && !_occupiedSides.Contains(stats.Facing))
+                    _occupiedSides.Add(stats.Facing);
+            }
+            for (int i = _occupiedSides.Count - 1; i > 0; i--)
+            {
+                int other = _rng.Next(i + 1);
+                var side = _occupiedSides[i];
+                _occupiedSides[i] = _occupiedSides[other];
+                _occupiedSides[other] = side;
+            }
+            _nextSpawnSide = 0;
+
+            var ids = new HashSet<string>(_trackedOpenings.Select(o => o.FixtureId));
+            // Includes objects that the world grid has switched off, but not prefabs.
+            foreach (var door in Resources.FindObjectsOfTypeAll<Door>())
+            {
+                if (door != null && door.gameObject.scene.IsValid() && ids.Contains(HideoutFortificationService.BuildId(door)))
+                    _openingTransforms.Add(door.transform);
+            }
+            foreach (var window in Resources.FindObjectsOfTypeAll<Window>())
+            {
+                if (window != null && window.gameObject.scene.IsValid() && ids.Contains(HideoutFortificationService.BuildId(window)))
+                    _openingTransforms.Add(window.transform);
+            }
+        }
+
+        /// <summary>Null for a side with nothing but gaps.</summary>
+        private TrackedOpening RandomOpeningOn(OpeningFacing side)
+        {
+            int count = 0;
+            for (int i = 0; i < _trackedOpenings.Count; i++)
+            {
+                if (_trackedOpenings[i].Facing == side)
+                    count++;
+            }
+            int pick = _rng.Next(count);
+            for (int i = 0; i < _trackedOpenings.Count; i++)
+            {
+                if (_trackedOpenings[i].Facing == side && pick-- == 0)
+                    return _trackedOpenings[i];
+            }
+            return null;
+        }
+
+        private Vector3 PointOutside(TrackedOpening opening)
+        {
+            float outward = RaidWorldUtil.Range(_rng, SpawnMinMargin, SpawnMaxMargin);
+            float lateral = RaidWorldUtil.Range(_rng, -SpawnLateralJitter, SpawnLateralJitter);
+            return new Vector3(
+                opening.WorldX + opening.OutX * outward - opening.OutZ * lateral, 0f,
+                opening.WorldZ + opening.OutZ * outward + opening.OutX * lateral);
+        }
+
+        private Vector3 PointOnSide(OpeningFacing side)
+        {
+            var opening = RandomOpeningOn(side);
+            if (opening != null)
+                return PointOutside(opening);
+            var area = PluginServices.StructureView.Bounds(RaidWorldUtil.Range(_rng, SpawnMinMargin, SpawnMaxMargin));
+            switch (side)
+            {
+                case OpeningFacing.North:
+                    return new Vector3(RaidWorldUtil.Range(_rng, area.xMin, area.xMax), 0f, area.yMax);
+                case OpeningFacing.South:
+                    return new Vector3(RaidWorldUtil.Range(_rng, area.xMin, area.xMax), 0f, area.yMin);
+                case OpeningFacing.East:
+                    return new Vector3(area.xMax, 0f, RaidWorldUtil.Range(_rng, area.yMin, area.yMax));
+                case OpeningFacing.West:
+                    return new Vector3(area.xMin, 0f, RaidWorldUtil.Range(_rng, area.yMin, area.yMax));
+                default:
+                    return PointAround(area);
+            }
+        }
+
         private bool TryFindSpawnPosition(Vector3 playerPosition, out Vector3 position)
         {
+            bool bySide = _standalone && _occupiedSides.Count > 0;
+            var side = bySide ? _occupiedSides[_nextSpawnSide % _occupiedSides.Count] : OpeningFacing.None;
             for (int attempt = 0; attempt < PositionAttempts; attempt++)
             {
-                if (_standalone)
+                bool picky = attempt < PositionAttempts / 2;
+                // Both halves try the side: with every door closed, nothing passes the picky one.
+                if (bySide && (attempt < PositionAttempts / 3 || !picky && attempt < PositionAttempts * 3 / 4))
+                {
+                    position = PointOnSide(side);
+                }
+                else if (bySide && picky && _trackedOpenings.Count > 0)
+                {
+                    position = PointOutside(_trackedOpenings[_rng.Next(_trackedOpenings.Count)]);
+                }
+                else if (_standalone)
                 {
                     position = PointAround(PluginServices.StructureView.Bounds(RaidWorldUtil.Range(_rng, SpawnMinMargin, SpawnMaxMargin)));
                 }
@@ -731,10 +842,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
                 // The first half of the attempts looks for ideal ground, the second half takes what is acceptable:
                 // closed doors can make a barricaded player unreachable for the path grid.
-                bool picky = attempt < PositionAttempts / 2;
                 float minimum = picky ? PreferredPlayerDistance : MinimumPlayerDistance;
                 if (RaidWorldUtil.FlatDistance(position, playerPosition) < minimum
                     || !Core.isPointWalkable(position)
+                    || IsIndoors(position)
                     || !Core.canSpawnHere(position)
                     || (picky && !Core.canWalkFromTo(position, playerPosition)))
                     continue;
@@ -864,11 +975,21 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     continue;
                 }
                 hostile.Roused++;
-                Guard("stall watchdog", () =>
-                {
-                    if (!TryBreakBarricade(hostile, stalled))
-                        Rouse(character);
-                });
+                WatchStalled(hostile, stalled);
+            }
+        }
+
+        /// <summary>Not through Guard, which would allocate a closure for every attacker.</summary>
+        private void WatchStalled(Hostile hostile, bool stalled)
+        {
+            try
+            {
+                if (!TryBreakBarricade(hostile, stalled) && !TryGuideToOpening(hostile))
+                    Rouse(hostile.Character);
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogError(LogTag + "stall watchdog failed: " + ex.Message);
             }
         }
 
@@ -895,6 +1016,55 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 character.AIpath.canSearch = true;
             character.attack(barricade.gameObject);
             return true;
+        }
+
+        /// <summary>Every other try, an attacker stuck outside breaks through the nearest way in that it is not already at.</summary>
+        private bool TryGuideToOpening(Hostile hostile)
+        {
+            if (hostile.HasBeenInside || hostile.Roused < RousesBeforeBarricade || hostile.Roused % 2 != 1 || _openingTransforms.Count == 0)
+                return false;
+            var character = hostile.Character;
+            if (!character.canAttackDoor)
+                return false;
+
+            var position = character.transform.position;
+            Transform nearest = null;
+            float nearestDistance = float.MaxValue;
+            for (int i = 0; i < _openingTransforms.Count; i++)
+            {
+                var opening = _openingTransforms[i];
+                if (opening == null || !opening.gameObject.activeInHierarchy)
+                    continue;
+                // Attackers do no damage to closed metal doors, so one must not hide the other ways in.
+                var door = opening.GetComponent<Door>();
+                if (door != null && door.type == Door.Type.metal && !door.opened && !door.destroyed)
+                    continue;
+                float distance = RaidWorldUtil.FlatDistance(opening.position, position);
+                if (distance <= FixtureReach || distance >= nearestDistance)
+                    continue;
+                nearest = opening;
+                nearestDistance = distance;
+            }
+            // The game drops an open window or a destroyed door as a target at once, and the way to the player is free there.
+            if (nearest == null || !IsBreakable(nearest))
+                return false;
+
+            character.dontMove = false;
+            if (character.AIpath != null)
+                character.AIpath.canSearch = true;
+            // Not AIpath.setTarget alone: a chasing character resets that to its own target on every frame.
+            character.attack(nearest.gameObject);
+            return true;
+        }
+
+        private static bool IsBreakable(Transform opening)
+        {
+            var window = opening.GetComponent<Window>();
+            if (window != null)
+                return window.barricaded;
+            var door = opening.GetComponent<Door>();
+            // Attackers do no damage to metal doors.
+            return door != null && !door.destroyed && door.type != Door.Type.metal && (door.barricaded || !door.opened);
         }
 
         /// <summary>Whoever was busy with it goes on to the player at once.</summary>

@@ -17,6 +17,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private string _defenseShown;
         private List<DefenseOpening> _openings = new List<DefenseOpening>();
         private int _openingsRevision = -1;
+        private HideoutOpeningReport _openingAudit;
+        private int _auditRevision = -1;
         private string _trapType;
         private string _trapId;
         private float _trapYaw;
@@ -47,6 +49,39 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 }
                 return _openings;
             }
+        }
+
+        /// <summary>How open the house is to attackers. Null without a profile.</summary>
+        internal HideoutOpeningReport OpeningAudit
+        {
+            get
+            {
+                var profile = Profile;
+                if (profile == null)
+                    return null;
+                var revision = (int)profile.CampaignRevision;
+                if (_auditRevision != revision || _openingAudit == null)
+                {
+                    _openingAudit = HideoutOpeningPolicy.Analyze(PluginServices.Catalog?.Furniture, profile);
+                    _auditRevision = revision;
+                }
+                return _openingAudit;
+            }
+        }
+
+        /// <summary>Another campaign can have the same revision.</summary>
+        private void ClearDefenseCache()
+        {
+            _auditRevision = -1;
+            _openingAudit = null;
+            _openingsRevision = -1;
+            _openings.Clear();
+        }
+
+        internal void AutoFixOpenings()
+        {
+            Coordinator?.RequestAutoFixOpenings();
+            ForgetOpening();
         }
 
         internal void SealAll()

@@ -529,11 +529,12 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void TooFarOutOrTooDearIsRefused()
         {
-            var house = Make_(20);
+            // Windows are free. The floor, walls and door alone take 12 wood.
+            var house = Make_(10);
             Assert.Equal("TOO FAR OUT", house.Rooms.Preview(house.Now, Room("BUNK ROOM"), 24, 0, 0, true).Problem);
             Assert.Equal("MISSING MATERIALS", house.Rooms.Preview(house.Now, Room("SLEEPING HALL"), 18, -8, 0, true).Problem);
             Assert.False(house.Rooms.Build(Room("SLEEPING HALL"), 18, -8, 0, true).Success);
-            Assert.Equal(20, house.Count("wood"));
+            Assert.Equal(10, house.Count("wood"));
         }
     }
 }

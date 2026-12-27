@@ -93,6 +93,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             // The bar covers the lower part of the picture.
             var middle = PluginServices.StructureView.Bounds(0f).center;
             _camera.Enter(new Vector3(middle.x, 0f, middle.y - 150f));
+            ClearDefenseCache();
             Pick(BuilderTool.Select);
             if (first != null)
                 PickFurniture(first);
@@ -122,6 +123,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _camera.Exit();
             InputGate.EndPlacing();
             HideoutController.Unstick();
+            ClearDefenseCache();
+            var audit = OpeningAudit;
+            if (audit != null && !audit.IsCompliant)
+                Coordinator?.TellPlayer("BASE INVALID: " + audit.Summary);
             var waiting = HideoutBuildPolicy.Unplaced(PluginServices.Catalog?.Furniture, Profile);
             if (waiting.Count > 0)
                 Coordinator?.TellPlayer("NOT PLACED: " + string.Join(", ", waiting.Select(d => d.DisplayName).ToArray()));
@@ -221,6 +226,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 _camera.ToggleOverview();
             _camera.Tick(ReadPan(), overUi);
             _overlay.ShowDirt(HideoutMessPolicy.Of(Profile));
+            _overlay.ShowCompliance(OpeningAudit);
             var fresh = Time.frameCount > _startFrame + 1;
 
             if (fresh && (BuilderInput.GetKeyDown(KeyCode.Escape) || BuilderInput.GetMouseButtonDown(1) || UiInput.PadDown("B")))

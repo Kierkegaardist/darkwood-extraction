@@ -66,6 +66,20 @@ namespace DarkwoodExtraction.Domain.Services
         public List<ReservedFloor> Scenery { get; set; } = new List<ReservedFloor>();
         public List<FloorStyle> FloorStyles { get; set; } = new List<FloorStyle>();
         public List<WallFinish> WallFinishes { get; set; } = new List<WallFinish>();
+        /// <summary>Ways into the main house, however small it is.</summary>
+        public int MinPerimeterOpenings { get; set; } = 5;
+        /// <summary>One way in for each of these many edges of outer wall.</summary>
+        public int MaxEdgesPerOpening { get; set; } = 12;
+        /// <summary>Edges of outer wall in a row without a way in.</summary>
+        public int MaxSolidPerimeterSpan { get; set; } = 12;
+        /// <summary>A side of the main house with this many edges needs a way in.</summary>
+        public int MinSideEdgesForOpening { get; set; } = 6;
+        /// <summary>Two ways into a room through the same wall have to be this far apart.</summary>
+        public int MinSameWallFlankGap { get; set; } = 5;
+        /// <summary>How much longer than the direct way from the edge of the yard the way to an opening may be.</summary>
+        public float MaxApproachDetourRatio { get; set; } = 2.5f;
+        public bool RequireTwoWayRooms { get; set; } = true;
+        public bool RequireFloorForWalls { get; set; } = true;
     }
 
     public enum HideoutPlanTool
@@ -341,6 +355,16 @@ namespace DarkwoodExtraction.Domain.Services
                         grid.SetFinish(cell[0], cell[1], Math.Max(0, Math.Min(edit.Style, (rules.WallFinishes?.Count ?? 0) - 1)));
                     break;
                 case HideoutPlanTool.Wall:
+                    for (var at = edit.From; rules.RequireFloorForWalls && at < edit.From + edit.Length; at++)
+                    {
+                        if (grid.HasWall(edit.Vertical, edit.Line, at))
+                            continue;
+                        var hasFloor = edit.Vertical
+                            ? grid.HasFloor(edit.Line - 1, at) || grid.HasFloor(edit.Line, at)
+                            : grid.HasFloor(at, edit.Line - 1) || grid.HasFloor(at, edit.Line);
+                        if (!hasFloor)
+                            return "NEEDS FLOOR";
+                    }
                     grid.AddWall(edit.Vertical, edit.Line, edit.From, edit.Length);
                     break;
                 case HideoutPlanTool.SmallDoor:
@@ -635,10 +659,43 @@ namespace DarkwoodExtraction.Domain.Services
             if (missing.Length > 0)
                 return ProfileTransaction.Fail(profile, missing);
 
+            return Build(profile, change, "Built.", finish);
+        }
+
+        public HideoutOpeningReport Analyze(CampaignProfile profile)
+        {
+            return HideoutOpeningPolicy.Analyze(_catalog.Furniture, profile);
+        }
+
+        /// <summary>Cuts the windows that the rules for openings ask for, as one stroke that can be undone.</summary>
+        public TradeResult AutoFixOpenings(IEnumerable<PlanObstacle> scenery = null)
+        {
+            var profile = _store.Current;
+            if (profile == null || profile.ActiveRun != null || profile.ActiveSiege != null)
+                return ProfileTransaction.Fail(profile, profile == null ? "No campaign is loaded." : BusyMessage);
+            var before = HideoutStructurePolicy.PlanOf(profile);
+            var grid = new HideoutPlanGrid(before);
+            var compliant = HideoutOpeningPolicy.AutoFix(_catalog.Furniture?.Structure, grid);
+            if (SamePlan(before, grid.ToPlan()))
+                return ProfileTransaction.Fail(profile, compliant ? "Base openings already valid." : "No valid opening spot found.");
+            var obstacles = HideoutStructurePolicy.Obstacles(_catalog.Furniture, profile);
+            if (scenery != null)
+                obstacles.AddRange(scenery.Where(o => o != null));
+            var change = HideoutStructurePolicy.Compare(_catalog.Furniture, profile, before, grid, obstacles);
+            if (change.Problem.Length > 0)
+                return ProfileTransaction.Fail(profile, "Blocked: " + change.Problem + ".");
+            var missing = FindMissing(profile, change);
+            if (missing.Length > 0)
+                return ProfileTransaction.Fail(profile, missing);
+            return Build(profile, change, compliant ? "Auto-opened." : "Partial auto-open. Edit walls.");
+        }
+
+        private TradeResult Build(CampaignProfile profile, HideoutPlanChange change, string message, Func<CampaignProfile, string> finish = null)
+        {
             var updated = profile.Clone();
             var gone = HideoutStructurePolicy.GoneFixtures(change);
             var step = new Step { Change = change, Fixtures = updated.Hideout.Fortifications.Where(f => gone.Contains(f.FixtureId)).ToList() };
-            var result = Commit(profile, updated, change.After, gone, change.Cost, change.Refund, "Built.", null, finish);
+            var result = Commit(profile, updated, change.After, gone, change.Cost, change.Refund, message, null, finish);
             if (!result.Success)
                 return result;
             _steps.Add(step);

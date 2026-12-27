@@ -36,6 +36,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private GameObject _reach;
         private GameObject _stations;
         private GameObject _defense;
+        private GameObject _compliance;
+        private HideoutOpeningReport _complianceReport;
+        private string _complianceKey;
         private int _dirtCount;
         private readonly List<Vector3> _vertices = new List<Vector3>();
         private readonly List<Color> _colors = new List<Color>();
@@ -79,6 +82,76 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 Frame(Rect.MinMaxRect(spot.X - reach, spot.Z - reach, spot.X + reach, spot.Z + reach), 1.5f, DirtLine);
             }
             _dirt = End("DWX_BuildDirt", GridY);
+        }
+
+        /// <summary>Marks what makes the house invalid, or nothing.</summary>
+        internal void ShowCompliance(HideoutOpeningReport report)
+        {
+            // The same report comes every frame until the campaign changes.
+            if (_complianceKey != null && ReferenceEquals(report, _complianceReport))
+                return;
+            _complianceReport = report;
+            var key = ComplianceKey(report);
+            if (key == _complianceKey)
+                return;
+            _complianceKey = key;
+            if (_compliance != null)
+                Destroy(_compliance);
+            _compliance = null;
+            if (report == null || report.IsCompliant)
+                return;
+            Begin();
+            foreach (var e in report.SolidWallSpans.SelectMany(s => s.Edges).Concat(report.FreestandingWalls))
+                Wall(e.Vertical, e.Line, e.At, 1, 10f, BadLine);
+            foreach (var choke in report.ChokeRooms)
+            {
+                foreach (var c in choke.Cells)
+                    Cell(c, Bad);
+                foreach (var o in choke.ChokeOpenings)
+                    Wall(o.Vertical, o.Line, o.Start, HideoutPlanGrid.OpeningEdges, 14f, BadLine);
+            }
+            foreach (var s in report.ShieldedOpenings)
+                Wall(s.Vertical, s.Line, s.Start, HideoutPlanGrid.OpeningEdges, 14f, BadLine);
+            if (_vertices.Count > 0)
+                _compliance = End("DWX_BuildCompliance", StrokeY - 1.5f);
+        }
+
+        /// <summary>Changes with every place that is marked. The order counts, so that opposite moves do not cancel out.</summary>
+        private static string ComplianceKey(HideoutOpeningReport report)
+        {
+            if (report == null || report.IsCompliant)
+                return "ok";
+            var hash = 17L;
+            void Add(int value) => hash = unchecked(hash * 1000003L + value);
+            void AddEdge(bool vertical, int line, int at)
+            {
+                Add(vertical ? 1 : 0);
+                Add(line);
+                Add(at);
+            }
+            foreach (var span in report.SolidWallSpans)
+            {
+                Add(span.Edges.Count);
+                foreach (var e in span.Edges)
+                    AddEdge(e.Vertical, e.Line, e.At);
+            }
+            foreach (var e in report.FreestandingWalls)
+                AddEdge(e.Vertical, e.Line, e.At);
+            foreach (var choke in report.ChokeRooms)
+            {
+                Add(choke.Cells.Count);
+                foreach (var c in choke.Cells)
+                {
+                    Add(c[0]);
+                    Add(c[1]);
+                }
+                foreach (var o in choke.ChokeOpenings)
+                    AddEdge(o.Vertical, o.Line, o.Start);
+            }
+            foreach (var o in report.ShieldedOpenings.Concat(report.Openings))
+                AddEdge(o.Vertical, o.Line, o.Start);
+            return report.Summary + "|" + report.SolidWallSpans.Count + "|" + report.ChokeRooms.Count + "|" + report.ShieldedOpenings.Count + "|" + report.FreestandingWalls.Count
+                + "|" + report.Openings.Count + "|" + report.MainPerimeterEdges + "|" + hash;
         }
 
         internal void ClearStroke()
@@ -182,6 +255,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (_dirt != null)
                 Destroy(_dirt);
             _dirt = null;
+            if (_compliance != null)
+                Destroy(_compliance);
+            _compliance = null;
+            _complianceReport = null;
+            _complianceKey = null;
         }
 
         /// <param name="outline">World rectangle that is being drawn, or an empty one.</param>

@@ -676,6 +676,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (hideout == null)
                 return;
             bool pending = hideout.PendingSiege != null;
+            var audit = HideoutOpeningPolicy.Analyze(PluginServices.Catalog?.Furniture, profile);
+            bool baseInvalid = audit != null && !audit.IsCompliant;
             var row = SovietUiStyle.CreateRow(_rows, 68f, pending ? SovietUiStyle.Alpha(SovietUiStyle.Blood, 0.45f) : SovietUiStyle.RowTint);
             string note = pending
                 ? SiegeText.Kind(hideout.PendingSiege.Kind, hideout.PendingSiege.AttackerFactionId) + " TIER " + hideout.PendingSiege.ThreatTier + " INCOMING"
@@ -704,7 +706,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
             AddText(row, "BARRICADES: " + standing + "/" + barricades.Count, 13, standing > 0 && standing == barricades.Count ? SovietUiStyle.MossBright : SovietUiStyle.Bone,
                 FontStyle.Bold, 750f, 36f, 190f, 22f);
             if (pending)
-                AddButton(row, "DEFEND HIDEOUT", SovietUiStyle.Blood, SovietUiStyle.Bone, true, 946f, 14f, 228f, 40f, OnDefend);
+                AddButton(row, baseInvalid ? "FIX BASE [B]" : "DEFEND HIDEOUT", SovietUiStyle.Blood, SovietUiStyle.Bone, !baseInvalid, 946f, 14f, 228f, 40f, OnDefend);
+            if (baseInvalid)
+            {
+                var warning = SovietUiStyle.CreateRow(_rows, 34f, SovietUiStyle.Alpha(SovietUiStyle.Blood, 0.35f));
+                AddText(warning, "BASE INVALID: " + audit.Summary + " [B]", 12, SovietUiStyle.BloodBright, FontStyle.Bold, 14f, 8f, 1160f, 20f);
+            }
 
             float mult = PluginServices.OvenPerks?.ResolveModifiers(profile).BarricadeHpMultiplier ?? 1f;
             foreach (var spec in HideoutFortificationCatalog.GetSpecs(hideout))

@@ -181,7 +181,7 @@ namespace DarkwoodExtraction.Domain.Services
                         credits += PoweredDefenseCredits;
                         bonusNotes.Add($"POWERED DEFENSE +{PoweredDefenseCredits} CR");
                     }
-                    if (siege.CapturedFortifications != null && IsPerimeterHeld(hideout, modifiers.BarricadeHpMultiplier))
+                    if (siege.CapturedFortifications != null && IsPerimeterHeld(hideout, modifiers.BarricadeHpMultiplier, catalog.Furniture?.Structure))
                     {
                         credits += PerimeterHeldCredits;
                         rawEssence += PerimeterHeldRawEssence;
@@ -346,11 +346,13 @@ namespace DarkwoodExtraction.Domain.Services
         }
 
         /// <summary>Enough boards still stand around the house, and no outer door was broken. Fixtures without a record count as built.</summary>
-        private static bool IsPerimeterHeld(HideoutState hideout, float barricadeHpMultiplier)
+        private static bool IsPerimeterHeld(HideoutState hideout, float barricadeHpMultiplier, StructureConfig structureRules = null)
         {
             var standing = 0;
             // No barricade closes a missing wall.
             if (hideout.Plan != null && new HideoutPlanGrid(hideout.Plan).IsHouseOpen)
+                return false;
+            if (!HideoutOpeningPolicy.Analyze(structureRules ?? new StructureConfig(), new HideoutPlanGrid(hideout.Plan ?? HideoutPlan.Default)).IsCompliant)
                 return false;
             foreach (var spec in HideoutFortificationCatalog.GetSpecs(hideout))
             {

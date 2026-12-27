@@ -106,7 +106,8 @@ namespace DarkwoodExtraction.Domain.Campaign
                 Opening(HideoutPlanOpening.KindWindow, false, -2, 11, true),
                 Opening(HideoutPlanOpening.KindWindow, true, 17, 0, true),
                 Opening(HideoutPlanOpening.KindWindow, false, 9, 11, false),
-                Opening(HideoutPlanOpening.KindWindow, true, -16, -1, false)
+                Opening(HideoutPlanOpening.KindWindow, true, -16, -1, false),
+                Opening(HideoutPlanOpening.KindWindow, true, -1, -10, false)
             });
             return grid.ToPlan();
         }

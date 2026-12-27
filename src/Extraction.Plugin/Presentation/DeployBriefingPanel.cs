@@ -32,6 +32,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const int NoSlot = -1;
         private const int MissingItemsShown = 4;
         private const string InsuranceVoidNote = "VOID IF ABANDONED OR GAME CLOSED";
+        private const string BaseInvalidPrefix = "BASE INVALID:";
         private const string ForestLocked = "HIDEOUT UNDER THREAT \u2014 DEFEND FIRST";
 
         private sealed class SectorCard
@@ -71,6 +72,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly UButton _defend;
         private string _sectorId;
         private bool _siegePending;
+        /// <summary>Empty while the openings of the hideout comply. Set by FillHeat.</summary>
+        private string _baseProblem = string.Empty;
         private readonly UButton[] _presetEquip = new UButton[CampaignProfile.LoadoutPresetSlots];
         private readonly UButton[] _presetSave = new UButton[CampaignProfile.LoadoutPresetSlots];
         /// <summary>The preset whose next EQUIP click accepts missing items.</summary>
@@ -382,9 +385,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return raid == null || string.IsNullOrEmpty(raid.EntryKeyTypeId) || CountEntryKeys(profile, raid) > 0;
         }
 
-        private static bool CanDeploy(CampaignProfile profile, RaidDefinition raid)
+        private bool CanDeploy(CampaignProfile profile, RaidDefinition raid)
         {
-            return profile != null && raid != null && SectorUnlockPolicy.IsUnlocked(profile, raid) && HasEntryKey(profile, raid);
+            return _baseProblem.Length == 0 && profile != null && raid != null && SectorUnlockPolicy.IsUnlocked(profile, raid) && HasEntryKey(profile, raid);
         }
 
         /// <summary>Runs after FillHeat, which decides whether a siege is pending.</summary>
@@ -525,15 +528,24 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _heatRule.color = SovietUiStyle.Alpha(color, 0.7f);
             SovietUiStyle.SetProgress(_heatBar, heat / (float)SiegeText.MaxHeat);
 
+            var audit = HideoutOpeningPolicy.Analyze(PluginServices.Catalog?.Furniture, profile);
+            bool baseInvalid = audit != null && !audit.IsCompliant;
+            _baseProblem = baseInvalid ? BaseInvalidPrefix + " " + audit.Summary + " [B]" : string.Empty;
+
             _siegePending = siege != null;
             _defend.gameObject.SetActive(_siegePending);
             SovietUiStyle.TopLeft((RectTransform)_kit.parent.parent, 556f, KitTop, 680f, _siegePending ? KitHeightUnderSiege : KitHeight);
-            SovietUiStyle.SetButtonLabel(_deploy, _siegePending ? "DEFEND FIRST" : "DEPLOY");
-            if (_siegePending || !HasEntryKey(profile, raid))
+            SovietUiStyle.SetButtonLabel(_deploy, _siegePending ? "DEFEND FIRST" : baseInvalid ? "FIX BASE [B]" : "DEPLOY");
+            if (_siegePending || baseInvalid || !HasEntryKey(profile, raid))
                 _deploy.interactable = false;
+            if (!baseInvalid && _status.text != null && _status.text.StartsWith(BaseInvalidPrefix, StringComparison.Ordinal))
+                _status.text = string.Empty;
             if (_siegePending)
             {
-                SovietUiStyle.SetButtonLabel(_defend, "DEFEND HIDEOUT \u2014 " + SiegeText.Kind(siege.Kind, siege.AttackerFactionId) + " TIER " + siege.ThreatTier);
+                _defend.interactable = !baseInvalid;
+                string kind = SiegeText.Kind(siege.Kind, siege.AttackerFactionId);
+                SovietUiStyle.SetButtonLabel(_defend, baseInvalid ? "FIX BASE [B] \u2014 " + kind
+                    : "DEFEND HIDEOUT \u2014 " + kind + " TIER " + siege.ThreatTier);
                 if (_status.text.Length == 0)
                     SetStatus(string.Empty, false);
             }
@@ -541,6 +553,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 _status.text = string.Empty;
             }
+            if (baseInvalid)
+                SetStatus(_baseProblem, false);
         }
 
         private void OnDefend()
@@ -761,7 +775,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void SetStatus(string text, bool ok)
         {
-            if (_siegePending && string.IsNullOrEmpty(text))
+            if (_baseProblem.Length > 0 && string.IsNullOrEmpty(text))
+            {
+                text = _baseProblem;
+                ok = false;
+            }
+            else if (_siegePending && string.IsNullOrEmpty(text))
             {
                 text = ForestLocked;
                 ok = false;

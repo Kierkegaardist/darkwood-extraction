@@ -48,6 +48,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly UButton _undo;
         private readonly UButton _repair;
         private readonly UButton _seal;
+        private readonly UButton _autoOpen;
         private readonly RectTransform _counts;
         private readonly float _countsAt;
         private readonly RectTransform _tag;
@@ -101,6 +102,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.TopLeft((RectTransform)_repair.transform, Width - 304f, -88f, 304f, 40f);
             _seal = SovietUiStyle.CreateButton("Seal", bar.transform, "SEAL", 13, SovietUiStyle.Moss, SovietUiStyle.Bone, () => _builder.SealAll());
             SovietUiStyle.TopLeft((RectTransform)_seal.transform, 0f, -88f, 369f, 40f);
+            _autoOpen = SovietUiStyle.CreateButton("AutoOpen", bar.transform, "AUTO-OPEN", 13, SovietUiStyle.Blood, SovietUiStyle.Bone, () => _builder.AutoFixOpenings());
+            SovietUiStyle.TopLeft((RectTransform)_autoOpen.transform, 376f, -88f, 220f, 40f);
+            _autoOpen.gameObject.SetActive(false);
             _cards = SovietUiStyle.NewRect("Cards", bar.transform);
             SovietUiStyle.TopLeft(_cards, 14f, 14f, Width - 28f, CardHeight);
             _hint = SovietUiStyle.CreateText("Hint", bar.transform, string.Empty, 14, SovietUiStyle.Ash, TextAnchor.MiddleCenter, FontStyle.Bold);
@@ -228,6 +232,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _repair.gameObject.SetActive(repairs.Count > 0);
             _repair.interactable = repairs.Count > 0 && PluginServices.Building.FindRepairRefusal(profile, null).Length == 0;
             SovietUiStyle.SetButtonLabel(_repair, "REPAIR ALL: " + HideoutBuilder.Amounts(repairs));
+            var audit = _builder.OpeningAudit;
+            _autoOpen.gameObject.SetActive(audit != null && !audit.IsCompliant);
 
             DrawSupplies(profile, config);
             DrawTab(profile, config);
@@ -240,24 +246,29 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void DrawTab(CampaignProfile profile, FurnitureCatalogConfig config)
         {
             _pages = 1;
+            var audit = _builder.OpeningAudit;
             _builder.ShowDefense(_tab == Tab.Defense);
             DrawSeal(profile);
             _builder.ShowStations(_tab == Tab.Team || _tab == Tab.Defense);
             if (_tab == Tab.Team)
             {
                 _tags.ShowMen(config, profile, _builder.ManId);
+                _tags.AppendCompliance(audit);
                 DrawTeam(profile, config);
                 return;
             }
             if (_tab == Tab.Defense)
             {
-                DrawDefense(profile, config);
+                DrawDefense(profile, config, audit);
                 return;
             }
             _tags.ShowRooms(config, profile);
+            _tags.AppendCompliance(audit);
             if (_tab == Tab.Structure)
             {
-                _count.text = "FLOOR " + PluginServices.StructureView.Grid.FloorCount + "/" + config.Structure.MaxFloor;
+                _count.text = "FLOOR " + PluginServices.StructureView.Grid.FloorCount + "/" + config.Structure.MaxFloor
+                    + (audit != null ? "   WAYS IN " + audit.MainEffectiveOpenings + "/" + audit.MainRequiredOpenings + "  " + audit.CompactSidesText() : string.Empty)
+                    + InvalidText(audit);
                 DrawStructure(profile, config.Structure);
                 return;
             }
@@ -287,6 +298,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             DrawPages(pieces, 0f, (piece, x, width) => DrawPiece(piece, profile, x, width));
         }
 
+        private static string InvalidText(HideoutOpeningReport audit)
+        {
+            return audit != null && !audit.IsCompliant ? "\nINVALID: " + audit.Summary : string.Empty;
+        }
+
         private void DrawSeal(CampaignProfile profile)
         {
             var needed = 0;
@@ -299,15 +315,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 + (works.Count > 0 ? ": " + HideoutBuilder.Amounts(HideoutDefenseService.Total(works)) : ": MISSING MATERIALS"));
         }
 
-        private void DrawDefense(CampaignProfile profile, FurnitureCatalogConfig config)
+        private void DrawDefense(CampaignProfile profile, FurnitureCatalogConfig config, HideoutOpeningReport audit)
         {
             var openings = _builder.Openings;
             _tags.ShowDefense(openings);
+            _tags.AppendCompliance(audit);
             _count.text = "WAYS IN " + openings.Count + "   OPEN " + openings.Count(o => o.IsOpen) + "   NO COVER " + openings.Count(o => !o.IsCovered)
+                + (audit != null ? "  " + audit.CompactSidesText() : string.Empty)
                 + "\nBARRICADES " + HideoutBuildPolicy.Barricades(config, profile).Count + "/" + config.MaxBarricades
                 + "   TRAPS " + (profile.Hideout.PlacedTraps?.Count ?? 0) + "/" + HideoutFortificationCatalog.MaxPlacedTraps
                 + "\nDEVICES " + HideoutBuildPolicy.CountKind(config, profile, HideoutBuildPolicy.IsDevice) + "/" + config.MaxDevices
-                + "   SIEGE FUEL +" + HideoutBuildPolicy.DeviceFuelPercent(config, profile) + "%";
+                + "   SIEGE FUEL +" + HideoutBuildPolicy.DeviceFuelPercent(config, profile) + "%"
+                + InvalidText(audit);
             var pieces = config.Pieces.Where(p => !p.Personal && (HideoutBuildPolicy.IsBarricade(p) || HideoutBuildPolicy.IsDevice(p))).Cast<object>()
                 .Concat(HideoutFortificationCatalog.SupportedTrapTypes).ToList();
             DrawPages(pieces, 0f, (piece, x, width) =>
@@ -558,8 +577,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
             glyph.color = chosen ? SovietUiStyle.Bone : SovietUiStyle.Ash;
             glyph.Set(lines);
             Line(card, label, 13, SovietUiStyle.Bone, 4f, 108f, width - 8f, 22f);
-            if (price != null)
-                DrawPrice(card, Sum(price), PluginServices.Coordinator.CurrentProfile, width, 138f);
+            if (price == null)
+                return;
+            var mats = Sum(price);
+            if (mats.Count > 0)
+                DrawPrice(card, mats, PluginServices.Coordinator.CurrentProfile, width, 138f);
+            else
+                Line(card, "FREE", 12, SovietUiStyle.MossBright, 4f, 138f, width - 8f, 26f);
         }
 
         /// <summary>Icons with amounts, for one tile or one piece.</summary>
