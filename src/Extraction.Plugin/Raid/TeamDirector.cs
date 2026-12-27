@@ -399,6 +399,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             int number = 0;
+            List<TeamMate> sent = new List<TeamMate>();
             Player player = Player.Instance;
             TeamMate gunner = victim == null ? OrderToPost(point) : null;
             foreach (TeamMate mate in Ordered().ToList())
@@ -419,7 +420,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 mate.Spot = SpreadOut(point, number++);
                 mate.View = mate.Spot - (player != null ? player.transform.position : mate.transform.position);
                 mate.Settled = false;
+                sent.Add(mate);
             }
+            if (player != null)
+                SplitSectors(sent, point - player.transform.position);
         }
 
         /// <summary>Holds everyone where he is, or calls them back if they already hold. Calling back ends a fight.</summary>
@@ -452,11 +456,37 @@ namespace DarkwoodExtraction.Plugin.Raid
                         BreakOff(mate);
                 }
             }
+
+            if (hold && Player.Instance != null)
+                SplitSectors(Ordered().ToList(), Facing(Player.Instance.transform));
+        }
+
+        /// <summary>Men who hold together look in different directions: one to the front, the others share the rest.</summary>
+        private static void SplitSectors(List<TeamMate> men, Vector3 front)
+        {
+            front.y = 0f;
+            if (men.Count < 2 || front.sqrMagnitude < 0.01f)
+                return;
+            Vector3 middle = men.Aggregate(Vector3.zero, (sum, mate) => sum + mate.Spot) / men.Count;
+            men.RemoveAll(mate => RaidWorldUtil.FlatDistance(mate.Spot, middle) > SectorReach);
+            List<TeamMate> left = men.ToList();
+            for (int i = 0; i < men.Count && men.Count > 1; i++)
+            {
+                Vector3 sector = Quaternion.Euler(0f, i * 360f / men.Count, 0f) * front.normalized;
+                TeamMate best = left.OrderByDescending(mate => Vector3.Dot(sector, mate.Spot - middle)).First();
+                left.Remove(best);
+                best.View = sector;
+            }
         }
 
         private static Vector3 Facing(Character character)
         {
-            Vector3 view = character.transform.up;
+            return Facing(character.transform);
+        }
+
+        private static Vector3 Facing(Transform body)
+        {
+            Vector3 view = body.up;
             view.y = 0f;
             return view;
         }
@@ -480,6 +510,8 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             return best;
         }
+
+        private const float SectorReach = 260f;
 
         private static Vector3 SpreadOut(Vector3 point, int number)
         {

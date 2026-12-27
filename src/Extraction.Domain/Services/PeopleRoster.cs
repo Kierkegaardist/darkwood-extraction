@@ -187,6 +187,8 @@ namespace DarkwoodExtraction.Domain.Services
                     lines.Add("JOINED: " + person.Name + (fate.RecruitPrice > 0 ? "  -" + fate.RecruitPrice + " CR" : string.Empty));
             }
 
+            lines.AddRange(TeamPolicy.SupplyOnReturn(catalog, profile));
+
             var joined = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             if (timePasses)
             {
@@ -232,6 +234,7 @@ namespace DarkwoodExtraction.Domain.Services
                 lines.Add("KILLED: " + person.Name);
             }
             lines.AddRange(Promotions(catalog, profile, ranks));
+            lines.AddRange(TeamPolicy.SupplyOnReturn(catalog, profile));
             return lines;
         }
 

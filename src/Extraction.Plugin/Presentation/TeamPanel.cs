@@ -64,6 +64,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private readonly TripView _trips;
         private readonly UButton _tripsButton;
+        private readonly UButton _supply;
+        private readonly UButton _autoSupply;
         private readonly List<string> _party = new List<string>();
 
         private bool _plansTrip;
@@ -78,7 +80,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _counts = SovietUiStyle.CreateHeading("Counts", card, string.Empty, 16, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
             SovietUiStyle.TopLeft(_counts.rectTransform, 24f, 64f, ListWidth, 30f);
             SovietUiStyle.FitText(_counts, 11);
-            _men = SovietUiStyle.CreateScrollArea("Men", card, 24f, 98f, ListWidth, Height - 98f - 78f - 50f, 4f);
+            _men = SovietUiStyle.CreateScrollArea("Men", card, 24f, 98f, ListWidth, Height - 98f - 78f - 92f, 4f);
+            _supply = SovietUiStyle.CreateButton("Supply", card, "SUPPLY ALL", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => Change("hand out supplies", s => s.SupplyAll()));
+            SovietUiStyle.TopLeft((RectTransform)_supply.transform, 24f, Height - 78f - 84f, ListWidth * 0.5f - 3f, 38f);
+            _autoSupply = SovietUiStyle.CreateButton("AutoSupply", card, string.Empty, 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone,
+                () => Change("change auto supply", s => s.SetAutoSupply(Profile?.Population?.AutoSupply != true)));
+            SovietUiStyle.TopLeft((RectTransform)_autoSupply.transform, 24f + ListWidth * 0.5f + 3f, Height - 78f - 84f, ListWidth * 0.5f - 3f, 38f);
             _tripsButton = SovietUiStyle.CreateButton("TripsButton", card, "TRIPS", 15, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, ToggleTrips);
             SovietUiStyle.TopLeft((RectTransform)_tripsButton.transform, 24f, Height - 78f - 42f, ListWidth, 42f);
             _trips = new TripView(card, RightX, 64f, RightWidth, Height - 64f - 78f, SendParty, () =>
@@ -244,6 +251,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             foreach (Person man in men)
                 AddMan(man, _plansTrip ? _party.Contains(man.Id) : man == chosen);
             _tripsButton.gameObject.SetActive(men.Count > 0);
+            _supply.gameObject.SetActive(men.Count > 0);
+            _autoSupply.gameObject.SetActive(men.Count > 0);
+            bool auto = profile?.Population?.AutoSupply == true;
+            SovietUiStyle.SetButtonLabel(_autoSupply, auto ? "AFTER RAIDS: ON" : "AFTER RAIDS: OFF");
+            SovietUiStyle.SetButtonChosen(_autoSupply, auto);
             int away = men.Count(TripPolicy.IsAway);
             SovietUiStyle.SetButtonLabel(_tripsButton, away > 0 ? "TRIPS  \u2022  " + away + " AWAY" : "TRIPS");
             SovietUiStyle.SetButtonChosen(_tripsButton, _plansTrip);
@@ -368,7 +380,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 int owned = InventoryOperations.CountItems(InventoryOperations.EnumerateItems(profile.HomeInventory).Where(i => !InventoryOperations.IsIssued(i)), weapon.AmmoTypeId);
                 int fill = Mathf.Min(owned, PluginServices.TeamGear.RoomForAmmo(man));
-                _rounds.text = "ROUNDS " + man.Rounds + "/" + weapon.MaxRounds + "  \u2022  STORAGE " + owned * weapon.RoundsPerItem;
+                _rounds.text = "ROUNDS " + man.Rounds + "/" + weapon.MaxRounds + "  \u2022  " + Supplies(profile, weapon.AmmoTypeId, weapon.RoundsPerItem);
                 _rounds.color = man.Rounds > 0 ? SovietUiStyle.Bone : SovietUiStyle.BloodBright;
                 SovietUiStyle.SetProgress(_roundsBar, man.Rounds / (float)Mathf.Max(1, weapon.MaxRounds));
                 SovietUiStyle.SetButtonLabel(_ammoOne, "+" + weapon.RoundsPerItem);
@@ -377,7 +389,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
 
             int bandages = InventoryOperations.CountItems(InventoryOperations.EnumerateItems(profile.HomeInventory).Where(i => !InventoryOperations.IsIssued(i)), config.BandageTypeId);
-            _bandages.text = "BANDAGES " + man.Bandages + "/" + config.MaxBandages + "  \u2022  STORAGE " + bandages + "  \u2022  BAG " + config.BagOf(man);
+            _bandages.text = "BANDAGES " + man.Bandages + "/" + config.MaxBandages + "  \u2022  " + Supplies(profile, config.BandageTypeId, 1) + "  \u2022  BAG " + config.BagOf(man);
             _bandageGive.interactable = home && bandages > 0 && man.Bandages < config.MaxBandages;
             _bandageTake.interactable = home && man.Bandages > 0;
 
@@ -476,6 +488,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             change(man);
             Change("set his rules", s => s.SetRules(_chosen, man.Fire, man.GunTargets, man.LastResort));
+        }
+
+        /// <summary>"STORAGE 5  •  ON YOU 2"</summary>
+        private static string Supplies(CampaignProfile profile, string typeId, int each)
+        {
+            int all = InventoryOperations.CountItems(InventoryOperations.EnumerateItems(profile.HomeInventory).Where(i => !InventoryOperations.IsIssued(i)), typeId);
+            int stored = InventoryOperations.CountItems(InventoryOperations.EnumerateStorageInventories(profile.HomeInventory).SelectMany(InventoryOperations.EnumerateItems).Where(i => !InventoryOperations.IsIssued(i)), typeId);
+            return "STORAGE " + stored * each + (all > stored ? "  \u2022  ON YOU " + (all - stored) * each : string.Empty);
         }
 
         private void GiveAmmo(int items)

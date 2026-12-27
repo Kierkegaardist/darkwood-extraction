@@ -20,6 +20,8 @@
   "carrierBagStacks": 3,
   "searchSeconds": 5,
   "maxBandages": 3,
+  "autoKeepAmmo": 4,
+  "autoKeepBandages": 3,
   "bandageTypeId": "bandages",
   "awayRepairs": 1,
   "repairSeconds": 8,

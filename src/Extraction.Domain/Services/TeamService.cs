@@ -108,6 +108,9 @@ namespace DarkwoodExtraction.Domain.Services
         public int CarrierBagStacks { get; set; } = 3;
         public float SearchSeconds { get; set; } = 5f;
         /// <summary>That he can be given.</summary>
+        /// <summary>What auto supply leaves at home of each kind of ammo, and of bandages.</summary>
+        public int AutoKeepAmmo { get; set; } = 4;
+        public int AutoKeepBandages { get; set; } = 3;
         public int MaxBandages { get; set; } = 3;
         public string BandageTypeId { get; set; } = "bandages";
         /// <summary>Barricades that one man repairs during a raid. One more per rank.</summary>

@@ -58,6 +58,49 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void SuppliesAreSharedOutInTurns()
+        {
+            var profile = Campaign(3, 3);
+            var team = Catalog.Team;
+            var gun = team.Find(Shotgun);
+            var men = TeamPolicy.Members(profile);
+            men[0].Weapon = Make.Item(Shotgun, 1);
+            men[1].Weapon = Make.Item(Shotgun, 1);
+            men[1].InSquad = true;
+            Stash(profile, Shell, 3);
+            Stash(profile, team.BandageTypeId, 4);
+            InventoryOperations.SetSlot(profile.HomeInventory.PlayerInventory, 0, Make.Item(Shell, 5));
+            var store = new MemoryStore(profile);
+            var service = new TeamService(store, Catalog);
+            var done = service.SupplyAll();
+            Assert.True(done.Success, done.Message);
+            men = TeamPolicy.Members(store.Current);
+            // Squad first, and what the player carries is not touched.
+            Assert.Equal((gun.RoundsPerItem, 2 * gun.RoundsPerItem, 0), (men[0].Rounds, men[1].Rounds, men[2].Rounds));
+            Assert.Equal((1, 2, 1), (men[0].Bandages, men[1].Bandages, men[2].Bandages));
+            Assert.Equal((5, 0), (Home(store, Shell), Home(store, team.BandageTypeId)));
+            Assert.False(service.SupplyAll().Success);
+        }
+
+        [Fact]
+        public void AutoSupplyFillsUpAfterARaidAndKeepsSome()
+        {
+            var profile = Campaign(1, 1);
+            var team = Catalog.Team;
+            TeamPolicy.Members(profile)[0].Weapon = Make.Item(Shotgun, 1);
+            Stash(profile, Shell, team.AutoKeepAmmo + 1);
+            Stash(profile, team.BandageTypeId, team.AutoKeepBandages + 1);
+            Assert.DoesNotContain(PeopleRoster.AfterRaid(profile, Facts(), "a", false, Catalog), l => l.StartsWith("SUPPLIED"));
+            var store = new MemoryStore(profile);
+            Assert.True(new TeamService(store, Catalog).SetAutoSupply(true).Success);
+            var after = store.Current.Clone();
+            Assert.True(after.Population.AutoSupply);
+            Assert.Contains(PeopleRoster.AfterRaid(after, Facts(), "b", false, Catalog), l => l.StartsWith("SUPPLIED"));
+            Assert.Equal((team.Find(Shotgun).RoundsPerItem, 1), (TeamPolicy.Members(after)[0].Rounds, TeamPolicy.Members(after)[0].Bandages));
+            Assert.Empty(PeopleRoster.AfterSiege(after, null, Catalog));
+        }
+
+        [Fact]
         public void EveryTeamWeaponIsAKnownItemAndGunsHaveKnownAmmo()
         {
             var team = Catalog.Team;

@@ -92,6 +92,8 @@ namespace DarkwoodExtraction.Domain.Campaign
     {
         public List<Person> People { get; set; } = new List<Person>();
         public int NextNumber { get; set; } = 1;
+        /// <summary>The men fill up on ammo and bandages by themselves after every raid and siege.</summary>
+        public bool AutoSupply { get; set; }
         /// <summary>Sectors where scouts have marked who is around, for the next raid there.</summary>
         public List<string> ScoutedSectors { get; set; } = new List<string>();
         /// <summary>Sectors where hunters have thinned out the mutants, for the next raid there.</summary>
@@ -102,6 +104,7 @@ namespace DarkwoodExtraction.Domain.Campaign
             var copy = new PeopleState
             {
                 NextNumber = NextNumber,
+                AutoSupply = AutoSupply,
                 ScoutedSectors = new List<string>(ScoutedSectors ?? new List<string>()),
                 HuntedSectors = new List<string>(HuntedSectors ?? new List<string>())
             };
