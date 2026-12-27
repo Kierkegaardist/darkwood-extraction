@@ -45,6 +45,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float LeashDistance = 1100f;
         private const float BreakOffSeconds = 5f;
         private const float StuckSeconds = 2.5f;
+        private const float GiveUpNear = 250f;
+        private const float GiveUpNearSeconds = 5f;
+        private const float GiveUpFarSeconds = 14f;
         private const float LostSeconds = 8f;
         private const float DetourSeconds = 1.8f;
         private const float PacingSeconds = 6f;
@@ -443,6 +446,12 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             }
 
+            if (AwaitsSignal)
+            {
+                Signal();
+                return;
+            }
+
             Planning = false;
             Halt(Ordered().Any(mate => mate.Order == MateOrder.Follow || mate.Order == MateOrder.Home && _siege));
         }
@@ -688,7 +697,15 @@ namespace DarkwoodExtraction.Plugin.Raid
                 case MateOrder.Go:
                     run = true;
                     if (RaidWorldUtil.FlatDistance(mate.transform.position, spot) <= ArriveReach)
+                    {
                         mate.Order = MateOrder.Hold;
+                    }
+                    else if (IsBarred(mate, elapsed))
+                    {
+                        mate.Order = MateOrder.Hold;
+                        mate.Spot = spot = mate.transform.position;
+                    }
+
                     break;
                 case MateOrder.Hold:
                     view = Watch(mate, view);
@@ -1009,6 +1026,29 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             if (!passes)
                 mate.Passed.Clear();
+        }
+
+        /// <summary>He gets no closer to where he was sent: the place he has reached has to do.</summary>
+        private static bool IsBarred(TeamMate mate, float elapsed)
+        {
+            float distance = RaidWorldUtil.FlatDistance(mate.transform.position, mate.Spot);
+            if (mate.GoesTo != mate.Spot || distance < mate.ClosestToSpot - 10f)
+            {
+                mate.GoesTo = mate.Spot;
+                mate.ClosestToSpot = distance;
+                mate.NoCloserFor = 0f;
+                return false;
+            }
+
+            mate.NoCloserFor += elapsed;
+            bool near = mate.ClosestToSpot < GiveUpNear;
+            if (mate.NoCloserFor < (near ? GiveUpNearSeconds : GiveUpFarSeconds))
+                return false;
+            mate.GoesTo = Vector3.zero;
+            mate.NoCloserFor = 0f;
+            if (!near)
+                mate.Say("NO WAY", ReportSeconds);
+            return true;
         }
 
         private void Walk(TeamMate mate, Vector3 spot, Vector3 view, bool run, float elapsed, Vector3 player)

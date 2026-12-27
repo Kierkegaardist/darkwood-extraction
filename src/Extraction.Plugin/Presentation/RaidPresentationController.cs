@@ -801,7 +801,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (SquadInput.Down(SquadInput.HoldKey) || PadChords.Right)
                 PluginServices.Team.ToggleHold();
             if (SquadInput.Down(SquadInput.ShapeKey))
-                PluginServices.Team.NextShape();
+            {
+                if (PluginServices.Team.Planning)
+                    PluginServices.Team.CycleWait();
+                else
+                    PluginServices.Team.NextShape();
+            }
             if (SquadInput.Down(SquadInput.SelectKey) || PadChords.Left)
                 PluginServices.Team.SelectNext();
         }

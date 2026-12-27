@@ -2039,7 +2039,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 FactionCombatAdapter.ConfigureGroupMember(character, RaidEncounterIdentity.IsHumanPrefab(prefabName), groupIsHuman);
             }
             if (rangedArmed)
-                ArmedScavConfigurator.TryArm(character, _diagnostics, rangedArchetype);
+                GunmanCover.Arm(character, _diagnostics, rangedArchetype);
 
             string spawnId = "day/" + encounterId + "/" + _nextSpawnNumber++;
             RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(

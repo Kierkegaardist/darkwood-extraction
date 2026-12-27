@@ -204,17 +204,26 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (used == 0)
                 return;
             bool anyone = men.Any(mate => mate != null && mate.IsUp && !mate.Missing);
-            _keys.color = team.Planning ? SovietUiStyle.Ember : SovietUiStyle.Ash;
-            Set(_keys, !anyone ? string.Empty : team.Planning ? PlanKeys(team) : UiInput.ControllerMode ? "[" + PadChords.OrdersLabel + "] ALL ORDERS  [" + PadChords.HoldLabel + "] HOLD/FOLLOW" + (used > 1 ? "  [" + PadChords.PickLabel + "] PICK" : string.Empty) : "[" + SquadInput.SendKey + "] " + team.DescribeOrder(SquadInput.Point) + "  HOLD [" + SquadInput.SendKey + "] ALL ORDERS  [" + SquadInput.HoldKey + "] HOLD/FOLLOW" + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty) + "  [ALT+" + SquadInput.SendKey + "] PLAN");
+            _keys.color = team.Planning || team.AwaitsSignal ? SovietUiStyle.Ember : SovietUiStyle.Ash;
+            Set(_keys, !anyone ? string.Empty : team.Planning ? PlanKeys(team) : team.AwaitsSignal ? "[" + GoKey + "] SIGNAL: GO ON" : UiInput.ControllerMode ? "[" + PadChords.OrdersLabel + "] ALL ORDERS  [" + PadChords.HoldLabel + "] HOLD/FOLLOW" + (used > 1 ? "  [" + PadChords.PickLabel + "] PICK" : string.Empty) : "[" + SquadInput.SendKey + "] " + team.DescribeOrder(SquadInput.Point) + "  HOLD [" + SquadInput.SendKey + "] ALL ORDERS  [" + SquadInput.HoldKey + "] HOLD/FOLLOW" + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty) + "  [ALT+" + SquadInput.SendKey + "] PLAN");
             ((RectTransform)_root.transform).anchoredPosition = new Vector2(Left, PluginServices.IsInSiege ? -SiegeTop : -Top);
             _keys.rectTransform.anchoredPosition = new Vector2(2f, -used * (RowHeight + 4f));
         }
 
+        private static string GoKey
+        {
+            get { return UiInput.ControllerMode ? PadChords.HoldLabel : SquadInput.HoldKey.ToString(); }
+        }
+
+        internal static string WaitText(PlanWait wait)
+        {
+            return wait == PlanWait.All ? "WAIT FOR ALL" : wait == PlanWait.Signal ? "WAIT FOR SIGNAL" : "NO WAIT";
+        }
+
         private static string PlanKeys(TeamDirector team)
         {
-            string go = UiInput.ControllerMode ? PadChords.HoldLabel : SquadInput.HoldKey.ToString();
             string add = UiInput.ControllerMode ? PadChords.OrdersLabel : SquadInput.SendKey.ToString();
-            return "PLAN  \u2022  [" + add + "] ADD " + team.DescribeOrder(SquadInput.Point) + (team.HasPlan ? "  [" + go + "] GO" : string.Empty)
+            return "PLAN  \u2022  [" + add + "] ADD " + team.DescribeOrder(SquadInput.Point) + (team.HasPlan ? "  [" + GoKey + "] GO" + (UiInput.ControllerMode ? string.Empty : "  [" + SquadInput.ShapeKey + "] " + WaitText(team.NextWait)) : string.Empty)
                 + (UiInput.ControllerMode ? "  [" + PadChords.PickLabel + "] PICK" : "  [" + SquadInput.SelectKey + "] PICK");
         }
 

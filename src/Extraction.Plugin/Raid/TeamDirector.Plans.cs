@@ -15,6 +15,16 @@ namespace DarkwoodExtraction.Plugin.Raid
         Search
     }
 
+    /// <summary>What a man waits for between two steps.</summary>
+    internal enum PlanWait
+    {
+        None,
+        /// <summary>Until everyone with such a stop has reached his.</summary>
+        All,
+        /// <summary>Until the player gives the word again.</summary>
+        Signal
+    }
+
     /// <summary>One order of a plan.</summary>
     internal sealed class PlannedStep
     {
@@ -24,6 +34,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         public Character Victim;
         public AttackWith With;
         public Inventory Container;
+        /// <summary>Once it is done.</summary>
+        public PlanWait Wait;
 
         public Vector3 At
         {
@@ -71,6 +83,69 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             mate.Steps.Clear();
             mate.RunsPlan = false;
+            mate.WaitsFor = PlanWait.None;
+            mate.Waits = false;
+            mate.MeetingsPassed = 0;
+        }
+
+        /// <summary>Someone stands ready and goes on when the player says so.</summary>
+        internal bool AwaitsSignal
+        {
+            get { return _mates.Any(mate => mate != null && mate.Waits && mate.WaitsFor == PlanWait.Signal); }
+        }
+
+        internal void Signal()
+        {
+            foreach (TeamMate mate in _mates.Where(one => one != null && one.Waits && one.WaitsFor == PlanWait.Signal).ToList())
+                GoOn(mate);
+        }
+
+        /// <summary>What the picked men do after the last step planned so far.</summary>
+        internal PlanWait NextWait
+        {
+            get
+            {
+                TeamMate first = Ordered().FirstOrDefault(HasOpenStep);
+                return first == null ? PlanWait.None : first.Steps[first.Steps.Count - 1].Wait;
+            }
+        }
+
+        private static bool HasOpenStep(TeamMate mate)
+        {
+            return !mate.RunsPlan && mate.Steps.Count > 0;
+        }
+
+        internal void SetWait(PlanWait wait)
+        {
+            foreach (TeamMate mate in Ordered().Where(HasOpenStep))
+                mate.Steps[mate.Steps.Count - 1].Wait = wait;
+        }
+
+        /// <summary>Go on at once, wait for all, wait for the player.</summary>
+        internal void CycleWait()
+        {
+            SetWait((PlanWait)(((int)NextWait + 1) % 3));
+        }
+
+        private void GoOn(TeamMate mate)
+        {
+            if (mate.WaitsFor == PlanWait.All)
+                mate.MeetingsPassed++;
+            mate.WaitsFor = PlanWait.None;
+            mate.Waits = false;
+            NextStep(mate);
+        }
+
+        /// <summary>Lets everyone go on together as soon as nobody who still has to come to this stop is missing.</summary>
+        private void TryMeet(TeamMate mate)
+        {
+            int number = mate.MeetingsPassed;
+            List<TeamMate> all = _mates.Where(one => one != null && one.RunsPlan && !one.Down && !one.Lying
+                && one.MeetingsPassed + (one.WaitsFor == PlanWait.All ? 1 : 0) + one.Steps.Count(step => step.Wait == PlanWait.All && !step.IsVoid) > number).ToList();
+            if (!all.TrueForAll(one => one.MeetingsPassed > number || one.Waits && one.WaitsFor == PlanWait.All))
+                return;
+            foreach (TeamMate one in all.Where(one => one.MeetingsPassed == number).ToList())
+                GoOn(one);
         }
 
         private static void DropPlans(IEnumerable<TeamMate> men)
@@ -151,7 +226,20 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             if (!mate.RunsPlan || mate.Order != MateOrder.Hold || IsFighting(mate.Character))
                 return;
-            NextStep(mate);
+            if (mate.WaitsFor == PlanWait.None || mate.Steps.TrueForAll(step => step.IsVoid))
+            {
+                GoOn(mate);
+                return;
+            }
+
+            if (!mate.Waits)
+            {
+                mate.Waits = true;
+                mate.Say("READY", ReportSeconds);
+            }
+
+            if (mate.WaitsFor == PlanWait.All)
+                TryMeet(mate);
         }
 
         private void NextStep(TeamMate mate)
@@ -159,13 +247,14 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.Steps.RemoveAll(step => step.IsVoid);
             if (mate.Steps.Count == 0)
             {
-                mate.RunsPlan = false;
+                DropPlan(mate);
                 mate.Say("IN POSITION", ReportSeconds);
                 return;
             }
 
             PlannedStep next = mate.Steps[0];
             mate.Steps.RemoveAt(0);
+            mate.WaitsFor = next.Wait;
             // The last step is the one he carries out, so he goes on afterwards from where it has led him.
             EndBreakOff(mate);
             mate.NextCoverAt = Time.time + OrderedSeconds;

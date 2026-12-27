@@ -171,7 +171,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     mark.Line.rectTransform.anchoredPosition = from;
                     mark.Line.rectTransform.sizeDelta = new Vector2(way.magnitude, 2f);
                     mark.Line.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg);
-                    Set(mark.Name, (i + 1) + "  " + mate.Person.Name);
+                    Set(mark.Name, (i + 1) + "  " + mate.Person.Name + (step.Wait == PlanWait.All ? "  \u2022  ALL" : step.Wait == PlanWait.Signal ? "  \u2022  SIGNAL" : string.Empty));
                     mark.Name.color = SovietUiStyle.Alpha(SovietUiStyle.Bone, strength);
                     from = at;
                 }

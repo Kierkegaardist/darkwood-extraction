@@ -217,7 +217,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             FactionCombatAdapter.ConfigureOutsider(character);
             RegisterFactionCharacter(character);
             if (PeopleRoster.IsGunman(person.Model))
-                ArmedScavConfigurator.TryArm(character, _diagnostics);
+                GunmanCover.Arm(character, _diagnostics, ArmedScavConfigurator.PistolArchetype);
             RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
                 character, _sessionId, encounterId, "day/" + encounterId + "/" + _nextSpawnNumber++, EncounterOrigin.DaytimePatrol,
                 EncounterLootPolicy.AllowSalvageAndCorpse, RaidEncounterIdentity.ScavCategory, OutsiderDropTier);

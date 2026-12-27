@@ -44,7 +44,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float CoverNear = 60f;
         private const float CoverSettleSeconds = 0.5f;
         private const float CoverMargin = 30f;
-        private const float BodyRadius = 28f;
+        private const float BodyRadius = CoverSpots.BodyRadius;
         private const float CornerShare = 0.7f;
         private static readonly float[] CornerTurns = { 30f, -30f, 50f, -50f };
 
@@ -56,7 +56,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float MaxStepSeconds = 1.3f;
 
         /// <summary>What Darkwood's people cannot see through, except other people.</summary>
-        private const int CoverMask = 1 | 1 << 14 | 1 << 15 | 1 << 24;
+        private const int CoverMask = CoverSpots.Mask;
 
         private readonly List<Character> _threats = new List<Character>();
 
@@ -192,8 +192,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>There is room for him all the way.</summary>
         private static bool IsStraightWay(Vector3 from, Vector3 to)
         {
-            Vector3 way = to - from;
-            return !Physics.SphereCast(from, BodyRadius, way, out _, way.magnitude, CoverMask, QueryTriggerInteraction.Ignore);
+            return CoverSpots.IsStraightWay(from, to);
         }
 
         private bool IsHidden(Vector3 spot)

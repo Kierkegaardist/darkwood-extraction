@@ -491,6 +491,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     team.SetPlanning(!team.Planning);
             };
             plan.Children.Add(new Entry { Label = "GO", State = steps + (steps == 1 ? " STEP" : " STEPS"), Enabled = team.Planning && team.HasPlan, Run = team.StartPlan });
+            foreach (PlanWait wait in new[] { PlanWait.None, PlanWait.All, PlanWait.Signal })
+            {
+                PlanWait one = wait;
+                plan.Children.Add(new Entry { Label = "THEN", State = SquadHud.WaitText(wait), On = steps > 0 && team.NextWait == wait, Enabled = team.Planning && steps > 0, Stays = true, Run = () => team.SetWait(one) });
+            }
+
             plan.Children.Add(new Entry { Label = "CLEAR", Enabled = team.HasPlan, Run = team.ClearPlan });
             plan.Children.Add(new Entry { Label = "CANCEL", Enabled = team.Planning, Run = () => team.SetPlanning(false) });
             all.Add(plan);

@@ -89,6 +89,10 @@ namespace DarkwoodExtraction.Plugin.Raid
         public readonly System.Collections.Generic.List<Collider> Passed = new System.Collections.Generic.List<Collider>();
         public float PassUntil;
         public float LeftBehindFor;
+        /// <summary>Sent somewhere: how close he has come, and for how long he has come no closer.</summary>
+        public Vector3 GoesTo;
+        public float ClosestToSpot;
+        public float NoCloserFor;
         public float ClosestToPlayer = float.PositiveInfinity;
         public float NextErrandAt;
         public Vector3 View;
@@ -123,6 +127,12 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>What the player has planned for him, without the step he is at.</summary>
         public readonly List<PlannedStep> Steps = new List<PlannedStep>();
         public bool RunsPlan;
+        /// <summary>What comes between the step he is at and the next one.</summary>
+        public PlanWait WaitsFor;
+        /// <summary>He is done with his step and stands ready.</summary>
+        public bool Waits;
+        /// <summary>How many stops he has left together with the others.</summary>
+        public int MeetingsPassed;
         /// <summary>In a siege he is where the player posted him, or on his way there.</summary>
         public bool AtStation;
         /// <summary>He has not found a way there.</summary>
@@ -274,6 +284,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 {
                     case MateOrder.Follow: return "FOLLOWING";
                     case MateOrder.Go: return "MOVING";
+                    case MateOrder.Hold when Waits: return WaitsFor == PlanWait.Signal ? "READY: SIGNAL" : "READY: WAITS FOR ALL";
                     case MateOrder.Hold when PostId != null: return "AT SANDBAGS";
                     case MateOrder.Home when PostId != null: return Settled ? "AT SANDBAGS" : "TO SANDBAGS";
                     case MateOrder.Home when AtStation: return Settled ? "AT POST" : "TO POST";
