@@ -1,0 +1,86 @@
+using System.Collections.Generic;
+using DarkwoodExtraction.Domain.Inventory;
+
+namespace DarkwoodExtraction.Domain.Campaign
+{
+    /// <summary>One man in the woods. He keeps his name, model and traits whoever he belongs to.</summary>
+    public sealed class Person
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        /// <summary>The game's prefab, which also decides what he fights with.</summary>
+        public string Model { get; set; } = string.Empty;
+        public List<string> Traits { get; set; } = new List<string>();
+        /// <summary>Empty for an outsider, TeamPolicy.TeamId for a man of the player's.</summary>
+        public string FactionId { get; set; } = string.Empty;
+        /// <summary>Raids until he is back on his feet.</summary>
+        public int WoundedFor { get; set; }
+        /// <summary>Raids during which he attacks the player on sight, whatever his faction thinks.</summary>
+        public int GrudgeFor { get; set; }
+        /// <summary>The player has helped him. He never attacks first, whatever his faction thinks.</summary>
+        public bool Grateful { get; set; }
+
+        // The rest is for the player's own men.
+        /// <summary>Null for bare hands.</summary>
+        public SerializedItem Weapon { get; set; }
+        public int Rounds { get; set; }
+        /// <summary>Comes along on the next raid.</summary>
+        public bool InSquad { get; set; }
+        public int JoinedNumber { get; set; }
+        /// <summary>Raids he came home from.</summary>
+        public int Raids { get; set; }
+        public int Kills { get; set; }
+
+        public bool Has(string trait)
+        {
+            return Traits != null && Traits.Contains(trait);
+        }
+
+        public Person Clone()
+        {
+            var copy = (Person)MemberwiseClone();
+            copy.Traits = new List<string>(Traits ?? new List<string>());
+            copy.Weapon = Weapon?.Clone();
+            return copy;
+        }
+    }
+
+    /// <summary>Everyone alive. The dead are removed for good.</summary>
+    public sealed class PeopleState
+    {
+        public List<Person> People { get; set; } = new List<Person>();
+        public int NextNumber { get; set; } = 1;
+
+        public PeopleState Clone()
+        {
+            var copy = new PeopleState { NextNumber = NextNumber };
+            foreach (var person in People ?? new List<Person>())
+            {
+                if (person != null)
+                    copy.People.Add(person.Clone());
+            }
+            return copy;
+        }
+    }
+
+    /// <summary>What a raid did to one man. Whoever has no entry came through unharmed.</summary>
+    public sealed class PersonFate
+    {
+        public string PersonId { get; set; } = string.Empty;
+        public bool Dead { get; set; }
+        public bool Wounded { get; set; }
+        public bool HitByPlayer { get; set; }
+        public bool Helped { get; set; }
+        /// <summary>He follows the player and joins if both get out.</summary>
+        public bool Recruited { get; set; }
+        public int RecruitPrice { get; set; }
+        /// <summary>Rounds he has used up.</summary>
+        public int Shots { get; set; }
+        public int Kills { get; set; }
+
+        public PersonFate Clone()
+        {
+            return (PersonFate)MemberwiseClone();
+        }
+    }
+}

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
@@ -11,10 +12,14 @@ using UnityEngine;
 
 namespace DarkwoodExtraction.Plugin.Raid
 {
+    using Aggressiveness = global::Aggressiveness;
     using Character = global::Character;
     using CharacterSpawner = global::CharacterSpawner;
     using Core = global::Core;
     using CullableObject = global::CullableObject;
+    using EventTriggers = global::EventTriggers;
+    using GameEvents = global::GameEvents;
+    using NPC = global::NPC;
     using Player = global::Player;
     using Waypoint = global::Waypoint;
     using WorldGrid = global::WorldGrid;
@@ -23,7 +28,7 @@ namespace DarkwoodExtraction.Plugin.Raid
     /// Fills the sector with patrols and compound defenders at the start of a raid and puts one named boss at a
     /// landmark. Nothing respawns, so every kill and every drop of the day is finite.
     /// </summary>
-    public sealed class EncounterDirector : IEncounterDirector
+    public sealed partial class EncounterDirector : IEncounterDirector
     {
         private const int SeedSalt = 0x454E4354;
         private const int HvtKeySeedSalt = 0x4856544B;
@@ -40,7 +45,6 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float ClashMaxDistance = 850f;
 
         internal const string DryMeadowSector = "dry_meadow";
-        private const string SilentForestSector = "silent_forest";
         internal const string OldWoodsSector = "old_woods";
         internal const string SwampSectorId = "swamp";
         private const string ConvoyGroupId = "convoy/0";
@@ -85,10 +89,72 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Character.init runs a frame after spawning and has to finish before the world grid may hide it.</summary>
         private const float CullingDelaySeconds = 1f;
 
+        /// <summary>Neutral guards warn a player on their turf, then turn hostile once the grace period runs out.</summary>
+        private const float TerritorialPollIntervalSeconds = 0.25f;
+        private const float TerritorialWarnRadius = 320f;
+
+        /// <summary>This close, a wall in between no longer hides the player.</summary>
+        private const float TerritorialInnerRadius = 210f;
+        private const float TerritorialLeaveRadius = 400f;
+        private const float TerritorialGraceSeconds = 4.0f;
+        private const float TerritorialToastCooldown = 3.5f;
+        internal const int WallLayerMask = 1 << 15;
+        private const float MinSummonChaseSpeed = 6f;
+
         internal static readonly string[] CompassNames =
         {
             "NORTH", "NORTH-EAST", "EAST", "SOUTH-EAST", "SOUTH", "SOUTH-WEST", "WEST", "NORTH-WEST"
         };
+
+        // Patrol routes: a few stops at landmarks and back to the start.
+        private const int RouteStops = 3;
+        private const int RouteTries = 6;
+        private const float MinRouteLeg = 900f;
+        private const float MaxRouteLeg = 7000f;
+        private const float RouteDistanceFromSpawn = 800f;
+        private const float RouteDistanceFromHvt = 600f;
+
+        // Scavengers go from container to container instead.
+        private const int ScavengeStops = 8;
+        private const int ScavengeTries = 22;
+        private const int ContainersPerStop = 4;
+        /// <summary>The rest of the sector's containers is always left for the player.</summary>
+        private const float ScavengeShare = 0.4f;
+        private const int SpotsPerContainer = 8;
+        private static readonly float[] SearchSpotRadii = { 55f, 70f, 90f };
+
+        // Haulers carry loads from a field stash to an exit.
+        private const string HaulerGroupId = "haulers/0";
+        private const int HaulerSeedSalt = 0x4841554C;
+        private const int HaulerLoads = 4;
+        private const float HaulWorkSeconds = 12f;
+        private const float MinHaulDistance = 1500f;
+        private const int HaulStartTries = 3;
+        private const float MaxHaulLeg = 12000f;
+
+        // Errands: to gunfire, a radio cache or an exit.
+        private const int ErrandTries = 4;
+        private static readonly float[] ErrandGoalRadii = { 0f, 100f, 180f, 280f };
+
+        private const string CampGroupId = "camp/0";
+        private const string HunterGroupId = "hunters/0";
+        private const int CampSeedSalt = 0x43414D50;
+        private const int HunterCrewSize = 3;
+        private const int MaxHunts = 3;
+        internal const float HunterDamageShare = 0.5f;
+        private const int CampTries = 60;
+        /// <summary>Nothing may stand around the fire itself, and as little as possible among the tents.</summary>
+        private const float CampCoreRadius = 210f;
+        private const float CampClearRadius = 380f;
+
+        /// <summary>A human patrol that gets a route once everyone is placed.</summary>
+        private sealed class WalkingGroup
+        {
+            public GroupSite Site;
+            public List<Character> Members;
+            public string Label;
+            public bool IsConvoy;
+        }
 
         private sealed class GroupSite
         {
@@ -105,7 +171,24 @@ namespace DarkwoodExtraction.Plugin.Raid
         private readonly Dictionary<string, int> _initialFactionStanding = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _provokedFactions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly List<string> _visitingRivals = new List<string>();
+        private readonly Dictionary<string, float> _territorialTimers = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The game time at which each faction may show its next warning toast.</summary>
+        private readonly Dictionary<string, float> _territorialToastCooldowns = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _warnedFactions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _countedSpawns = new HashSet<string>(StringComparer.Ordinal);
+
+        private readonly List<WalkingGroup> _walkingGroups = new List<WalkingGroup>();
+        private readonly HashSet<GroupSite> _clashingSites = new HashSet<GroupSite>();
+        private readonly PatrolWalker _patrols;
+        private readonly WoundedRetreat _wounded = new WoundedRetreat();
+        private bool _nightCalled;
+        private List<Character> _lastGroup = new List<Character>();
+        /// <summary>Mutants of this raid that no patrol is waiting for.</summary>
+        private readonly List<List<Character>> _freePacks = new List<List<Character>>();
+        private readonly Dictionary<GroupSite, List<Character>> _mutantPatrols = new Dictionary<GroupSite, List<Character>>();
+        private List<GroupSite> _sites = new List<GroupSite>();
+        private RaidCamp _camp;
 
         private string _homeFactionId = string.Empty;
 
@@ -115,6 +198,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private long _sessionId;
         private int _nextSpawnNumber;
         private float _cullingTimer;
+        private float _territorialPollTimer;
         private GameObject _hvtCamp;
         private AudioObject _hvtCampLoop;
         private bool _hasHvtPosition;
@@ -127,6 +211,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             _drops = dropService;
             _diagnostics = diagnostics;
+            _patrols = new PatrolWalker(diagnostics);
+            _patrols.SetPlanner(PlanErrand);
             HvtIntel = new HvtIntelState();
             CapturedFacts = new CapturedRaidFacts();
         }
@@ -180,6 +266,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _hvtKeyRng = new System.Random(worldSeed ^ HvtKeySeedSalt);
             InitFactionState(raid, worldSeed);
             CapturedFacts.SectorId = raid.SectorId ?? string.Empty;
+            RaidPeople.Begin(PluginServices.Coordinator?.CurrentProfile?.Population, CapturedFacts, worldSeed);
             HvtPlaced = raid.HvtBoss == null || !raid.HvtBoss.Enabled;
 
             Vector3 spawn;
@@ -194,6 +281,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             using (new UnityRandomScope(worldSeed ^ SeedSalt))
             {
                 List<GroupSite> sites = new List<GroupSite>();
+                _sites = sites;
                 try
                 {
                     SpawnHvt(spawn, reservations, sites);
@@ -201,6 +289,15 @@ namespace DarkwoodExtraction.Plugin.Raid
                 catch (Exception ex)
                 {
                     _diagnostics?.LogError("Encounters: placing the boss failed: " + ex);
+                }
+
+                try
+                {
+                    AdoptResidentBoss();
+                }
+                catch (Exception ex)
+                {
+                    _diagnostics?.LogError("Encounters: preparing the resident boss failed: " + ex);
                 }
 
                 try
@@ -230,25 +327,210 @@ namespace DarkwoodExtraction.Plugin.Raid
                 {
                     _diagnostics?.LogError("Encounters: placing the convoy failed: " + ex);
                 }
+
+                try
+                {
+                    PlanRoutes(spawn);
+                }
+                catch (Exception ex)
+                {
+                    _diagnostics?.LogError("Encounters: planning patrol routes failed: " + ex);
+                }
             }
         }
 
         public void Tick(long sessionGenerationId, LightPhase lightPhase, float deltaTime)
         {
-            if (_raid == null || sessionGenerationId != _sessionId || deltaTime <= 0f || _awaitingCulling.Count == 0)
+            if (_raid == null || sessionGenerationId != _sessionId || deltaTime <= 0f)
                 return;
 
-            _cullingTimer += deltaTime;
-            if (_cullingTimer < CullingDelaySeconds)
+            if (_awaitingCulling.Count > 0)
+            {
+                _cullingTimer += deltaTime;
+                if (_cullingTimer >= CullingDelaySeconds)
+                {
+                    foreach (Character character in _awaitingCulling)
+                        RegisterForCulling(character);
+                    _awaitingCulling.Clear();
+                }
+            }
+            else
+            {
+                _patrols.Tick(deltaTime);
+                _camp?.Tick(deltaTime);
+            }
+
+            if (lightPhase == LightPhase.Night && !_nightCalled)
+            {
+                _nightCalled = true;
+                List<Vector3> exits = new List<Vector3>();
+                if (PluginServices.Extracts != null && PluginServices.Extracts.Points != null)
+                {
+                    foreach (ExtractionPointInfo point in PluginServices.Extracts.Points)
+                        exits.Add(new Vector3(point.WorldX, 0f, point.WorldZ));
+                }
+
+                _patrols.BeginNight(exits);
+            }
+
+            _wounded.Tick(deltaTime, _trackedFactionCharacters);
+            TickOutsiders(deltaTime);
+            TickRecruits(deltaTime);
+            TickTerritorialWarnings(deltaTime);
+        }
+
+        internal static void ReportGunfire(Vector3 position)
+        {
+            if (PluginServices.IsInExtractionRun)
+                (PluginServices.Encounters as EncounterDirector)?._patrols.HearGunfire(position);
+        }
+
+        internal void AddRadioSite(PatrolWalker.RadioSite site)
+        {
+            _patrols.AddRadioSite(site);
+        }
+
+        /// <summary>There and back. The goal is the walkable place it really leads to.</summary>
+        private PatrolRoute PlanErrand(Vector3 from, Vector3 to, float maxLength, out Vector3 goal)
+        {
+            goal = Vector3.zero;
+            BiomeRaidSector sector = _sector as BiomeRaidSector;
+            if (sector == null)
+                return null;
+            int tries = ErrandTries;
+            float y = Core.getYpos(PosType.character, false);
+            foreach (float radius in ErrandGoalRadii)
+            {
+                for (int i = 0; i < (radius > 0f ? 8 : 1) && tries > 0; i++)
+                {
+                    float angle = i * Mathf.PI / 4f;
+                    Vector3 spot = new Vector3(to.x + Mathf.Cos(angle) * radius, y, to.z + Mathf.Sin(angle) * radius);
+                    if (!_sector.IsPointInSector(spot.x, spot.z, 0f) || !Core.isPointWalkable(spot) || BiomeRaidSector.IsWater(spot))
+                        continue;
+                    tries--;
+                    List<Vector3> way = new List<Vector3>();
+                    float length;
+                    if (!sector.TryFindPath(from, spot, way, out length, BiomeRaidSector.UnlockedWayTags) || length > maxLength)
+                        continue;
+                    goal = way[way.Count - 1];
+                    return PatrolRoute.ThereAndBack(way.ConvertAll(point => new KeyValuePair<float, float>(point.x, point.z)));
+                }
+            }
+
+            return null;
+        }
+
+        private void TickTerritorialWarnings(float deltaTime)
+        {
+            _territorialPollTimer += deltaTime;
+            if (_territorialPollTimer < TerritorialPollIntervalSeconds)
+                return;
+            float elapsed = _territorialPollTimer;
+            _territorialPollTimer = 0f;
+
+            if (!RaidWorldUtil.IsPlayerAlive() || !RaidWorldUtil.TryGetPlayerPosition(out var playerPos))
                 return;
 
-            foreach (Character character in _awaitingCulling)
-                RegisterForCulling(character);
-            _awaitingCulling.Clear();
+            for (int i = 0; i < FactionStandingPolicy.All.Count; i++)
+                TickFactionTerritory(FactionStandingPolicy.All[i], playerPos, elapsed);
+        }
+
+        private void TickFactionTerritory(FactionDescriptor faction, Vector3 playerPos, float elapsed)
+        {
+            string factionId = faction.FactionId;
+            if (GetLiveStance(factionId) != FactionStance.Neutral)
+            {
+                ClearTerritorialWarning(factionId);
+                return;
+            }
+
+            float closestDistance = float.PositiveInfinity;
+            float closestIntrusion = float.PositiveInfinity;
+            Vector3 closestGuardPos = Vector3.zero;
+            foreach (Character ch in _trackedFactionCharacters)
+            {
+                if (ch == null || !ch.alive || ch.dying || !ch.gameObject.activeInHierarchy)
+                    continue;
+                RaidEncounterIdentity id = ch.GetComponent<RaidEncounterIdentity>();
+                if (id == null || !IsTerritorial(id.Origin) || !string.Equals(id.FactionId, factionId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                Vector3 guardPos = ch.transform.position;
+                float dist = RaidWorldUtil.FlatDistance(playerPos, guardPos);
+                closestDistance = Mathf.Min(closestDistance, dist);
+                if (dist > TerritorialWarnRadius || dist >= closestIntrusion)
+                    continue;
+                if (dist <= TerritorialInnerRadius || !Physics.Linecast(playerPos, guardPos, WallLayerMask))
+                {
+                    closestIntrusion = dist;
+                    closestGuardPos = guardPos;
+                }
+            }
+
+            if (closestIntrusion <= TerritorialWarnRadius)
+            {
+                _territorialToastCooldowns.TryGetValue(factionId, out var nextToastAt);
+                if (_warnedFactions.Add(factionId) && Time.time >= nextToastAt)
+                {
+                    _territorialToastCooldowns[factionId] = Time.time + TerritorialToastCooldown;
+                    PluginServices.Coordinator?.NotifyContractToast(faction.DisplayName + " TURF \u2014 BACK OFF");
+                }
+
+                _territorialTimers.TryGetValue(factionId, out var intruded);
+                intruded += elapsed;
+                _territorialTimers[factionId] = intruded;
+                // Provoking also clears the warning.
+                if (intruded >= TerritorialGraceSeconds)
+                    ProvokeFaction(factionId, "TRESPASSED", closestGuardPos, 900f);
+            }
+            else if (closestDistance > TerritorialLeaveRadius)
+            {
+                ClearTerritorialWarning(factionId);
+                _territorialToastCooldowns.Remove(factionId);
+            }
+        }
+
+        /// <summary>Groups that hold a place. Patrols on the open road have no turf to defend.</summary>
+        private static bool IsTerritorial(EncounterOrigin origin)
+        {
+            return origin == EncounterOrigin.PoiDefender || origin == EncounterOrigin.FieldCacheGuard || origin == EncounterOrigin.TransmissionGuard;
+        }
+
+        private void ClearTerritorialWarning(string factionId)
+        {
+            _territorialTimers.Remove(factionId);
+            _warnedFactions.Remove(factionId);
+        }
+
+        private void ResetTerritorialState()
+        {
+            _territorialTimers.Clear();
+            _territorialToastCooldowns.Clear();
+            _warnedFactions.Clear();
+            _territorialPollTimer = 0f;
+        }
+
+        internal void DescribePatrols(System.Text.StringBuilder text)
+        {
+            _patrols.Describe(text);
+            _camp?.Describe(text);
         }
 
         public void Cleanup()
         {
+            _patrols.Cleanup();
+            _wounded.Cleanup();
+            CleanupOutsiders();
+            RaidPeople.End();
+            _nightCalled = false;
+            _walkingGroups.Clear();
+            _camp?.Remove();
+            _camp = null;
+            _freePacks.Clear();
+            _mutantPatrols.Clear();
+            _sites = new List<GroupSite>();
+            _clashingSites.Clear();
+            _lastGroup = new List<Character>();
             CharacterSpawner spawner = Singleton<CharacterSpawner>.Instance;
             foreach (Character character in _owned)
             {
@@ -265,6 +547,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _initialFactionStanding.Clear();
             _provokedFactions.Clear();
             _visitingRivals.Clear();
+            ResetTerritorialState();
             _homeFactionId = string.Empty;
             _countedSpawns.Clear();
             _drops?.Cleanup();
@@ -291,6 +574,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             if (identity == null || _raid == null || identity.SessionGenerationId != _sessionId || !_countedSpawns.Add(identity.SpawnId))
                 return;
+            RaidPeople.MarkDead(identity);
 
             if (identity.IsHvt)
             {
@@ -303,13 +587,15 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
 
             CountPlayerKill(identity.CategoryTag);
+            if (!string.IsNullOrEmpty(identity.BossId))
+                CapturedFacts.BossesDefeated.Add(identity.BossId);
             if (identity.IsHvt)
             {
                 CapturedFacts.HvtDefeated = true;
                 CapturedFacts.HvtName = identity.HvtName;
             }
 
-            if (!string.IsNullOrEmpty(identity.FactionId))
+            if (!string.IsNullOrEmpty(identity.FactionId) && !IsPrivateFight(identity))
             {
                 var descriptor = FactionStandingPolicy.Find(identity.FactionId);
                 if (descriptor != null)
@@ -319,10 +605,13 @@ namespace DarkwoodExtraction.Plugin.Raid
 
                     bool wasHostile = IsFactionHostile(descriptor.FactionId);
                     ProvokeFaction(descriptor.FactionId, "MEMBER KILLED", null, 0f, false);
-                    var merchantName = PluginServices.Catalog?.FindMerchant(descriptor.MerchantId)?.DisplayName ?? descriptor.ShortName;
+                    var rival = FactionStandingPolicy.Find(FactionStandingPolicy.RivalOf(descriptor.FactionId));
+                    bool killedRival = rival != null
+                        && CapturedFacts.FactionKills.TryGetValue(rival.FactionId, out var rk) && rk > 0;
+                    string bountyHint = rival != null && !killedRival ? "  \u2022  " + rival.ShortName + " BOUNTY ON EXTRACT" : string.Empty;
                     string toast = wasHostile
-                        ? merchantName.ToUpperInvariant() + " STANDING -1 (" + descriptor.ShortName + " KILLED)"
-                        : descriptor.DisplayName + " HOSTILE \u2022 " + merchantName.ToUpperInvariant() + " STANDING -1";
+                        ? descriptor.ShortName + " -1" + bountyHint
+                        : descriptor.DisplayName + " HOSTILE (-1)" + bountyHint;
                     PluginServices.Coordinator?.NotifyContractToast(toast);
                 }
             }
@@ -344,6 +633,14 @@ namespace DarkwoodExtraction.Plugin.Raid
             return _provokedFactions.Contains(descriptor.FactionId)
                 ? FactionStance.Hostile
                 : FactionStandingPolicy.GetStance(GetInitialStanding(descriptor.FactionId));
+        }
+
+        /// <summary>True while a neutral faction is warning the player off its turf.</summary>
+        public bool IsFactionWarningPlayer(string factionId)
+        {
+            var descriptor = FactionStandingPolicy.Find(factionId);
+            return descriptor != null && _warnedFactions.Contains(descriptor.FactionId)
+                && GetLiveStance(descriptor.FactionId) == FactionStance.Neutral;
         }
 
         public void RegisterFactionCharacter(Character character)
@@ -368,6 +665,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (descriptor == null)
                 return;
             bool newlyProvoked = _provokedFactions.Add(descriptor.FactionId);
+            ClearTerritorialWarning(descriptor.FactionId);
             bool wasPeaceful = GetInitialStanding(descriptor.FactionId) >= 0;
             Transform playerTransform = Player.Instance != null ? Player.Instance.transform : null;
             for (int i = _trackedFactionCharacters.Count - 1; i >= 0; i--)
@@ -380,6 +678,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 }
                 RaidEncounterIdentity id = ch.GetComponent<RaidEncounterIdentity>();
                 if (id == null || !string.Equals(id.FactionId, descriptor.FactionId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (id.IsFriend)
                     continue;
                 bool shouldAlert = alertOrigin.HasValue && ch.gameObject.activeInHierarchy
                     && RaidWorldUtil.FlatDistance(ch.transform.position, alertOrigin.Value) <= alertRadius;
@@ -394,13 +694,16 @@ namespace DarkwoodExtraction.Plugin.Raid
             _initialFactionStanding.Clear();
             _provokedFactions.Clear();
             _visitingRivals.Clear();
+            ResetTerritorialState();
             _homeFactionId = FactionStandingPolicy.HomeFactionForSector(raid.SectorId, PluginServices.Catalog);
 
             CampaignProfile profile = PluginServices.Coordinator?.CurrentProfile;
             for (int i = 0; i < FactionStandingPolicy.All.Count; i++)
             {
                 string id = FactionStandingPolicy.All[i].FactionId;
-                _initialFactionStanding[id] = FactionStandingPolicy.GetStanding(profile, id);
+                _initialFactionStanding[id] = profile?.FactionStanding != null && profile.FactionStanding.Count > 0
+                    ? FactionStandingPolicy.GetStanding(profile, id)
+                    : FactionStandingPolicy.DefaultStandingFor(id);
             }
 
             if (raid.RivalFactionIds != null)
@@ -568,19 +871,102 @@ namespace DarkwoodExtraction.Plugin.Raid
             RaidEncounterIdentity identity = boss.GetComponent<RaidEncounterIdentity>();
             identity.IsHvt = true;
             identity.HvtName = config.BossName ?? string.Empty;
+            identity.BossId = config.BossId ?? string.Empty;
+            if (!string.IsNullOrEmpty(config.AllyFactionId))
+                FactionCombatAdapter.ConfigureFactionAlly(boss, config.AllyFactionId);
 
             bool isHuman = RaidEncounterIdentity.IsHumanPrefab(config.BossPrefab);
             sites.Add(new GroupSite { Center = post, IsHuman = isHuman, SideId = isHuman ? "army" : "mutant" });
             PublishIntel(config, area, areaPosition, spawn);
             HvtPlaced = true;
 
-            boss.gameObject.AddComponent<HvtBehaviorController>().Initialize(boss, _raid.SectorId);
-            if (IsSector(SilentForestSector))
+            boss.gameObject.AddComponent<HvtBehaviorController>().Initialize(boss, config.Fight, this, _diagnostics);
+            if (config.Campfire)
                 PlaceHvtCamp(post);
 
             int guards = SpawnHvtGuards(config, post, isHuman);
             _diagnostics?.RecordCheck("encounters", "hvt_placed", true,
-                config.BossName + " at " + placement + ", guards " + guards + "/" + config.GuardCount);
+                config.BossName + " [" + config.Fight.Label + "] at " + placement + ", guards " + guards + "/" + config.GuardCount);
+        }
+
+        /// <summary>Turns a creature the game itself put into the sector into a boss: a name, loot, credit and a rolled fight.</summary>
+        private void AdoptResidentBoss()
+        {
+            HvtBossConfig config = _raid.ResidentBoss;
+            if (config == null || !config.Enabled || string.IsNullOrEmpty(config.NativeCharacter))
+                return;
+            Character boss = null;
+            foreach (Character candidate in Resources.FindObjectsOfTypeAll<Character>())
+            {
+                Vector3 position = candidate.transform.position;
+                if (candidate.gameObject.scene.IsValid() && candidate.alive && !candidate.dying
+                    && candidate.name.StartsWith(config.NativeCharacter, StringComparison.OrdinalIgnoreCase)
+                    && _sector.IsPointInSector(position.x, position.z, 0f))
+                {
+                    boss = candidate;
+                    break;
+                }
+            }
+
+            if (boss == null)
+            {
+                _diagnostics?.LogInfo("Encounters: " + config.BossName + " does not live in this sector.");
+                return;
+            }
+
+            FactionCombatAdapter.AttackOnlyPlayer(boss);
+            ArmedScavConfigurator.ApplyStatMultipliers(boss, config.HealthMultiplier, config.DamageMultiplier);
+            RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
+                boss, _sessionId, "resident", "resident/" + config.BossId, EncounterOrigin.HvtBoss, EncounterLootPolicy.AllowSalvageAndCorpse,
+                RaidEncounterIdentity.MutantCategory, config.DropTierId);
+            identity.BossId = config.BossId ?? string.Empty;
+            identity.HvtName = config.BossName ?? string.Empty;
+            boss.gameObject.AddComponent<HvtBehaviorController>().Initialize(boss, config.Fight, this, _diagnostics);
+            _diagnostics?.RecordCheck("encounters", "resident_boss", true, config.BossName + " [" + config.Fight.Label + "]");
+        }
+
+        /// <summary>Brings the helpers of a fight in from out of reach, already after the player.</summary>
+        internal int SummonAllies(HvtFightConfig fight)
+        {
+            Vector3 player;
+            if (_raid == null || fight.SummonPrefabs == null || fight.SummonPrefabs.Count == 0
+                || !RaidWorldUtil.IsPlayerAlive() || !RaidWorldUtil.TryGetPlayerPosition(out player))
+                return 0;
+
+            int spawned = 0;
+            for (int i = 0; i < fight.SummonCount; i++)
+            {
+                Vector3 position;
+                if (!TryFindSummonSpot(player, out position))
+                    continue;
+                string prefab = fight.SummonPrefabs[i % fight.SummonPrefabs.Count];
+                bool isHuman = RaidEncounterIdentity.IsHumanPrefab(prefab);
+                Character ally = Spawn(position, prefab, "summon", EncounterOrigin.HvtGuard, isHuman ? "scav_drop" : "mutant_drop", isHuman, false, null);
+                if (ally == null)
+                    continue;
+                ally.afraidOfGunshots = false;
+                // Pigs only stroll by nature.
+                ally.chaseSpeed = Mathf.Max(ally.chaseSpeed, MinSummonChaseSpeed);
+                ally.attackPlayer();
+                spawned++;
+            }
+
+            return spawned;
+        }
+
+        private bool TryFindSummonSpot(Vector3 player, out Vector3 spot)
+        {
+            for (int attempt = 0; attempt < 40; attempt++)
+            {
+                float angle = RaidWorldUtil.Range(_rng, 0f, Mathf.PI * 2f);
+                float radius = RaidWorldUtil.Range(_rng, 320f, 650f);
+                spot = player + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                if (IsUsable(spot, player) && IsClearOfMembers(spot))
+                    return true;
+            }
+
+            spot = Vector3.zero;
+            return false;
         }
 
         private bool IsSector(string sectorId)
@@ -651,9 +1037,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Character guard = Spawn(position, prefab, "hvt", EncounterOrigin.HvtGuard, dropTier, bossIsHuman, false, null);
                 if (guard == null)
                     continue;
-                // The Packmaster's dogs would otherwise run from the first shot.
-                if (IsSector(DryMeadowSector))
-                    guard.afraidOfGunshots = false;
+                // Dogs would otherwise run from the first shot.
+                guard.afraidOfGunshots = false;
+                if (!string.IsNullOrEmpty(config.AllyFactionId))
+                    FactionCombatAdapter.ConfigureFactionAlly(guard, config.AllyFactionId);
                 spawned++;
             }
 
@@ -697,7 +1084,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             int octant = Mathf.RoundToInt(RaidWorldUtil.Bearing(spawn, areaPosition) / 45f) % 8;
             HvtIntel.Active = true;
             HvtIntel.Defeated = false;
-            HvtIntel.BossName = config.BossName ?? string.Empty;
+            HvtIntel.BossName = (config.BossName ?? string.Empty) + (string.IsNullOrEmpty(config.Fight.Label) ? string.Empty : " [" + config.Fight.Label + "]");
             HvtIntel.ApproximateArea = area;
             HvtIntel.ApproximateBearingDegrees = octant * 45f;
             HvtIntel.CardinalHint = CompassNames[octant];
@@ -778,6 +1165,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 if (spawned == 0)
                     continue;
 
+                if (!isHuman)
+                    _freePacks.Add(_lastGroup);
                 sites.Add(new GroupSite { Center = post, IsHuman = isHuman, SideId = isHuman ? (string.IsNullOrEmpty(factionId) ? "army" : factionId) : "mutant" });
                 groups++;
                 defenders += spawned;
@@ -820,7 +1209,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             // The boss's surroundings are kept free, but it never serves as the rival of a clash.
             List<GroupSite> patrolSites = new List<GroupSite>();
-            HashSet<GroupSite> clashingSites = new HashSet<GroupSite>();
+            HashSet<GroupSite> clashingSites = _clashingSites;
             int clashesPlanned = 0;
             int maxClashes = Math.Max(1, _raid.MaxPlannedClashes);
             int groups = 0;
@@ -847,6 +1236,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 GroupSite site = new GroupSite { Center = center, IsHuman = isHuman, SideId = sideId };
                 sites.Add(site);
                 patrolSites.Add(site);
+                if (isHuman)
+                    AddWalkingGroup(site, factionId);
+                else
+                    _mutantPatrols[site] = _lastGroup;
                 groups++;
                 if (clashes)
                 {
@@ -874,13 +1267,502 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             }
 
-            // Only Redneck02 can shoot; an armed group goes through the list in order, so it always leads.
+            // Only the gunman can shoot; an armed group goes through the list in order, so it always leads.
             string archetype = IsSector(DryMeadowSector) ? ArmedScavConfigurator.PistolArchetype : ArmedScavConfigurator.ShotgunArchetype;
-            int spawned = SpawnGroup(center, new List<string> { "Redneck02", "Redneck" }, ConvoySize, ConvoySize, ConvoyGroupId,
+            int spawned = SpawnGroup(center, new List<string> { ArmedScavConfigurator.GunmanPrefab, "Villager3_plank" }, ConvoySize, ConvoySize, ConvoyGroupId,
                 EncounterOrigin.DaytimePatrol, "scav_drop", true, true, archetype, _homeFactionId);
             if (spawned > 0)
-                sites.Add(new GroupSite { Center = center, IsHuman = true, SideId = string.IsNullOrEmpty(_homeFactionId) ? "army" : _homeFactionId });
+            {
+                GroupSite site = new GroupSite { Center = center, IsHuman = true, SideId = string.IsNullOrEmpty(_homeFactionId) ? "army" : _homeFactionId };
+                sites.Add(site);
+                AddWalkingGroup(site, _homeFactionId);
+                _walkingGroups[_walkingGroups.Count - 1].IsConvoy = true;
+            }
+
             _diagnostics?.RecordCheck("encounters", "convoy_placed", spawned > 0, spawned + "/" + ConvoySize + " scavs, " + archetype);
+        }
+
+        private void AddWalkingGroup(GroupSite site, string factionId)
+        {
+            FactionDescriptor faction = FactionStandingPolicy.Find(factionId);
+            _walkingGroups.Add(new WalkingGroup { Site = site, Members = _lastGroup, Label = faction != null ? faction.ShortName : "OUTLAWS" });
+        }
+
+        /// <summary>After all spawning, so that routes never shift where anyone stands.</summary>
+        private void PlanRoutes(Vector3 spawn)
+        {
+            BiomeRaidSector sector = _sector as BiomeRaidSector;
+            if (sector == null || _walkingGroups.Count == 0)
+                return;
+
+            System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+            List<Vector3> landmarks = new List<Vector3>();
+            foreach (string name in _sector.GetAllLandmarkNames())
+            {
+                float x, y, z;
+                if (_sector.TryGetLandmarkPosition(name, out x, out y, out z))
+                    landmarks.Add(new Vector3(x, 0f, z));
+            }
+
+            List<string> lengths = new List<string>();
+            // Small sectors pair every patrol with an enemy. At least half of them walk all the same.
+            int mayWait = _walkingGroups.Count / 2;
+            int walking = 0;
+            int onFoot = 0;
+            int scavenging = 0;
+            int claimed = 0;
+            List<Inventory> containers = (PluginServices.LootService as LootService)?.GetSearchableContainers() ?? new List<Inventory>();
+            int searchable = containers.Count;
+            _freeContainers = containers;
+            int share = Mathf.FloorToInt(searchable * ScavengeShare);
+            foreach (WalkingGroup group in _walkingGroups)
+            {
+                bool waits = mayWait > 0 && _clashingSites.Contains(group.Site);
+                // Every other group scavenges, starting with the first one that sets out at once.
+                List<PatrolWalker.SearchTarget> targets = null;
+                PatrolRoute route = null;
+                if (!waits && !group.IsConvoy && onFoot++ % 2 == 0)
+                {
+                    targets = new List<PatrolWalker.SearchTarget>();
+                    route = PlanScavengeRoute(sector, group.Site.Center, spawn, containers, share - claimed, targets);
+                    if (route != null)
+                    {
+                        scavenging++;
+                        claimed += targets.Count;
+                    }
+                }
+
+                if (route == null)
+                {
+                    targets = null;
+                    route = PlanRoute(sector, group.Site.Center, spawn, new List<Vector3>(landmarks));
+                }
+
+                if (route == null)
+                    continue;
+                if (waits)
+                    mayWait--;
+                else
+                    walking++;
+                _patrols.Add(group.Label, group.Members, route, waits, new System.Random(_rng.Next()), targets);
+                lengths.Add(Mathf.RoundToInt(route.Length).ToString());
+            }
+
+            _diagnostics?.RecordCheck("encounters", "patrol_routes", walking > 0,
+                _patrols.Count + "/" + _walkingGroups.Count + " groups have routes, " + walking + " walk at once, lengths " + string.Join(", ", lengths.ToArray())
+                + ", planned in " + watch.ElapsedMilliseconds + " ms");
+            _diagnostics?.RecordCheck("encounters", "scavengers", scavenging > 0,
+                scavenging + " groups after " + claimed + "/" + searchable + " containers");
+        }
+
+        /// <summary>
+        /// One crew per raid, from the faction that guards the stash. Comes after the field stashes, so it has a random
+        /// stream of its own.
+        /// </summary>
+        internal void SpawnHaulers(long sessionGenerationId, Vector3 spawn, int worldSeed, FieldCacheService stashes)
+        {
+            BiomeRaidSector sector = _sector as BiomeRaidSector;
+            FieldCacheConfig config = _raid != null ? _raid.FieldCaches : null;
+            if (sessionGenerationId != _sessionId || sector == null || config == null || config.GuardPrefabs == null || config.GuardPrefabs.Count == 0
+                || stashes == null || stashes.CacheCount == 0 || PluginServices.Extracts == null || PluginServices.Extracts.Points == null)
+                return;
+
+            _rng = new System.Random(worldSeed ^ HaulerSeedSalt);
+            using (new UnityRandomScope(worldSeed ^ HaulerSeedSalt))
+            {
+                List<int> order = new List<int>();
+                for (int i = 0; i < stashes.CacheCount; i++)
+                    order.Add(i);
+                RaidWorldUtil.Shuffle(order, _rng);
+                foreach (int index in order)
+                {
+                    string stashId, factionId;
+                    Vector3 stash, start = Vector3.zero, exit = Vector3.zero;
+                    stashes.DescribeCache(index, out stashId, out stash, out factionId);
+                    PatrolRoute route = null;
+                    for (int i = 0; i < HaulStartTries && route == null; i++)
+                    {
+                        if (TryFindSpot(stash, 70f, 220f, spawn, RouteDistanceFromSpawn, null, 0f, 30, out start))
+                            route = PlanHaulRoute(sector, start, spawn, out exit);
+                    }
+
+                    if (route == null)
+                        continue;
+
+                    // The carrier has his hands free; the escort is armed like the men at the stash.
+                    if (SpawnGroup(start, new List<string> { ArmedScavConfigurator.GunmanPrefab }, 1, 1, HaulerGroupId, EncounterOrigin.DaytimePatrol,
+                        config.GuardDropTierId, true, false, string.Empty, factionId) == 0)
+                        continue;
+                    List<Character> crew = _lastGroup;
+                    Vector3 beside;
+                    if (TryFindMemberSpot(start, out beside) && SpawnGroup(beside, config.GuardPrefabs, 1, 1, HaulerGroupId, EncounterOrigin.DaytimePatrol,
+                        config.GuardDropTierId, true, config.GuardsRangedArmed, config.GuardsRangedArchetype, factionId) > 0)
+                        crew.AddRange(_lastGroup);
+                    int load = 0;
+                    FactionDescriptor faction = FactionStandingPolicy.Find(factionId);
+                    _patrols.Add(faction != null ? faction.ShortName : "OUTLAWS", crew, route, false, new System.Random(_rng.Next()), null,
+                        new PatrolWalker.HaulJob
+                        {
+                            Shift = new HaulShift(HaulerLoads, HaulWorkSeconds),
+                            Stash = stash,
+                            Exit = exit,
+                            IsStashRaided = () => stashes.IsRaided(stashId),
+                            PackLoad = () => PluginServices.LootService.RollRewardManifest(
+                                config.LootTierId, null, EncounterDropService.StableHash("haul/" + load++))
+                        });
+                    _diagnostics?.RecordCheck("encounters", "haulers", true,
+                        crew.Count + " men from " + stashId + ", round trip " + Mathf.RoundToInt(route.Length));
+                    return;
+                }
+            }
+
+            _diagnostics?.RecordCheck("encounters", "haulers", false, "no way from a stash to an exit");
+        }
+
+        /// <summary>
+        /// One camp per raid, and a party that sets out from it after mutants and comes back. After the haulers, with a
+        /// random stream of its own.
+        /// </summary>
+        internal void SpawnCamp(long sessionGenerationId, Vector3 spawn, int worldSeed, FieldCacheService stashes)
+        {
+            BiomeRaidSector sector = _sector as BiomeRaidSector;
+            FieldCacheConfig config = _raid != null ? _raid.FieldCaches : null;
+            if (sessionGenerationId != _sessionId || sector == null || config == null || config.GuardPrefabs == null || config.GuardPrefabs.Count == 0)
+                return;
+
+            _rng = new System.Random(worldSeed ^ CampSeedSalt);
+            using (new UnityRandomScope(worldSeed ^ CampSeedSalt))
+            {
+                List<GroupSite> sites = new List<GroupSite>(_sites);
+                for (int i = 0; stashes != null && i < stashes.CacheCount; i++)
+                {
+                    string id, guards;
+                    Vector3 stash;
+                    stashes.DescribeCache(i, out id, out stash, out guards);
+                    sites.Add(new GroupSite { Center = stash, IsHuman = true });
+                }
+
+                System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+                Vector3 fire;
+                if (!TryFindCampSite(spawn, sites, out fire))
+                {
+                    _diagnostics?.RecordCheck("encounters", "camp", false, "no open ground");
+                    return;
+                }
+
+                FactionDescriptor faction = FactionStandingPolicy.Find(_homeFactionId);
+                string label = faction != null ? faction.ShortName : "OUTLAWS";
+                List<Vector3> watchSpots = new List<Vector3>();
+                Vector3 watch;
+                for (int i = 0; i < 4; i++)
+                {
+                    if (TryFindSpot(fire, 380f, 560f, spawn, RouteDistanceFromSpawn, null, 0f, 10, out watch))
+                        watchSpots.Add(watch);
+                }
+
+                _camp = new RaidCamp(label, fire, watchSpots, new System.Random(_rng.Next()));
+                _camp.Build(_diagnostics);
+                for (int seat = 0; seat < RaidCamp.ResidentSeats; seat++)
+                {
+                    if (SpawnGroup(_camp.SeatPosition(seat), config.GuardPrefabs, 1, 1, CampGroupId, EncounterOrigin.PoiDefender,
+                        config.GuardDropTierId, true, config.GuardsRangedArmed && seat == 0, config.GuardsRangedArchetype, _homeFactionId) > 0)
+                        _camp.AddResident(_lastGroup[0]);
+                }
+
+                _diagnostics?.RecordCheck("encounters", "camp", true, label + " at " + fire + ", " + watchSpots.Count + " lookouts, " + clock.ElapsedMilliseconds + " ms");
+                SpawnHunters(sector, config, spawn, label);
+            }
+        }
+
+        private void SpawnHunters(BiomeRaidSector sector, FieldCacheConfig config, Vector3 spawn, string label)
+        {
+            foreach (KeyValuePair<GroupSite, List<Character>> patrol in _mutantPatrols)
+            {
+                if (!_clashingSites.Contains(patrol.Key))
+                    _freePacks.Add(patrol.Value);
+            }
+
+            PatrolWalker.HuntJob hunt = new PatrolWalker.HuntJob
+            {
+                Camp = _camp,
+                FindPouch = spawnId => (_drops as EncounterDropService)?.FindPouch(spawnId)
+            };
+            PatrolRoute route = PlanHuntRoute(sector, _camp.SeatPosition(RaidCamp.ResidentSeats), spawn, hunt.Prey);
+            if (route == null)
+            {
+                _diagnostics?.RecordCheck("encounters", "hunters", false, "none of " + _freePacks.Count + " packs within reach");
+                return;
+            }
+
+            List<Character> party = new List<Character>();
+            for (int i = 0; i < HunterCrewSize; i++)
+            {
+                if (SpawnGroup(_camp.SeatPosition(RaidCamp.ResidentSeats + i), config.GuardPrefabs, 1, 1, HunterGroupId, EncounterOrigin.DaytimePatrol,
+                    config.GuardDropTierId, true, config.GuardsRangedArmed && i == 0, config.GuardsRangedArchetype, _homeFactionId) > 0)
+                    party.AddRange(_lastGroup);
+            }
+
+            foreach (Character hunter in party)
+                hunter.GetComponent<RaidEncounterIdentity>().MutantDamageTaken = HunterDamageShare;
+            _patrols.Add(label, party, route, false, new System.Random(_rng.Next()), null, null, hunt);
+            _diagnostics?.RecordCheck("encounters", "hunters", party.Count > 0,
+                party.Count + " men after " + hunt.Prey.Count + " mutants, round trip " + Mathf.RoundToInt(route.Length));
+        }
+
+        /// <summary>From pack to pack, the nearest first, and back to the camp. One pack is always left alone.</summary>
+        private PatrolRoute PlanHuntRoute(BiomeRaidSector sector, Vector3 start, Vector3 spawn, List<PatrolWalker.Prey> prey)
+        {
+            List<List<Character>> packs = _freePacks.FindAll(pack => pack.Exists(one => one != null && one.alive));
+            int limit = Math.Min(MaxHunts, Math.Max(1, packs.Count - 1));
+            List<Vector3> way = new List<Vector3> { start };
+            List<int> stops = new List<int> { 0 };
+            Vector3 at = start;
+            while (packs.Count > 0 && stops.Count <= limit)
+            {
+                Vector3 from = at;
+                packs.Sort((a, b) => RaidWorldUtil.FlatDistance(a[0].transform.position, from).CompareTo(RaidWorldUtil.FlatDistance(b[0].transform.position, from)));
+                List<Character> pack = packs[0];
+                packs.RemoveAt(0);
+                Vector3 stop = Vector3.zero;
+                bool found = false;
+                for (int i = 0; i < 4 && !found; i++)
+                {
+                    found = TryFindSpot(pack[0].transform.position, 250f, 500f, spawn, RouteDistanceFromSpawn, null, 0f, 12, out stop)
+                        && TryAddLeg(sector, way, from, stop, spawn, 0f, BiomeRaidSector.UnlockedWayTags, MaxHaulLeg);
+                }
+
+                if (!found)
+                    continue;
+                foreach (Character one in pack)
+                    prey.Add(new PatrolWalker.Prey { Character = one, Pack = stops.Count });
+                stops.Add(way.Count - 1);
+                at = stop;
+            }
+
+            return stops.Count < 2 ? null : CloseRoute(sector, way, stops, at, start, spawn, BiomeRaidSector.UnlockedWayTags);
+        }
+
+        /// <summary>Level ground outdoors, wide enough for the tents.</summary>
+        private bool TryFindCampSite(Vector3 spawn, List<GroupSite> sites, out Vector3 fire)
+        {
+            List<Vector3> obstacles = FindObstacles();
+            fire = Vector3.zero;
+            int fewest = int.MaxValue;
+            for (int i = 0; i < CampTries && fewest > 0; i++)
+            {
+                Vector3 candidate;
+                if (!TryFindPatrolSpot(spawn, sites, out candidate) || !IsClearOfHvt(candidate, MinGroupSeparation)
+                    || !IsClearOfExtracts(candidate, MinPoiDistanceFromExtracts)
+                    || obstacles.Exists(one => RaidWorldUtil.FlatDistance(one, candidate) < CampCoreRadius) || !IsOpenGround(candidate))
+                    continue;
+                int count = obstacles.FindAll(one => RaidWorldUtil.FlatDistance(one, candidate) < CampClearRadius).Count;
+                if (count >= fewest)
+                    continue;
+                fewest = count;
+                fire = candidate;
+            }
+
+            return fewest < int.MaxValue;
+        }
+
+        /// <summary>Trees and the like. Darkwood switches off whatever is far from the player, so physics cannot see them.</summary>
+        private static List<Vector3> FindObstacles()
+        {
+            List<Vector3> obstacles = new List<Vector3>();
+            foreach (Collider collider in Resources.FindObjectsOfTypeAll<Collider>())
+            {
+                if (!collider.isTrigger && collider.gameObject.scene.IsValid() && collider.GetComponent<global::Ground>() == null
+                    && collider.GetComponentInParent<Character>() == null && collider.GetComponentInParent<Player>() == null)
+                    obstacles.Add(collider.transform.position);
+            }
+
+            return obstacles;
+        }
+
+        private static bool IsOpenGround(Vector3 center)
+        {
+            foreach (float radius in new[] { 0f, 110f, 210f, RaidCamp.Radius })
+            {
+                for (int i = 0; i < (radius > 0f ? 12 : 1); i++)
+                {
+                    float angle = i * Mathf.PI / 6f;
+                    Vector3 point = center + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                    if (!Core.isPointWalkable(point) || BiomeRaidSector.IsWater(point) || !Core.canSpawnHere(point) || IsIndoors(point))
+                        return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool IsIndoors(Vector3 point)
+        {
+            foreach (RaycastHit hit in Physics.RaycastAll(new Vector3(point.x, 1000f, point.z), Vector3.down, 2000f))
+            {
+                global::Ground ground = hit.collider.GetComponent<global::Ground>();
+                if (ground != null && ground.isInside)
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>To the nearest exit that is a proper walk away, and back.</summary>
+        private PatrolRoute PlanHaulRoute(BiomeRaidSector sector, Vector3 start, Vector3 spawn, out Vector3 exit)
+        {
+            List<Vector3> exits = new List<Vector3>();
+            foreach (ExtractionPointInfo point in PluginServices.Extracts.Points)
+                exits.Add(new Vector3(point.WorldX, 0f, point.WorldZ));
+            exits.RemoveAll(point => RaidWorldUtil.FlatDistance(point, start) < MinHaulDistance);
+            exits.Sort((a, b) => RaidWorldUtil.FlatDistance(a, start).CompareTo(RaidWorldUtil.FlatDistance(b, start)));
+            foreach (Vector3 candidate in exits)
+            {
+                List<Vector3> way = new List<Vector3> { start };
+                Vector3 stop;
+                if (!TryFindSpot(candidate, 100f, 350f, spawn, RouteDistanceFromSpawn, null, 0f, 30, out stop)
+                    || !TryAddLeg(sector, way, start, stop, spawn, 0f, BiomeRaidSector.UnlockedWayTags, MaxHaulLeg))
+                    continue;
+                exit = candidate;
+                return CloseRoute(sector, way, new List<int> { 0, way.Count - 1 }, stop, start, spawn, BiomeRaidSector.UnlockedWayTags);
+            }
+
+            exit = Vector3.zero;
+            return null;
+        }
+
+        /// <summary>From one cluster of containers to the next. Null when none is within reach.</summary>
+        private PatrolRoute PlanScavengeRoute(
+            BiomeRaidSector sector, Vector3 start, Vector3 spawn, List<Inventory> containers, int limit, List<PatrolWalker.SearchTarget> targets)
+        {
+            List<Vector3> way = new List<Vector3> { start };
+            List<int> stops = new List<int> { 0 };
+            Vector3 at = start;
+            int tries = ScavengeTries;
+            while (stops.Count <= ScavengeStops && tries-- > 0 && containers.Count > 0 && targets.Count < limit)
+            {
+                Vector3 from = at;
+                containers.Sort((a, b) => RaidWorldUtil.FlatDistance(a.transform.position, from).CompareTo(RaidWorldUtil.FlatDistance(b.transform.position, from)));
+                Inventory first = containers[_rng.Next(Math.Min(3, containers.Count))];
+                containers.Remove(first);
+                List<Vector3> spots = FindSearchSpots(first, spawn);
+                int reached = spots.FindIndex(spot => TryAddLeg(sector, way, from, spot, spawn, 0f, BiomeRaidSector.UnlockedWayTags));
+                if (reached < 0)
+                    continue;
+
+                at = spots[reached];
+                stops.Add(way.Count - 1);
+                targets.Add(new PatrolWalker.SearchTarget { Container = first, Spots = spots });
+                int here = 1;
+                for (int i = 0; i < containers.Count && here < ContainersPerStop && targets.Count < limit; i++)
+                {
+                    Inventory other = containers[i];
+                    if (RaidWorldUtil.FlatDistance(other.transform.position, at) > PatrolWalker.SearchRadius)
+                        continue;
+                    spots = FindSearchSpots(other, spawn);
+                    float length;
+                    Vector3 stop = at;
+                    if (!spots.Exists(spot => sector.TryFindPath(stop, spot, null, out length, BiomeRaidSector.UnlockedWayTags)
+                        && length <= PatrolWalker.SearchRadius * 2f))
+                        continue;
+                    containers.RemoveAt(i--);
+                    targets.Add(new PatrolWalker.SearchTarget { Container = other, Spots = spots });
+                    here++;
+                }
+            }
+
+            return targets.Count > 0 ? CloseRoute(sector, way, stops, at, start, spawn, BiomeRaidSector.UnlockedWayTags) : null;
+        }
+
+        /// <summary>Walkable places right next to a container, the closest first. Which of them are behind a wall shows only later.</summary>
+        private List<Vector3> FindSearchSpots(Inventory container, Vector3 spawn)
+        {
+            Vector3 center = container.transform.position;
+            if (RaidWorldUtil.FlatDistance(center, spawn) < RouteDistanceFromSpawn || !IsClearOfHvt(center, RouteDistanceFromHvt)
+                || !IsClearOfExtracts(center, MinPoiDistanceFromExtracts) || !_sector.IsPointInSector(center.x, center.z, 0f))
+                return new List<Vector3>();
+            return WalkableSpotsAround(center);
+        }
+
+        internal static List<Vector3> WalkableSpotsAround(Vector3 center)
+        {
+            List<Vector3> spots = new List<Vector3>();
+            float y = Core.getYpos(PosType.character, false);
+            foreach (float radius in SearchSpotRadii)
+            {
+                for (int i = 0; i < 8 && spots.Count < SpotsPerContainer; i++)
+                {
+                    float angle = i * Mathf.PI / 4f;
+                    Vector3 spot = new Vector3(center.x + Mathf.Cos(angle) * radius, y, center.z + Mathf.Sin(angle) * radius);
+                    if (Core.isPointWalkable(spot))
+                        spots.Add(spot);
+                }
+            }
+
+            return spots;
+        }
+
+        /// <summary>Null when not even one stop is within reach; the group then roams around its post as before.</summary>
+        private PatrolRoute PlanRoute(BiomeRaidSector sector, Vector3 start, Vector3 spawn, List<Vector3> landmarks)
+        {
+            List<Vector3> way = new List<Vector3> { start };
+            List<int> stops = new List<int> { 0 };
+            Vector3 at = start;
+            int tries = RouteTries;
+            while (stops.Count <= RouteStops && tries-- > 0 && landmarks.Count > 0)
+            {
+                // One of the nearest, so routes do not cross the whole map at every leg.
+                Vector3 from = at;
+                landmarks.Sort((a, b) => RaidWorldUtil.FlatDistance(a, from).CompareTo(RaidWorldUtil.FlatDistance(b, from)));
+                Vector3 landmark = landmarks[_rng.Next(Math.Min(3, landmarks.Count))];
+                landmarks.Remove(landmark);
+
+                Vector3 stop;
+                if (!TryFindSpot(landmark, 300f, 1000f, spawn, MinPatrolDistanceFromSpawn, null, 0f, 12, out stop, MinPoiDistanceFromExtracts)
+                    || !IsClearOfHvt(stop, MinPatrolDistanceFromSpawn)
+                    || !TryAddLeg(sector, way, at, stop, spawn, MinRouteLeg))
+                    continue;
+                stops.Add(way.Count - 1);
+                at = stop;
+            }
+
+            return stops.Count < 2 ? null : CloseRoute(sector, way, stops, at, start, spawn, BiomeRaidSector.AnyWayTags);
+        }
+
+        private PatrolRoute CloseRoute(BiomeRaidSector sector, List<Vector3> way, List<int> stops, Vector3 at, Vector3 start, Vector3 spawn, int tags)
+        {
+            if (!TryAddLeg(sector, way, at, start, spawn, 0f, tags))
+            {
+                // No separate way home: back the way they came, resting at the same places.
+                int turn = way.Count - 1;
+                for (int i = turn - 1; i > 0; i--)
+                {
+                    if (stops.Contains(i))
+                        stops.Add(way.Count);
+                    way.Add(way[i]);
+                }
+            }
+
+            List<KeyValuePair<float, float>> points = new List<KeyValuePair<float, float>>(way.Count);
+            foreach (Vector3 point in way)
+                points.Add(new KeyValuePair<float, float>(point.x, point.z));
+            return new PatrolRoute(points, stops);
+        }
+
+        private bool TryAddLeg(BiomeRaidSector sector, List<Vector3> way, Vector3 from, Vector3 to, Vector3 spawn, float minLength,
+            int tags = BiomeRaidSector.AnyWayTags, float maxLength = MaxRouteLeg)
+        {
+            List<Vector3> leg = new List<Vector3>();
+            float length;
+            if (!sector.TryFindPath(from, to, leg, out length, tags) || length < minLength || length > maxLength)
+                return false;
+            foreach (Vector3 point in leg)
+            {
+                if (RaidWorldUtil.FlatDistance(point, spawn) < RouteDistanceFromSpawn || !IsClearOfHvt(point, RouteDistanceFromHvt))
+                    return false;
+            }
+
+            way.AddRange(leg);
+            return true;
         }
 
         private int SpawnPatrolGroup(DaytimePatrolGroupConfig config, int groupIndex, Vector3 center, bool isHuman, string factionId)
@@ -896,6 +1778,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             int min = Math.Max(1, minCount);
             int count = _rng.Next(min, Math.Max(min, maxCount) + 1);
             int spawned = 0;
+            _lastGroup = new List<Character>();
             for (int i = 0; i < count; i++)
             {
                 // Armed groups go through the list in order: its first entry is the prefab that can shoot.
@@ -903,8 +1786,11 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Vector3 position = center;
                 if (i > 0 && !TryFindMemberSpot(center, out position))
                     continue;
-                if (Spawn(position, prefabs[pick], encounterId, origin, dropTierId, isHuman, rangedArmed, rangedArchetype, factionId) != null)
-                    spawned++;
+                Character character = Spawn(position, prefabs[pick], encounterId, origin, dropTierId, isHuman, rangedArmed, rangedArchetype, factionId);
+                if (character == null)
+                    continue;
+                _lastGroup.Add(character);
+                spawned++;
             }
 
             return spawned;
@@ -1035,6 +1921,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             return _sector.IsPointInCoreSector(position.x, position.z, SectorInset)
                 && RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z, SectorInset)
                 && Core.isPointWalkable(position)
+                && !BiomeRaidSector.IsWater(position)
                 && Core.canSpawnHere(position)
                 && Core.canWalkFromTo(position, reachableFrom);
         }
@@ -1071,6 +1958,10 @@ namespace DarkwoodExtraction.Plugin.Raid
             Vector3 position, string prefabName, string encounterId, EncounterOrigin origin, string dropTierId, bool groupIsHuman, bool rangedArmed,
             string rangedArchetype, string factionId = "")
         {
+            // Only the carrier needs his hands free.
+            Person person;
+            if (!RaidPeople.TryCast(factionId, ref prefabName, encounterId == HaulerGroupId && !rangedArmed && prefabName == ArmedScavConfigurator.GunmanPrefab, out person))
+                return null;
             Character character = SpawnStationed(Player.Instance.gameObject, position, prefabName, _diagnostics);
             if (character == null)
                 return null;
@@ -1090,9 +1981,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 ArmedScavConfigurator.TryArm(character, _diagnostics, rangedArchetype);
 
             string spawnId = "day/" + encounterId + "/" + _nextSpawnNumber++;
-            RaidEncounterIdentity.Attach(
+            RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
                 character, _sessionId, encounterId, spawnId, origin, EncounterLootPolicy.AllowSalvageAndCorpse,
                 RaidEncounterIdentity.CategoryForPrefab(prefabName), dropTierId, factionId);
+            RaidPeople.Enlist(character, identity, person);
             return character;
         }
 
@@ -1113,6 +2005,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 // Character.checkStuff removes "temporary" characters more than 3500 from the player,
                 // which is most of the sector.
                 character.temporarySpawned = false;
+                ReleaseStoryCharacter(character);
                 // The spawner copies the waypoints of the player's location; without any, a character roams its own post.
                 character.setWaypoints(new List<Waypoint>());
                 character.noWaypoints = true;
@@ -1124,6 +2017,29 @@ namespace DarkwoodExtraction.Plugin.Raid
                 diagnostics?.LogWarning("Encounters: spawning '" + prefabName + "' failed: " + ex.Message);
                 return null;
             }
+        }
+
+        /// <summary>
+        /// The Wolfman comes as a trader who stands still and keeps the peace. Without that part he is an ordinary
+        /// fighter, and his death is no story event.
+        /// </summary>
+        private static void ReleaseStoryCharacter(Character character)
+        {
+            NPC npc = character.GetComponent<NPC>();
+            if (npc == null)
+                return;
+            // At once: Character.init reads them in the next frame.
+            UnityEngine.Object.DestroyImmediate(npc);
+            character.npc = null;
+            foreach (EventTriggers triggers in character.GetComponentsInChildren<EventTriggers>(true))
+                UnityEngine.Object.DestroyImmediate(triggers);
+            foreach (GameEvents events in character.GetComponentsInChildren<GameEvents>(true))
+                UnityEngine.Object.DestroyImmediate(events);
+            character.aggressiveness = Aggressiveness.attackOnSight;
+            character.idleAniWhenNeutral = string.Empty;
+            character.ignoreMe = false;
+            character.dontMove = false;
+            character.usesCustomWaypoints = false;
         }
 
         /// <summary>
@@ -1140,110 +2056,20 @@ namespace DarkwoodExtraction.Plugin.Raid
                 grid.registerToNode(character.gameObject, WorldGrid.Cullable.Type.moveable);
                 CullableObject cullable = character.GetComponent<CullableObject>();
                 if (cullable != null && cullable.node != null && !cullable.node.entered)
+                {
                     character.gameObject.SetActive(false);
+                }
+                else if (cullable != null)
+                {
+                    // Its OnEnable came too early to learn that this one moves between the cells of the grid.
+                    cullable.enabled = false;
+                    cullable.enabled = true;
+                }
             }
             catch (Exception ex)
             {
                 _diagnostics?.LogWarning("Encounters: culling setup for " + character.name + " failed: " + ex.Message);
             }
-        }
-    }
-
-    /// <summary>What sets one sector's boss apart in a fight. Sleeps with the boss while the world grid hides him.</summary>
-    internal sealed class HvtBehaviorController : MonoBehaviour
-    {
-        private const float HowlIntervalSeconds = 15f;
-        private const float HowlRadius = 1200f;
-        private const float SwampCallIntervalSeconds = 15f;
-        private const float SwampCallRadius = 1200f;
-        private const float EnrageHealthFraction = 0.5f;
-        private const float EnragedChaseSpeed = 13f;
-        private const float EnragedLeapInterval = 3f;
-        private const string LeapAttackName = "skok";
-
-        private Character _boss;
-        private bool _callsPack;
-        private bool _enrages;
-        private bool _callsSwamp;
-        private float _nextHowlTime;
-        private float _nextSwampCallTime;
-
-        public void Initialize(Character boss, string sectorId)
-        {
-            _boss = boss;
-            _callsPack = string.Equals(sectorId, EncounterDirector.DryMeadowSector, StringComparison.OrdinalIgnoreCase);
-            _enrages = string.Equals(sectorId, EncounterDirector.OldWoodsSector, StringComparison.OrdinalIgnoreCase);
-            _callsSwamp = string.Equals(sectorId, EncounterDirector.SwampSectorId, StringComparison.OrdinalIgnoreCase);
-            enabled = _callsPack || _enrages || _callsSwamp;
-        }
-
-        private void Update()
-        {
-            if (_boss == null || !_boss.alive || _boss.dying)
-                return;
-            if (_callsPack && Time.time >= _nextHowlTime && IsHuntingPlayer())
-            {
-                _nextHowlTime = Time.time + HowlIntervalSeconds;
-                CallPack();
-            }
-
-            if (_callsSwamp && Time.time >= _nextSwampCallTime && IsHuntingPlayer())
-            {
-                _nextSwampCallTime = Time.time + SwampCallIntervalSeconds;
-                CallSwamp();
-            }
-
-            // Health is still 0 until Character.init has run.
-            if (_enrages && _boss.Health > 0f && _boss.Health <= _boss.maxHealth * EnrageHealthFraction)
-            {
-                _enrages = false;
-                Enrage();
-            }
-        }
-
-        private bool IsHuntingPlayer()
-        {
-            return _boss.target != null && _boss.target.GetComponent<Player>() != null;
-        }
-
-        private void CallPack()
-        {
-            RaidWorldUtil.PlayFirstValid(_boss.transform.position, 1f, "dog_howl");
-            AlertAllies(HowlRadius, true);
-        }
-
-        /// <summary>Draws the swamp's mutants to the player. Unlike the howl, it leaves sleeping ones asleep.</summary>
-        private void CallSwamp()
-        {
-            RaidWorldUtil.PlayFirstValid(_boss.transform.position, 1f, "swamper_aggressive", "swamper_prepare");
-            AlertAllies(SwampCallRadius, false);
-        }
-
-        private void AlertAllies(float radius, bool isAggressiveAction)
-        {
-            // Finds active characters only; the ones the world grid put to sleep are too far away anyway.
-            foreach (Character ally in FindObjectsOfType<Character>())
-            {
-                if (ally != _boss && ally.alive && !ally.dying && ally.faction == _boss.faction
-                    && RaidWorldUtil.FlatDistance(ally.transform.position, _boss.transform.position) <= radius)
-                    ally.beAlerted(_boss.target, isAggressiveAction);
-            }
-        }
-
-        private void Enrage()
-        {
-            RaidWorldUtil.PlayFirstValid(_boss.transform.position, 1f, "chomper_crackScream");
-            _boss.chaseSpeed = Mathf.Max(_boss.chaseSpeed, EnragedChaseSpeed);
-
-            // A copy with the same order, so no list shared with other chompers changes.
-            List<Character.Attack> attacks = ArmedScavConfigurator.CloneAttacks(_boss);
-            foreach (Character.Attack attack in attacks)
-            {
-                if (string.Equals(attack.name, LeapAttackName, StringComparison.OrdinalIgnoreCase))
-                    attack.attackInterval = Mathf.Min(attack.attackInterval, EnragedLeapInterval);
-            }
-
-            _boss.attacks = attacks;
         }
     }
 }

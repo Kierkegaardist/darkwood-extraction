@@ -215,7 +215,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             for (int i = 0; i < capacity; i++)
                 AddSlotRow(i, ItemAt(pouch, i), !busy);
 
-            _carryHeading.text = _raid ? "BACKPACK & HOTBAR" : "STASH, BACKPACK & HOTBAR";
+            _carryHeading.text = _raid ? "BACKPACK & HOTBAR" : "STORAGE, BACKPACK & HOTBAR";
             SovietUiStyle.Clear(_carried);
             var live = LiveItems();
             int count = 0;
@@ -316,7 +316,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var row = SovietUiStyle.CreateRow(_carried, RowHeight, SovietUiStyle.RowTint);
             SovietUiStyle.CreateItemSlot(row, reference.TypeId, 8f, 7f, 38f, true);
             AddText(row, Title(reference.TypeId, reference.Amount), 14, allowed ? SovietUiStyle.Bone : SovietUiStyle.Ash, 54f, 5f, 470f, 22f);
-            string detail = (reference.ContainerKind ?? string.Empty).ToUpperInvariant() + "  "
+            string detail = (PluginServices.InventoryBridge?.GetContainerDisplayLabel(reference.ContainerKind) ?? string.Empty) + "  "
                 + (allowed ? ItemText.Category(reference.TypeId) + ItemText.Condition(item) : reason);
             AddText(row, detail, 11, allowed ? SovietUiStyle.Ash : SovietUiStyle.BloodBright, 54f, 28f, allowed ? 470f : 600f, 18f);
             if (allowed)

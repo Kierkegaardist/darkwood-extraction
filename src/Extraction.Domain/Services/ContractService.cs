@@ -66,7 +66,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (definition.Kind == ContractObjectiveKind.DeliverItems)
             {
                 var needed = Math.Max(1, definition.TargetCount);
-                var owned = ProfileTransaction.CountOwnedIn(profile.HomeInventory?.Stash, definition.TargetItemTypeId, _catalog);
+                var owned = ProfileTransaction.CountOwnedInStorage(profile.HomeInventory, definition.TargetItemTypeId, _catalog);
                 reason = owned >= needed ? string.Empty
                     : $"{owned} of {needed} {DisplayName(definition.TargetItemTypeId)} in the stash. Issued recovery gear and nearly empty cans do not count.";
                 return owned >= needed;
@@ -88,13 +88,13 @@ namespace DarkwoodExtraction.Domain.Services
 
             var definition = _catalog.FindContract(entry.ContractId);
             if (definition.Kind == ContractObjectiveKind.DeliverItems
-                && !ProfileTransaction.TakeOwnedFrom(updated.HomeInventory.Stash, definition.TargetItemTypeId, Math.Max(1, definition.TargetCount), _catalog))
+                && !ProfileTransaction.TakeOwnedFromStorage(updated.HomeInventory, definition.TargetItemTypeId, Math.Max(1, definition.TargetCount), _catalog))
                 return ProfileTransaction.Fail(profile, "The items are no longer there.");
 
             updated.Credits = (int)Math.Min(int.MaxValue, (long)updated.Credits + Math.Max(0, definition.RewardCredits));
             updated.Standing += Math.Max(0, definition.RewardStanding);
-            if (definition.RewardStanding > 0 && FactionStandingPolicy.IsKnownFaction(definition.IssuerMerchantId))
-                FactionStandingPolicy.Adjust(updated, definition.IssuerMerchantId, definition.RewardStanding);
+            if (definition.RewardStanding > 0 && MerchantTrustPolicy.IsKnownMerchant(definition.IssuerMerchantId))
+                MerchantTrustPolicy.Adjust(updated, definition.IssuerMerchantId, definition.RewardStanding);
             if (definition.BonusItemAmount > 0 && !string.IsNullOrEmpty(definition.BonusItemTypeId))
             {
                 var bonus = new SerializedItem { TypeId = definition.BonusItemTypeId, Amount = definition.BonusItemAmount };

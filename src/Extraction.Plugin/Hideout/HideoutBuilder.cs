@@ -1,0 +1,544 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Presentation;
+using DarkwoodExtraction.Plugin.Runtime;
+using UnityEngine;
+
+namespace DarkwoodExtraction.Plugin.Hideout
+{
+    internal enum BuilderTool
+    {
+        Select,
+        Room,
+        Floor,
+        Wall,
+        SmallDoor,
+        Door,
+        Window,
+        Demolish,
+        /// <summary>A piece of furniture hangs on the pointer.</summary>
+        Place
+    }
+
+    /// <summary>
+    /// Build mode: the player steps out of the way, the camera is free, and rooms, walls, doors and furniture are drawn
+    /// straight into the hideout. Every stroke is priced and checked while it is drawn, and paid when it is let go.
+    /// </summary>
+    internal sealed class HideoutBuilder
+    {
+        private const float WallGrab = 15f;
+        private const float OpeningReach = 70f;
+        private const float ConfirmSeconds = 3f;
+
+        private readonly BuilderCamera _camera = new BuilderCamera();
+        private readonly BuilderOverlay _overlay = new BuilderOverlay();
+        private readonly HideoutBuildMode _furniture;
+
+        private bool _drawing;
+        private Vector2 _from;
+        private HideoutPlanTool _demolish;
+        private HideoutPlanEdit _shown;
+        private HideoutBuiltFurnitureRecord _hovered;
+        private string _confirmId;
+        private float _confirmUntil;
+        private int _startFrame;
+        private bool _flip;
+
+        internal HideoutBuilder(HideoutBuildMode furniture)
+        {
+            _furniture = furniture;
+        }
+
+        internal bool IsActive { get; private set; }
+        internal BuilderTool Tool { get; private set; }
+        internal int FloorStyle { get; private set; }
+        /// <summary>The type of furniture on the pointer, or an empty string.</summary>
+        internal string Placing { get; private set; } = string.Empty;
+        /// <summary>What the current stroke does and costs, or null.</summary>
+        internal HideoutPlanChange Change { get; private set; }
+        /// <summary>Size of the stroke or name of the thing under the pointer.</summary>
+        internal string Label { get; private set; } = string.Empty;
+        internal string Problem { get; private set; } = string.Empty;
+        internal string Hint { get; private set; } = string.Empty;
+        /// <summary>Goes up with everything that the bar has to show again.</summary>
+        internal int Revision { get; private set; }
+
+        internal void Enter()
+        {
+            if (IsActive)
+                return;
+            var player = Player.Instance;
+            if (player == null)
+                return;
+            IsActive = true;
+            InputGate.Placing = true;
+            _startFrame = Time.frameCount;
+            player.deselectObject(true);
+            player.halt();
+            // The bar covers the lower part of the picture.
+            var middle = PluginServices.StructureView.Bounds(0f).center;
+            _camera.Enter(new Vector3(middle.x, 0f, middle.y - 150f));
+            Pick(BuilderTool.Select);
+        }
+
+        internal void Exit()
+        {
+            if (!IsActive)
+                return;
+            IsActive = false;
+            StopStroke();
+            _furniture.Cancel();
+            Placing = string.Empty;
+            _overlay.Destroy();
+            _camera.Exit();
+            InputGate.EndPlacing();
+            HideoutController.Unstick();
+        }
+
+        // ---- choosing --------------------------------------------------------------------
+
+        internal void Pick(BuilderTool tool)
+        {
+            StopStroke();
+            _furniture.Cancel();
+            InputGate.Placing = true;
+            Placing = string.Empty;
+            Tool = tool;
+            _overlay.ShowGrid(tool != BuilderTool.Select && tool != BuilderTool.Place);
+            Revision++;
+        }
+
+        internal void PickFloor(int style)
+        {
+            FloorStyle = style;
+            if (Tool != BuilderTool.Room && Tool != BuilderTool.Floor)
+                Pick(BuilderTool.Floor);
+            Revision++;
+        }
+
+        internal void PickFurniture(string typeId)
+        {
+            var definition = PluginServices.Catalog?.Furniture?.Find(typeId);
+            if (definition == null)
+                return;
+            var refusal = PluginServices.Building.FindBuildRefusal(Profile, typeId);
+            if (refusal.Length > 0)
+            {
+                Problem = refusal.TrimEnd('.').ToUpperInvariant();
+                return;
+            }
+            Pick(BuilderTool.Place);
+            Placing = typeId;
+            _furniture.BeginBuild(definition);
+            Revision++;
+        }
+
+        internal void Undo()
+        {
+            StopStroke();
+            Coordinator?.RequestUndoStructure();
+            HideoutController.Unstick();
+            Revision++;
+        }
+
+        internal void RepairAll()
+        {
+            Coordinator?.RequestRepairBarricade(null);
+            Revision++;
+        }
+
+        private static RaidCoordinator Coordinator
+        {
+            get { return PluginServices.Coordinator as RaidCoordinator; }
+        }
+
+        private static CampaignProfile Profile
+        {
+            get { return PluginServices.Coordinator?.CurrentProfile; }
+        }
+
+        // ---- every frame -----------------------------------------------------------------
+
+        internal void Tick(bool overUi)
+        {
+            if (!IsActive)
+                return;
+            // Also after a placement, which hands the input back.
+            InputGate.Placing = true;
+            _camera.Tick(ReadPan(), overUi);
+            var fresh = Time.frameCount > _startFrame + 1;
+
+            if (fresh && (BuilderInput.GetKeyDown(KeyCode.Escape) || BuilderInput.GetMouseButtonDown(1) || UiInput.PadDown("B")))
+            {
+                StepBack();
+                return;
+            }
+            if (BuilderInput.GetKeyDown(KeyCode.Z) && (BuilderInput.GetKey(KeyCode.LeftControl) || BuilderInput.GetKey(KeyCode.RightControl)))
+            {
+                Undo();
+                return;
+            }
+
+            var at = HideoutBuildMode.Pointer();
+            var press = fresh && !overUi && (BuilderInput.GetMouseButtonDown(0) || UiInput.PadDown("A"));
+            switch (Tool)
+            {
+                case BuilderTool.Select:
+                    TickSelect(at, press, overUi);
+                    break;
+                case BuilderTool.Place:
+                    TickPlace(overUi);
+                    break;
+                case BuilderTool.SmallDoor:
+                case BuilderTool.Door:
+                case BuilderTool.Window:
+                    TickOpening(at, press, overUi);
+                    break;
+                default:
+                    TickStroke(at, press, overUi);
+                    break;
+            }
+        }
+
+        private void StepBack()
+        {
+            if (_drawing)
+                StopStroke();
+            else if (Tool != BuilderTool.Select)
+                Pick(BuilderTool.Select);
+            else
+                Exit();
+        }
+
+        private static Vector2 ReadPan()
+        {
+            if (BuilderInput.GetKey(KeyCode.LeftControl) || BuilderInput.GetKey(KeyCode.RightControl))
+                return Vector2.zero;
+            var pan = new Vector2((BuilderInput.GetKey(KeyCode.RightArrow) ? 1f : 0f) - (BuilderInput.GetKey(KeyCode.LeftArrow) ? 1f : 0f),
+                (BuilderInput.GetKey(KeyCode.UpArrow) ? 1f : 0f) - (BuilderInput.GetKey(KeyCode.DownArrow) ? 1f : 0f));
+            var input = InputScript.Instance != null ? InputScript.Instance.rewiredPlayer : null;
+            if (input != null)
+                pan += new Vector2(input.GetAxisRaw("Move Horizontal"), input.GetAxisRaw("Move Vertical"));
+            return Vector2.ClampMagnitude(pan, 1f);
+        }
+
+        // ---- select ----------------------------------------------------------------------
+
+        private void TickSelect(Vector2 at, bool press, bool overUi)
+        {
+            var found = overUi ? null : PluginServices.Furniture?.BuiltAt(at);
+            if (found?.FurnitureId != _hovered?.FurnitureId)
+            {
+                _hovered = found;
+                _confirmId = null;
+                if (found != null)
+                    _overlay.ShowMark(PluginServices.Furniture.AreaOf(found.FurnitureId), true);
+                else
+                    _overlay.ClearStroke();
+            }
+            Problem = string.Empty;
+            if (_hovered == null)
+            {
+                Label = string.Empty;
+                Hint = UiInput.ControllerMode ? "[A] MOVE FURNITURE   [B] EXIT" : "[LMB] MOVE FURNITURE   [WASD] CAMERA   [WHEEL] ZOOM   [CTRL+Z] UNDO   [RMB] EXIT";
+                return;
+            }
+
+            var config = PluginServices.Catalog.Furniture;
+            var definition = config.Find(_hovered.TypeId);
+            var max = HideoutBuildPolicy.MaxHealth(definition, Profile);
+            var damaged = HideoutBuildPolicy.IsBarricade(definition) && _hovered.Health < max;
+            Label = HideoutBuildPolicy.LabelOf(config, _hovered) + (HideoutBuildPolicy.IsBarricade(definition) ? "  " + _hovered.Health + "/" + max + " HP" : string.Empty);
+            var confirming = _confirmId == _hovered.FurnitureId && Time.unscaledTime < _confirmUntil;
+            Hint = "[LMB] MOVE   [X] " + (confirming ? "AGAIN TO SCRAP: +" + Amounts(HideoutBuildPolicy.Refund(config, _hovered, Profile)) : "SCRAP")
+                + (damaged ? "   [F] REPAIR: " + Amounts(PluginServices.Building.QuoteRepair(Profile, _hovered.FurnitureId)) : string.Empty);
+            if (press && definition != null)
+            {
+                var record = _hovered;
+                Pick(BuilderTool.Place);
+                _furniture.BeginMove(definition, record, HideoutBuildPolicy.LabelOf(config, record));
+            }
+            else if (BuilderInput.GetKeyDown(KeyCode.X) || BuilderInput.GetKeyDown(KeyCode.Delete))
+            {
+                if (!confirming)
+                {
+                    _confirmId = _hovered.FurnitureId;
+                    _confirmUntil = Time.unscaledTime + ConfirmSeconds;
+                    return;
+                }
+                Scrap(_hovered.FurnitureId);
+            }
+            else if (damaged && BuilderInput.GetKeyDown(KeyCode.F))
+            {
+                Coordinator?.RequestRepairBarricade(_hovered.FurnitureId);
+                Forget();
+            }
+        }
+
+        private void Scrap(string furnitureId)
+        {
+            Coordinator?.RequestScrapFurniture(furnitureId);
+            Forget();
+        }
+
+        /// <summary>The record under the pointer is a new one after every change.</summary>
+        private void Forget()
+        {
+            _hovered = null;
+            _confirmId = null;
+            _overlay.ClearStroke();
+            Revision++;
+        }
+
+        // ---- furniture -------------------------------------------------------------------
+
+        private void TickPlace(bool overUi)
+        {
+            Hint = UiInput.ControllerMode ? "[A] PLACE   [LB/RB] ROTATE   [B] CANCEL" : "[LMB] PLACE   [SHIFT] PLACE MORE   [R] ROTATE 90   [Q/E] ROTATE 15   [RMB] CANCEL";
+            Label = _furniture.Title;
+            Problem = _furniture.Problem;
+            if (_furniture.IsActive && _furniture.Tick(overUi))
+            {
+                var typeId = Placing;
+                HideoutController.Unstick();
+                var again = typeId.Length > 0 && (BuilderInput.GetKey(KeyCode.LeftShift) || BuilderInput.GetKey(KeyCode.RightShift));
+                Pick(BuilderTool.Select);
+                if (again)
+                    PickFurniture(typeId);
+            }
+            else if (!_furniture.IsActive)
+                Pick(BuilderTool.Select);
+        }
+
+        // ---- doors and windows -----------------------------------------------------------
+
+        private void TickOpening(Vector2 at, bool press, bool overUi)
+        {
+            Hint = UiInput.ControllerMode ? "[A] PLACE   [RB] TURN   [B] CANCEL" : "[LMB] PLACE   [R] TURN   [RMB] CANCEL";
+            if (BuilderInput.GetKeyDown(KeyCode.R) || UiInput.PadDown("RB"))
+                _flip = !_flip;
+            Label = Tool == BuilderTool.Window ? "WINDOW" : Tool == BuilderTool.Door ? "DOOR" : "SMALL DOOR";
+            if (overUi)
+            {
+                Show(null, new Rect());
+                return;
+            }
+            var edit = FindOpening(at);
+            if (edit == null)
+            {
+                Show(null, new Rect());
+                Problem = "NEEDS WALL";
+                return;
+            }
+            Show(edit, new Rect());
+            if (press)
+                Build();
+        }
+
+        /// <summary>The place on the nearest wall that works, moved along the wall by a tile if that helps.</summary>
+        private HideoutPlanEdit FindOpening(Vector2 at)
+        {
+            if (!FindWall(at, OpeningReach, out var vertical, out var line, out var cell))
+                return null;
+            var tool = Tool == BuilderTool.Window ? HideoutPlanTool.Window : Tool == BuilderTool.Door ? HideoutPlanTool.Door : HideoutPlanTool.SmallDoor;
+            HideoutPlanEdit first = null;
+            foreach (var shift in new[] { -1, -2, 0 })
+            {
+                var edit = new HideoutPlanEdit { Tool = tool, Vertical = vertical, Line = line, From = cell + shift, Flip = _flip };
+                if (first == null)
+                {
+                    first = edit;
+                    // The pointer has not moved to another tile.
+                    if (_shown != null && _shown.Tool == tool && _shown.Vertical == vertical && _shown.Line == line && _shown.Flip == _flip && _lastCell == cell)
+                        return _shown;
+                    _lastCell = cell;
+                }
+                if (PluginServices.Structure.Preview(Profile, edit, HideoutBuildMode.Scenery()).Problem.Length == 0)
+                    return edit;
+            }
+            return first;
+        }
+
+        private int _lastCell;
+
+        private static bool FindWall(Vector2 at, float reach, out bool vertical, out int line, out int cell)
+        {
+            var grid = PluginServices.StructureView.Grid;
+            int x = HideoutPlanGrid.ToLine(at.x), z = HideoutPlanGrid.ToLine(at.y), cx = HideoutPlanGrid.ToCell(at.x), cz = HideoutPlanGrid.ToCell(at.y);
+            var dx = grid.HasWall(true, x, cz) ? Mathf.Abs(at.x - HideoutPlanGrid.ToWorld(x)) : float.MaxValue;
+            var dz = grid.HasWall(false, z, cx) ? Mathf.Abs(at.y - HideoutPlanGrid.ToWorld(z)) : float.MaxValue;
+            vertical = dx <= dz;
+            line = vertical ? x : z;
+            cell = vertical ? cz : cx;
+            return Mathf.Min(dx, dz) <= reach;
+        }
+
+        // ---- strokes ---------------------------------------------------------------------
+
+        private void TickStroke(Vector2 at, bool press, bool overUi)
+        {
+            Hint = Tool == BuilderTool.Demolish
+                ? "[LMB] DEMOLISH   [DRAG] AREA OR WALL   REFUND " + (PluginServices.Catalog.Furniture.Structure.RefundPercent) + "%   [RMB] CANCEL"
+                : "[DRAG] DRAW " + Tool.ToString().ToUpperInvariant() + "   [CTRL+Z] UNDO   [RMB] CANCEL";
+            if (press)
+            {
+                _drawing = true;
+                _from = at;
+                _demolish = TargetAt(at);
+                var piece = Tool == BuilderTool.Demolish ? PluginServices.Furniture?.BuiltAt(at) : null;
+                if (piece != null)
+                {
+                    StopStroke();
+                    Scrap(piece.FurnitureId);
+                    return;
+                }
+            }
+            if (!_drawing)
+            {
+                if (overUi)
+                {
+                    Show(null, new Rect());
+                    Label = string.Empty;
+                    return;
+                }
+                _demolish = TargetAt(at);
+                var piece = Tool == BuilderTool.Demolish ? PluginServices.Furniture?.BuiltAt(at) : null;
+                if (piece != null)
+                {
+                    Show(null, new Rect());
+                    var refusal = PluginServices.Building.FindScrapRefusal(Profile, piece.FurnitureId);
+                    Label = HideoutBuildPolicy.LabelOf(PluginServices.Catalog.Furniture, piece) + "  +"
+                        + Amounts(HideoutBuildPolicy.Refund(PluginServices.Catalog.Furniture, piece, Profile));
+                    Problem = refusal.TrimEnd('.').ToUpperInvariant();
+                    _overlay.ShowMark(PluginServices.Furniture.AreaOf(piece.FurnitureId), false);
+                    return;
+                }
+                ShowStroke(at, at);
+                return;
+            }
+
+            ShowStroke(_from, at);
+            if (BuilderInput.GetMouseButton(0) || UiInput.PadHeld("A"))
+                return;
+            _drawing = false;
+            if (!overUi)
+                Build();
+        }
+
+        /// <summary>A door or window goes first, then a wall that the pointer is right on, then the floor.</summary>
+        private HideoutPlanTool TargetAt(Vector2 at)
+        {
+            if (!FindWall(at, WallGrab, out var vertical, out var line, out var cell))
+                return HideoutPlanTool.DemolishArea;
+            return PluginServices.StructureView.Grid.OpeningAt(vertical, line, cell) != null ? HideoutPlanTool.DemolishOpening : HideoutPlanTool.DemolishWall;
+        }
+
+        private void ShowStroke(Vector2 from, Vector2 to)
+        {
+            int x0 = HideoutPlanGrid.ToCell(from.x), z0 = HideoutPlanGrid.ToCell(from.y), x1 = HideoutPlanGrid.ToCell(to.x), z1 = HideoutPlanGrid.ToCell(to.y);
+            var outline = new Rect();
+            HideoutPlanEdit edit = null;
+            if (Tool == BuilderTool.Wall)
+            {
+                int ax = HideoutPlanGrid.ToLine(from.x), az = HideoutPlanGrid.ToLine(from.y), bx = HideoutPlanGrid.ToLine(to.x), bz = HideoutPlanGrid.ToLine(to.y);
+                var vertical = Math.Abs(bz - az) > Math.Abs(bx - ax);
+                var length = vertical ? Math.Abs(bz - az) : Math.Abs(bx - ax);
+                if (length > 0)
+                    edit = new HideoutPlanEdit { Tool = HideoutPlanTool.Wall, Vertical = vertical, Line = vertical ? ax : az, From = vertical ? Math.Min(az, bz) : Math.Min(ax, bx), Length = length };
+                else
+                    outline = new Rect(HideoutPlanGrid.ToWorld(ax) - 9f, HideoutPlanGrid.ToWorld(az) - 9f, 18f, 18f);
+                Label = "WALL  " + length;
+            }
+            else if (Tool == BuilderTool.Demolish && _demolish != HideoutPlanTool.DemolishArea && FindWall(from, WallGrab, out var vertical, out var line, out var cell))
+            {
+                var end = vertical ? z1 : x1;
+                edit = _demolish == HideoutPlanTool.DemolishOpening
+                    ? new HideoutPlanEdit { Tool = _demolish, Vertical = vertical, Line = line, From = cell }
+                    : new HideoutPlanEdit { Tool = _demolish, Vertical = vertical, Line = line, From = Math.Min(cell, end), Length = Math.Abs(end - cell) + 1 };
+                var opening = PluginServices.StructureView.Grid.OpeningAt(vertical, line, cell);
+                Label = opening == null ? "WALL  " + edit.Length : opening.Kind == HideoutPlanOpening.KindWindow ? "WINDOW" : "DOOR";
+            }
+            else
+            {
+                var isArea = Tool != BuilderTool.Demolish || PluginServices.StructureView.Grid.HasFloor(x0, z0) || _drawing;
+                if (isArea)
+                    edit = new HideoutPlanEdit
+                    {
+                        Tool = Tool == BuilderTool.Room ? HideoutPlanTool.Room : Tool == BuilderTool.Floor ? HideoutPlanTool.Floor : HideoutPlanTool.DemolishArea,
+                        X0 = x0, X1 = x1, Z0 = z0, Z1 = z1, Style = FloorStyle
+                    };
+                Label = !_drawing && Tool == BuilderTool.Demolish ? string.Empty : (Math.Abs(x1 - x0) + 1) + " x " + (Math.Abs(z1 - z0) + 1);
+                outline = Rect.MinMaxRect(HideoutPlanGrid.ToWorld(Math.Min(x0, x1)), HideoutPlanGrid.ToWorld(Math.Min(z0, z1)),
+                    HideoutPlanGrid.ToWorld(Math.Max(x0, x1) + 1), HideoutPlanGrid.ToWorld(Math.Max(z0, z1) + 1));
+            }
+            // A room starts with its first corner, and that alone is no mistake yet.
+            if (!_drawing && Tool == BuilderTool.Room)
+                edit = null;
+            Show(edit, outline);
+        }
+
+        private Rect _outline;
+
+        /// <summary>Checks and draws the stroke, but only when it is another one than before.</summary>
+        private void Show(HideoutPlanEdit edit, Rect outline)
+        {
+            if (Same(edit, _shown) && outline == _outline)
+                return;
+            _shown = edit;
+            _outline = outline;
+            Change = null;
+            Problem = string.Empty;
+            if (edit != null)
+            {
+                Change = PluginServices.Structure.Preview(Profile, edit, HideoutBuildMode.Scenery());
+                Problem = Change.Problem;
+                if (Problem.Length == 0 && PluginServices.Structure.FindMissing(Profile, Change).Length > 0)
+                    Problem = "MISSING MATERIALS";
+            }
+            _overlay.ShowStroke(Change, Problem.Length == 0, outline);
+        }
+
+        private static bool Same(HideoutPlanEdit a, HideoutPlanEdit b)
+        {
+            if (a == null || b == null)
+                return a == b;
+            return a.Tool == b.Tool && a.X0 == b.X0 && a.X1 == b.X1 && a.Z0 == b.Z0 && a.Z1 == b.Z1 && a.Vertical == b.Vertical && a.Line == b.Line
+                && a.From == b.From && a.Length == b.Length && a.Flip == b.Flip && a.Style == b.Style;
+        }
+
+        private void Build()
+        {
+            var edit = _shown;
+            if (edit == null || Change == null || Change.Problem == "NOTHING TO CHANGE")
+            {
+                StopStroke();
+                return;
+            }
+            StopStroke();
+            Coordinator?.RequestEditStructure(edit);
+            HideoutController.Unstick();
+            Revision++;
+        }
+
+        private void StopStroke()
+        {
+            _drawing = false;
+            _shown = null;
+            _outline = new Rect(-1f, -1f, 0f, 0f);
+            _hovered = null;
+            _confirmId = null;
+            Change = null;
+            Problem = string.Empty;
+            Label = string.Empty;
+            _overlay.ClearStroke();
+        }
+
+        internal static string Amounts(IEnumerable<KeyValuePair<string, int>> materials)
+        {
+            return string.Join(", ", materials.Select(m => m.Value + " " + (PluginServices.Catalog.FindItem(m.Key)?.DisplayName ?? m.Key)).ToArray()).ToUpperInvariant();
+        }
+    }
+}

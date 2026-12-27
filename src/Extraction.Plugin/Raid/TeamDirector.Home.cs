@@ -1,0 +1,322 @@
+using System.Collections.Generic;
+using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Hideout;
+using DarkwoodExtraction.Plugin.Runtime;
+using UnityEngine;
+
+namespace DarkwoodExtraction.Plugin.Raid
+{
+    using Character = global::Character;
+    using Core = global::Core;
+    using Player = global::Player;
+    using PosType = global::PosType;
+
+    /// <summary>The men at home: they walk about the house, lie in bed when wounded, and defend it in a siege.</summary>
+    internal sealed partial class TeamDirector
+    {
+        private const float MinStaySeconds = 12f;
+        private const float MaxStaySeconds = 35f;
+        private const float ChatChance = 0.3f;
+        private const float ChatDistance = 70f;
+        private const float PillowOffset = 43f;
+        private const float BedChance = 0.25f;
+        private const float HomeLeash = 160f;
+        /// <summary>In a siege they fight from the house and do not run out after anyone.</summary>
+        private const float SiegeLeash = 60f;
+        private const float HomeBreakOffSeconds = 1.5f;
+        private const float DefendTickSeconds = 1.5f;
+
+        private bool _siege;
+
+        /// <summary>Everyone who lives here, once the house stands.</summary>
+        public void BeginHome(long sessionId, CampaignProfile profile)
+        {
+            Cleanup();
+            _sessionId = sessionId;
+            _home = true;
+            ShowHome(profile);
+        }
+
+        /// <summary>Brings the men in the house in line with the campaign after something about them has changed.</summary>
+        public void ShowHome(CampaignProfile profile)
+        {
+            if (!_home || _siege)
+                return;
+            List<Person> people = TeamPolicy.Members(profile);
+            foreach (TeamMate mate in _mates.ToList())
+            {
+                if (mate != null && people.Exists(p => p.Id == mate.Person.Id))
+                    continue;
+                _mates.Remove(mate);
+                Remove(mate);
+            }
+
+            Dictionary<string, HideoutBuiltFurnitureRecord> beds = TeamPolicy.AssignBeds(PluginServices.Catalog.Furniture, profile);
+            foreach (Person person in people)
+            {
+                TeamMate mate = _mates.Find(one => one.Person.Id == person.Id);
+                HideoutBuiltFurnitureRecord bed;
+                beds.TryGetValue(person.Id, out bed);
+                bool lies = person.WoundedFor > 0 && bed != null;
+                if (mate != null && mate.Lying == lies && (!lies || IsOnBed(mate, bed)) && mate.Person.Weapon?.TypeId == person.Weapon?.TypeId && mate.HasLoadedGun == HasLoadedGun(person))
+                {
+                    mate.Person = person;
+                    mate.Identity.Person = person;
+                    mate.Rounds = person.Rounds;
+                    continue;
+                }
+
+                Vector3 at = mate != null && !mate.Lying ? mate.transform.position : HomeSpot(bed);
+                if (mate != null)
+                {
+                    _mates.Remove(mate);
+                    Remove(mate);
+                }
+
+                mate = Spawn(person, at);
+                if (mate == null)
+                    continue;
+                mate.Order = MateOrder.Home;
+                mate.Spot = at;
+                mate.NextErrandAt = Time.time + Random.Range(2f, MinStaySeconds);
+                GameObject proxy = new GameObject("ExtractionTeammate");
+                proxy.transform.SetParent(mate.transform, false);
+                proxy.transform.position = Core.getYPos(at, PosType.objects, false);
+                RaidWorldUtil.MakeInteractable(proxy, person.Name, InteractionKind.Teammate, person.Id, _sessionId, person.Name);
+                if (lies)
+                    LieDown(mate, bed);
+            }
+
+            _mates.Sort((a, b) => a.Person.JoinedNumber.CompareTo(b.Person.JoinedNumber));
+        }
+
+        /// <summary>The one who sleeps in this bed, or null.</summary>
+        public static string SleeperOf(CampaignProfile profile, string furnitureId)
+        {
+            foreach (KeyValuePair<string, HideoutBuiltFurnitureRecord> pair in TeamPolicy.AssignBeds(PluginServices.Catalog.Furniture, profile))
+            {
+                if (pair.Value != null && pair.Value.FurnitureId == furnitureId)
+                    return pair.Key;
+            }
+
+            return null;
+        }
+
+        private static bool HasLoadedGun(Person person)
+        {
+            TeamWeapon weapon = Config.Find(person.Weapon?.TypeId);
+            return weapon != null && weapon.IsGun && person.Rounds > 0;
+        }
+
+        private static bool IsOnBed(TeamMate mate, HideoutBuiltFurnitureRecord bed)
+        {
+            return RaidWorldUtil.FlatDistance(mate.transform.position, new Vector3(bed.WorldX, 0f, bed.WorldZ)) < 60f;
+        }
+
+        /// <summary>The last picture of a man's death is the only one of him on his back.</summary>
+        private void LieDown(TeamMate mate, HideoutBuiltFurnitureRecord bed)
+        {
+            mate.Lying = true;
+            Character character = mate.Character;
+            Collider body = character.GetComponent<Collider>();
+            if (body != null)
+                body.enabled = false;
+            character.invulnerable = true;
+            character.ignoreMe = true;
+            character.StartCoroutine(StayInBed(mate, bed));
+        }
+
+        private static System.Collections.IEnumerator StayInBed(TeamMate mate, HideoutBuiltFurnitureRecord bed)
+        {
+            // Darkwood sets him up in the first frames.
+            yield return null;
+            yield return null;
+            Character character = mate.Character;
+            character.enableComponents(false);
+            character.transform.position = new Vector3(bed.WorldX, Core.getYpos(PosType.character, false), bed.WorldZ);
+            character.transform.rotation = Quaternion.Euler(90f, bed.RotationY + 180f, 0f);
+            // The picture lies beside its center: head on the pillow, feet on the bed.
+            character.transform.position -= character.transform.right * PillowOffset;
+            tk2dSpriteAnimator animator = character.GetComponent<tk2dSpriteAnimator>();
+            tk2dSpriteAnimationClip clip = animator != null ? animator.GetClipByName("Death1") : null;
+            if (clip == null || clip.Empty)
+                yield break;
+            animator.enabled = true;
+            animator.Play(clip);
+            animator.SetFrame(clip.frames.Length - 1, false);
+            animator.Pause();
+        }
+
+        // ---- the house ----
+
+        private static HideoutPlanGrid House
+        {
+            get { return PluginServices.StructureView != null && PluginServices.StructureView.IsActive ? PluginServices.StructureView.Grid : null; }
+        }
+
+        private static Vector3 CellCenter(int[] cell)
+        {
+            return new Vector3(HideoutPlanGrid.ToWorld(cell[0]) + HideoutPlanGrid.CellSize * 0.5f, Core.getYpos(PosType.character, false),
+                HideoutPlanGrid.ToWorld(cell[1]) + HideoutPlanGrid.CellSize * 0.5f);
+        }
+
+        private static bool IsInside(Vector3 point)
+        {
+            return House != null && House.HasFloor(HideoutPlanGrid.ToCell(point.x), HideoutPlanGrid.ToCell(point.z));
+        }
+
+        private static bool IsFree(Vector3 spot, TeamMate except)
+        {
+            return Core.isPointWalkable(spot) && !TeamMate.All.Any(mate => mate != null && mate != except
+                && (RaidWorldUtil.FlatDistance(mate.transform.position, spot) < 50f || RaidWorldUtil.FlatDistance(mate.Spot, spot) < 50f));
+        }
+
+        /// <summary>Next to his bed, else anywhere in the house.</summary>
+        private static Vector3 HomeSpot(HideoutBuiltFurnitureRecord bed)
+        {
+            if (bed != null)
+            {
+                Vector3 center = new Vector3(bed.WorldX, Core.getYpos(PosType.character, false), bed.WorldZ);
+                for (int i = 0; i < 24; i++)
+                {
+                    float angle = i * 1.1f;
+                    Vector3 spot = center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * (90f + i * 3f);
+                    if (IsInside(spot) && IsFree(spot, null))
+                        return spot;
+                }
+            }
+
+            Vector3 anywhere;
+            return TryFindRoom(null, out anywhere) ? anywhere : Player.Instance.transform.position;
+        }
+
+        private static bool TryFindRoom(TeamMate mate, out Vector3 spot)
+        {
+            List<int[]> cells = House != null ? House.Cells().ToList() : new List<int[]>();
+            for (int i = 0; i < 40 && cells.Count > 0; i++)
+            {
+                spot = CellCenter(cells[Random.Range(0, cells.Count)]);
+                if (IsFree(spot, mate))
+                    return true;
+            }
+
+            spot = Vector3.zero;
+            return false;
+        }
+
+        /// <summary>Where he goes next at home.</summary>
+        private void TickHome(TeamMate mate, out Vector3 spot, out Vector3 view, out bool run)
+        {
+            run = _siege;
+            if (Time.time >= mate.NextErrandAt)
+            {
+                if (_siege)
+                    ChooseDefence(mate);
+                else
+                    ChooseErrand(mate);
+            }
+
+            spot = mate.Spot;
+            view = mate.View;
+        }
+
+        private void ChooseErrand(TeamMate mate)
+        {
+            mate.NextErrandAt = Time.time + Random.Range(MinStaySeconds, MaxStaySeconds);
+            List<TeamMate> others = _mates.FindAll(one => one != mate && one.IsUp && one.Settled);
+            if (others.Count > 0 && Random.value < ChatChance)
+            {
+                TeamMate other = others[Random.Range(0, others.Count)];
+                Vector3 side = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward * ChatDistance;
+                Vector3 beside = other.transform.position + side;
+                if (!other.Lying && IsInside(beside) && IsOpen(other.transform.position, beside))
+                {
+                    mate.Spot = beside;
+                    mate.View = -side;
+                    other.View = side;
+                    other.NextErrandAt = Mathf.Max(other.NextErrandAt, Time.time + MinStaySeconds);
+                    mate.Settled = false;
+                    return;
+                }
+            }
+
+            Vector3 spot;
+            if (!TryFindRoom(mate, out spot))
+                return;
+            HideoutBuiltFurnitureRecord bed;
+            if (Random.value < BedChance && TeamPolicy.AssignBeds(PluginServices.Catalog.Furniture, PluginServices.Coordinator?.CurrentProfile).TryGetValue(mate.Person.Id, out bed))
+                spot = HomeSpot(bed);
+            mate.Spot = spot;
+            mate.View = Quaternion.Euler(0f, Random.Range(0, 4) * 90f, 0f) * Vector3.forward;
+            mate.Settled = false;
+        }
+
+        // ---- siege ----
+
+        public void BeginSiege()
+        {
+            if (!_home)
+                return;
+            _siege = true;
+            _fallenAtHome.Clear();
+            foreach (TeamMate mate in _mates)
+            {
+                mate.Order = MateOrder.Home;
+                mate.NextErrandAt = 0f;
+                mate.Shots = 0;
+                mate.Kills = 0;
+            }
+        }
+
+        /// <summary>To the part of the house that is closest to the enemy, but not where another one stands.</summary>
+        private static void ChooseDefence(TeamMate mate)
+        {
+            mate.NextErrandAt = Time.time + DefendTickSeconds;
+            Vector3 here = mate.transform.position;
+            IReadOnlyList<Character> hostiles = (PluginServices.SiegeDirector as HideoutSiegeDirector)?.GetActiveHostileCharacters();
+            Character closest = hostiles?.OrderBy(one => RaidWorldUtil.FlatDistance(one.transform.position, here)).FirstOrDefault();
+            if (closest == null || House == null)
+                return;
+            Vector3 enemy = closest.transform.position;
+            Vector3 best = Vector3.zero;
+            float bestCost = float.PositiveInfinity;
+            // Out of reach of a torch or a pitchfork through a window. A gunman may stand closer.
+            int margin = mate.HasLoadedGun ? 1 : 2;
+            foreach (int[] cell in House.Cells())
+            {
+                Vector3 spot = CellCenter(cell);
+                // Not too far to walk, and with a wall between him and the outside.
+                float cost = RaidWorldUtil.FlatDistance(spot, enemy) + RaidWorldUtil.FlatDistance(spot, here) * 0.35f;
+                if (cost >= bestCost || !House.HasFloor(cell[0] - margin, cell[1]) || !House.HasFloor(cell[0] + margin, cell[1])
+                    || !House.HasFloor(cell[0], cell[1] - margin) || !House.HasFloor(cell[0], cell[1] + margin) || !IsFree(spot, mate))
+                    continue;
+                bestCost = cost;
+                best = spot;
+            }
+
+            if (best == Vector3.zero)
+                return;
+            mate.View = enemy - best;
+            if (RaidWorldUtil.FlatDistance(best, mate.Spot) < Slack)
+                return;
+            mate.Spot = best;
+            mate.Settled = false;
+        }
+
+        private bool StraysFromHome(TeamMate mate, Vector3 here, Vector3 target, float toTarget)
+        {
+            if (PluginServices.StructureView == null || !PluginServices.StructureView.IsActive)
+                return false;
+            if (toTarget > 150f && !PluginServices.StructureView.Bounds(_siege ? SiegeLeash : HomeLeash).Contains(new Vector2(here.x, here.z)))
+                return true;
+            if (!_siege || !IsInside(here) || IsInside(target))
+                return false;
+            // The enemy comes to him anyway, unless he can be shot from here. At a window he would only be struck through it.
+            return !mate.HasLoadedGun || toTarget > mate.Weapon.Range
+                || Physics.Linecast(here, target, EncounterDirector.WallLayerMask, QueryTriggerInteraction.Ignore);
+        }
+    }
+}

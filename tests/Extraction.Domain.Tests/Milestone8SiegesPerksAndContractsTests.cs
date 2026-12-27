@@ -16,7 +16,7 @@ namespace DarkwoodExtraction.Domain.Tests
         private const string InnerDoor = "med_hideout_04/DoorSmall1@-352,224";
         private const string WestWindow = "med_hideout_04/Window_2x1@-544,416"; // the only one boarded up from the start
         private const string NorthWindow = "med_hideout_04/Window_2x1@-288,608";
-        private const string EastWindow = "med_hideout_04/Window_2x1@608,224";
+        private const string EastWindow = "med_hideout_04/Window_2x1@416,608";
 
         private readonly ContentCatalog _catalog = Content.Load();
 

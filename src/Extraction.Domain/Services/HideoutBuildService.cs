@@ -1,0 +1,682 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Contracts;
+using DarkwoodExtraction.Domain.Economy;
+using DarkwoodExtraction.Domain.Inventory;
+using DarkwoodExtraction.Domain.Raids;
+
+namespace DarkwoodExtraction.Domain.Services
+{
+    /// <summary>A place on a piece of furniture, from the center of its art at yaw 0.</summary>
+    public sealed class DisplaySpot
+    {
+        public float X { get; set; }
+        public float Z { get; set; }
+    }
+
+    /// <summary>Extra art on a piece of furniture, around the same center. It has no body.</summary>
+    public sealed class FurniturePart
+    {
+        public string Prefab { get; set; } = string.Empty;
+        public float X { get; set; }
+        public float Z { get; set; }
+        public float Yaw { get; set; }
+        /// <summary>Stretch the art along its own axes, on top of its native size.</summary>
+        public float ScaleX { get; set; } = 1f;
+        public float ScaleZ { get; set; } = 1f;
+        /// <summary>Red, green, blue and opacity. Null for the native color.</summary>
+        public float[] Color { get; set; }
+        /// <summary>Pictures from the sheet of the prefab that fade into each other, over and over. Empty for its own picture.</summary>
+        public List<string> Frames { get; set; } = new List<string>();
+        /// <summary>
+        /// Only this piece of the picture: corner points as [x, y] shares of its width and height, from the lower left.
+        /// Outlines may be hollow, but not cross themselves. Empty for all of it.
+        /// </summary>
+        public List<float[]> Cut { get; set; } = new List<float[]>();
+        /// <summary>
+        /// A picture of the mod itself, by its file name in content/art. The prefab then only lends its size and material.
+        /// One pixel is as large as one of the native art.
+        /// </summary>
+        public string Image { get; set; } = string.Empty;
+        /// <summary>Sways slowly, like something in water.</summary>
+        public bool Drifts { get; set; }
+    }
+
+    /// <summary>How the menu icon of a weapon lies in a rack: turned so that every weapon points at the wall, and at its real size.</summary>
+    public sealed class WeaponArt
+    {
+        public string Icon { get; set; } = string.Empty;
+        public float Yaw { get; set; }
+        public float Size { get; set; }
+    }
+
+    /// <summary>A piece of furniture the player can build. Width and depth are its body along X and Z at yaw 0.</summary>
+    public sealed class FurnitureDefinition
+    {
+        public const string KindStorage = "storage";
+        public const string KindWeapons = "weapons";
+        public const string KindTrophy = "trophy";
+        public const string KindBarricade = "barricade";
+        public const string KindBed = "bed";
+        public const string KindLamp = "lamp";
+
+        /// <summary>Storage takes anything, a weapon rack weapons only. The other kinds hold no items.</summary>
+        public string Kind { get; set; } = KindStorage;
+        /// <summary>Stretches the native art and its body.</summary>
+        public float ScaleX { get; set; } = 1f;
+        public float ScaleZ { get; set; } = 1f;
+        /// <summary>Where the weapons of a rack are shown, by slot.</summary>
+        public List<DisplaySpot> Display { get; set; } = new List<DisplaySpot>();
+        public List<FurniturePart> Parts { get; set; } = new List<FurniturePart>();
+        /// <summary>A trophy is free, but this boss has to be killed first. A sector's own boss goes by the sector.</summary>
+        public string BossId { get; set; } = string.Empty;
+        /// <summary>Lies on the floor: it blocks nobody, and other things may stand on it.</summary>
+        public bool Flat { get; set; }
+        /// <summary>Hangs on a wall with its back, which is +Z at yaw 0.</summary>
+        public bool NeedsWall { get; set; }
+        /// <summary>The player's own: it can be moved, but neither built nor scrapped.</summary>
+        public bool Personal { get; set; }
+        /// <summary>Raids by which a wound heals faster for whoever sleeps in it.</summary>
+        public int Rest { get; set; }
+        /// <summary>What a barricade can take before it is a wreck, without perks.</summary>
+        public int Health { get; set; }
+        /// <summary>Damage to whoever hits the barricade with a melee attack.</summary>
+        public int Thorns { get; set; }
+        /// <summary>The art of a barricade that has gone down. It blocks nobody.</summary>
+        public string WreckPrefab { get; set; } = string.Empty;
+        public float WreckScale { get; set; } = 1f;
+        public string TypeId { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public string Prefab { get; set; } = string.Empty;
+        public float Width { get; set; }
+        public float Depth { get; set; }
+        public int Slots { get; set; }
+        public int MaxCount { get; set; } = 1;
+        public int WorkbenchLevel { get; set; } = 1;
+        public int Credits { get; set; }
+        public List<RecipeIngredientSpec> Materials { get; set; } = new List<RecipeIngredientSpec>();
+    }
+
+    /// <summary>Floor that stays free: doorways, and the places of every upgrade whether it is bought or not.</summary>
+    public sealed class ReservedFloor
+    {
+        public string Label { get; set; } = string.Empty;
+        public float X0 { get; set; }
+        public float Z0 { get; set; }
+        public float X1 { get; set; }
+        public float Z1 { get; set; }
+    }
+
+    /// <summary>Furniture every campaign gets once, free of charge.</summary>
+    public sealed class StarterFurniture
+    {
+        public string Key { get; set; } = string.Empty;
+        public string TypeId { get; set; } = string.Empty;
+        /// <summary>[x, z, yaw] in the order they are tried. If none is free, any other floor will do.</summary>
+        public List<float[]> Spots { get; set; } = new List<float[]>();
+    }
+
+    public sealed class FurnitureCatalogConfig
+    {
+        public int Version { get; set; } = 1;
+        public int MaxPieces { get; set; }
+        /// <summary>The share of the materials that scrapping returns, rounded down per material. Credits are not returned.</summary>
+        public int RefundPercent { get; set; }
+        /// <summary>Barricades have a limit of their own.</summary>
+        public int MaxBarricades { get; set; }
+        /// <summary>Beds for the team, without the player's own.</summary>
+        public int MaxBeds { get; set; }
+        public int MaxLamps { get; set; }
+        public List<StarterFurniture> Starters { get; set; } = new List<StarterFurniture>();
+        /// <summary>The share of the materials that it takes to repair a wreck. Less damage costs less.</summary>
+        public int RepairPercent { get; set; }
+        /// <summary>Rooms, walls, doors, windows and floors.</summary>
+        public StructureConfig Structure { get; set; } = new StructureConfig();
+        public List<FurnitureDefinition> Pieces { get; set; } = new List<FurnitureDefinition>();
+        public List<WeaponArt> WeaponArt { get; set; } = new List<WeaponArt>();
+        public List<ReservedFloor> Reserved { get; set; } = new List<ReservedFloor>();
+
+        public FurnitureDefinition Find(string typeId)
+        {
+            return Pieces?.FirstOrDefault(p => p != null && string.Equals(p.TypeId, typeId, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    /// <summary>Pure rules for built furniture: ids, names, refunds and which floor may be used.</summary>
+    public static class HideoutBuildPolicy
+    {
+        public const string IdPrefix = "built/";
+
+        public static bool IsKind(FurnitureDefinition definition, string kind)
+        {
+            return string.Equals(definition?.Kind, kind, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsTrophy(FurnitureDefinition definition)
+        {
+            return IsKind(definition, FurnitureDefinition.KindTrophy);
+        }
+
+        public static bool IsBarricade(FurnitureDefinition definition)
+        {
+            return IsKind(definition, FurnitureDefinition.KindBarricade);
+        }
+
+        public static bool IsBed(FurnitureDefinition definition)
+        {
+            return IsKind(definition, FurnitureDefinition.KindBed);
+        }
+
+        public static bool IsLamp(FurnitureDefinition definition)
+        {
+            return IsKind(definition, FurnitureDefinition.KindLamp);
+        }
+
+        /// <summary>The pieces that count towards the furniture limit: the ones that hold items.</summary>
+        public static int CountLimited(FurnitureCatalogConfig config, CampaignProfile profile)
+        {
+            return CountKind(config, profile, d => d == null || StoresItems(d));
+        }
+
+        public static int CountKind(FurnitureCatalogConfig config, CampaignProfile profile, Func<FurnitureDefinition, bool> counts)
+        {
+            return (profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>()).Count(b => b != null && counts(config?.Find(b.TypeId)));
+        }
+
+        /// <summary>The beds for the team, in the order they were built.</summary>
+        public static List<HideoutBuiltFurnitureRecord> TeamBeds(FurnitureCatalogConfig config, CampaignProfile profile)
+        {
+            return (profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>())
+                .Where(b => b != null && IsBed(config?.Find(b.TypeId)) && !config.Find(b.TypeId).Personal).ToList();
+        }
+
+        public static List<HideoutBuiltFurnitureRecord> Barricades(FurnitureCatalogConfig config, CampaignProfile profile)
+        {
+            return (profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>())
+                .Where(b => b != null && IsBarricade(config?.Find(b.TypeId))).ToList();
+        }
+
+        /// <summary>With the perk for tougher barricades. One that is already built gets it with its next repair.</summary>
+        public static int MaxHealth(FurnitureDefinition definition, CampaignProfile profile)
+        {
+            if (!IsBarricade(definition))
+                return 0;
+            var multiplier = profile == null ? 1f : new OvenPerkService().ResolveModifiers(profile).BarricadeHpMultiplier;
+            return Math.Max(1, (int)Math.Round(definition.Health * (double)multiplier));
+        }
+
+        /// <summary>What it takes to make a barricade whole again. Empty if nothing is missing.</summary>
+        public static List<KeyValuePair<string, int>> RepairCost(FurnitureCatalogConfig config, FurnitureDefinition definition, int health, int maxHealth)
+        {
+            var missing = Math.Min(maxHealth, maxHealth - health);
+            if (missing <= 0)
+                return new List<KeyValuePair<string, int>>();
+            var full = 100L * maxHealth;
+            return Materials(definition).Select(m => new KeyValuePair<string, int>(m.Key,
+                (int)((m.Value * (long)Math.Max(0, config?.RepairPercent ?? 0) * missing + full - 1) / full))).Where(m => m.Value > 0).ToList();
+        }
+
+        public static bool StoresItems(FurnitureDefinition definition)
+        {
+            return IsKind(definition, FurnitureDefinition.KindStorage) || IsKind(definition, FurnitureDefinition.KindWeapons);
+        }
+
+        /// <summary>Can be pushed around by hand. The rest moves through build mode.</summary>
+        public static bool IsDraggable(FurnitureDefinition definition)
+        {
+            return StoresItems(definition) || IsLamp(definition);
+        }
+
+        public static bool IsWeapon(ItemCatalogEntry item)
+        {
+            return item != null && (item.IsMeleeWeapon || string.Equals(item.Category, "firearm", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(item.Category, "melee", StringComparison.OrdinalIgnoreCase));
+        }
+
+        public static bool Accepts(FurnitureDefinition definition, ItemCatalogEntry item)
+        {
+            return StoresItems(definition) && (!IsKind(definition, FurnitureDefinition.KindWeapons) || IsWeapon(item));
+        }
+
+        public static bool IsBuiltId(string furnitureId)
+        {
+            return furnitureId != null && furnitureId.StartsWith(IdPrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static string MakeId(string typeId, int number)
+        {
+            return IdPrefix + typeId + "/" + number.ToString(CultureInfo.InvariantCulture);
+        }
+
+        public static string LabelOf(FurnitureCatalogConfig config, HideoutBuiltFurnitureRecord record)
+        {
+            var definition = config?.Find(record?.TypeId);
+            var name = definition?.DisplayName;
+            if (definition != null && definition.Personal)
+                return name;
+            return (string.IsNullOrWhiteSpace(name) ? "FURNITURE" : name) + " " + (record?.Number ?? 0).ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>The lowest free number whose id no saved container still uses.</summary>
+        public static int NextNumber(CampaignProfile profile, string typeId)
+        {
+            var used = new HashSet<string>((profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>()).Select(b => b?.FurnitureId)
+                .Concat((profile?.HomeInventory?.FurnitureContainers ?? new List<HideoutContainerSnapshot>()).Select(c => c?.ContainerId))
+                .Where(id => id != null), StringComparer.OrdinalIgnoreCase);
+            var number = 1;
+            while (used.Contains(MakeId(typeId, number)))
+                number++;
+            return number;
+        }
+
+        /// <summary>Material totals by type, without empty entries.</summary>
+        public static List<KeyValuePair<string, int>> Materials(FurnitureDefinition definition)
+        {
+            return (definition?.Materials ?? new List<RecipeIngredientSpec>()).Where(m => m != null && m.Amount > 0)
+                .GroupBy(m => m.TypeId ?? string.Empty, StringComparer.Ordinal)
+                .Select(g => new KeyValuePair<string, int>(g.Key, g.Sum(m => m.Amount))).ToList();
+        }
+
+        public static List<KeyValuePair<string, int>> Refund(FurnitureCatalogConfig config, FurnitureDefinition definition)
+        {
+            var percent = Math.Max(0, Math.Min(100, config?.RefundPercent ?? 0));
+            return Materials(definition).Select(m => new KeyValuePair<string, int>(m.Key, m.Value * percent / 100)).Where(m => m.Value > 0).ToList();
+        }
+
+        /// <summary>A damaged barricade returns less, and a wreck nothing.</summary>
+        public static List<KeyValuePair<string, int>> Refund(FurnitureCatalogConfig config, HideoutBuiltFurnitureRecord record, CampaignProfile profile)
+        {
+            var definition = config?.Find(record?.TypeId);
+            var whole = Refund(config, definition);
+            if (!IsBarricade(definition))
+                return whole;
+            var max = MaxHealth(definition, profile);
+            var health = Math.Max(0, Math.Min(max, record.Health));
+            return whole.Select(m => new KeyValuePair<string, int>(m.Key, m.Value * health / max)).Where(m => m.Value > 0).ToList();
+        }
+
+        /// <summary>
+        /// What is wrong with a spot as far as the floor plan goes, or an empty string. Walls and other furniture are
+        /// up to the physics of the scene.
+        /// </summary>
+        public static string FindFloorError(FurnitureCatalogConfig config, HideoutPlan plan, FurnitureDefinition definition,
+            float x, float z, float yaw)
+        {
+            if (definition == null || !IsFinite(x) || !IsFinite(z) || !IsFinite(yaw))
+                return "INVALID SPOT";
+            var grid = new HideoutPlanGrid(plan);
+            var blocked = definition.Flat ? null : (config?.Reserved ?? new List<ReservedFloor>())
+                .Concat(grid.Openings.Where(o => o.Kind != HideoutPlanOpening.KindWindow).Select(HideoutStructurePolicy.DoorSpace))
+                .FirstOrDefault(r => r != null && Overlaps(definition, x, z, yaw, r));
+            if (blocked != null)
+                return blocked.Label;
+            if (IsBarricade(definition))
+            {
+                var yard = HideoutStructurePolicy.WorldBounds(grid, config?.Structure?.YardMargin ?? 0f);
+                if (!Corners(definition, x, z, yaw).All(c => c.X >= yard[0] && c.X <= yard[2] && c.Z >= yard[1] && c.Z <= yard[3]))
+                    return "OUTSIDE YARD";
+            }
+            else if (!Corners(definition, x, z, yaw).All(c => grid.HasFloor(HideoutPlanGrid.ToCell(c.X), HideoutPlanGrid.ToCell(c.Z))))
+                return "OUTSIDE HOUSE";
+            var reach = (definition.Width + definition.Depth) / 2f;
+            return HideoutStructurePolicy.WallsNear(grid, x, z, reach).Any(w => Overlaps(definition, x, z, yaw, w)) ? "WALL" : string.Empty;
+        }
+
+        /// <summary>The box around a piece that stands here.</summary>
+        public static ReservedFloor Around(FurnitureDefinition definition, float x, float z, float yaw)
+        {
+            var corners = Corners(definition, x, z, yaw).ToList();
+            return new ReservedFloor { X0 = corners.Min(c => c.X), X1 = corners.Max(c => c.X), Z0 = corners.Min(c => c.Z), Z1 = corners.Max(c => c.Z) };
+        }
+
+        private struct Point
+        {
+            public float X;
+            public float Z;
+        }
+
+        /// <summary>Yaw turns clockwise seen from above, as in Unity.</summary>
+        private static IEnumerable<Point> Corners(FurnitureDefinition definition, float x, float z, float yaw)
+        {
+            var angle = yaw * Math.PI / 180.0;
+            var cos = Math.Cos(angle);
+            var sin = Math.Sin(angle);
+            foreach (var side in new[] { -0.5, 0.5 })
+            {
+                foreach (var end in new[] { -0.5, 0.5 })
+                {
+                    var a = side * definition.Width;
+                    var b = end * definition.Depth;
+                    yield return new Point { X = (float)(x + a * cos + b * sin), Z = (float)(z - a * sin + b * cos) };
+                }
+            }
+        }
+
+        /// <summary>Two boxes are apart if the sides of either one have a line between them. Touching is not overlapping.</summary>
+        private static bool Overlaps(FurnitureDefinition definition, float x, float z, float yaw, ReservedFloor floor)
+        {
+            var corners = Corners(definition, x, z, yaw).ToList();
+            if (corners.Max(c => c.X) <= floor.X0 || corners.Min(c => c.X) >= floor.X1 || corners.Max(c => c.Z) <= floor.Z0 || corners.Min(c => c.Z) >= floor.Z1)
+                return false;
+            var angle = yaw * Math.PI / 180.0;
+            var cos = Math.Cos(angle);
+            var sin = Math.Sin(angle);
+            var others = new[] { floor.X0, floor.X1 }.SelectMany(fx => new[] { floor.Z0, floor.Z1 }.Select(fz => new Point { X = fx - x, Z = fz - z })).ToList();
+            var along = others.Select(p => p.X * cos - p.Z * sin).ToList();
+            var across = others.Select(p => p.X * sin + p.Z * cos).ToList();
+            return along.Min() < definition.Width / 2 && along.Max() > -definition.Width / 2
+                && across.Min() < definition.Depth / 2 && across.Max() > -definition.Depth / 2;
+        }
+
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+    }
+
+    /// <summary>Builds, moves and scraps hideout furniture. Each action is one atomic write.</summary>
+    public sealed class HideoutBuildService
+    {
+        private const string BusyMessage = "Building is closed while a raid or siege is unresolved.";
+
+        private readonly ICampaignStore _store;
+        private readonly ContentCatalog _catalog;
+
+        public HideoutBuildService(ICampaignStore store, ContentCatalog catalog)
+        {
+            _store = store ?? throw new ArgumentNullException(nameof(store));
+            _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+        }
+
+        /// <summary>Why the piece cannot be built now, or an empty string.</summary>
+        public string FindBuildRefusal(CampaignProfile profile, string typeId)
+        {
+            var definition = _catalog.Furniture?.Find(typeId);
+            if (profile == null)
+                return "No campaign is loaded.";
+            if (definition == null)
+                return "Unknown furniture.";
+            if (profile.ActiveRun != null || profile.ActiveSiege != null)
+                return BusyMessage;
+            if ((profile.Upgrades?.WorkbenchLevel ?? 1) < definition.WorkbenchLevel)
+                return $"Workbench level {definition.WorkbenchLevel} needed.";
+            if (definition.Personal)
+                return "One only.";
+            var trophy = HideoutBuildPolicy.IsTrophy(definition);
+            if (trophy && HideoutTrophyPolicy.KillsFor(profile, definition) == 0)
+                return $"Kill {HideoutTrophyPolicy.BossName(_catalog, definition)} and extract first.";
+            var barricade = HideoutBuildPolicy.IsBarricade(definition);
+            var barricades = HideoutBuildPolicy.Barricades(_catalog.Furniture, profile).Count;
+            if (barricade && barricades >= _catalog.Furniture.MaxBarricades)
+                return $"Barricade limit reached: {barricades}/{_catalog.Furniture.MaxBarricades}.";
+            var beds = HideoutBuildPolicy.TeamBeds(_catalog.Furniture, profile).Count;
+            if (HideoutBuildPolicy.IsBed(definition) && beds >= _catalog.Furniture.MaxBeds)
+                return $"Bed limit reached: {beds}/{_catalog.Furniture.MaxBeds}.";
+            var lamps = HideoutBuildPolicy.CountKind(_catalog.Furniture, profile, HideoutBuildPolicy.IsLamp);
+            if (HideoutBuildPolicy.IsLamp(definition) && lamps >= _catalog.Furniture.MaxLamps)
+                return $"Lamp limit reached: {lamps}/{_catalog.Furniture.MaxLamps}.";
+            var built = HideoutBuildPolicy.CountLimited(_catalog.Furniture, profile);
+            if (HideoutBuildPolicy.StoresItems(definition) && built >= _catalog.Furniture.MaxPieces)
+                return $"Furniture limit reached: {built}/{_catalog.Furniture.MaxPieces}.";
+            var count = CountOf(profile, typeId);
+            if (count >= definition.MaxCount)
+                return $"Limit reached: {count}/{definition.MaxCount}.";
+            if (profile.Credits < definition.Credits)
+                return $"Not enough credits: {definition.Credits} needed, {profile.Credits} available.";
+            return FindMissing(profile, HideoutBuildPolicy.Materials(definition));
+        }
+
+        private string FindMissing(CampaignProfile profile, IEnumerable<KeyValuePair<string, int>> materials)
+        {
+            var missing = materials
+                .Select(m => new { m.Key, m.Value, Owned = ProfileTransaction.CountOwned(profile.HomeInventory, m.Key, _catalog) })
+                .Where(m => m.Owned < m.Value).Select(m => $"{ItemName(m.Key)} {m.Owned}/{m.Value}").ToArray();
+            return missing.Length > 0 ? "Missing materials: " + string.Join(", ", missing) + "." : string.Empty;
+        }
+
+        /// <summary>The price of repairing one barricade, or all of them for a null id.</summary>
+        public List<KeyValuePair<string, int>> QuoteRepair(CampaignProfile profile, string furnitureId)
+        {
+            return Damaged(profile, furnitureId).SelectMany(b =>
+                {
+                    var definition = _catalog.Furniture.Find(b.TypeId);
+                    return HideoutBuildPolicy.RepairCost(_catalog.Furniture, definition, b.Health, HideoutBuildPolicy.MaxHealth(definition, profile));
+                })
+                .GroupBy(m => m.Key, StringComparer.Ordinal).Select(g => new KeyValuePair<string, int>(g.Key, g.Sum(m => m.Value))).ToList();
+        }
+
+        /// <summary>Why the barricade cannot be repaired now, or an empty string. A null id means all of them.</summary>
+        public string FindRepairRefusal(CampaignProfile profile, string furnitureId)
+        {
+            if (profile == null)
+                return "No campaign is loaded.";
+            if (profile.ActiveRun != null || profile.ActiveSiege != null)
+                return BusyMessage;
+            if (furnitureId != null && !Built(profile).Any(b => Same(b.FurnitureId, furnitureId)))
+                return "That barricade is no longer there.";
+            return Damaged(profile, furnitureId).Count == 0 ? "Nothing to repair." : FindMissing(profile, QuoteRepair(profile, furnitureId));
+        }
+
+        /// <summary>One barricade, or all of them for a null id. All or nothing.</summary>
+        public TradeResult Repair(string furnitureId)
+        {
+            var profile = _store.Current;
+            var refusal = FindRepairRefusal(profile, furnitureId);
+            if (refusal.Length > 0)
+                return ProfileTransaction.Fail(profile, refusal);
+            var updated = profile.Clone();
+            foreach (var material in QuoteRepair(profile, furnitureId))
+            {
+                if (!ProfileTransaction.TakeOwned(updated.HomeInventory, material.Key, material.Value, _catalog))
+                    return ProfileTransaction.Fail(profile, "The materials are no longer there.");
+            }
+            var damaged = Damaged(updated, furnitureId);
+            foreach (var record in damaged)
+                record.Health = HideoutBuildPolicy.MaxHealth(_catalog.Furniture.Find(record.TypeId), updated);
+            return ProfileTransaction.Commit(_store, profile, updated,
+                (damaged.Count == 1 ? HideoutBuildPolicy.LabelOf(_catalog.Furniture, damaged[0]) : damaged.Count + " barricades") + " repaired.");
+        }
+
+        private List<HideoutBuiltFurnitureRecord> Damaged(CampaignProfile profile, string furnitureId)
+        {
+            return HideoutBuildPolicy.Barricades(_catalog.Furniture, profile).Where(b => (furnitureId == null || Same(b.FurnitureId, furnitureId))
+                && b.Health < HideoutBuildPolicy.MaxHealth(_catalog.Furniture.Find(b.TypeId), profile)).ToList();
+        }
+
+        public int CountOf(CampaignProfile profile, string typeId)
+        {
+            return Built(profile).Count(b => Same(b.TypeId, typeId));
+        }
+
+        public int CountMaterial(CampaignProfile profile, string typeId)
+        {
+            return ProfileTransaction.CountOwned(profile?.HomeInventory, typeId, _catalog);
+        }
+
+        /// <summary>Why the piece cannot be scrapped now, or an empty string.</summary>
+        public string FindScrapRefusal(CampaignProfile profile, string furnitureId)
+        {
+            if (profile == null)
+                return "No campaign is loaded.";
+            if (profile.ActiveRun != null || profile.ActiveSiege != null)
+                return BusyMessage;
+            var record = Built(profile).FirstOrDefault(b => Same(b.FurnitureId, furnitureId));
+            if (record == null)
+                return "That furniture is no longer there.";
+            if (_catalog.Furniture?.Find(record.TypeId)?.Personal ?? false)
+                return "Cannot be scrapped.";
+            if (HideoutBuildPolicy.IsBed(_catalog.Furniture?.Find(record.TypeId)) && TeamPolicy.FreeBeds(_catalog.Furniture, profile) == 0)
+                return "Bed in use.";
+            var items = CountStacks(profile, furnitureId);
+            return items > 0 ? $"Empty it first: {items} slots in use." : string.Empty;
+        }
+
+        public int CountStacks(CampaignProfile profile, string furnitureId)
+        {
+            return (profile?.HomeInventory?.FurnitureContainers ?? new List<HideoutContainerSnapshot>())
+                .Where(c => c != null && Same(c.ContainerId, furnitureId)).Sum(c => InventoryOperations.EnumerateItems(c.Inventory).Count());
+        }
+
+        public TradeResult Build(string typeId, float x, float z, float yaw)
+        {
+            var profile = _store.Current;
+            var refusal = FindBuildRefusal(profile, typeId);
+            if (refusal.Length > 0)
+                return ProfileTransaction.Fail(profile, refusal);
+            var definition = _catalog.Furniture.Find(typeId);
+            if (!IsFloorFree(definition, x, z, yaw, out var blocked))
+                return ProfileTransaction.Fail(profile, blocked);
+
+            var updated = profile.Clone();
+            updated.Credits -= Math.Max(0, definition.Credits);
+            foreach (var material in HideoutBuildPolicy.Materials(definition))
+            {
+                if (!ProfileTransaction.TakeOwned(updated.HomeInventory, material.Key, material.Value, _catalog))
+                    return ProfileTransaction.Fail(profile, "The materials are no longer there.");
+            }
+            var number = HideoutBuildPolicy.NextNumber(profile, definition.TypeId);
+            var record = new HideoutBuiltFurnitureRecord
+            {
+                FurnitureId = HideoutBuildPolicy.MakeId(definition.TypeId, number),
+                TypeId = definition.TypeId,
+                Number = number,
+                WorldX = x,
+                WorldZ = z,
+                RotationY = yaw,
+                Health = HideoutBuildPolicy.MaxHealth(definition, profile)
+            };
+            updated.Hideout.MovedFurniture.RemoveAll(m => m == null || Same(m.FurnitureId, record.FurnitureId));
+            updated.Hideout.BuiltFurniture.Add(record);
+            return ProfileTransaction.Commit(_store, profile, updated, HideoutBuildPolicy.LabelOf(_catalog.Furniture, record) + " built.");
+        }
+
+        /// <summary>
+        /// Puts up the furniture every campaign starts with, unless it has had it before. False if there was nothing to do.
+        /// </summary>
+        public bool PlaceStarters()
+        {
+            var profile = _store.Current;
+            if (profile?.Hideout == null || profile.ActiveRun != null || profile.ActiveSiege != null)
+                return false;
+            var given = profile.Hideout.StartersGiven ?? new List<string>();
+            var missing = (_catalog.Furniture?.Starters ?? new List<StarterFurniture>())
+                .Where(s => s != null && !given.Contains(s.Key, StringComparer.OrdinalIgnoreCase) && _catalog.Furniture.Find(s.TypeId) != null).ToList();
+            if (missing.Count == 0)
+                return false;
+            var updated = profile.Clone();
+            updated.Hideout.StartersGiven = given.ToList();
+            foreach (var starter in missing)
+            {
+                var definition = _catalog.Furniture.Find(starter.TypeId);
+                var spot = FindSpot(updated, definition, starter.Spots);
+                if (spot == null)
+                    continue;
+                var number = HideoutBuildPolicy.NextNumber(updated, definition.TypeId);
+                updated.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord
+                {
+                    FurnitureId = HideoutBuildPolicy.MakeId(definition.TypeId, number), TypeId = definition.TypeId, Number = number,
+                    WorldX = spot[0], WorldZ = spot[1], RotationY = spot[2]
+                });
+                updated.Hideout.StartersGiven.Add(starter.Key);
+            }
+            return updated.Hideout.StartersGiven.Count > given.Count && ProfileTransaction.Commit(_store, profile, updated, string.Empty).Success;
+        }
+
+        private float[] FindSpot(CampaignProfile profile, FurnitureDefinition definition, IEnumerable<float[]> wanted)
+        {
+            var plan = HideoutStructurePolicy.PlanOf(profile);
+            var obstacles = HideoutStructurePolicy.Obstacles(_catalog.Furniture, profile);
+            var grid = new HideoutPlanGrid(plan);
+            var bounds = HideoutStructurePolicy.WorldBounds(grid, 0f);
+            var anywhere = new List<float[]>();
+            // From the east, where the house has been empty.
+            for (var x = bounds[2] - 32f; x > bounds[0]; x -= 32f)
+            {
+                for (var z = bounds[1] + 32f; z < bounds[3]; z += 32f)
+                {
+                    anywhere.Add(new[] { x, z, 0f });
+                    anywhere.Add(new[] { x, z, 90f });
+                }
+            }
+            return (wanted ?? new List<float[]>()).Where(s => s != null && s.Length == 3).Concat(anywhere).FirstOrDefault(s =>
+            {
+                if (HideoutBuildPolicy.FindFloorError(_catalog.Furniture, plan, definition, s[0], s[1], s[2]).Length > 0)
+                    return false;
+                var body = HideoutBuildPolicy.Around(definition, s[0], s[1], s[2]);
+                return !obstacles.Any(o => o.X0 < body.X1 && o.X1 > body.X0 && o.Z0 < body.Z1 && o.Z1 > body.Z0);
+            });
+        }
+
+        /// <summary>Free of charge, and possible with items inside.</summary>
+        public TradeResult Move(string furnitureId, float x, float z, float yaw)
+        {
+            var profile = _store.Current;
+            if (profile == null || profile.ActiveRun != null || profile.ActiveSiege != null)
+                return ProfileTransaction.Fail(profile, profile == null ? "No campaign is loaded." : BusyMessage);
+            var updated = profile.Clone();
+            var record = Built(updated).FirstOrDefault(b => Same(b.FurnitureId, furnitureId));
+            if (record == null)
+                return ProfileTransaction.Fail(profile, "That furniture is no longer there.");
+            if (!IsFloorFree(_catalog.Furniture?.Find(record.TypeId), x, z, yaw, out var blocked))
+                return ProfileTransaction.Fail(profile, blocked);
+            record.WorldX = x;
+            record.WorldZ = z;
+            record.RotationY = yaw;
+            // Where it was dragged to no longer counts.
+            updated.Hideout.MovedFurniture.RemoveAll(m => m == null || Same(m.FurnitureId, furnitureId));
+            return ProfileTransaction.Commit(_store, profile, updated, HideoutBuildPolicy.LabelOf(_catalog.Furniture, record) + " moved.");
+        }
+
+        /// <summary>Refuses while anything is inside. Refunds without room wait with the other unclaimed items.</summary>
+        public TradeResult Scrap(string furnitureId)
+        {
+            var profile = _store.Current;
+            var refusal = FindScrapRefusal(profile, furnitureId);
+            if (refusal.Length > 0)
+                return ProfileTransaction.Fail(profile, refusal);
+
+            var updated = profile.Clone();
+            var record = Built(updated).First(b => Same(b.FurnitureId, furnitureId));
+            updated.Hideout.BuiltFurniture.Remove(record);
+            updated.Hideout.MovedFurniture.RemoveAll(m => m == null || Same(m.FurnitureId, furnitureId));
+            updated.HomeInventory.FurnitureContainers.RemoveAll(c => c == null || Same(c.ContainerId, furnitureId));
+
+            var waiting = 0;
+            foreach (var refund in HideoutBuildPolicy.Refund(_catalog.Furniture, record, profile))
+            {
+                var item = new SerializedItem { TypeId = refund.Key, Amount = refund.Value, Durability = -1f };
+                if (ProfileTransaction.Place(item, _catalog, updated.HomeInventory.Stash, updated.HomeInventory.PlayerInventory) <= 0)
+                    continue;
+                waiting += item.Amount;
+                updated.OverflowItems.Add(item);
+            }
+            return ProfileTransaction.Commit(_store, profile, updated, HideoutBuildPolicy.LabelOf(_catalog.Furniture, record) + " scrapped."
+                + (waiting > 0 ? $" {waiting} items waiting to be claimed." : string.Empty));
+        }
+
+        private bool IsFloorFree(FurnitureDefinition definition, float x, float z, float yaw, out string reason)
+        {
+            var error = HideoutBuildPolicy.FindFloorError(_catalog.Furniture, HideoutStructurePolicy.PlanOf(_store.Current), definition, x, z, yaw);
+            reason = "Blocked: " + error + ".";
+            return error.Length == 0;
+        }
+
+        private string ItemName(string typeId)
+        {
+            return _catalog.FindItem(typeId)?.DisplayName ?? typeId;
+        }
+
+        private static List<HideoutBuiltFurnitureRecord> Built(CampaignProfile profile)
+        {
+            return (profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>()).Where(b => b != null).ToList();
+        }
+
+        private static bool Same(string a, string b)
+        {
+            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+}

@@ -55,14 +55,14 @@ namespace DarkwoodExtraction.Domain.Services
                 ConditionId = ClearId,
                 DisplayName = "CLEAR SKIES",
                 ShortTag = "CLEAR",
-                Summary = "Nothing unusual reported."
+                Summary = "Standard"
             },
             new RaidConditionDefinition
             {
                 ConditionId = DenseFogId,
                 DisplayName = "DENSE FOG",
                 ShortTag = "FOG",
-                Summary = "Better loot and key odds. +100 CR on extract.",
+                Summary = "+12% high-value loot, 1.5x key odds, +100 CR",
                 HighValueWeightBonus = 12,
                 KeyChanceMultiplier = 1.5f,
                 ExtractCreditBonus = 100
@@ -72,7 +72,7 @@ namespace DarkwoodExtraction.Domain.Services
                 ConditionId = StormId,
                 DisplayName = "HEAVY STORM",
                 ShortTag = "STORM",
-                Summary = "Better loot. +1 essence and +10 heat on extract.",
+                Summary = "+10% high-value loot, +1 essence, +10 heat",
                 HighValueWeightBonus = 10,
                 ExtractEssenceBonus = 1,
                 HeatBonus = 10
@@ -82,7 +82,7 @@ namespace DarkwoodExtraction.Domain.Services
                 ConditionId = EarlyDuskId,
                 DisplayName = "EARLY DUSK",
                 ShortTag = "DUSK",
-                Summary = "35% less daylight. Night: double salvage, +150 CR, +1 essence.",
+                Summary = "-35% daylight | Night: 2x salvage, +150 CR, +1 essence",
                 DaylightMultiplier = 0.65f,
                 OverrideDayStartMinute = 850,
                 DoubleNightSalvage = true,
@@ -96,7 +96,7 @@ namespace DarkwoodExtraction.Domain.Services
                 ConditionId = ArmedConvoyId,
                 DisplayName = "ARMED CONVOY",
                 ShortTag = "CONVOY",
-                Summary = "Armed convoy, one extra cache. +150 CR and +10 heat on extract.",
+                Summary = "+1 convoy, +1 cache, +150 CR, +10 heat",
                 ExtraArmedConvoy = true,
                 ExtraFieldCaches = 1,
                 ExtractCreditBonus = 150,
@@ -107,7 +107,7 @@ namespace DarkwoodExtraction.Domain.Services
                 ConditionId = DoubleTransmissionId,
                 DisplayName = "SIGNAL SURGE",
                 ShortTag = "2x RADIO",
-                Summary = "Two transmissions to intercept. +100 CR on extract.",
+                Summary = "2x radio caches, +100 CR",
                 DoubleTransmission = true,
                 ExtractCreditBonus = 100
             }

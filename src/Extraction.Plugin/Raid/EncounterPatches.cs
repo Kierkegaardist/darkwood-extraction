@@ -33,6 +33,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             public bool HasAttacker;
             public float HealthBefore;
             public bool Committed;
+            /// <summary>The player's man who dealt it.</summary>
+            public TeamMate Mate;
         }
 
         internal sealed class DeathState
@@ -42,6 +44,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             public int AmbientId;
             /// <summary>A siege attacker: only the siege director hears about it.</summary>
             public bool Siege;
+            /// <summary>One of the player's own men has died.</summary>
+            public TeamMate Fallen;
         }
 
         /// <summary>
@@ -128,8 +132,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 if (hit.ByPlayer)
                 {
                     identity.LastPlayerHitTime = Time.time;
-                    if (!string.IsNullOrEmpty(identity.FactionId))
-                        (PluginServices.Encounters as EncounterDirector)?.ProvokeFaction(identity.FactionId, "ATTACKED", victim.transform.position, 850f);
+                    (PluginServices.Encounters as EncounterDirector)?.OnHitByPlayer(victim, identity);
                 }
                 return;
             }
@@ -172,21 +175,47 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
         }
 
-        /// <summary>Neutral or friendly faction members ignore alerts pointing at the player until provoked.</summary>
+        /// <summary>
+        /// Neutral or friendly faction members ignore alerts pointing at the player until provoked. The noise of a
+        /// comrade's fight points at the comrade; they go for his enemy instead.
+        /// </summary>
         [HarmonyPatch(typeof(Character), "beAlerted", new[] { typeof(Transform), typeof(bool) })]
         internal static class BeAlertedPatch
         {
-            private static bool Prefix(Character __instance, Transform destTarget)
+            private static bool Prefix(Character __instance, ref Transform destTarget)
             {
+                if (!TeamPatches.Redirect(__instance, ref destTarget))
+                    return false;
                 if (!PluginServices.IsInExtractionRun || __instance == null || destTarget == null)
                     return true;
+                RaidEncounterIdentity identity = __instance.GetComponent<RaidEncounterIdentity>();
+                if (identity == null || (string.IsNullOrEmpty(identity.FactionId) && !identity.IsOutsider))
+                    return true;
+                RaidEncounterIdentity source = destTarget.GetComponent<RaidEncounterIdentity>();
+                if (identity.IsSameSide(source))
+                {
+                    Character comrade = destTarget.GetComponent<Character>();
+                    CharBase enemy = comrade != null && comrade.target != null ? comrade.target.GetComponent<CharBase>() : null;
+                    if (enemy == null || !enemy.alive || !__instance.attacksFaction(enemy.faction))
+                        return false;
+                    destTarget = enemy.transform;
+                }
+
                 Player player = Player.Instance;
                 if (player == null || destTarget != player.transform)
                     return true;
-                RaidEncounterIdentity identity = __instance.GetComponent<RaidEncounterIdentity>();
-                if (identity == null || string.IsNullOrEmpty(identity.FactionId))
-                    return true;
                 return __instance.attacksFaction(Faction.player);
+            }
+        }
+
+        /// <summary>The game tells only those close by about a shot. Groups farther off may come and look.</summary>
+        [HarmonyPatch(typeof(Character), "alertInArea", new[] { typeof(Vector3), typeof(float), typeof(bool), typeof(float), typeof(bool) })]
+        internal static class AlertInAreaPatch
+        {
+            private static void Postfix(Vector3 _pos, bool gunshot)
+            {
+                if (gunshot)
+                    EncounterDirector.ReportGunfire(_pos);
             }
         }
 
@@ -214,24 +243,39 @@ namespace DarkwoodExtraction.Plugin.Raid
         })]
         internal static class GetHitPatch
         {
-            private static void Prefix(Character __instance, Transform attackerTransform, bool byPlayer, out PendingHit __state)
+            private static bool Prefix(Character __instance, ref float Damage, Transform attackerTransform, bool byPlayer, out PendingHit __state)
             {
                 __state = null;
-                if (!PluginServices.IsInExtractionRun || __instance == null || !__instance.alive || __instance.invulnerable)
-                    return;
+                if (__instance == null || !__instance.alive || __instance.invulnerable)
+                    return true;
+                TeamMate mate = TeamMate.Of(attackerTransform);
+                if (TeamMate.Of(__instance) != null && (byPlayer || TeamMate.IsOwnSide(attackerTransform)))
+                    return false;
+                if (!PluginServices.IsInExtractionRun)
+                {
+                    // In a siege only his own tally matters.
+                    if (mate != null)
+                        HitsInProgress.Add(__state = new PendingHit { Victim = __instance, Mate = mate, Committed = true });
+                    return true;
+                }
 
                 // Thrown items and explosions pass the player's transform with byPlayer false.
-                bool player = byPlayer || (attackerTransform != null && attackerTransform.GetComponent<Player>() != null);
+                bool player = byPlayer || (attackerTransform != null && attackerTransform.GetComponent<Player>() != null) || mate != null;
                 // Only another character takes the credit over. Hazards and the victim's own effects leave it alone.
                 Character attacker = attackerTransform != null ? attackerTransform.GetComponentInParent<Character>() : null;
+                RaidEncounterIdentity identity = attacker != null && !player && attacker.faction == Faction.mutant ? Find(__instance) : null;
+                if (identity != null)
+                    Damage *= identity.MutantDamageTaken;
                 __state = new PendingHit
                 {
                     Victim = __instance,
                     ByPlayer = player,
                     HasAttacker = attacker != null && attacker != __instance,
-                    HealthBefore = __instance.health
+                    HealthBefore = __instance.health,
+                    Mate = mate
                 };
                 HitsInProgress.Add(__state);
+                return true;
             }
 
             private static void Postfix(PendingHit __state)
@@ -277,10 +321,21 @@ namespace DarkwoodExtraction.Plugin.Raid
             private static void Prefix(Character __instance, bool soundless, out DeathState __state)
             {
                 __state = null;
+                TeamMate fallen = !soundless ? TeamMate.Of(__instance) : null;
+                if (fallen != null)
+                {
+                    // His body holds nothing: his gear is dropped or carried home.
+                    if (PrepareSiegeDeath(__instance))
+                        __state = new DeathState { Fallen = fallen };
+                    return;
+                }
                 if (!soundless && IsSiegeHostile(__instance))
                 {
                     if (PrepareSiegeDeath(__instance))
+                    {
+                        CountForMate(__instance);
                         __state = new DeathState { Siege = true };
+                    }
                     return;
                 }
                 if (!PluginServices.IsInExtractionRun || __instance == null || soundless)
@@ -300,7 +355,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 if (identity == null)
                 {
                     if (TakeAmbientCredit(__instance))
+                    {
+                        CountForMate(__instance);
                         __state = new DeathState { AmbientId = __instance.GetInstanceID() };
+                    }
                     return;
                 }
 
@@ -320,8 +378,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                     PluginServices.Diagnostics?.LogError("Encounters: clearing loot failed: " + ex.Message);
                 }
 
-                if (!identity.Despawning)
-                    __state = new DeathState { Identity = identity };
+                if (identity.Despawning)
+                    return;
+                CountForMate(__instance);
+                __state = new DeathState { Identity = identity };
             }
 
             private static void Postfix(Character __instance, DeathState __state)
@@ -330,7 +390,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                     return;
                 try
                 {
-                    if (__state.Siege)
+                    if (__state.Fallen != null)
+                        PluginServices.Team?.OnDeath(__state.Fallen);
+                    else if (__state.Siege)
                         PluginServices.SiegeDirector?.NotifyHostileDefeated(__instance);
                     else if (__state.Identity != null)
                         Settle(__instance, __state.Identity);
@@ -355,7 +417,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             private static bool Prefix(Character __instance)
             {
                 // Siege attackers for the same reasons; die() then reports the death through die2.
-                if (Find(__instance) == null && !IsSiegeHostile(__instance))
+                if (Find(__instance) == null && !IsSiegeHostile(__instance) && TeamMate.Of(__instance) == null)
                     return true;
                 __instance.die();
                 return false;
@@ -387,6 +449,14 @@ namespace DarkwoodExtraction.Plugin.Raid
             return !identity.Despawning;
         }
 
+        /// <summary>The killing blow is still in progress. If one of the player's men dealt it, it is his kill.</summary>
+        private static void CountForMate(Character victim)
+        {
+            PendingHit blow = HitsInProgress.FindLast(hit => ReferenceEquals(hit.Victim, victim));
+            if (blow != null && blow.Mate != null)
+                blow.Mate.Kills++;
+        }
+
         /// <summary>True, once, when the player damaged this native enemy shortly before its death.</summary>
         private static bool TakeAmbientCredit(Character character)
         {
@@ -412,7 +482,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             coordinator.NotifyEnemyKilled(coordinator.SessionGenerationId, category, false, string.Empty);
         }
 
-        private static void Settle(Character character, RaidEncounterIdentity identity)
+        internal static void Settle(Character character, RaidEncounterIdentity identity)
         {
             var coordinator = PluginServices.Coordinator;
             if (coordinator == null || !coordinator.IsSessionCurrent(identity.SessionGenerationId))
@@ -430,19 +500,53 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             if (identity.LootPolicy == EncounterLootPolicy.AllowSalvageAndCorpse)
             {
-                Vector3 position = character.transform.position;
+                Vector3 position = DropPosition(character);
                 IRaidDropService drops = PluginServices.Drops;
                 bool pouchSpawned = drops != null && drops.SpawnSalvagePouch(
                     identity.SessionGenerationId, identity.SpawnId, identity.DropTierId, position.x, position.y, position.z);
                 if (pouchSpawned)
+                {
                     TryAddNightBonus(identity, drops as EncounterDropService);
+                    DropCarried(identity, drops as EncounterDropService);
+                }
                 // Whoever killed the boss: the body is there, so its key may be too.
                 if (director != null)
                     director.TryDropHvtKey(identity);
             }
 
             if (credited)
-                coordinator.NotifyEnemyKilled(identity.SessionGenerationId, identity.CategoryTag, identity.IsHvt, identity.HvtName);
+                coordinator.NotifyEnemyKilled(identity.SessionGenerationId, identity.CategoryTag, identity.BossId.Length > 0, identity.HvtName);
+        }
+
+        /// <summary>The body of the sow stays solid, so nothing under it could be reached. Her drop lies in front of it.</summary>
+        private static Vector3 DropPosition(Character character)
+        {
+            Vector3 position = character.transform.position;
+            Collider body = character.dontSwitchColliderTriggerOnDeath ? character.GetComponent<Collider>() : null;
+            Vector3 player;
+            if (body == null || !body.enabled || !RaidWorldUtil.TryGetPlayerPosition(out player))
+                return position;
+            Vector3 center = body.bounds.center;
+            float reach = Mathf.Max(body.bounds.extents.x, body.bounds.extents.z) + 40f;
+            Vector3 towards = new Vector3(player.x - center.x, 0f, player.z - center.z);
+            Vector3 drop = towards.magnitude <= reach ? player : center + towards.normalized * reach;
+            return new Vector3(drop.x, position.y, drop.z);
+        }
+
+        /// <summary>What he took out of containers lies in his pouch, whoever killed him.</summary>
+        private static void DropCarried(RaidEncounterIdentity identity, EncounterDropService drops)
+        {
+            if (drops == null || identity.Carried.Count == 0)
+                return;
+            int placed = 0;
+            foreach (SerializedItem item in identity.Carried)
+            {
+                if (drops.TryAddBonusItemToLastPouch(identity.SpawnId, item))
+                    placed++;
+            }
+
+            PluginServices.Diagnostics?.LogInfo("Scavengers: " + identity.SpawnId + " dropped " + placed + "/" + identity.Carried.Count + " stacks he had taken.");
+            identity.Carried.Clear();
         }
 
         /// <summary>

@@ -1,6 +1,7 @@
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Persistence;
 
 namespace DarkwoodExtraction.Plugin.Runtime
 {
@@ -9,6 +10,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
     {
         public static IDiagnosticsService Diagnostics { get; set; }
         public static ContentCatalog Catalog { get; set; }
+        public static SlotCampaignStore SlotStore { get; set; }
         public static ICampaignStore CampaignStore { get; set; }
         public static IInventoryBridge InventoryBridge { get; set; }
         public static ITradeService TradeService { get; set; }
@@ -23,6 +25,12 @@ namespace DarkwoodExtraction.Plugin.Runtime
         public static IHideoutProjectionService HideoutProjection { get; set; }
         public static IHideoutFortificationService Fortifications { get; set; }
         public static IHideoutTrapService Traps { get; set; }
+        public static DarkwoodExtraction.Plugin.Hideout.HideoutFurnitureService Furniture { get; set; }
+        public static HideoutBuildService Building { get; set; }
+        public static HideoutStructureService Structure { get; set; }
+        public static TeamService TeamGear { get; set; }
+        internal static DarkwoodExtraction.Plugin.Raid.TeamDirector Team { get; set; }
+        internal static DarkwoodExtraction.Plugin.Hideout.HideoutStructureView StructureView { get; set; }
         public static IHideoutSiegeDirector SiegeDirector { get; set; }
         public static ILandmarkReservationRegistry Reservations { get; set; }
         public static IEncounterDirector Encounters { get; set; }

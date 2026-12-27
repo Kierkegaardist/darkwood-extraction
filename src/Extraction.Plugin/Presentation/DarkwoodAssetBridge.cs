@@ -581,7 +581,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
         }
 
-        private static Texture2D GetReadableAtlas(Texture srcTex)
+        internal static Texture2D GetReadableAtlas(Texture srcTex)
         {
             int id = srcTex.GetInstanceID();
             Texture2D cached;

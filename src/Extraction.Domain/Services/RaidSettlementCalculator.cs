@@ -47,7 +47,12 @@ namespace DarkwoodExtraction.Domain.Services
 
             var updated = profile.Clone();
             updated.ActiveRun = null;
-            FactionStandingPolicy.EnsureInitialized(updated);
+            FactionStandingPolicy.EnsureInitializedWithDefaults(updated);
+            MerchantTrustPolicy.EnsureInitialized(updated, 0);
+            // Bounties depend on who was Friendly during the raid, so this comes before its kills count.
+            var preFriendly = new HashSet<string>(
+                FactionStandingPolicy.All.Select(f => f.FactionId).Where(id => FactionStandingPolicy.IsFriendly(updated, id)),
+                StringComparer.OrdinalIgnoreCase);
             var facts = ResolveFacts(run);
             var factionDeltas = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             if (run.CapturedOutcome != RunOutcomeKind.Refunded)
@@ -103,14 +108,16 @@ namespace DarkwoodExtraction.Domain.Services
                     var brought = run.CapturedSecurePouch ?? Without(run.SecurePouchFloor, run.CapturedInventory);
                     ReturnPouch(updated, brought, true, catalog, report);
                     updated.TotalExtractions++;
+                    HideoutTrophyPolicy.RecordExtraction(updated, run.SectorId, facts);
                     standing = catalog.Trader.StandingPerExtraction
                         + (facts.LastTransmissionIntercepted ? catalog.Trader.StandingBonusLastTransmission : 0)
                         + (facts.NightfallReached ? catalog.Trader.StandingBonusNightExtraction : 0)
                         + (facts.HvtDefeated ? StandingBonusHvt : 0);
-                    ApplyHomeFactionGain(updated, run.SectorId, facts, standing, catalog, factionDeltas);
                     // What the ledger promised at deployment counts, on top of the essence limit.
                     if (!condition.CreditBonusRequiresNight || facts.NightfallReached)
                         report.CreditsDelta = Math.Max(0, run.ConditionCreditBonus);
+                    report.FactionBountyCredits = ApplyRivalKillRewards(updated, run.SectorId, facts, preFriendly, catalog, factionDeltas);
+                    report.CreditsDelta = (int)Math.Min(int.MaxValue, (long)report.CreditsDelta + report.FactionBountyCredits);
                     updated.Credits = (int)Math.Min(int.MaxValue, (long)updated.Credits + report.CreditsDelta);
                     report.RawEssenceEarned = RawEssenceFor(facts);
                     if (!condition.EssenceBonusRequiresNight || facts.NightfallReached)
@@ -177,6 +184,8 @@ namespace DarkwoodExtraction.Domain.Services
             // A refunded run never happened: no contract progress, and the same merchant stays.
             if (run.CapturedOutcome != RunOutcomeKind.Refunded)
             {
+                report.PeopleUpdates = PeopleRoster.AfterRaid(updated, facts, run.RunId, run.CapturedOutcome != RunOutcomeKind.Abandoned,
+                    catalog, run.CapturedOutcome == RunOutcomeKind.Extracted);
                 // Issued items left at home are not touched, and keep their kit active so it cannot be claimed twice.
                 updated.ActiveRecoveryKitId = InventoryOperations.EnumerateOwned(updated)
                     .FirstOrDefault(InventoryOperations.IsIssued)?.IssuedKitId ?? string.Empty;
@@ -228,6 +237,7 @@ namespace DarkwoodExtraction.Domain.Services
                 InsuranceStatus = report.InsuranceStatus,
                 ConditionId = report.ConditionId,
                 CreditsDelta = report.CreditsDelta,
+                FactionBountyCredits = report.FactionBountyCredits,
                 FactionStandingDeltas = new Dictionary<string, int>(factionDeltas, StringComparer.OrdinalIgnoreCase),
                 CompletedUtc = DateTime.UtcNow
             });
@@ -280,6 +290,7 @@ namespace DarkwoodExtraction.Domain.Services
                 ConditionId = condition.ConditionId,
                 ConditionDisplayName = condition.DisplayName,
                 CreditsDelta = record.CreditsDelta,
+                FactionBountyCredits = record.FactionBountyCredits,
                 FactionStandingDeltas = new Dictionary<string, int>(record.FactionStandingDeltas ?? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase),
                 EstimatedHaulValue = record.EstimatedHaulValue,
                 LostKitValue = record.LostKitValue,
@@ -289,7 +300,7 @@ namespace DarkwoodExtraction.Domain.Services
 
         /// <summary>
         /// Takes the key that the sector uses up on entry out of the given home and returns it for the ledger; null
-        /// if the sector needs none. The backpack comes first, then the hotbar, then the stash. A key in the secure
+        /// if the sector needs none. The backpack comes first, then the hotbar, stash, furniture. A key in the secure
         /// pouch is never taken. Throws, changing nothing, when there is no key to take.
         /// </summary>
         public static SerializedItem TakeEntryKey(HomeInventorySnapshot home, SerializedInventory securePouch, string sectorId, ContentCatalog catalog)
@@ -298,7 +309,8 @@ namespace DarkwoodExtraction.Domain.Services
             if (string.IsNullOrEmpty(typeId))
                 return null;
 
-            foreach (var inventory in new[] { home?.PlayerInventory, home?.Hotbar, home?.Stash })
+            var searched = new[] { home?.PlayerInventory, home?.Hotbar, home?.Stash }.Concat(InventoryOperations.EnumerateFurnitureInventories(home));
+            foreach (var inventory in searched)
             {
                 var slot = inventory?.Slots?.Where(s => IsEntryKey(s?.Item)).OrderBy(s => s.Index).FirstOrDefault();
                 if (slot == null)
@@ -390,23 +402,42 @@ namespace DarkwoodExtraction.Domain.Services
             }
         }
 
-        private static void ApplyHomeFactionGain(
-            CampaignProfile updated, string sectorId, CapturedRaidFacts facts, int standing, ContentCatalog catalog, Dictionary<string, int> deltas)
+        /// <summary>
+        /// The rival of each faction that lost members thanks the player with standing and a bounty, and the total
+        /// bounty is returned. Killing members of both sides of a pair in one raid earns nothing from either.
+        /// </summary>
+        private static int ApplyRivalKillRewards(
+            CampaignProfile updated, string sectorId, CapturedRaidFacts facts, HashSet<string> preFriendly, ContentCatalog catalog, Dictionary<string, int> deltas)
         {
-            var homeFaction = FactionStandingPolicy.HomeFactionForSector(sectorId, catalog);
-            if (string.IsNullOrEmpty(homeFaction) || standing <= 0)
-                return;
-            if (facts?.FactionKills != null)
+            if (facts?.FactionKills == null)
+                return 0;
+            var killsByFaction = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in facts.FactionKills)
             {
-                foreach (var kv in facts.FactionKills)
-                {
-                    if (kv.Value > 0 && string.Equals(kv.Key, homeFaction, StringComparison.OrdinalIgnoreCase))
-                        return;
-                }
+                var id = FactionStandingPolicy.Find(kv.Key)?.FactionId;
+                if (id == null || kv.Value <= 0)
+                    continue;
+                killsByFaction.TryGetValue(id, out var counted);
+                killsByFaction[id] = counted + kv.Value;
             }
-            var applied = FactionStandingPolicy.Adjust(updated, homeFaction, standing);
-            if (applied != 0)
-                AddFactionDelta(deltas, homeFaction, applied);
+
+            var baseBounty = FactionStandingPolicy.BaseBountyForTier(catalog.FindRaid(sectorId)?.ThreatTier ?? 1);
+            var totalBounty = 0L;
+            foreach (var victim in FactionStandingPolicy.All)
+            {
+                if (!killsByFaction.TryGetValue(victim.FactionId, out var kills))
+                    continue;
+                var rivalId = FactionStandingPolicy.RivalOf(victim.FactionId);
+                if (killsByFaction.TryGetValue(rivalId, out var rivalKills) && rivalKills > 0)
+                    continue;
+
+                var gain = (int)Math.Min(FactionStandingPolicy.MaxRivalGainPerFactionPerRaid, kills * FactionStandingPolicy.RivalKillGainPerMember);
+                var applied = FactionStandingPolicy.Adjust(updated, rivalId, gain);
+                if (applied != 0)
+                    AddFactionDelta(deltas, rivalId, applied);
+                totalBounty += kills * (baseBounty + (preFriendly.Contains(rivalId) ? FactionStandingPolicy.FriendlyBountyBonusPerKill : 0));
+            }
+            return (int)Math.Min(int.MaxValue, totalBounty);
         }
 
         private static void AddFactionDelta(Dictionary<string, int> deltas, string factionId, int amount)

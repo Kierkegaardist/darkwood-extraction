@@ -19,17 +19,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const string LayoutId = HideoutState.DefaultLayoutId;
         private const string BarricadedSuffix = "_barricaded"; // Door.destroyBarricade cuts these 11 characters blindly
 
-        // The layout has a hole in its south wall, which a native window closes and makes fortifiable.
-        private const string SouthWindowPrefab = "Prefabs/Tiles/Window/Window_2x1";
-        private const string SouthWindowName = "Window_2x1";
-        private const string SouthWindowFixtureId = "med_hideout_04/Window_2x1@-416,-96";
-        private const string BreachDebrisName = "wall_big_destroyed_1";
-        private const float BreachDebrisRadius = 130f;
-        private static readonly Vector3 SouthWindowPosition = new Vector3(-416f, 0f, -96f);
-        private static readonly Quaternion SouthWindowRotation = Quaternion.Euler(90f, 180f, 0f);
-        private static readonly Vector3 SouthBreachCenter = new Vector3(-384f, 0f, -96f);
-        private static readonly Bounds SouthBreachGraphBounds = new Bounds(new Vector3(-384f, 0f, -96f), new Vector3(240f, 80f, 140f));
-
         private static readonly System.Reflection.MethodInfo PathfindingClosed = AccessTools.Method(typeof(Door), "setPathfindingClosed");
         private static readonly System.Reflection.MethodInfo PathfindingOpen = AccessTools.Method(typeof(Door), "setPathfindingOpen");
 
@@ -70,9 +59,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private readonly IDiagnosticsService _diagnostics;
         private readonly List<Fixture> _fixtures = new List<Fixture>();
-        private readonly List<GameObject> _disabledBreachDebris = new List<GameObject>();
-        private GameObject _spawnedSouthWindow;
-        private GameObject _retiredSouthWindow; // Destroy only takes effect at the end of the frame
+        private HideoutState _hideout;
 
         public HideoutFortificationService(IDiagnosticsService diagnostics)
         {
@@ -98,19 +85,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
         public void InitializeForHideout(long sessionGenerationId, bool isStandaloneHideout, CampaignProfile profile)
         {
             Cleanup();
+            _hideout = profile?.Hideout;
             if (!isStandaloneHideout)
             {
                 _diagnostics?.LogInfo(LogTag + "Fallback hideout: saved fortifications are kept but not shown");
                 return;
-            }
-
-            try
-            {
-                EnsureSouthBreachWindow();
-            }
-            catch (Exception ex)
-            {
-                _diagnostics?.LogError(LogTag + "Could not close the south breach: " + ex);
             }
 
             // Includes objects that the world grid has switched off, but not prefabs.
@@ -121,7 +100,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
             foreach (var window in Resources.FindObjectsOfTypeAll<Window>())
             {
-                if (IsLiveLayoutWindow(window))
+                if (IsInLayout(window))
                     _fixtures.Add(new Fixture { Id = BuildId(window), Window = window });
             }
 
@@ -140,6 +119,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             NeutralizeConstruction();
             if (profile == null || profile.Hideout == null)
                 return;
+            _hideout = profile.Hideout;
 
             var multiplier = Multiplier(profile);
             foreach (var fixture in _fixtures)
@@ -190,6 +170,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         public List<HideoutFortificationRecord> SnapshotCurrentState(CampaignProfile profile)
         {
             var result = new List<HideoutFortificationRecord>();
+            _hideout = profile?.Hideout ?? _hideout;
             var multiplier = Multiplier(profile);
             var read = new HashSet<string>(StringComparer.Ordinal);
             foreach (var spec in Specs())
@@ -241,7 +222,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 int candidate = ClassifyAlert(fixture.Door != null, before, now, out suffix);
                 if (candidate <= severity)
                     continue;
-                var spec = HideoutFortificationCatalog.FindSpec(LayoutId, HideoutState.DefaultLayoutVersion, fixture.Id);
+                var spec = HideoutFortificationCatalog.FindSpec(_hideout, fixture.Id);
                 if (spec == null)
                     continue;
                 severity = candidate;
@@ -297,119 +278,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
         public void Cleanup()
         {
             _fixtures.Clear(); // the alert snapshots go with them
-            foreach (var debris in _disabledBreachDebris)
-            {
-                if (debris != null)
-                    debris.SetActive(true);
-            }
-            _disabledBreachDebris.Clear();
-            if (_spawnedSouthWindow != null)
-            {
-                _spawnedSouthWindow.SetActive(false);
-                UnityEngine.Object.Destroy(_spawnedSouthWindow);
-                _retiredSouthWindow = _spawnedSouthWindow;
-            }
-            _spawnedSouthWindow = null;
-        }
-
-        // ---- south breach ----------------------------------------------------------------
-
-        private void EnsureSouthBreachWindow()
-        {
-            var windows = Resources.FindObjectsOfTypeAll<Window>().Where(IsLiveLayoutWindow).ToList();
-            if (windows.Any(w => BuildId(w) == SouthWindowFixtureId))
-                return;
-
-            var parent = FindLayoutParent(windows);
-            if (parent == null)
-            {
-                _diagnostics?.LogWarning(LogTag + "No layout object to attach the south window to");
-                return;
-            }
-            var prefab = Resources.Load<GameObject>(SouthWindowPrefab);
-            if (prefab == null)
-            {
-                _diagnostics?.LogWarning(LogTag + "Prefab not found: " + SouthWindowPrefab);
-                return;
-            }
-
-            var go = UnityEngine.Object.Instantiate(prefab, SouthWindowPosition, SouthWindowRotation, parent);
-            _spawnedSouthWindow = go;
-            go.name = SouthWindowName; // the fixture id is built from it
-            foreach (var saveable in go.GetComponentsInChildren<SaveableObject>(true))
-                saveable.dontSave = true;
-
-            DisableBreachDebris();
-
-            var win = go.GetComponent<Window>();
-            if (win != null)
-                win.init();
-            Physics.SyncTransforms();
-            if (AstarPath.active != null)
-            {
-                AstarPath.active.UpdateGraphs(SouthBreachGraphBounds);
-                AstarPath.active.FlushGraphUpdates();
-            }
-            // After the rescan, so that the window's own path tag is the last word.
-            if (win != null && win.graphUpdate != null)
-            {
-                win.graphUpdate.setTag = win.blocked ? 10 : 4;
-                win.graphUpdate.Apply();
-                if (AstarPath.active != null)
-                    AstarPath.active.FlushGraphUpdates();
-            }
-        }
-
-        private static Transform FindLayoutParent(List<Window> windows)
-        {
-            var doors = Resources.FindObjectsOfTypeAll<Door>().Where(d => d.transform.parent != null && IsInLayout(d)).ToList();
-            var window = windows.FirstOrDefault(w => w.transform.parent != null && w.transform.parent.gameObject.activeInHierarchy);
-            if (window != null)
-                return window.transform.parent;
-            var door = doors.FirstOrDefault(d => d.transform.parent.gameObject.activeInHierarchy);
-            if (door != null)
-                return door.transform.parent;
-            var layoutRoot = Resources.FindObjectsOfTypeAll<Transform>().FirstOrDefault(t => t.gameObject.scene.IsValid()
-                && t.gameObject.activeInHierarchy
-                && t.name.IndexOf(LayoutId, StringComparison.OrdinalIgnoreCase) >= 0);
-            if (layoutRoot != null)
-                return layoutRoot;
-            window = windows.FirstOrDefault(w => w.transform.parent != null);
-            if (window != null)
-                return window.transform.parent;
-            door = doors.FirstOrDefault();
-            if (door != null)
-                return door.transform.parent;
-            return Resources.FindObjectsOfTypeAll<Transform>().FirstOrDefault(t => t.gameObject.scene.IsValid()
-                && t.name.IndexOf(LayoutId, StringComparison.OrdinalIgnoreCase) >= 0);
-        }
-
-        /// <summary>Only the rubble in the breach itself; the same prefab also lies around the generator shed.</summary>
-        private void DisableBreachDebris()
-        {
-            foreach (var transform in Resources.FindObjectsOfTypeAll<Transform>())
-            {
-                if (!transform.gameObject.activeSelf || !IsBreachDebrisName(transform.name) || !IsInLayout(transform))
-                    continue;
-                var dx = transform.position.x - SouthBreachCenter.x;
-                var dz = transform.position.z - SouthBreachCenter.z;
-                if (dx * dx + dz * dz > BreachDebrisRadius * BreachDebrisRadius)
-                    continue;
-                transform.gameObject.SetActive(false);
-                _disabledBreachDebris.Add(transform.gameObject);
-            }
-        }
-
-        /// <summary>Also matches "(Clone)" and " (1)" copies, but not another prefab such as wall_big_destroyed_10.</summary>
-        private static bool IsBreachDebrisName(string name)
-        {
-            return name.StartsWith(BreachDebrisName, StringComparison.Ordinal)
-                && (name.Length == BreachDebrisName.Length || name[BreachDebrisName.Length] == '(' || name[BreachDebrisName.Length] == ' ');
-        }
-
-        private bool IsLiveLayoutWindow(Window window)
-        {
-            return !ReferenceEquals(window.gameObject, _retiredSouthWindow) && IsInLayout(window);
         }
 
         /// <summary>The object itself must stay: native code reads it without a null check.</summary>
@@ -568,18 +436,18 @@ namespace DarkwoodExtraction.Plugin.Hideout
             return window != null ? _fixtures.FirstOrDefault(f => f.Window == window) : null;
         }
 
-        private static IReadOnlyList<FixtureBaselineSpec> Specs()
+        private IReadOnlyList<FixtureBaselineSpec> Specs()
         {
-            return HideoutFortificationCatalog.GetSpecs(LayoutId, HideoutState.DefaultLayoutVersion);
+            return HideoutFortificationCatalog.GetSpecs(_hideout);
         }
 
-        private static bool IsPerimeter(string fixtureId)
+        private bool IsPerimeter(string fixtureId)
         {
-            var spec = HideoutFortificationCatalog.FindSpec(LayoutId, HideoutState.DefaultLayoutVersion, fixtureId);
+            var spec = HideoutFortificationCatalog.FindSpec(_hideout, fixtureId);
             return spec != null && spec.IsPerimeterDefense;
         }
 
-        private static string BuildId(Component fixture)
+        internal static string BuildId(Component fixture)
         {
             var position = fixture.transform.position;
             // Not fixture.name, which both native classes hide behind a display name.

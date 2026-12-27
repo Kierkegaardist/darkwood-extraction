@@ -67,6 +67,19 @@ namespace DarkwoodExtraction.Plugin.Presentation
         /// <summary>True while the pointer rests on a non-modal clickable, such as a hideout tab.</summary>
         internal static bool PointerOverChrome { get; set; }
 
+        /// <summary>True while furniture is being placed: the player can walk, and nothing else reaches the game.</summary>
+        internal static bool Placing { get; set; }
+
+        /// <summary>The click or key that ended the placement stays swallowed until it is released.</summary>
+        internal static void EndPlacing()
+        {
+            Placing = false;
+            if (Current == null)
+                return;
+            Current._clickSwallowOnly = true;
+            ClearNativeClickState();
+        }
+
         public bool IsModalActive
         {
             get { return _leases.Count > 0; }
@@ -114,13 +127,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         public bool ShouldSuppressNativeInput()
         {
-            return _locked || _vulnerable || _clickSwallowOnly || PointerOverChrome;
+            return _locked || _vulnerable || _clickSwallowOnly || PointerOverChrome || Placing;
         }
 
         public void ResetForSceneChange()
         {
             _leases.Clear();
             PointerOverChrome = false;
+            Placing = false;
             _clickSwallowOnly = false;
             _movementIntentFrame = -10;
             if (_vulnerable)
@@ -161,7 +175,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal void Tick()
         {
             TrackMovementIntent();
-            if (PointerOverChrome && !_locked)
+            if ((PointerOverChrome || Placing) && !_locked)
                 ClearNativeClickState();
             if (_clickSwallowOnly)
             {

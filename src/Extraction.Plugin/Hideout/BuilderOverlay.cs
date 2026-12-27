@@ -1,0 +1,194 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Runtime;
+using UnityEngine;
+using UObject = UnityEngine.Object;
+
+namespace DarkwoodExtraction.Plugin.Hideout
+{
+    /// <summary>What the builder draws on the ground: the grid, and what the current stroke would change.</summary>
+    internal sealed class BuilderOverlay
+    {
+        private static readonly Color GridInk = new Color(1f, 1f, 1f, 0.10f);
+        private static readonly Color EdgeInk = new Color(0.8f, 0.64f, 0.42f, 0.55f);
+        private static readonly Color Good = new Color(0.45f, 1f, 0.45f, 0.34f);
+        private static readonly Color GoodLine = new Color(0.55f, 1f, 0.5f, 0.92f);
+        private static readonly Color Bad = new Color(1f, 0.25f, 0.2f, 0.34f);
+        private static readonly Color BadLine = new Color(1f, 0.3f, 0.25f, 0.92f);
+        private static readonly Color OpeningInk = new Color(1f, 0.85f, 0.35f, 0.95f);
+        private const float GridY = 0.5f;
+        private const float StrokeY = 24f;
+
+        private Material _material;
+        private GameObject _grid;
+        private GameObject _stroke;
+        private readonly List<Vector3> _vertices = new List<Vector3>();
+        private readonly List<Color> _colors = new List<Color>();
+
+        internal void ShowGrid(bool visible)
+        {
+            if (visible && _grid == null)
+            {
+                Begin();
+                var limit = Mathf.Min(PluginServices.Catalog?.Furniture?.Structure?.MaxLine ?? 26, HideoutPlanGrid.HardLimit);
+                float from = HideoutPlanGrid.ToWorld(-limit), to = HideoutPlanGrid.ToWorld(limit);
+                for (var line = -limit; line <= limit; line++)
+                {
+                    var at = HideoutPlanGrid.ToWorld(line);
+                    var edge = Math.Abs(line) == limit;
+                    Quad(at - 1f, from, at + 1f, to, edge ? EdgeInk : GridInk);
+                    Quad(from, at - 1f, to, at + 1f, edge ? EdgeInk : GridInk);
+                }
+                _grid = End("DWX_BuildGrid", GridY);
+            }
+            if (_grid != null && _grid.activeSelf != visible)
+                _grid.SetActive(visible);
+        }
+
+        internal void ClearStroke()
+        {
+            if (_stroke != null)
+                Destroy(_stroke);
+            _stroke = null;
+        }
+
+        internal void Destroy()
+        {
+            ClearStroke();
+            if (_grid != null)
+                Destroy(_grid);
+            _grid = null;
+        }
+
+        /// <param name="outline">World rectangle that is being drawn, or an empty one.</param>
+        internal void ShowStroke(HideoutPlanChange change, bool isPossible, Rect outline)
+        {
+            ClearStroke();
+            Begin();
+            if (outline.width > 0f && outline.height > 0f)
+                Frame(outline, 2.5f, isPossible ? GoodLine : BadLine);
+            if (change?.Before != null && change.After != null)
+                Compare(new HideoutPlanGrid(change.Before), new HideoutPlanGrid(change.After), isPossible);
+            if (_vertices.Count > 0)
+                _stroke = End("DWX_BuildStroke", StrokeY);
+        }
+
+        /// <summary>Marks a thing the pointer is on.</summary>
+        internal void ShowMark(Rect area, bool good)
+        {
+            ClearStroke();
+            Begin();
+            Quad(area.xMin, area.yMin, area.xMax, area.yMax, new Color(1f, 1f, 1f, 0.10f));
+            Frame(area, 2.5f, good ? GoodLine : BadLine);
+            _stroke = End("DWX_BuildStroke", StrokeY);
+        }
+
+        private void Compare(HideoutPlanGrid before, HideoutPlanGrid after, bool isPossible)
+        {
+            foreach (var c in after.Cells().Where(c => !before.HasFloor(c[0], c[1]) || before.StyleAt(c[0], c[1]) != c[2]))
+                Cell(c, isPossible ? Good : Bad);
+            foreach (var c in before.Cells().Where(c => !after.HasFloor(c[0], c[1])))
+                Cell(c, Bad);
+            foreach (var vertical in new[] { false, true })
+            {
+                foreach (var e in after.Edges(vertical).Where(e => !before.HasWall(vertical, e[0], e[1])))
+                    Wall(vertical, e[0], e[1], 1, 7f, isPossible ? GoodLine : BadLine);
+                foreach (var e in before.Edges(vertical).Where(e => !after.HasWall(vertical, e[0], e[1])))
+                    Wall(vertical, e[0], e[1], 1, 7f, BadLine);
+            }
+            var had = new HashSet<string>(before.Openings.Select(HideoutPlanGeometry.FixtureId));
+            var has = new HashSet<string>(after.Openings.Select(HideoutPlanGeometry.FixtureId));
+            foreach (var o in after.Openings.Where(o => !had.Contains(HideoutPlanGeometry.FixtureId(o))))
+                Wall(o.Vertical, o.Line, o.Start, HideoutPlanGrid.OpeningEdges, 13f, isPossible ? OpeningInk : BadLine);
+            foreach (var o in before.Openings.Where(o => !has.Contains(HideoutPlanGeometry.FixtureId(o))))
+                Wall(o.Vertical, o.Line, o.Start, HideoutPlanGrid.OpeningEdges, 13f, BadLine);
+        }
+
+        private void Cell(int[] cell, Color color)
+        {
+            float x = HideoutPlanGrid.ToWorld(cell[0]), z = HideoutPlanGrid.ToWorld(cell[1]);
+            Quad(x + 1f, z + 1f, x + HideoutPlanGrid.CellSize - 1f, z + HideoutPlanGrid.CellSize - 1f, color);
+        }
+
+        private void Wall(bool vertical, int line, int at, int length, float half, Color color)
+        {
+            float across = HideoutPlanGrid.ToWorld(line), from = HideoutPlanGrid.ToWorld(at), to = HideoutPlanGrid.ToWorld(at + length);
+            if (vertical)
+                Quad(across - half, from, across + half, to, color);
+            else
+                Quad(from, across - half, to, across + half, color);
+        }
+
+        private void Frame(Rect r, float half, Color color)
+        {
+            Quad(r.xMin - half, r.yMin - half, r.xMax + half, r.yMin + half, color);
+            Quad(r.xMin - half, r.yMax - half, r.xMax + half, r.yMax + half, color);
+            Quad(r.xMin - half, r.yMin + half, r.xMin + half, r.yMax - half, color);
+            Quad(r.xMax - half, r.yMin + half, r.xMax + half, r.yMax - half, color);
+        }
+
+        // ---- mesh ------------------------------------------------------------------------
+
+        private void Begin()
+        {
+            _vertices.Clear();
+            _colors.Clear();
+        }
+
+        private void Quad(float x0, float z0, float x1, float z1, Color color)
+        {
+            _vertices.Add(new Vector3(x0, 0f, z0));
+            _vertices.Add(new Vector3(x1, 0f, z0));
+            _vertices.Add(new Vector3(x0, 0f, z1));
+            _vertices.Add(new Vector3(x1, 0f, z1));
+            for (var i = 0; i < 4; i++)
+                _colors.Add(color);
+        }
+
+        private GameObject End(string name, float y)
+        {
+            if (_material == null)
+            {
+                var shader = Shader.Find("Sprites/Default") ?? Shader.Find("UI/Default");
+                if (shader == null)
+                    throw new InvalidOperationException("no shader for the builder");
+                _material = new Material(shader) { renderQueue = 4000, mainTexture = Texture2D.whiteTexture };
+            }
+            var triangles = new int[_vertices.Count / 4 * 6];
+            for (int i = 0, first = 0; first < _vertices.Count; first += 4)
+            {
+                triangles[i++] = first;
+                triangles[i++] = first + 2;
+                triangles[i++] = first + 1;
+                triangles[i++] = first + 1;
+                triangles[i++] = first + 2;
+                triangles[i++] = first + 3;
+            }
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(_vertices);
+            mesh.SetColors(_colors);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+            var go = new GameObject(name);
+            go.transform.position = new Vector3(0f, y, 0f);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = _material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return go;
+        }
+
+        private static void Destroy(GameObject go)
+        {
+            var filter = go.GetComponent<MeshFilter>();
+            if (filter != null)
+                UObject.Destroy(filter.sharedMesh);
+            go.SetActive(false);
+            UObject.Destroy(go);
+        }
+    }
+}

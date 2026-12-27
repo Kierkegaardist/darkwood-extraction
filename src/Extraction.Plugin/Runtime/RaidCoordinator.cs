@@ -62,6 +62,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
             public SiegeKind Kind;
             public int ThreatTier = 1;
             public SiegeOutcomeKind Outcome;
+            public Dictionary<string, int> Barricades;
+            public List<PersonFate> People;
             public LoadoutSnapshot Survivors;
             public List<HideoutFortificationRecord> Fortifications;
             public List<HideoutTrapRecord> Traps;
@@ -197,6 +199,12 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         public void EnterExtractionMode()
         {
+            int recent = PluginServices.SlotStore != null ? PluginServices.SlotStore.FindMostRecentActiveSlot() : 0;
+            EnterExtractionMode(recent > 0 ? recent : 1);
+        }
+
+        public void EnterExtractionMode(int slotId)
+        {
             if (Phase != SessionPhase.MainMenu)
                 return;
             if (SettlementRetryPending)
@@ -222,6 +230,11 @@ namespace DarkwoodExtraction.Plugin.Runtime
             SiegeSummaryReport siegeRecovery;
             try
             {
+                if (PluginServices.SlotStore != null)
+                {
+                    int clamped = Math.Max(1, Math.Min(DarkwoodExtraction.Persistence.SlotCampaignStore.SlotCount, slotId));
+                    PluginServices.SlotStore.SelectSlot(clamped);
+                }
                 PluginServices.CampaignStore.LoadOrCreate(PluginServices.Catalog);
                 // Must run before RecoverInterruptedRun, which refuses while a siege ledger exists.
                 PluginServices.CampaignStore.RecoverInterruptedSiege(PluginServices.Catalog, out siegeRecovery);
@@ -230,10 +243,12 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     PluginServices.CampaignStore.RecoverInterruptedRun(PluginServices.Catalog, out recovery);
                 if (PluginServices.CampaignStore.RecoveredFromBackup)
                 {
-                    var jsonStore = PluginServices.CampaignStore as DarkwoodExtraction.Persistence.JsonCampaignStore;
-                    string detail = jsonStore != null && !string.IsNullOrEmpty(jsonStore.BackupRecoveryDetail)
-                        ? " " + jsonStore.BackupRecoveryDetail
-                        : string.Empty;
+                    string detailText = string.Empty;
+                    if (PluginServices.CampaignStore is DarkwoodExtraction.Persistence.SlotCampaignStore slotStore)
+                        detailText = slotStore.BackupRecoveryDetail;
+                    else if (PluginServices.CampaignStore is DarkwoodExtraction.Persistence.JsonCampaignStore jsonStore)
+                        detailText = jsonStore.BackupRecoveryDetail;
+                    string detail = !string.IsNullOrEmpty(detailText) ? " " + detailText : string.Empty;
                     _diagnostics.LogWarning("[Coordinator] Campaign was restored from its backup file." + detail);
                 }
             }
@@ -330,6 +345,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 var player = Player.Instance;
                 WakePlayer(player);
                 player.invulnerable = true;
+                Guarded("texts.apply", Darkwood.Inventory.ItemTextOverrides.Apply);
+
+                Guarded("furniture.starters", () => PluginServices.Building?.PlaceStarters());
 
                 // Register pouch instance IDs before applying home inventory so tracking sees them as reserved.
                 PluginServices.SecurePouch?.InitializeForHideout(CurrentProfile);
@@ -337,6 +355,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 PluginServices.Hideout.InitializeHideout(gen);
                 if (!PluginServices.Hideout.IsHideoutReady)
                     throw new InvalidOperationException("the stash or home inventory could not be restored");
+                Guarded("team.home", () => PluginServices.Team?.BeginHome(gen, CurrentProfile));
             }
             catch (Exception ex)
             {
@@ -423,6 +442,46 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 SetError("Hideout inventory was not saved: " + ex.Message);
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Saves where the furniture stands after a drag. A failure keeps the pieces where they are and is retried, but
+        /// never stands in the way of anything else.
+        /// </summary>
+        internal void CommitHideoutFurnitureIfDirty()
+        {
+            var furniture = PluginServices.Furniture;
+            var profile = CurrentProfile;
+            if (furniture == null || !furniture.IsDirty || Phase != SessionPhase.Hideout || PluginServices.IsInSiege || SettlementRetryPending
+                || profile?.Hideout == null || profile.ActiveRun != null || profile.ActiveSiege != null)
+                return;
+            Guarded("furniture.commit", () =>
+            {
+                var placements = furniture.BuildPlacements(profile.Hideout.MovedFurniture);
+                var lampsOff = furniture.Lamps.SwitchedOff();
+                if (!HideoutFurniturePolicy.SamePlacements(profile.Hideout.MovedFurniture, placements)
+                    || !lampsOff.SequenceEqual(profile.Hideout.LampsOff ?? new List<string>()))
+                {
+                    var revision = profile.CampaignRevision;
+                    PluginServices.CampaignStore.ApplyProfileMutation(p =>
+                    {
+                        p.Hideout.MovedFurniture = placements;
+                        p.Hideout.LampsOff = lampsOff;
+                        return p;
+                    }, revision);
+                    // The inventory did not change with it.
+                    if (_committedHomeRevision == revision)
+                        _committedHomeRevision = CurrentProfile.CampaignRevision;
+                }
+                furniture.MarkSaved(lampsOff);
+            });
+        }
+
+        /// <summary>For the moments after which the hideout is left or sealed.</summary>
+        private void FinishFurnitureMoves()
+        {
+            Guarded("furniture.drag", () => PluginServices.Furniture?.EndDrag());
+            CommitHideoutFurnitureIfDirty();
         }
 
         /// <summary>True if the live inventory still equals the last commit, whatever is making it unstable.</summary>
@@ -549,6 +608,148 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 SetError("Upgrade failed: " + ex.Message);
             }
             RefreshOpenPanels();
+        }
+
+        internal void RequestBuildFurniture(string typeId, float x, float z, float yaw)
+        {
+            RunBuildAction("build", () => PluginServices.Building.Build(typeId, x, z, yaw));
+        }
+
+        internal void RequestMoveFurniture(string furnitureId, float x, float z, float yaw)
+        {
+            RunBuildAction("move furniture", () => PluginServices.Building.Move(furnitureId, x, z, yaw));
+        }
+
+        internal void RequestScrapFurniture(string furnitureId)
+        {
+            RunBuildAction("scrap furniture", () => PluginServices.Building.Scrap(furnitureId));
+        }
+
+        /// <param name="furnitureId">Null for every damaged barricade.</param>
+        internal void RequestRepairBarricade(string furnitureId)
+        {
+            RunBuildAction("repair", () => PluginServices.Building.Repair(furnitureId));
+        }
+
+        internal void RequestEditStructure(HideoutPlanEdit edit)
+        {
+            RunBuildAction("build", () => PluginServices.Structure.Apply(edit, Hideout.HideoutBuildMode.Scenery()), ShowStructure);
+        }
+
+        internal void RequestUndoStructure()
+        {
+            RunBuildAction("undo", () => PluginServices.Structure.Undo(Hideout.HideoutBuildMode.Scenery()), ShowStructure);
+        }
+
+        private void ShowStructure()
+        {
+            Guarded("structure.show", () => PluginServices.StructureView.Show(CurrentProfile));
+            Guarded("structure.grounds", () => (PluginServices.Hideout as Hideout.HideoutController)?.RefreshGrounds());
+            Guarded("structure.fixtures", () => PluginServices.Fortifications?.InitializeForHideout(SessionGenerationId, true, CurrentProfile));
+        }
+
+        private void UseBarricade(string furnitureId)
+        {
+            var record = CurrentProfile?.Hideout?.BuiltFurniture?.Find(b => b != null && b.FurnitureId == furnitureId);
+            if (record == null)
+                return;
+            var config = PluginServices.Catalog.Furniture;
+            var max = HideoutBuildPolicy.MaxHealth(config.Find(record.TypeId), CurrentProfile);
+            if (record.Health < max)
+                RequestRepairBarricade(furnitureId);
+            else
+                TellPlayer(HideoutBuildPolicy.LabelOf(config, record) + " " + record.Health + "/" + max + " HP");
+        }
+
+        /// <summary>Saves the live hideout, changes the campaign, then the scene, and last shows the inventories again.</summary>
+        private void RunBuildAction(string actionName, Func<Domain.Economy.TradeResult> execute, Action show = null)
+        {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive || PluginServices.IsInSiege)
+            {
+                ExplainHideoutRefusal();
+                TellPlayer(LastError);
+                return;
+            }
+            // A drag that is not saved yet would be lost with the next rebuild of the scene.
+            FinishFurnitureMoves();
+            if (PluginServices.Building == null || PluginServices.Furniture == null || !PluginServices.Furniture.CanBuild)
+            {
+                SetError("Building is not available in this hideout.");
+                TellPlayer(LastError);
+                return;
+            }
+            if (!SyncHideoutBeforeMutation(actionName))
+            {
+                TellPlayer(LastError);
+                RefreshOpenPanels();
+                return;
+            }
+            try
+            {
+                var result = execute();
+                if (result == null || !result.Success)
+                {
+                    SetError(result != null ? result.Message : "Cannot " + actionName + ".");
+                    TellPlayer(LastError);
+                }
+                else
+                {
+                    LastError = string.Empty;
+                    show?.Invoke();
+                    Guarded("furniture.built", () => PluginServices.Furniture.SyncBuilt(CurrentProfile));
+                    Guarded("team.home", () => PluginServices.Team?.ShowHome(CurrentProfile));
+                    if (ReapplyHomeAfterMutation(false))
+                        TellPlayer(result.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Cannot " + actionName + ": " + ex.Message);
+                TellPlayer(LastError);
+            }
+            RefreshOpenPanels();
+        }
+
+        public void RequestOpenTeam(string personId = null)
+        {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            CommitBeforePanel();
+            LastError = string.Empty;
+            Guarded("presentation", () => (PluginServices.Presentation as RaidPresentationController)?.ShowTeam(personId));
+        }
+
+        /// <summary>Changes one of the player's men or his gear. The result carries the message for the panel.</summary>
+        public Domain.Economy.TradeResult RequestTeamChange(string actionName, Func<TeamService, Domain.Economy.TradeResult> execute)
+        {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive || PluginServices.IsInSiege)
+            {
+                ExplainHideoutRefusal();
+                return null;
+            }
+            if (!SyncHideoutBeforeMutation(actionName))
+                return null;
+            Domain.Economy.TradeResult result = null;
+            try
+            {
+                result = execute(PluginServices.TeamGear);
+                if (result == null || !result.Success)
+                    SetError(result != null ? result.Message : "Cannot " + actionName + ".");
+                else
+                {
+                    LastError = string.Empty;
+                    ReapplyHomeAfterMutation(false);
+                    Guarded("team.home", () => PluginServices.Team?.ShowHome(CurrentProfile));
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Cannot " + actionName + ": " + ex.Message);
+            }
+            return result;
         }
 
         public void RequestTurnInContract(string contractInstanceId)
@@ -739,6 +940,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             }
             _selectedSectorId = raid.SectorId;
 
+            FinishFurnitureMoves();
             RaidConditionDefinition condition;
             RaidDefinition derivedRaid;
             SetPhase(SessionPhase.PreparingDeployment);
@@ -763,6 +965,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 // The ledger's own condition, not a new roll: settlement pays by it.
                 condition = RaidConditionService.Find(profile.ActiveRun.ConditionId);
                 derivedRaid = RaidConditionService.ApplyToRaid(raid, condition);
+                HvtRosterPolicy.Roll(derivedRaid, _worldSeed);
             }
             catch (Exception ex)
             {
@@ -840,6 +1043,13 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 PluginServices.InventoryBridge.EnsureLiveInventoryTracking();
                 PluginServices.Vaults?.InitializeForSession(gen, raid, _worldSeed, sector, PluginServices.Reservations, PluginServices.LootService);
                 PluginServices.FieldCaches?.InitializeForSession(gen, raid, _worldSeed, sector, PluginServices.Reservations, PluginServices.LootService);
+                Guarded("haulers", () => (PluginServices.Encounters as EncounterDirector)?.SpawnHaulers(
+                    gen, spawn, _worldSeed, PluginServices.FieldCaches as FieldCacheService));
+                Guarded("camp", () => (PluginServices.Encounters as EncounterDirector)?.SpawnCamp(
+                    gen, spawn, _worldSeed, PluginServices.FieldCaches as FieldCacheService));
+                Guarded("outsiders", () => (PluginServices.Encounters as EncounterDirector)?.SpawnOutsiders(
+                    gen, spawn, _worldSeed, PluginServices.FieldCaches as FieldCacheService));
+                Guarded("team.raid", () => PluginServices.Team?.BeginRaid(gen, spawn));
                 Guarded("atmosphere.ambient", () => _atmosphere.ApplyAmbientCondition(ActiveCondition.ConditionId));
                 PluginServices.RaidClock.StartRaidClock(gen, raid);
                 PluginServices.Threats.InitializeForSession(gen, raid, sector);
@@ -1694,10 +1904,15 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     throw new InvalidOperationException("The siege director is not available.");
 
                 Present(p => p.HideAllSessionOverlays());
-                Guarded("close.stash", () => player.closeOpenedItemInventory());
+                Guarded("close.stash", () =>
+                {
+                    if (player.openedItemInventory != null)
+                        player.closeOpenedItemInventory();
+                });
                 Guarded("close.inv", () => player.closeInventory());
                 Guarded("close.popups", () => player.closePopups());
                 Guarded("close.construct", () => ConstructionMenu.Instance?.close());
+                FinishFurnitureMoves();
 
                 var bridge = PluginServices.InventoryBridge;
                 if (!bridge.ResolveCursorHeldItem())
@@ -1725,6 +1940,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 Guarded("traps.arm", () => PluginServices.Traps?.SetSiegeArmed(true));
                 if (!PluginServices.SiegeDirector.StartSiege(SessionGenerationId, activeSiege, CurrentProfile, out var startErr))
                     throw new InvalidOperationException(string.IsNullOrEmpty(startErr) ? "Siege director refused to start." : startErr);
+
+                Guarded("team.siege", () => PluginServices.Team?.BeginSiege());
 
                 PluginServices.CampaignStore.CommitSiegeActive(activeSiege.SiegeId, CurrentProfile.CampaignRevision);
                 for (int attempt = 0; attempt < 2 && CurrentProfile?.ActiveSiege?.CheckpointMirrorPending == true; attempt++)
@@ -1847,7 +2064,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             _pendingSiegeVictoryGen = sessionGenerationId;
         }
 
-        public void RequestCheckpointSiege(List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated)
+        public void RequestCheckpointSiege(List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, Dictionary<string, int> barricades = null, List<PersonFate> people = null)
         {
             if (Phase != SessionPhase.InSiege || _siegeSettlement != null)
                 return;
@@ -1857,7 +2074,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Guarded("siege.checkpoint", () =>
                 PluginServices.CampaignStore.CheckpointSiege(
                     siege.SiegeId, fortifications, traps, fuelConsumed, survivalSeconds, enemiesDefeated,
-                    CurrentProfile.CampaignRevision));
+                    CurrentProfile.CampaignRevision, barricades, people));
         }
 
         public void RequestRepairFixture(string fixtureId)
@@ -2028,6 +2245,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 fortifications = forts != null && forts.BoundFixtureCount > 0 ? forts.SnapshotCurrentState(CurrentProfile) : null;
             });
             Guarded("traps.snapshot", () => traps = PluginServices.Traps?.SnapshotCurrentState());
+            Dictionary<string, int> barricades = null;
+            Guarded("barricades.snapshot", () => barricades = PluginServices.Furniture?.SnapshotBarricades());
+            List<PersonFate> people = null;
+            Guarded("team.snapshot", () => people = PluginServices.Team?.SnapshotFates());
             var activeSiege = CurrentProfile?.ActiveSiege;
 
             _siegeSettlement = new PendingSiegeSettlement
@@ -2038,6 +2259,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 Outcome = outcome,
                 Fortifications = fortifications,
                 Traps = traps,
+                Barricades = barricades,
+                People = people,
                 FuelConsumed = fuelConsumed,
                 SurvivalSeconds = survivalSeconds,
                 EnemiesDefeated = enemiesDefeated,
@@ -2085,6 +2308,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                         SurvivingLoadout = pending.Outcome == SiegeOutcomeKind.Victory ? pending.Survivors : null,
                         Fortifications = pending.Fortifications,
                         Traps = pending.Traps,
+                        Barricades = pending.Barricades,
+                        People = pending.People,
                         FuelConsumed = pending.FuelConsumed,
                         SurvivalSeconds = pending.SurvivalSeconds,
                         EnemiesDefeated = pending.EnemiesDefeated,
@@ -2161,11 +2386,18 @@ namespace DarkwoodExtraction.Plugin.Runtime
                         CommitBeforePanel();
                     if (kind == InteractionKind.DeployMap)
                         ShowDeployBriefing();
-                    else if (kind == InteractionKind.StashTrunk)
+                    else if (kind == InteractionKind.HideoutStash)
                     {
                         if (!PluginServices.InventoryBridge.OpenHideoutStash())
                             TellPlayer("Stash could not open \u2014 inventory is busy or unsynced.");
                     }
+                    else if (kind == InteractionKind.Trophy)
+                    {
+                        var trophy = PluginServices.Catalog?.Furniture?.Find(targetId);
+                        TellPlayer(HideoutTrophyPolicy.BossName(PluginServices.Catalog, trophy) + " x" + HideoutTrophyPolicy.KillsFor(CurrentProfile, trophy));
+                    }
+                    else if (kind == InteractionKind.Barricade)
+                        UseBarricade(targetId);
                     else if (kind == InteractionKind.QuartermasterHatch)
                         PluginServices.Presentation.ShowQuartermaster();
                     else if (kind == InteractionKind.HideoutGenerator)
@@ -2183,6 +2415,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
                         RequestOpenMedStation();
                     else if (kind == InteractionKind.HideoutSecureBox)
                         RequestOpenSecurePouch();
+                    else if (kind == InteractionKind.Teammate)
+                        RequestOpenTeam(targetId);
+                    else if (kind == InteractionKind.Bed)
+                        RequestOpenTeam(Raid.TeamDirector.SleeperOf(CurrentProfile, targetId));
                 }
                 else if (Phase == SessionPhase.InRaid && PlayerPhase == PlayerPhase.Alive)
                 {
@@ -2192,6 +2428,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
                         PluginServices.LastTransmission.OnCacheInteracted(sessionGenerationId, targetId);
                     else if (kind == InteractionKind.FieldStashCache)
                         PluginServices.FieldCaches?.OnCacheInteracted(sessionGenerationId, targetId);
+                    else if (kind == InteractionKind.WoundedOutsider)
+                        (PluginServices.Encounters as EncounterDirector)?.OnOutsiderInteracted(sessionGenerationId, targetId);
+                    else if (kind == InteractionKind.Recruit)
+                        (PluginServices.Encounters as EncounterDirector)?.OnRecruitInteracted(sessionGenerationId, targetId);
                     else if (kind == InteractionKind.LockedVault)
                         PluginServices.Vaults?.OnVaultInteracted(sessionGenerationId, targetId);
                 }
@@ -2255,6 +2495,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
         /// <summary>The live facts, completed with what only the coordinator tracks. The way out is not known yet.</summary>
         private CapturedRaidFacts CollectRaidFacts(bool reachedNightfall)
         {
+            Guarded("team.report", () => PluginServices.Team?.ReportRaid());
             var facts = PluginServices.Encounters?.CapturedFacts?.Clone() ?? new CapturedRaidFacts();
             facts.SectorId = ActiveRaid != null ? ActiveRaid.SectorId : CurrentProfile?.ActiveRun?.SectorId ?? string.Empty;
             facts.NightfallReached |= reachedNightfall;
@@ -2472,6 +2713,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     _nextAutosaveAt = Time.realtimeSinceStartup + HideoutAutosaveSeconds;
                     CommitHideoutInventoryIfStable();
                 }
+                Guarded("team.tick", () => PluginServices.Team?.Tick(Time.deltaTime));
                 return;
             }
 
@@ -2501,6 +2743,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
             if (Phase == SessionPhase.InSiege && IsSessionCurrent(gen))
                 Guarded("siege.tick", () => PluginServices.SiegeDirector?.Tick(gen, delta));
+            if (Phase == SessionPhase.InSiege && IsSessionCurrent(gen))
+                Guarded("team.tick", () => PluginServices.Team?.Tick(delta));
 
             if (PlayerPhase != PlayerPhase.Alive && Time.realtimeSinceStartup - _dyingSince >= DeathDelaySeconds)
             {
@@ -2574,6 +2818,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             }
 
             TickWhileInRaid(gen, "encounters", () => PluginServices.Encounters?.Tick(gen, LightPhase, delta));
+            TickWhileInRaid(gen, "team", () => PluginServices.Team?.Tick(delta));
             TickWhileInRaid(gen, "fieldCaches", () => PluginServices.FieldCaches?.Tick(gen, delta));
             TickWhileInRaid(gen, "threats", () => PluginServices.Threats.Tick(
                 gen, LightPhase, PluginServices.RaidClock.ElapsedNightSeconds, delta));
@@ -2721,7 +2966,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
         private bool CommitBeforeLeavingHideout()
         {
             if (Phase == SessionPhase.Hideout)
+            {
+                FinishFurnitureMoves();
                 Guarded("cursor", () => PluginServices.InventoryBridge.ResolveCursorHeldItem());
+            }
             string reason;
             if (TryCommitHideoutInventory(out reason))
                 return true;
@@ -2739,7 +2987,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
             if (_pendingSiegeVictoryGen.HasValue)
                 ResolvePendingSiegeVictory();
             if (Phase == SessionPhase.Hideout)
+            {
+                FinishFurnitureMoves();
                 Guarded("cursor", () => PluginServices.InventoryBridge.ResolveCursorHeldItem());
+            }
             CommitHideoutInventoryIfStable();
             if (_activationMirrorPending || _siegeActivationMirrorPending)
                 Guarded("mirror.retry", () => PluginServices.CampaignStore.RetryPendingCheckpointMirror());
@@ -2762,8 +3013,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
             PendingSiegeSummary = null;
             NextGeneration();
             Present(p => p.HideAllSessionOverlays());
+            PluginServices.SlotStore?.UnloadActiveSlot();
             PluginServices.InputGate?.ResetForSceneChange();
             PluginServices.ResetPerSceneReferences();
+            Guarded("texts.restore", Darkwood.Inventory.ItemTextOverrides.Restore);
             _menuOverlayShown = false;
             SetPhase(SessionPhase.MainMenu);
         }
@@ -3063,6 +3316,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         private void CleanupHideout()
         {
+            Guarded("cleanup.team", () => PluginServices.Team?.Cleanup());
             Guarded("cleanup.hideout", () => PluginServices.Hideout?.Cleanup());
         }
 
@@ -3073,6 +3327,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Guarded("cleanup.extracts", () => PluginServices.Extracts?.Cleanup());
             Guarded("cleanup.transmission", () => PluginServices.LastTransmission?.Cleanup());
             Guarded("cleanup.fieldCaches", () => PluginServices.FieldCaches?.Cleanup());
+            Guarded("cleanup.team", () => PluginServices.Team?.Cleanup());
             Guarded("cleanup.encounters", () => PluginServices.Encounters?.Cleanup());
             Guarded("cleanup.drops", () => PluginServices.Drops?.Cleanup());
             Guarded("cleanup.threats", () => PluginServices.Threats?.Cleanup());

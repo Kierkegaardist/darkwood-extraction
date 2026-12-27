@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
@@ -154,6 +155,25 @@ namespace DarkwoodExtraction.Plugin.Raid
             player.deselectObject(true);
             if (_lootedCacheIds.Add(targetId))
                 PluginServices.Coordinator?.NotifyFieldCacheLooted(sessionGenerationId, targetId);
+        }
+
+        internal int CacheCount
+        {
+            get { return _caches.Count; }
+        }
+
+        internal void DescribeCache(int index, out string id, out Vector3 position, out string guardFactionId)
+        {
+            FieldCache cache = _caches[index];
+            id = cache.Id;
+            position = cache.Position;
+            guardFactionId = cache.GuardFactionId;
+        }
+
+        /// <summary>The player has opened it.</summary>
+        internal bool IsRaided(string cacheId)
+        {
+            return _lootedCacheIds.Contains(cacheId);
         }
 
         public void Tick(long sessionGenerationId, float deltaTime)
@@ -461,6 +481,9 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private void SpawnGuard(FieldCacheConfig config, FieldCache cache, int index, string prefab, bool groupIsHuman, string factionId, Vector3 spot)
         {
+            Person person;
+            if (!RaidPeople.TryCast(factionId, ref prefab, false, out person))
+                return;
             Character guard = EncounterDirector.SpawnStationed(Player.Instance.gameObject, spot, prefab, _diagnostics);
             if (guard == null)
                 return;
@@ -485,6 +508,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 EncounterLootPolicy.AllowSalvageAndCorpse, RaidEncounterIdentity.CategoryForPrefab(prefab), config.GuardDropTierId, factionId);
             if (!string.IsNullOrEmpty(factionId))
                 identity.GuardedCacheId = cache.Id;
+            RaidPeople.Enlist(guard, identity, person);
         }
 
         /// <summary>False when there is no free spot around the crate; the guard is then left out.</summary>

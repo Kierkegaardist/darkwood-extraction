@@ -765,6 +765,24 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Darkwood tags window openings 4; Core.isPointWalkable rejects them, so paths must too.</summary>
         private const int WindowNodeTag = 4;
 
+        private const int WaterNodeTag = 2;
+
+        /// <summary>
+        /// Asks the walking map. Darkwood's own spawn check looks for the surface of the pond, which is switched off
+        /// far from the player.
+        /// </summary>
+        internal static bool IsWater(Vector3 position)
+        {
+            Pathfinding.GraphNode node = AstarPath.active != null
+                ? AstarPath.active.GetNearest(position, Singleton<Controller>.Instance.pathNoneConstraint).node : null;
+            return node != null && node.Tag == WaterNodeTag;
+        }
+
+        internal const int AnyWayTags = ~(1 << WindowNodeTag);
+
+        /// <summary>Open ground and doors that open. No water, windows, barricades, traps, fire or locked doors.</summary>
+        internal const int UnlockedWayTags = (1 << 0) | (1 << 1) | (1 << 3) | (1 << 7);
+
         private readonly IDiagnosticsService _diagnostics;
         private readonly List<GameEvent> _disabledEvents = new List<GameEvent>();
         private readonly List<EventTrigger> _disabledTriggers = new List<EventTrigger>();
@@ -955,12 +973,16 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         public bool ValidatePathStaysInSector(float fromX, float fromZ, float toX, float toZ, out float pathLength)
         {
+            return TryFindPath(new Vector3(fromX, 0f, fromZ), new Vector3(toX, 0f, toZ), null, out pathLength);
+        }
+
+        /// <summary>The walk between two points, if it never leaves the sector. Its points are added to the list.</summary>
+        internal bool TryFindPath(Vector3 from, Vector3 to, List<Vector3> points, out float pathLength, int tags = AnyWayTags)
+        {
             pathLength = 0f;
             if (AstarPath.active == null || _layout == null)
                 return false;
 
-            Vector3 from = new Vector3(fromX, 0f, fromZ);
-            Vector3 to = new Vector3(toX, 0f, toZ);
             ABPath path = null;
             try
             {
@@ -970,7 +992,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 path = ABPath.Construct(from, to, null);
                 // Our own claim keeps the pooled path alive after AstarPath releases it.
                 path.Claim(this);
-                path.enabledTags = ~(1 << WindowNodeTag);
+                path.enabledTags = tags;
                 AstarPath.StartPath(path, true);
                 // This A* version has no Path.BlockUntilCalculated; WaitForPath is its synchronous equivalent.
                 AstarPath.WaitForPath(path);
@@ -991,6 +1013,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 }
 
                 pathLength = path.GetTotalLength();
+                points?.AddRange(path.vectorPath);
                 return true;
             }
             catch (Exception ex)

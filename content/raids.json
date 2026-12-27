@@ -5,8 +5,8 @@
       "sectorId": "dry_meadow",
       "displayName": "DRY MEADOW",
       "homeFactionId": "trader",
-      "rivalFactionIds": [ "piotrek", "wolfman" ],
-      "description": "Open fields, burned houses, and an old bunker. Mostly scrap and dogs.",
+      "rivalFactionIds": [ "wolfman", "piotrek" ],
+      "description": "",
       "biomeTypeName": "meadow",
       "expectedChunkCount": 9,
       "threatTier": 1,
@@ -197,7 +197,12 @@
         "guardPrefabs": [ "Dog" ],
         "guardCount": 3,
         "dropTierId": "hvt_jackpot",
-        "preferredLandmarks": [ "big_burned_houses_01", "med_cottage_tree_01", "med_bunker_enter_01" ]
+        "preferredLandmarks": [ "big_burned_houses_01", "med_cottage_tree_01", "med_bunker_enter_01" ],
+        "fights": [
+          { "label": "PACK", "weight": 3, "behaviors": [ "call_pack" ] },
+          { "label": "BIG PACK", "weight": 2, "healthMultiplier": 0.8, "guardCount": 5, "behaviors": [ "call_pack" ] },
+          { "label": "MUTATED PACK", "weight": 2, "guardPrefabs": [ "DogMutated" ], "guardCount": 2, "behaviors": [ "call_pack" ] }
+        ]
       },
       "vault": {
         "enabled": true,
@@ -246,8 +251,8 @@
       "sectorId": "silent_forest",
       "displayName": "SILENT FOREST",
       "homeFactionId": "piotrek",
-      "rivalFactionIds": [ "wolfman", "trader" ],
-      "description": "Thick woods, pig sheds, Piotrek's yard, and armed scavengers.",
+      "rivalFactionIds": [ "the_three", "wolfman" ],
+      "description": "",
       "biomeTypeName": "forest",
       "expectedChunkCount": 12,
       "threatTier": 2,
@@ -387,7 +392,7 @@
         {
           "groupId": "forest_scavs_armed",
           "role": "scav",
-          "prefabs": [ "Redneck02", "VillagerPitchfork" ],
+          "prefabs": [ "Villager", "VillagerPitchfork" ],
           "minCount": 1,
           "maxCount": 2,
           "rangedArmed": true,
@@ -409,7 +414,7 @@
           "groupId": "forest_piotrek_scavs",
           "landmarkId": "big_piotrek_01",
           "role": "scav",
-          "prefabs": [ "Redneck02", "VillagerPitchfork" ],
+          "prefabs": [ "Villager", "VillagerPitchfork" ],
           "minCount": 2,
           "maxCount": 2,
           "rangedArmed": true,
@@ -431,7 +436,7 @@
         "count": 3,
         "lootTierId": "field_stash_forest",
         "guardRole": "scav",
-        "guardPrefabs": [ "Redneck02", "VillagerPitchfork", "VillagerTorch" ],
+        "guardPrefabs": [ "Villager", "VillagerPitchfork", "VillagerTorch" ],
         "minGuards": 1,
         "maxGuards": 2,
         "guardsRangedArmed": true,
@@ -439,8 +444,9 @@
       },
       "hvtBoss": {
         "enabled": true,
+        "weight": 7,
         "bossName": "THE POACHER CAPTAIN",
-        "bossPrefab": "Redneck02",
+        "bossPrefab": "Villager",
         "rangedArmed": true,
         "rangedArchetype": "shotgun",
         "healthMultiplier": 2.1,
@@ -448,7 +454,50 @@
         "guardPrefabs": [ "VillagerPitchfork", "VillagerTorch" ],
         "guardCount": 3,
         "dropTierId": "hvt_jackpot",
-        "preferredLandmarks": [ "big_pigsheds_01", "big_piotrek_01", "big_farm_02", "med_musicianHideout_01" ]
+        "preferredLandmarks": [ "big_pigsheds_01", "big_piotrek_01", "big_farm_02", "med_musicianHideout_01" ],
+        "campfire": true,
+        "fights": [
+          { "label": "SHOTGUN", "weight": 3 },
+          { "label": "PISTOL", "weight": 2, "healthMultiplier": 1.2, "speedMultiplier": 1.15, "rangedArchetype": "pistol", "guardCount": 2 },
+          { "label": "CREW", "weight": 2, "healthMultiplier": 0.85, "guardCount": 5 }
+        ]
+      },
+      "otherHvtBosses": [
+        {
+          "bossId": "wolfman",
+          "weight": 3,
+          "bossName": "THE WOLFMAN",
+          "bossPrefab": "NPC/Wolfman_att",
+          "allyFactionId": "wolfman",
+          "campfire": true,
+          "healthMultiplier": 1.4,
+          "damageMultiplier": 1.1,
+          "guardPrefabs": [ "Dog" ],
+          "guardCount": 0,
+          "dropTierId": "hvt_jackpot",
+          "preferredLandmarks": [ "med_wolfman_camp_02", "big_farm_02", "med_musicianHideout_01" ],
+          "fights": [
+            { "label": "RIFLE", "weight": 3, "behaviors": [ "rifle" ] },
+            { "label": "PACK", "weight": 2, "healthMultiplier": 0.85, "guardCount": 3, "behaviors": [ "call_pack" ] },
+            { "label": "RAGE", "weight": 2, "healthMultiplier": 1.2, "speedMultiplier": 1.2, "behaviors": [ "enrage" ] },
+            { "label": "RIFLE + DOG", "weight": 2, "healthMultiplier": 0.8, "guardCount": 1, "behaviors": [ "rifle", "call_pack" ] }
+          ]
+        }
+      ],
+      "residentBoss": {
+        "bossId": "sow",
+        "bossName": "THE SOW",
+        "bossPrefab": "FakeChars/pig_big_mutant",
+        "nativeCharacter": "pig_big_mutant",
+        "healthMultiplier": 1.0,
+        "damageMultiplier": 1.5,
+        "guardCount": 0,
+        "dropTierId": "sow_drop",
+        "fights": [
+          { "label": "LITTER", "weight": 3, "summonAtHealth": [ 0.8, 0.5, 0.25 ], "summonPrefabs": [ "Pig" ], "summonCount": 2 },
+          { "label": "KEEPERS", "weight": 2, "healthMultiplier": 0.9, "summonAtHealth": [ 0.75, 0.35 ], "summonPrefabs": [ "VillagerPitchfork", "VillagerTorch" ], "summonCount": 2 },
+          { "label": "THICK HIDE", "weight": 2, "healthMultiplier": 1.5, "damageMultiplier": 1.6 }
+        ]
       },
       "vault": {
         "enabled": true,
@@ -505,8 +554,8 @@
       "sectorId": "old_woods",
       "displayName": "OLD WOODS",
       "homeFactionId": "wolfman",
-      "rivalFactionIds": [ "the_three", "piotrek" ],
-      "description": "Deep overgrown woods. Chompers, banshees, and armed raiders.",
+      "rivalFactionIds": [ "trader", "piotrek" ],
+      "description": "",
       "biomeTypeName": "forest_mutated",
       "expectedChunkCount": 12,
       "threatTier": 3,
@@ -647,7 +696,7 @@
         {
           "groupId": "woods_armed_scavs",
           "role": "scav",
-          "prefabs": [ "Redneck02", "Redneck" ],
+          "prefabs": [ "Villager", "Villager3_plank" ],
           "minCount": 2,
           "maxCount": 2,
           "rangedArmed": true,
@@ -669,7 +718,7 @@
           "groupId": "woods_hideout_raiders",
           "landmarkId": "big_hideout_03",
           "role": "scav",
-          "prefabs": [ "Redneck02", "Redneck" ],
+          "prefabs": [ "Villager", "Villager3_plank" ],
           "minCount": 2,
           "maxCount": 2,
           "rangedArmed": true,
@@ -692,7 +741,7 @@
         "count": 3,
         "lootTierId": "field_stash_woods",
         "guardRole": "scav",
-        "guardPrefabs": [ "Redneck02", "Redneck" ],
+        "guardPrefabs": [ "Villager", "Villager3_plank" ],
         "minGuards": 2,
         "maxGuards": 2,
         "guardsRangedArmed": true,
@@ -700,6 +749,7 @@
       },
       "hvtBoss": {
         "enabled": true,
+        "weight": 6,
         "bossName": "THE ALPHA STALKER",
         "bossPrefab": "ChomperBlack",
         "rangedArmed": false,
@@ -708,8 +758,35 @@
         "guardPrefabs": [ "ChomperRed" ],
         "guardCount": 2,
         "dropTierId": "hvt_jackpot",
-        "preferredLandmarks": [ "big_hunter_01", "med_musican_house_01", "big_church_ruins_01" ]
+        "preferredLandmarks": [ "big_hunter_01", "med_musican_house_01", "big_church_ruins_01" ],
+        "fights": [
+          { "label": "RAGE", "weight": 3, "behaviors": [ "enrage" ] },
+          { "label": "BROOD", "weight": 2, "healthMultiplier": 0.85, "guardCount": 4 },
+          { "label": "LONE", "weight": 2, "healthMultiplier": 1.25, "speedMultiplier": 1.15, "guardCount": 0, "behaviors": [ "enrage" ] }
+        ]
       },
+      "otherHvtBosses": [
+        {
+          "bossId": "wolfman",
+          "weight": 6,
+          "bossName": "THE WOLFMAN",
+          "bossPrefab": "NPC/Wolfman_att",
+          "allyFactionId": "wolfman",
+          "campfire": true,
+          "healthMultiplier": 2.2,
+          "damageMultiplier": 1.4,
+          "guardPrefabs": [ "Dog" ],
+          "guardCount": 0,
+          "dropTierId": "hvt_jackpot",
+          "preferredLandmarks": [ "border_main_wolfmanHideout_01", "big_hunter_01", "big_church_ruins_01" ],
+          "fights": [
+            { "label": "RIFLE", "weight": 3, "behaviors": [ "rifle" ] },
+            { "label": "PACK", "weight": 2, "healthMultiplier": 0.85, "guardCount": 3, "behaviors": [ "call_pack" ] },
+            { "label": "RAGE", "weight": 2, "healthMultiplier": 1.2, "speedMultiplier": 1.2, "behaviors": [ "enrage" ] },
+            { "label": "RIFLE + DOG", "weight": 2, "healthMultiplier": 0.8, "guardCount": 1, "behaviors": [ "rifle", "call_pack" ] }
+          ]
+        }
+      ],
       "vault": {
         "enabled": true,
         "vaultId": "vault_old_woods",
@@ -765,8 +842,8 @@
       "sectorId": "swamp",
       "displayName": "THE SWAMP",
       "homeFactionId": "the_three",
-      "rivalFactionIds": [ "wolfman", "trader" ],
-      "description": "Black water and dead trees. Swampers, centipedes, and scavengers with shotguns. Every entry uses up a Swamp Pass.",
+      "rivalFactionIds": [ "piotrek", "wolfman" ],
+      "description": "",
       "biomeTypeName": "swamp",
       "expectedChunkCount": 12,
       "threatTier": 4,
@@ -917,7 +994,7 @@
         {
           "groupId": "swamp_armed_scavs",
           "role": "scav",
-          "prefabs": [ "Redneck02", "Redneck" ],
+          "prefabs": [ "Villager", "Villager3_plank" ],
           "minCount": 2,
           "maxCount": 2,
           "rangedArmed": true,
@@ -930,7 +1007,7 @@
           "groupId": "swamp_junkyard_scavs",
           "landmarkId": "med_junkyard_01",
           "role": "scav",
-          "prefabs": [ "Redneck02", "Redneck" ],
+          "prefabs": [ "Villager", "Villager3_plank" ],
           "minCount": 2,
           "maxCount": 2,
           "rangedArmed": true,
@@ -953,7 +1030,7 @@
         "count": 3,
         "lootTierId": "field_stash_swamp",
         "guardRole": "scav",
-        "guardPrefabs": [ "Redneck02", "Redneck" ],
+        "guardPrefabs": [ "Villager", "Villager3_plank" ],
         "minGuards": 2,
         "maxGuards": 2,
         "guardsRangedArmed": true,
@@ -962,6 +1039,7 @@
       },
       "hvtBoss": {
         "enabled": true,
+        "weight": 7,
         "bossName": "THE DROWNED",
         "bossPrefab": "Swamper1",
         "rangedArmed": false,
@@ -970,8 +1048,32 @@
         "guardPrefabs": [ "Swamper1", "ChomperRed" ],
         "guardCount": 2,
         "dropTierId": "swamp_hvt_jackpot",
-        "preferredLandmarks": [ "med_junkyard_01", "med_hideout_05", "med_mushroomGranny_01" ]
+        "preferredLandmarks": [ "med_junkyard_01", "med_hideout_05", "med_mushroomGranny_01" ],
+        "fights": [
+          { "label": "CALLER", "weight": 3, "behaviors": [ "call_swamp" ] },
+          { "label": "TWINS", "weight": 2, "healthMultiplier": 0.75, "guardPrefabs": [ "Swamper1" ], "guardCount": 2 },
+          { "label": "LONE", "weight": 2, "healthMultiplier": 1.25, "damageMultiplier": 1.1, "speedMultiplier": 1.2, "guardCount": 0, "behaviors": [ "call_swamp" ] }
+        ]
       },
+      "otherHvtBosses": [
+        {
+          "bossId": "human_spider",
+          "weight": 5,
+          "bossName": "THE HUMAN SPIDER",
+          "bossPrefab": "HumanSpider",
+          "healthMultiplier": 5.0,
+          "damageMultiplier": 1.5,
+          "guardPrefabs": [ "HumanSpiderMinion" ],
+          "guardCount": 0,
+          "dropTierId": "swamp_hvt_jackpot",
+          "preferredLandmarks": [ "med_junkyard_01", "med_hideout_05", "med_mushroomGranny_01" ],
+          "fights": [
+            { "label": "SPLITS", "weight": 3, "behaviors": [ "enrage" ] },
+            { "label": "BROOD", "weight": 2, "healthMultiplier": 0.8, "guardCount": 2 },
+            { "label": "AMBUSH", "weight": 2, "healthMultiplier": 0.9, "summonAtHealth": [ 0.6, 0.3 ], "summonPrefabs": [ "HumanSpiderMinion" ], "summonCount": 1 }
+          ]
+        }
+      ],
       "vault": {
         "enabled": true,
         "vaultId": "vault_swamp",

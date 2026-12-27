@@ -547,10 +547,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
                             if (ch == null || !ch.alive || ch.dying || !ch.gameObject.activeInHierarchy)
                                 continue;
                             RaidEncounterIdentity id = ch.GetComponent<RaidEncounterIdentity>();
-                            if (id == null || string.IsNullOrEmpty(id.FactionId))
+                            if (id == null || (string.IsNullOrEmpty(id.FactionId) && !id.IsOutsider))
                                 continue;
                             var descriptor = FactionStandingPolicy.Find(id.FactionId);
-                            if (descriptor == null)
+                            if (descriptor == null && !id.IsOutsider)
                                 continue;
                             Vector3 worldPos = ch.transform.position;
                             float dist = RaidWorldUtil.FlatDistance(playerPos, worldPos);
@@ -570,12 +570,22 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
                             FactionStance stance = _siegeRequested
                                 ? FactionStance.Hostile
-                                : (encounters != null ? encounters.GetLiveStance(descriptor.FactionId) : FactionStance.Neutral);
-                            string labelText = descriptor.ShortName + " \u00b7 " + FactionStandingPolicy.FormatStanceLabel(stance);
+                                : (encounters != null ? encounters.GetLiveStance(id) : FactionStance.Neutral);
+                            bool isTerritorial = id.Origin == EncounterOrigin.PoiDefender
+                                || id.Origin == EncounterOrigin.FieldCacheGuard
+                                || id.Origin == EncounterOrigin.TransmissionGuard;
+                            bool warning = !_siegeRequested && descriptor != null && stance == FactionStance.Neutral && isTerritorial
+                                && encounters != null && encounters.IsFactionWarningPlayer(descriptor.FactionId);
+                            string labelText = (id.Person != null ? id.Person.Name + " \u00b7 " : string.Empty)
+                                + (descriptor != null ? descriptor.ShortName : "OUTSIDER") + " \u00b7 "
+                                + (warning ? "BACK OFF" : id.Wounded ? "WOUNDED" : FactionStandingPolicy.FormatStanceLabel(stance));
+                            if (hovered && id.Person != null && id.Person.Traits.Count > 0)
+                                labelText += " \u00b7 " + string.Join(", ", id.Person.Traits.ToArray());
                             FactionTag tag = _factionTags[used++];
                             SetActive(tag.Root, true);
-                            tag.Accent.color = FactionCombatAdapter.GetFactionAccentColor(descriptor.FactionId);
-                            tag.Label.color = stance == FactionStance.Hostile ? SovietUiStyle.BloodBright
+                            tag.Accent.color = FactionCombatAdapter.GetFactionAccentColor(id.FactionId);
+                            tag.Label.color = warning ? SovietUiStyle.Ember
+                                : stance == FactionStance.Hostile ? SovietUiStyle.BloodBright
                                 : stance == FactionStance.Friendly ? SovietUiStyle.MossBright : SovietUiStyle.Bone;
                             if (tag.Label.text != labelText)
                             {
@@ -764,6 +774,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 if (transmission == null || !transmission.Triggered || transmission.Looted)
                     continue;
                 string name = snapshot.Transmissions.Count == 1 ? "SIGNAL" : i == 0 ? "SIGNAL A" : "SIGNAL B";
+                if (!string.IsNullOrEmpty(transmission.TakenBy))
+                    name += " (LOOTED)";
                 SetMarker(used++, name, transmission.BearingDegrees, transmission.DistanceFromPlayer, SovietUiStyle.BloodBright);
             }
             for (int i = used; i < _markers.Count; i++)

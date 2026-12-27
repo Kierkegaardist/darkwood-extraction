@@ -27,6 +27,9 @@ namespace DarkwoodExtraction.Domain.Services
         private const string Busy = "The hideout is closed while a raid or siege is unresolved.";
         private const string NoInventory = "The hideout inventory could not be read.";
 
+        /// <summary>Keeps an inventory without slots at capacity 0 instead of the default capacity.</summary>
+        private static readonly BalanceConfig NoFallbackCapacity = new BalanceConfig { StashCapacity = 0, PlayerInventoryCapacity = 0, HotbarCapacity = 0 };
+
         private readonly ICampaignStore _store;
         private readonly ContentCatalog _catalog;
         private readonly IGeneratorFuelService _fuelService;
@@ -72,20 +75,20 @@ namespace DarkwoodExtraction.Domain.Services
         public HideoutActionQuote QuoteRefuelGenerator(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference source)
         {
             profile = WithHideout(profile);
-            return QuoteRefuel(profile, CopyHome(profile, currentHome), source, out _);
+            return QuoteRefuel(profile, CopyHome(profile, currentHome), source, out _, out _);
         }
 
         public HideoutActionResult RefuelGenerator(HomeInventorySnapshot currentHome, NativeItemReference source)
         {
             var profile = WithHideout(_store.Current);
             var home = CopyHome(profile, currentHome);
-            var quote = QuoteRefuel(profile, home, source, out var slot);
+            var quote = QuoteRefuel(profile, home, source, out var slot, out var container);
             if (!quote.Allowed)
                 return Fail(quote, profile);
 
             var remaining = FuelDurability(slot.Item) - quote.FuelDelta * GeneratorFuelService.DurabilityPerFuelUnit;
             if (remaining <= DurabilityEpsilon)
-                slot.Item = null;
+                container.Slots.Remove(slot);
             else
                 slot.Item.Durability = remaining;
 
@@ -94,12 +97,14 @@ namespace DarkwoodExtraction.Domain.Services
             return Commit(quote.Action, profile, updated, $"Added {quote.FuelDelta} fuel to the generator.", home);
         }
 
-        private HideoutActionQuote QuoteRefuel(CampaignProfile profile, HomeInventorySnapshot home, NativeItemReference source, out SerializedSlot slot)
+        private HideoutActionQuote QuoteRefuel(CampaignProfile profile, HomeInventorySnapshot home, NativeItemReference source,
+            out SerializedSlot slot, out SerializedInventory container)
         {
             slot = null;
+            container = null;
             var refusal = BusyReason(profile) ?? (home == null ? NoInventory : null);
             if (refusal == null)
-                refusal = LocateGasoline(home, source, out slot);
+                refusal = LocateGasoline(home, source, out slot, out container);
             if (refusal != null)
                 return Decide(NewQuote(profile, HideoutActionKind.RefuelGenerator), refusal);
 
@@ -119,9 +124,10 @@ namespace DarkwoodExtraction.Domain.Services
             return quote;
         }
 
-        private static string LocateGasoline(HomeInventorySnapshot home, NativeItemReference source, out SerializedSlot slot)
+        private static string LocateGasoline(HomeInventorySnapshot home, NativeItemReference source,
+            out SerializedSlot slot, out SerializedInventory container)
         {
-            var refusal = Locate(home, source, out slot, out _);
+            var refusal = Locate(home, source, out slot, out container);
             if (refusal != null)
                 return refusal;
             var item = slot.Item;
@@ -617,13 +623,13 @@ namespace DarkwoodExtraction.Domain.Services
                 consumedSpecimens > 0 ? home : null);
         }
 
-        /// <summary>Total oven essence worth of non-issued organic specimens in carried gear and stash.</summary>
+        /// <summary>Total oven essence worth of non-issued organic specimens in carried gear, stash and furniture.</summary>
         public static int CountSpecimenEssence(HomeInventorySnapshot home, ContentCatalog catalog)
         {
             if (home == null || catalog == null)
                 return 0;
             var total = 0;
-            foreach (var inventory in new[] { home.PlayerInventory, home.Hotbar, home.Stash })
+            foreach (var inventory in Containers(home))
             {
                 foreach (var item in InventoryOperations.EnumerateItems(inventory))
                 {
@@ -649,12 +655,12 @@ namespace DarkwoodExtraction.Domain.Services
             if (refusal != null)
                 return Decide(quote, refusal);
 
-            // Pick specimens closest to spoiling first, then backpack -> hotbar -> stash.
+            // Pick specimens closest to spoiling first, then backpack -> hotbar -> stash -> furniture.
             var candidates = new List<(SerializedInventory Inventory, SerializedSlot Slot, int Value, double DurabilityFraction, int Order)>();
             if (home != null)
             {
-                var containers = new[] { home.PlayerInventory, home.Hotbar, home.Stash };
-                for (var order = 0; order < containers.Length; order++)
+                var containers = Containers(home).ToList();
+                for (var order = 0; order < containers.Count; order++)
                 {
                     var inventory = containers[order];
                     if (inventory?.Slots == null)
@@ -913,7 +919,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (refusal != null)
                 return refusal;
             var hideout = profile.Hideout;
-            var spec = HideoutFortificationCatalog.FindSpec(hideout.LayoutId, hideout.LayoutVersion, fixtureId);
+            var spec = HideoutFortificationCatalog.FindSpec(hideout, fixtureId);
             if (spec == null)
                 return "That cannot be fortified.";
             record = HideoutFortificationCatalog.ResolveEffective(hideout, fixtureId, BarricadeMultiplier(profile));
@@ -1277,8 +1283,8 @@ namespace DarkwoodExtraction.Domain.Services
 
             var before = InventoryOperations.EnumerateItems(home).Select(i => i.Clone()).ToList();
             var pool = TakeOwnCarried(home.Hotbar).Concat(TakeOwnCarried(home.PlayerInventory)).ToList();
-            var stash = home.Stash;
-            var gathered = entries.Select(e => Gather(e, pool, stash)).ToList();
+            var storage = home;
+            var gathered = entries.Select(e => Gather(e, pool, storage)).ToList();
 
             if (!PlaceGathered(home, entries, gathered))
             {
@@ -1318,15 +1324,16 @@ namespace DarkwoodExtraction.Domain.Services
         }
 
         /// <summary>
-        /// Takes what the entry asks for, or as much as there is: the best items in the pool, then the best in the
-        /// stash. Whole stacks keep their identity, and the part taken off a larger stack gets a new one.
+        /// Takes what the entry asks for, or as much as there is: the best items in the pool, then in the
+        /// stash, then in furniture. Whole stacks keep their identity, and the part taken off a larger stack gets a new one.
         /// </summary>
-        private List<SerializedItem> Gather(LoadoutPresetEntry entry, List<SerializedItem> pool, SerializedInventory stash)
+        private List<SerializedItem> Gather(LoadoutPresetEntry entry, List<SerializedItem> pool, HomeInventorySnapshot home)
         {
             var pieces = new List<SerializedItem>();
             var needed = entry.Amount;
             var maxStack = _catalog.FindItem(entry.TypeId)?.MaxStack ?? 0;
-            foreach (var source in Best(pool).Concat(Best(InventoryOperations.EnumerateItems(stash))))
+            var furniture = InventoryOperations.EnumerateFurnitureInventories(home).SelectMany(InventoryOperations.EnumerateItems);
+            foreach (var source in Best(pool).Concat(Best(InventoryOperations.EnumerateItems(home.Stash))).Concat(Best(furniture)))
             {
                 if (needed == 0)
                     break;
@@ -1344,7 +1351,8 @@ namespace DarkwoodExtraction.Domain.Services
                     pieces.Add(piece);
             }
             pool.RemoveAll(InventoryOperations.IsEmpty);
-            stash.Slots.RemoveAll(s => InventoryOperations.IsEmpty(s.Item));
+            foreach (var inventory in InventoryOperations.EnumerateStorageInventories(home))
+                inventory.Slots.RemoveAll(s => InventoryOperations.IsEmpty(s.Item));
             return pieces;
 
             List<SerializedItem> Best(IEnumerable<SerializedItem> items) => items
@@ -1442,7 +1450,8 @@ namespace DarkwoodExtraction.Domain.Services
         {
             return string.Equals(kind, "backpack", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(kind, "hotbar", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(kind, "stash", StringComparison.OrdinalIgnoreCase);
+                || string.Equals(kind, "stash", StringComparison.OrdinalIgnoreCase)
+                || InventoryOperations.TryParseFurnitureContainerId(kind, out _);
         }
 
         private static bool IsFinite(float value)
@@ -1561,7 +1570,7 @@ namespace DarkwoodExtraction.Domain.Services
 
         private static IEnumerable<SerializedInventory> Containers(HomeInventorySnapshot home)
         {
-            return new[] { home.PlayerInventory, home.Hotbar, home.Stash };
+            return new[] { home.PlayerInventory, home.Hotbar, home.Stash }.Concat(InventoryOperations.EnumerateFurnitureInventories(home));
         }
 
         /// <summary>
@@ -1604,6 +1613,11 @@ namespace DarkwoodExtraction.Domain.Services
 
         private static SerializedInventory ContainerOf(HomeInventorySnapshot home, string kind)
         {
+            if (InventoryOperations.TryParseFurnitureContainerId(kind, out var containerId))
+            {
+                return home.FurnitureContainers
+                    .FirstOrDefault(c => string.Equals(c.ContainerId, containerId, StringComparison.OrdinalIgnoreCase))?.Inventory;
+            }
             switch (kind.ToLowerInvariant())
             {
                 case "backpack":
@@ -1621,7 +1635,9 @@ namespace DarkwoodExtraction.Domain.Services
 
         private static string KindOf(HomeInventorySnapshot home, SerializedInventory container)
         {
-            return ReferenceEquals(container, home.Hotbar) ? "hotbar"
+            var furniture = home.FurnitureContainers.FirstOrDefault(c => ReferenceEquals(c.Inventory, container));
+            return furniture != null ? InventoryOperations.MakeFurnitureKind(furniture.ContainerId)
+                : ReferenceEquals(container, home.Hotbar) ? "hotbar"
                 : ReferenceEquals(container, home.Stash) ? "stash"
                 : "backpack";
         }
@@ -1639,13 +1655,9 @@ namespace DarkwoodExtraction.Domain.Services
                 .Select(i => i.InstanceId)
                 .Where(id => !string.IsNullOrEmpty(id));
             var ids = new HashSet<string>(stored, StringComparer.Ordinal);
-            return new HomeInventorySnapshot
-            {
-                Stash = InventoryOperations.Sanitize(currentHome.Stash, 0, ids),
-                PlayerInventory = InventoryOperations.Sanitize(currentHome.PlayerInventory, 0, ids),
-                Hotbar = InventoryOperations.Sanitize(currentHome.Hotbar, 0, ids),
-                SelectedHotbarIndex = currentHome.SelectedHotbarIndex
-            };
+            var home = InventoryOperations.Sanitize(currentHome, NoFallbackCapacity, ids);
+            home.SelectedHotbarIndex = currentHome.SelectedHotbarIndex;
+            return home;
         }
 
         // ---- transactions ----------------------------------------------------------------------

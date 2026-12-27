@@ -71,6 +71,9 @@ namespace DarkwoodExtraction.Persistence
             ObjectCreationHandling = ObjectCreationHandling.Replace
         };
 
+        /// <summary>The upper limit of faction standing in saves from before milestone 440.</summary>
+        private const int Milestone6MaxStanding = 100;
+
         private readonly object _gate = new object();
         private readonly string _main;
         private readonly string _previous;
@@ -215,6 +218,7 @@ namespace DarkwoodExtraction.Persistence
                 // Settlement pays what was rolled here, even if the definitions change in between.
                 var condition = RaidConditionService.RollForSector(profile, sectorId);
                 pouch.Capacity = Math.Max(pouch.Capacity, pouchSlots);
+                PeopleRoster.EnsureInitialized(profile);
                 var now = DateTime.UtcNow;
                 profile.ActiveRun = new ActiveRunLedger
                 {
@@ -701,6 +705,8 @@ namespace DarkwoodExtraction.Persistence
             v4.ActiveSiege = null;
             v4.CompletedSieges = new List<CompletedSiegeRecord>();
             ResetMilestone5(v4);
+            UpgradeMilestone6(v4);
+            UpgradeMilestone7(v4, 0); // no version 3 campaign has standing per faction
             var before = v3.ActiveRun;
             var run = v4.ActiveRun;
             if (run != null)
@@ -715,6 +721,7 @@ namespace DarkwoodExtraction.Persistence
             RequireIdenticalItems("secure pouch floor", InventoryOperations.EnumerateItems(before?.SecurePouchFloor), InventoryOperations.EnumerateItems(run?.SecurePouchFloor));
             RequireIdenticalItems("captured secure pouch", InventoryOperations.EnumerateItems(before?.CapturedSecurePouch), InventoryOperations.EnumerateItems(run?.CapturedSecurePouch));
 
+            UpgradeMilestone8(v4);
             v4.SchemaVersion = 4;
             v4.UpdatedUtc = DateTime.UtcNow;
             return v4;
@@ -995,6 +1002,8 @@ namespace DarkwoodExtraction.Persistence
                     hideoutError = FindEntryKeyError(changed);
                 if (hideoutError.Length == 0)
                     hideoutError = FindFactionStateError(changed);
+                if (hideoutError.Length == 0)
+                    hideoutError = FindMilestone8Error(changed);
                 if (hideoutError.Length > 0)
                     throw new InvalidOperationException($"The change would make the campaign invalid: {hideoutError}.");
                 updated.LoadoutPresets = CampaignProfile.NormalizeLoadoutPresets(updated.LoadoutPresets);
@@ -1327,12 +1336,17 @@ namespace DarkwoodExtraction.Persistence
                 error = FindVersion4Error(raw, profile);
                 if (error.Length == 0)
                 {
-                    if (profile.MinimumReaderMilestone < CampaignProfile.TargetMilestone5ReaderMilestone)
+                    var originalMilestone = profile.MinimumReaderMilestone;
+                    if (originalMilestone < CampaignProfile.TargetMilestone5ReaderMilestone)
                         ResetMilestone5(profile);
                     else
                         profile.LoadoutPresets = CampaignProfile.NormalizeLoadoutPresets(profile.LoadoutPresets);
-                    if (profile.MinimumReaderMilestone < CampaignProfile.TargetMilestone6ReaderMilestone)
+                    if (originalMilestone < CampaignProfile.TargetMilestone6ReaderMilestone)
                         UpgradeMilestone6(profile);
+                    if (originalMilestone < CampaignProfile.TargetMilestone7ReaderMilestone)
+                        UpgradeMilestone7(profile, originalMilestone);
+                    if (originalMilestone < CampaignProfile.TargetMilestone8ReaderMilestone)
+                        UpgradeMilestone8(profile);
                 }
             }
             return error.Length == 0;
@@ -1351,6 +1365,44 @@ namespace DarkwoodExtraction.Persistence
         private static void UpgradeMilestone6(CampaignProfile profile)
         {
             FactionStandingPolicy.EnsureInitialized(profile, Math.Max(0, profile.Standing));
+        }
+
+        /// <summary>
+        /// Splits merchant trust off for pre-440 saves, so that no shop tier is lost, and then narrows faction
+        /// standing to its new limits. Before milestone 430 there was only the global standing to go by.
+        /// </summary>
+        private static void UpgradeMilestone7(CampaignProfile profile, int originalMilestone)
+        {
+            var trust = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var missing = Math.Max(0, profile.Standing);
+            if (originalMilestone >= CampaignProfile.TargetMilestone6ReaderMilestone)
+            {
+                missing = 0;
+                // Not through GetStanding, which already applies the new upper limit.
+                foreach (var kv in profile.FactionStanding)
+                    trust[kv.Key] = Math.Max(0, kv.Value);
+            }
+            profile.MerchantTrust = trust;
+            MerchantTrustPolicy.EnsureInitialized(profile, missing);
+            FactionStandingPolicy.EnsureInitializedWithDefaults(profile);
+        }
+
+        /// <summary>
+        /// Adds empty furniture lists for pre-450 saves. Instance ids shared by items at home, which older versions
+        /// accepted, are replaced: the milestone 450 checks would refuse every later write.
+        /// </summary>
+        private static void UpgradeMilestone8(CampaignProfile profile)
+        {
+            profile.HomeInventory.FurnitureContainers = profile.HomeInventory.FurnitureContainers ?? new List<HideoutContainerSnapshot>();
+            profile.Hideout.MovedFurniture = profile.Hideout.MovedFurniture ?? new List<HideoutFurniturePlacementRecord>();
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in InventoryOperations.EnumerateItems(profile.HomeInventory))
+            {
+                if (string.IsNullOrEmpty(item.InstanceId) || ids.Add(item.InstanceId))
+                    continue;
+                item.InstanceId = Guid.NewGuid().ToString("N");
+                ids.Add(item.InstanceId);
+            }
         }
 
         /// <summary>
@@ -1424,11 +1476,127 @@ namespace DarkwoodExtraction.Persistence
 
         private static string FindMilestone6Error(JObject raw, CampaignProfile profile)
         {
-            var error = FindFactionStandingError(raw["FactionStanding"]);
+            var isMilestone7 = profile.MinimumReaderMilestone >= CampaignProfile.TargetMilestone7ReaderMilestone;
+            var error = FindFactionStandingError(raw["FactionStanding"], isMilestone7 ? FactionStandingPolicy.MaxStanding : Milestone6MaxStanding);
+            if (error.Length == 0)
+                error = FindAttackerFactionError((raw["Hideout"] as JObject)?["PendingSiege"], raw["ActiveSiege"], profile);
+            return error.Length > 0 || !isMilestone7
+                ? error
+                : FindMilestone7Error(raw, profile);
+        }
+
+        private static string FindMilestone7Error(JObject raw, CampaignProfile profile)
+        {
+            var error = FindMerchantTrustError(raw["MerchantTrust"]);
+            return error.Length > 0 || profile.MinimumReaderMilestone < CampaignProfile.TargetMilestone8ReaderMilestone
+                ? error
+                : FindMilestone8Error(raw, profile);
+        }
+
+        /// <summary>The same check for a profile about to be written.</summary>
+        private static string FindMilestone8Error(CampaignProfile profile)
+        {
+            var raw = JObject.Parse(JsonConvert.SerializeObject(new
+            {
+                HomeInventory = new { profile.HomeInventory?.FurnitureContainers },
+                Hideout = new { profile.Hideout?.MovedFurniture, profile.Hideout?.BuiltFurniture, profile.Hideout?.Plan }
+            }, Json));
+            return FindMilestone8Error(raw, profile);
+        }
+
+        private static string FindMilestone8Error(JObject raw, CampaignProfile profile)
+        {
+            var error = FindFurnitureContainerError((raw["HomeInventory"] as JObject)?["FurnitureContainers"]);
             if (error.Length > 0)
                 return error;
-            return FindAttackerFactionError(
-                (raw["Hideout"] as JObject)?["PendingSiege"], raw["ActiveSiege"], profile);
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in InventoryOperations.EnumerateItems(profile.HomeInventory))
+            {
+                if (!string.IsNullOrEmpty(item.InstanceId) && !ids.Add(item.InstanceId))
+                    return $"home inventory has a duplicate item id '{item.InstanceId}'";
+            }
+            error = FindMovedFurnitureError((raw["Hideout"] as JObject)?["MovedFurniture"]);
+            if (error.Length == 0)
+                error = FindBuiltFurnitureError((raw["Hideout"] as JObject)?["BuiltFurniture"]);
+            return error.Length > 0 ? error : FindPlanError((raw["Hideout"] as JObject)?["Plan"], profile);
+        }
+
+        /// <summary>Missing in campaigns from before the floor plan, which show the house as it was found.</summary>
+        private static string FindPlanError(JToken token, CampaignProfile profile)
+        {
+            if (token == null || token.Type == JTokenType.Null)
+                return string.Empty;
+            if (!(token is JObject plan))
+                return "floor plan is not an object";
+            foreach (var name in new[] { "Floor", "WallsX", "WallsZ" })
+            {
+                if (!(plan[name] is JArray runs) || runs.Any(run => !(run is JObject) || !IsInteger(run["Length"], 1, out _)))
+                    return "floor plan has an invalid run";
+            }
+            return HideoutPlanGrid.FindError(profile.Hideout?.Plan);
+        }
+
+        private static string FindFurnitureContainerError(JToken token)
+        {
+            if (!(token is JArray containers))
+                return "furniture containers are missing";
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in containers)
+            {
+                if (!(entry is JObject container) || !IsText(container["ContainerId"]) || string.IsNullOrWhiteSpace((string)container["ContainerId"]))
+                    return "furniture containers have an entry without a container id";
+                var id = (string)container["ContainerId"];
+                if (!ids.Add(id))
+                    return $"furniture container '{id}' is listed twice";
+                var error = FindInventoryError(container["Inventory"], $"furniture container '{id}'", 0);
+                if (error.Length > 0)
+                    return error;
+            }
+            return string.Empty;
+        }
+
+        private static string FindMovedFurnitureError(JToken token)
+        {
+            if (!(token is JArray moved))
+                return "moved furniture is missing";
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in moved)
+            {
+                if (!(entry is JObject record) || !IsText(record["FurnitureId"]) || string.IsNullOrWhiteSpace((string)record["FurnitureId"]))
+                    return "moved furniture has an entry without a furniture id";
+                var id = (string)record["FurnitureId"];
+                if (!ids.Add(id))
+                    return $"moved furniture '{id}' is listed twice";
+                if (!IsFinite(record["WorldX"]) || !IsFinite(record["WorldZ"]) || !IsFinite(record["RotationY"]))
+                    return $"moved furniture '{id}' has no valid position";
+            }
+            return string.Empty;
+        }
+
+        /// <summary>The list was added within milestone 450, so files without it are fine.</summary>
+        private static string FindBuiltFurnitureError(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null)
+                return string.Empty;
+            if (!(token is JArray built))
+                return "built furniture is not a list";
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in built)
+            {
+                if (!(entry is JObject record) || !IsText(record["FurnitureId"]) || !HideoutBuildPolicy.IsBuiltId((string)record["FurnitureId"]))
+                    return "built furniture has an entry without a furniture id";
+                var id = (string)record["FurnitureId"];
+                if (!ids.Add(id))
+                    return $"built furniture '{id}' is listed twice";
+                if (!IsText(record["TypeId"]) || string.IsNullOrWhiteSpace((string)record["TypeId"]))
+                    return $"built furniture '{id}' has no type";
+                if (!IsFinite(record["WorldX"]) || !IsFinite(record["WorldZ"]) || !IsFinite(record["RotationY"]))
+                    return $"built furniture '{id}' has no valid position";
+                // Missing in campaigns from before barricades.
+                if (record["Health"] != null && !IsInteger(record["Health"], 0, out _))
+                    return $"built furniture '{id}' has no valid health";
+            }
+            return string.Empty;
         }
 
         private static string FindFactionStateError(CampaignProfile profile)
@@ -1436,7 +1604,11 @@ namespace DarkwoodExtraction.Persistence
             var standings = profile.FactionStanding == null
                 ? null
                 : JObject.Parse(JsonConvert.SerializeObject(profile.FactionStanding, Json));
-            var error = FindFactionStandingError(standings);
+            var error = FindFactionStandingError(standings, FactionStandingPolicy.MaxStanding);
+            if (error.Length == 0)
+                error = FindMerchantTrustError(profile.MerchantTrust == null
+                    ? null
+                    : JObject.Parse(JsonConvert.SerializeObject(profile.MerchantTrust, Json)));
             if (error.Length > 0)
                 return error;
             var pending = profile.Hideout?.PendingSiege == null
@@ -1448,7 +1620,7 @@ namespace DarkwoodExtraction.Persistence
             return FindAttackerFactionError(pending, active, profile);
         }
 
-        private static string FindFactionStandingError(JToken token)
+        private static string FindFactionStandingError(JToken token, int maxAllowed)
         {
             if (!(token is JObject standings))
                 return "faction standing is missing";
@@ -1460,8 +1632,26 @@ namespace DarkwoodExtraction.Persistence
                 if (!seen.Add(prop.Name))
                     return $"faction '{prop.Name}' is listed twice";
                 if (!IsInteger(prop.Value, FactionStandingPolicy.MinStanding, out var value)
-                    || value > FactionStandingPolicy.MaxStanding)
+                    || value > maxAllowed)
                     return $"faction '{prop.Name}' has invalid standing";
+            }
+            return string.Empty;
+        }
+
+        private static string FindMerchantTrustError(JToken token)
+        {
+            if (!(token is JObject trust))
+                return "merchant trust is missing";
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var prop in trust.Properties())
+            {
+                if (!MerchantTrustPolicy.IsKnownMerchant(prop.Name))
+                    return $"unknown merchant '{prop.Name}'";
+                if (!seen.Add(prop.Name))
+                    return $"merchant '{prop.Name}' is listed twice";
+                if (!IsInteger(prop.Value, MerchantTrustPolicy.MinTrust, out var value)
+                    || value > MerchantTrustPolicy.MaxTrust)
+                    return $"merchant '{prop.Name}' has invalid trust";
             }
             return string.Empty;
         }
@@ -1686,6 +1876,11 @@ namespace DarkwoodExtraction.Persistence
                 error = FindFortificationError(siege["CapturedFortifications"], "captured fortifications", barricadeMultiplier);
             if (error.Length == 0 && siege["CapturedTraps"]?.Type != JTokenType.Null)
                 error = FindTrapError(siege["CapturedTraps"], "captured traps");
+            // Missing in a siege from before barricades.
+            var barricades = siege["CapturedBarricades"];
+            if (error.Length == 0 && barricades != null && barricades.Type != JTokenType.Null
+                && !(barricades is JObject healths && healths.Properties().All(p => HideoutBuildPolicy.IsBuiltId(p.Name) && IsInteger(p.Value, 0, out _))))
+                error = "active siege has no valid captured barricades";
             if (error.Length > 0)
                 return error;
             return siege["RewardManifest"] is JArray rewards && rewards.All(IsItem) ? string.Empty : "active siege has no valid rewards";
@@ -1767,11 +1962,11 @@ namespace DarkwoodExtraction.Persistence
             return captured?.Type == JTokenType.Null ? string.Empty : FindInventoryError(captured, "captured secure pouch");
         }
 
-        private static string FindInventoryError(JToken token, string name)
+        private static string FindInventoryError(JToken token, string name, long minimumCapacity = 1)
         {
             if (!(token is JObject inventory))
                 return name + " is missing";
-            if (!IsInteger(inventory["Capacity"], 1, out var capacity))
+            if (!IsInteger(inventory["Capacity"], minimumCapacity, out var capacity))
                 return name + " has no valid capacity";
             if (!(inventory["Slots"] is JArray slots))
                 return name + " has no slots";
@@ -1855,7 +2050,8 @@ namespace DarkwoodExtraction.Persistence
                 CreatedUtc = now,
                 UpdatedUtc = now
             };
-            FactionStandingPolicy.EnsureInitialized(starter, 0);
+            MerchantTrustPolicy.EnsureInitialized(starter, 0);
+            FactionStandingPolicy.EnsureInitializedWithDefaults(starter);
             return starter;
 
             void Place(SerializedInventory target, Domain.Economy.StarterItemSpec spec)
@@ -2062,7 +2258,7 @@ namespace DarkwoodExtraction.Persistence
         /// Records the damage so far, in both files, so that quitting cannot repair it. A null list means that it was
         /// not captured, which keeps the one from the previous checkpoint; an empty list means that none are left.
         /// </summary>
-        public CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision)
+        public CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision, Dictionary<string, int> barricades = null, List<PersonFate> people = null)
         {
             lock (_gate)
             {
@@ -2072,7 +2268,7 @@ namespace DarkwoodExtraction.Persistence
                     if (siege.Status != SiegeLedgerStatus.Active)
                         throw new InvalidRunTransitionException($"Siege '{siegeId}' is {siege.Status}; its progress cannot change.");
                     siege.DamageRevision++;
-                    RecordProgress(siege, fortifications, traps, fuelConsumed, survivalSeconds, enemiesDefeated);
+                    RecordProgress(siege, fortifications, traps, barricades, people, fuelConsumed, survivalSeconds, enemiesDefeated);
                     return profile;
                 });
                 _mirrorPending = true;
@@ -2113,7 +2309,7 @@ namespace DarkwoodExtraction.Persistence
                     }
                     siege.Status = SiegeLedgerStatus.OutcomeCaptured;
                     siege.CapturedOutcome = capture.Outcome;
-                    RecordProgress(siege, capture.Fortifications, capture.Traps, capture.FuelConsumed, capture.SurvivalSeconds, capture.EnemiesDefeated);
+                    RecordProgress(siege, capture.Fortifications, capture.Traps, capture.Barricades, capture.People, capture.FuelConsumed, capture.SurvivalSeconds, capture.EnemiesDefeated);
                     siege.FailureReason = capture.FailureReason ?? string.Empty;
                     return profile;
                 });
@@ -2182,13 +2378,18 @@ namespace DarkwoodExtraction.Persistence
             }
         }
 
-        private static void RecordProgress(ActiveSiegeLedger siege, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated)
+        private static void RecordProgress(ActiveSiegeLedger siege, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps,
+            Dictionary<string, int> barricades, List<PersonFate> people, int fuelConsumed, float survivalSeconds, int enemiesDefeated)
         {
             // Null entries are kept for the validation to reject.
             if (fortifications != null)
                 siege.CapturedFortifications = fortifications.Select(f => f?.Clone()).ToList();
             if (traps != null)
                 siege.CapturedTraps = traps.Select(t => t?.Clone()).ToList();
+            if (barricades != null)
+                siege.CapturedBarricades = new Dictionary<string, int>(barricades);
+            if (people != null)
+                siege.CapturedPeople = people.Where(p => p != null).Select(p => p.Clone()).ToList();
             siege.FuelConsumed = Math.Max(0, Math.Min(siege.FuelReserved, fuelConsumed));
             siege.SurvivalSeconds = survivalSeconds;
             siege.EnemiesDefeated = enemiesDefeated;

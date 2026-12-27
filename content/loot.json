@@ -214,12 +214,12 @@
     },
     {
       "tierId": "scav_drop",
-      "minRolls": 1,
+      "minRolls": 2,
       "maxRolls": 2,
       "entries": [
         { "typeId": "bandages", "weight": 18, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "ammo_single_pellet", "weight": 16, "minAmount": 1, "maxAmount": 3 },
-        { "typeId": "ammo_single_shotgun", "weight": 12, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "ammo_single_shotgun", "weight": 14, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "rag", "weight": 14, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "tape", "weight": 10, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "flare", "weight": 9, "minAmount": 1, "maxAmount": 1 },
@@ -229,8 +229,12 @@
         { "typeId": "matchstick", "weight": 11, "minAmount": 1, "maxAmount": 3 },
         { "typeId": "bread", "weight": 9, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "antidote_poison", "weight": 6, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "ring_wedding_babahunter", "weight": 2, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "sickle", "weight": 2, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.3, "maxDurabilityFraction": 0.7 }
+        { "typeId": "ring_wedding_babahunter", "weight": 4, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "sickle", "weight": 2, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.3, "maxDurabilityFraction": 0.7 },
+        { "typeId": "bandages_alcohol", "weight": 7, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "pills", "weight": 7, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "firecraft_weaponParts", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "gasoline", "weight": 5, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -249,6 +253,22 @@
         { "typeId": "pigHead", "weight": 5, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "exp_meat_mutated", "weight": 8, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "exp_mushroom", "weight": 6, "minAmount": 1, "maxAmount": 1 }
+      ]
+    },
+    {
+      "tierId": "sow_drop",
+      "minRolls": 3,
+      "maxRolls": 4,
+      "entries": [
+        { "typeId": "pigHead", "weight": 24, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "exp_meat_mutated", "weight": 24, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "rag", "weight": 12, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "alcohol", "weight": 12, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "pills", "weight": 10, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "ring_wedding", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "gasoline", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "toolbox", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "firecraft_weaponParts", "weight": 6, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {

@@ -1,0 +1,309 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Economy;
+using DarkwoodExtraction.Domain.Inventory;
+using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Runtime;
+using UnityEngine;
+using UnityEngine.UI;
+using UButton = UnityEngine.UI.Button;
+
+namespace DarkwoodExtraction.Plugin.Presentation
+{
+    /// <summary>The player's men: who comes along, and what they carry.</summary>
+    internal sealed class TeamPanel
+    {
+        private const float Width = 940f;
+        private const float Height = 640f;
+        private const float ListWidth = 290f;
+        private const float ManHeight = 58f;
+        private const float WeaponHeight = 48f;
+        private const float RightX = 24f + ListWidth + 16f;
+        private const float RightWidth = Width - RightX - 24f;
+        private const float UnitsPerMetre = 20f;
+
+        private readonly GameObject _root;
+        private readonly UButton _close;
+        private readonly Text _counts;
+        private readonly RectTransform _men;
+        private readonly GameObject _detail;
+        private readonly Text _empty;
+        private readonly Text _name;
+        private readonly Text _state;
+        private readonly Text _record;
+        private readonly RectTransform _weaponIcon;
+        private readonly Text _weapon;
+        private readonly Text _weaponStats;
+        private readonly Text _rounds;
+        private readonly RectTransform _roundsBar;
+        private readonly UButton _ammoOne;
+        private readonly UButton _ammoFill;
+        private readonly UButton _unarm;
+        private readonly Text _storage;
+        private readonly RectTransform _weapons;
+        private readonly UButton _squad;
+        private readonly UButton _dismiss;
+        private readonly HideoutFeedback _feedback;
+
+        private string _chosen;
+        private bool _dismissArmed;
+
+        internal TeamPanel(Transform parent, Action onClose)
+        {
+            RectTransform card = SovietUiStyle.CreateDocumentCard("Team", parent, new Vector2(Width, Height), "TEAM", string.Empty);
+            _root = card.gameObject;
+            _close = HideoutPower.CreateCloseButton(card, onClose);
+            _counts = SovietUiStyle.CreateHeading("Counts", card, string.Empty, 16, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
+            SovietUiStyle.TopLeft(_counts.rectTransform, 24f, 64f, ListWidth, 30f);
+            SovietUiStyle.FitText(_counts, 11);
+            _men = SovietUiStyle.CreateScrollArea("Men", card, 24f, 98f, ListWidth, Height - 98f - 78f, 4f);
+
+            _empty = SovietUiStyle.CreateHeading("Empty", card, string.Empty, 16, SovietUiStyle.Ash, TextAnchor.MiddleCenter);
+            SovietUiStyle.TopLeft(_empty.rectTransform, RightX, 98f, RightWidth, 120f);
+
+            RectTransform detail = SovietUiStyle.NewRect("Detail", card);
+            SovietUiStyle.TopLeft(detail, RightX, 64f, RightWidth, Height - 64f - 78f);
+            _detail = detail.gameObject;
+            _name = SovietUiStyle.CreateHeading("Name", detail, string.Empty, 24, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
+            SovietUiStyle.TopLeft(_name.rectTransform, 0f, 0f, 290f, 34f);
+            SovietUiStyle.FitText(_name, 14);
+            _squad = SovietUiStyle.CreateButton("Squad", detail, string.Empty, 14, SovietUiStyle.Moss, SovietUiStyle.Bone, ToggleSquad);
+            SovietUiStyle.TopLeft((RectTransform)_squad.transform, RightWidth - 290f, 0f, 170f, 38f);
+            _dismiss = SovietUiStyle.CreateButton("Dismiss", detail, string.Empty, 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Ash, Dismiss);
+            SovietUiStyle.TopLeft((RectTransform)_dismiss.transform, RightWidth - 112f, 0f, 112f, 38f);
+            _state = Line(detail, "State", 13, SovietUiStyle.Ember, 0f, 40f, RightWidth, 22f);
+            _record = Line(detail, "Record", 12, SovietUiStyle.Ash, 0f, 62f, RightWidth, 20f);
+
+            Image plate = SovietUiStyle.CreatePanel("Gear", detail, SovietUiStyle.SurfaceInset, false);
+            SovietUiStyle.TopLeft(plate.rectTransform, 0f, 90f, RightWidth, 132f);
+            SovietUiStyle.CreateFrame("Rule", plate.transform, SovietUiStyle.BorderMid);
+            _weaponIcon = SovietUiStyle.NewRect("Icon", plate.transform);
+            SovietUiStyle.TopLeft(_weaponIcon, 12f, 12f, 64f, 64f);
+            _weapon = SovietUiStyle.CreateHeading("Weapon", plate.transform, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
+            SovietUiStyle.TopLeft(_weapon.rectTransform, 90f, 10f, RightWidth - 220f, 26f);
+            SovietUiStyle.FitText(_weapon, 11);
+            _weaponStats = Line(plate.transform, "Stats", 12, SovietUiStyle.Ash, 90f, 36f, RightWidth - 220f, 20f);
+            _rounds = Line(plate.transform, "Rounds", 13, SovietUiStyle.Bone, 90f, 56f, RightWidth - 220f, 20f);
+            _unarm = SovietUiStyle.CreateButton("Unarm", plate.transform, "TAKE BACK", 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone,
+                () => Change("take back a weapon", s => s.Unarm(_chosen)));
+            SovietUiStyle.TopLeft((RectTransform)_unarm.transform, RightWidth - 122f, 12f, 110f, 34f);
+            _roundsBar = SovietUiStyle.CreateProgressBar("RoundsBar", plate.transform, BarStyle.Neutral);
+            SovietUiStyle.TopLeft(_roundsBar, 12f, 88f, RightWidth - 24f - 272f, 30f);
+            _ammoOne = SovietUiStyle.CreateButton("AmmoOne", plate.transform, "+1", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => GiveAmmo(1));
+            SovietUiStyle.TopLeft((RectTransform)_ammoOne.transform, RightWidth - 274f, 84f, 80f, 38f);
+            _ammoFill = SovietUiStyle.CreateButton("AmmoFill", plate.transform, "FILL", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => GiveAmmo(int.MaxValue));
+            SovietUiStyle.TopLeft((RectTransform)_ammoFill.transform, RightWidth - 186f, 84f, 174f, 38f);
+
+            _storage = Line(detail, "Storage", 12, SovietUiStyle.Ember, 0f, 230f, RightWidth, 22f);
+            _weapons = SovietUiStyle.CreateScrollArea("Weapons", detail, 0f, 254f, RightWidth, Height - 64f - 78f - 254f, 3f);
+
+            _feedback = new HideoutFeedback(card, "Team", 24f, Height - 66f, Width - 48f, 42f);
+            _root.SetActive(false);
+        }
+
+        private static Text Line(Transform parent, string name, int size, Color color, float x, float y, float width, float height)
+        {
+            Text text = SovietUiStyle.CreateText(name, parent, string.Empty, size, color, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(text, 9);
+            SovietUiStyle.TopLeft(text.rectTransform, x, y, width, height);
+            return text;
+        }
+
+        internal bool IsVisible
+        {
+            get { return _root.activeSelf; }
+        }
+
+        internal GameObject FirstSelected
+        {
+            get { return _detail.activeSelf ? _squad.gameObject : _close.gameObject; }
+        }
+
+        private static CampaignProfile Profile
+        {
+            get { return PluginServices.Coordinator?.CurrentProfile; }
+        }
+
+        internal void Show(string personId)
+        {
+            _feedback.Clear();
+            if (!string.IsNullOrEmpty(personId))
+                _chosen = personId;
+            _dismissArmed = false;
+            _root.SetActive(true);
+            Refresh();
+        }
+
+        internal void Hide()
+        {
+            _root.SetActive(false);
+        }
+
+        internal void RefreshIfOpen()
+        {
+            if (IsVisible)
+                Refresh();
+        }
+
+        // ---- what it shows ----
+
+        private void Refresh()
+        {
+            CampaignProfile profile = Profile;
+            List<Person> men = TeamPolicy.Members(profile);
+            FurnitureCatalogConfig furniture = PluginServices.Catalog.Furniture;
+            TeamConfig config = PluginServices.Catalog.Team;
+            int free = TeamPolicy.FreeBeds(furniture, profile);
+            int squad = men.Count(p => p.InSquad && p.WoundedFor == 0);
+            _counts.text = "SQUAD " + squad + "/" + config.SquadSize + "  \u2022  FREE BEDS " + free;
+
+            Person chosen = men.Find(p => p.Id == _chosen) ?? men.FirstOrDefault();
+            _chosen = chosen?.Id;
+            SovietUiStyle.Clear(_men);
+            foreach (Person man in men)
+                AddMan(man, man == chosen);
+
+            _detail.SetActive(chosen != null);
+            _empty.gameObject.SetActive(chosen == null);
+            _empty.text = free > 0 ? "NO MEN\nRECRUIT OUTSIDERS ON RAIDS" : "NO MEN\nNO FREE BED: BUILD [B] > LIVING";
+            if (chosen != null)
+                FillDetail(profile, config, furniture, chosen);
+        }
+
+        private void AddMan(Person man, bool chosen)
+        {
+            RectTransform row = SovietUiStyle.CreateRow(_men, ManHeight, Color.clear);
+            string id = man.Id;
+            UButton button = SovietUiStyle.CreateButton("Man", row, string.Empty, 14, chosen ? SovietUiStyle.Blood : SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => Choose(id));
+            SovietUiStyle.Stretch((RectTransform)button.transform, 0f, 0f, 0f, 0f);
+            Text name = SovietUiStyle.CreateHeading("Name", button.transform, man.Name, 16, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
+            SovietUiStyle.FitText(name, 11);
+            SovietUiStyle.Stretch(name.rectTransform, 12f, 5f, 70f, 28f);
+            Text state = Line(button.transform, "State", 11, man.WoundedFor > 0 ? SovietUiStyle.BloodBright : man.InSquad ? SovietUiStyle.MossBright : SovietUiStyle.Ash, 0f, 0f, 1f, 1f);
+            SovietUiStyle.Stretch(state.rectTransform, 12f, 30f, 70f, 6f);
+            state.text = StateOf(man) + "  \u2022  " + GearOf(man);
+            if (man.Weapon != null)
+                SovietUiStyle.CreateItemSlot(button.transform, man.Weapon.TypeId, ListWidth - 21f - 52f, 7f, 44f);
+        }
+
+        private static string StateOf(Person man)
+        {
+            return man.WoundedFor > 0 ? "WOUNDED: " + man.WoundedFor + (man.WoundedFor == 1 ? " RAID" : " RAIDS") : man.InSquad ? "SQUAD" : "HOME";
+        }
+
+        private static string GearOf(Person man)
+        {
+            TeamWeapon weapon = PluginServices.Catalog.Team.Find(man.Weapon?.TypeId);
+            return weapon == null ? "UNARMED" : weapon.IsGun ? man.Rounds + " RDS" : "MELEE";
+        }
+
+        private static string StatsOf(TeamWeapon weapon)
+        {
+            if (weapon == null)
+                return "FISTS";
+            string damage = "DMG " + weapon.Damage + (weapon.Shotgun ? " x PELLETS" : weapon.Burst > 1 ? " x " + weapon.Burst : string.Empty);
+            return weapon.IsGun ? damage + "  \u2022  RANGE " + Mathf.RoundToInt(weapon.Range / UnitsPerMetre) + "m  \u2022  " + ItemText.Name(weapon.AmmoTypeId).ToUpperInvariant() : damage;
+        }
+
+        private void FillDetail(CampaignProfile profile, TeamConfig config, FurnitureCatalogConfig furniture, Person man)
+        {
+            _name.text = man.Name;
+            _state.text = StateOf(man) + (man.Traits.Count > 0 ? "  \u2022  " + string.Join("  \u2022  ", man.Traits.ToArray()) : string.Empty);
+            _record.text = "RAIDS " + man.Raids + "  \u2022  KILLS " + man.Kills;
+            string refusal = man.InSquad ? string.Empty : PluginServices.TeamGear.FindSquadRefusal(profile, man);
+            SovietUiStyle.SetButtonLabel(_squad, man.InSquad ? "SEND HOME" : man.WoundedFor > 0 ? "WOUNDED" : refusal.Length > 0 ? "SQUAD FULL" : "ADD TO SQUAD");
+            _squad.interactable = refusal.Length == 0;
+            SovietUiStyle.SetButtonLabel(_dismiss, _dismissArmed ? "CONFIRM" : "DISMISS");
+
+            TeamWeapon weapon = config.Find(man.Weapon?.TypeId);
+            SovietUiStyle.Clear(_weaponIcon);
+            SovietUiStyle.CreateItemSlot(_weaponIcon, man.Weapon?.TypeId, 0f, 0f, 64f, man.Weapon != null);
+            _weapon.text = man.Weapon != null ? ItemText.Name(man.Weapon.TypeId).ToUpperInvariant() : "UNARMED";
+            _weaponStats.text = StatsOf(weapon);
+            _unarm.interactable = man.Weapon != null;
+            bool gun = weapon != null && weapon.IsGun;
+            _rounds.gameObject.SetActive(gun);
+            _roundsBar.gameObject.SetActive(gun);
+            _ammoOne.gameObject.SetActive(gun);
+            _ammoFill.gameObject.SetActive(gun);
+            if (gun)
+            {
+                int owned = InventoryOperations.CountItems(InventoryOperations.EnumerateItems(profile.HomeInventory).Where(i => !InventoryOperations.IsIssued(i)), weapon.AmmoTypeId);
+                int fill = Mathf.Min(owned, PluginServices.TeamGear.RoomForAmmo(man));
+                _rounds.text = "ROUNDS " + man.Rounds + "/" + weapon.MaxRounds + "  \u2022  STORAGE " + owned * weapon.RoundsPerItem;
+                _rounds.color = man.Rounds > 0 ? SovietUiStyle.Bone : SovietUiStyle.BloodBright;
+                SovietUiStyle.SetProgress(_roundsBar, man.Rounds / (float)Mathf.Max(1, weapon.MaxRounds));
+                SovietUiStyle.SetButtonLabel(_ammoOne, "+" + weapon.RoundsPerItem);
+                SovietUiStyle.SetButtonLabel(_ammoFill, "FILL (+" + fill * weapon.RoundsPerItem + ")");
+                _ammoOne.interactable = _ammoFill.interactable = fill > 0;
+            }
+
+            List<SerializedItem> weapons = PluginServices.TeamGear.Weapons(profile);
+            _storage.text = weapons.Count > 0 ? "WEAPONS IN STORAGE" : "NO WEAPONS IN STORAGE";
+            SovietUiStyle.Clear(_weapons);
+            foreach (SerializedItem item in weapons)
+                AddWeapon(item, config.Find(item.TypeId));
+        }
+
+        private void AddWeapon(SerializedItem item, TeamWeapon weapon)
+        {
+            RectTransform row = SovietUiStyle.CreateRow(_weapons, WeaponHeight, SovietUiStyle.RowTint);
+            SovietUiStyle.CreateItemSlot(row, item.TypeId, 6f, 4f, 40f);
+            Text name = Line(row, "Name", 13, SovietUiStyle.Bone, 56f, 4f, RightWidth - 200f, 22f);
+            name.text = ItemText.Name(item.TypeId).ToUpperInvariant();
+            Text stats = Line(row, "Stats", 11, SovietUiStyle.Ash, 56f, 25f, RightWidth - 200f, 18f);
+            stats.text = StatsOf(weapon) + (weapon.IsGun && item.Ammo > 0 ? "  \u2022  LOADED " + item.Ammo : string.Empty);
+            string id = item.InstanceId;
+            UButton give = SovietUiStyle.CreateButton("Give", row, "GIVE", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone,
+                () => Change("hand over a weapon", s => s.Arm(_chosen, id)));
+            SovietUiStyle.TopLeft((RectTransform)give.transform, RightWidth - 21f - 106f, 6f, 100f, 36f);
+        }
+
+        // ---- what it does ----
+
+        private void Choose(string personId)
+        {
+            _chosen = personId;
+            _dismissArmed = false;
+            _feedback.Clear();
+            Refresh();
+        }
+
+        private void ToggleSquad()
+        {
+            Person man = TeamPolicy.Find(Profile, _chosen);
+            if (man != null)
+                Change("change the squad", s => s.SetSquad(_chosen, !man.InSquad));
+        }
+
+        private void GiveAmmo(int items)
+        {
+            Change("hand over ammo", s => s.GiveAmmo(_chosen, items));
+        }
+
+        private void Dismiss()
+        {
+            if (!_dismissArmed)
+            {
+                _dismissArmed = true;
+                SovietUiStyle.SetButtonLabel(_dismiss, "CONFIRM");
+                return;
+            }
+
+            Change("dismiss him", s => s.Dismiss(_chosen));
+        }
+
+        private void Change(string actionName, Func<TeamService, TradeResult> execute)
+        {
+            _dismissArmed = false;
+            RaidCoordinator coordinator = PluginServices.Coordinator as RaidCoordinator;
+            TradeResult result = coordinator?.RequestTeamChange(actionName, execute);
+            bool done = result != null && result.Success;
+            string text = result != null ? result.Message : coordinator?.LastError;
+            _feedback.Set((string.IsNullOrEmpty(text) ? "NOT POSSIBLE NOW" : text).ToUpperInvariant(), done);
+            Refresh();
+        }
+    }
+}

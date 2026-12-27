@@ -5,6 +5,7 @@ using BepInEx.Logging;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
 using UnityEngine;
 
 namespace DarkwoodExtraction.Plugin.Diagnostics
@@ -132,8 +133,8 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
                 r.LastTransmissionGuards.OrEmpty()
                     .Concat(r.NightfallWaves.OrEmpty().SelectMany(w => w.EnemyPrefabs.OrEmpty()))
                     .Concat(r.DaytimePatrols.OrEmpty().SelectMany(p => p.Prefabs.OrEmpty()))
-                    .Concat(r.HvtBoss != null && !string.IsNullOrEmpty(r.HvtBoss.BossPrefab) ? new[] { r.HvtBoss.BossPrefab } : Enumerable.Empty<string>())
-                    .Concat(r.HvtBoss != null ? r.HvtBoss.GuardPrefabs.OrEmpty() : Enumerable.Empty<string>())
+                    .Concat(HvtRosterPolicy.All(r).SelectMany(b => new[] { b.BossPrefab }.Concat(b.GuardPrefabs.OrEmpty())
+                        .Concat(b.Fights.OrEmpty().SelectMany(f => f.GuardPrefabs.OrEmpty().Concat(f.SummonPrefabs.OrEmpty())))))
                     .Concat(r.PoiDefenders.OrEmpty().SelectMany(p => p.Prefabs.OrEmpty()))
                     .Concat(r.FieldCaches != null && r.FieldCaches.Enabled ? r.FieldCaches.GuardPrefabs.OrEmpty() : Enumerable.Empty<string>()));
             Report("raids.json enemies", enemies, EnemyPrefabExists);

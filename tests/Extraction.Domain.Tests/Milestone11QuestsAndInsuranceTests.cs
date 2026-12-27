@@ -676,7 +676,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var result = new RaidInsuranceService(store, _catalog).ClaimMatured(null);
             Assert.Equal((1, 1), (result.PlacedInStash, result.SentToOverflow));
             Assert.Equal("knife", Assert.Single(store.Current.OverflowItems).TypeId);
-            Assert.Equal(24, store.Current.HomeInventory.Stash.Capacity);
+            Assert.Equal(44, store.Current.HomeInventory.Stash.Capacity);
         }
 
         [Fact]

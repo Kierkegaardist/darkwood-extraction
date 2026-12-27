@@ -112,7 +112,7 @@ namespace DarkwoodExtraction.Domain.Tests
                 .Concat(Swamp.PoiDefenders.Where(p => p.RangedArmed).Select(p => (p.Prefabs, p.RangedArchetype)))
                 .Append((Swamp.FieldCaches.GuardPrefabs, Swamp.FieldCaches.GuardsRangedArchetype)).ToList();
             Assert.Equal(3, armed.Count);
-            Assert.All(armed, g => Assert.Equal(("Redneck02,Redneck", "shotgun"), (string.Join(",", g.Item1), g.Item2)));
+            Assert.All(armed, g => Assert.Equal(("Villager,Villager3_plank", "shotgun"), (string.Join(",", g.Item1), g.Item2)));
             Assert.Equal(("THE DROWNED", "Swamper1", false), (Swamp.HvtBoss.BossName, Swamp.HvtBoss.BossPrefab, Swamp.HvtBoss.RangedArmed));
         }
 
@@ -140,7 +140,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var profile = Make.NewCampaign(2000);
             profile.MerchantState.ActiveMerchantId = "trader";
             profile.Standing = 5;
-            profile.FactionStanding["trader"] = 5;
+            profile.MerchantTrust["trader"] = 5;
             var store = new MemoryStore(profile);
             var trade = new TradeServiceCore(store, _catalog);
             Assert.DoesNotContain(trade.GetVisibleOffers(), o => o.TypeId == Pass);
@@ -155,7 +155,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(Pass, Assert.Single(InventoryOperations.EnumerateItems(store.Current.HomeInventory)).TypeId);
 
             store.Current.Standing = 4;
-            store.Current.FactionStanding["trader"] = 4;
+            store.Current.MerchantTrust["trader"] = 4;
             Assert.DoesNotContain(trade.GetVisibleOffers(), o => o.TypeId == Pass);
         }
 

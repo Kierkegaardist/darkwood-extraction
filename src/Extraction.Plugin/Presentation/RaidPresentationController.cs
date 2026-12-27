@@ -3,9 +3,11 @@ using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Plugin.Hideout;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UButton = UnityEngine.UI.Button;
 using UObject = UnityEngine.Object;
 
 namespace DarkwoodExtraction.Plugin.Presentation
@@ -28,6 +30,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private GameObject _root;
         private GameObject _backdrop;
         private Transform _modalCanvas;
+        private GameObject _hideoutChrome;
+        private UButton _deployButton;
+        private UButton _buildButton;
+        private bool _buildButtonPad;
+        private string _deployButtonLabel;
+        private bool _deployButtonSiege;
         private RaidHudOverlay _hud;
         private ExtractionMainMenuOverlay _mainMenu;
         private DeployBriefingPanel _deploy;
@@ -39,6 +47,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private GeneratorPanel _generator;
         private OvenPerkPanel _oven;
         private SawPanel _saw;
+        private TeamPanel _team;
+        private SquadHud _squad;
+        private readonly HideoutBuilder _builder = new HideoutBuilder(new HideoutBuildMode());
+        private BuilderBar _builderBar;
         private RaidDebriefPanel _debrief;
         private EmergencyDebrief _emergencyDebrief;
         private bool _emergencyIsSiege;
@@ -80,7 +92,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             get
             {
                 return _deploy.IsVisible || _quartermaster.IsVisible || _pouch.IsVisible
-                    || _generator.IsVisible || _oven.IsVisible || _saw.IsVisible;
+                    || _generator.IsVisible || _oven.IsVisible || _saw.IsVisible || _team.IsVisible;
             }
         }
 
@@ -111,6 +123,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _generator.Hide();
             _oven.Hide();
             _saw.Hide();
+            _team.Hide();
+            CloseBuilder();
             ShowModal("DeployBriefing", () =>
             {
                 _deploy.Show(profile, raid, recovery);
@@ -140,6 +154,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _generator.Hide();
             _oven.Hide();
             _saw.Hide();
+            _team.Hide();
+            CloseBuilder();
             ShowModal("Quartermaster", () =>
             {
                 _quartermaster.Show(initialTab);
@@ -170,6 +186,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _generator.Hide();
             _oven.Hide();
             _saw.Hide();
+            _team.Hide();
+            CloseBuilder();
             _pouchPhase = phase;
             bool inRaid = phase == SessionPhase.InRaid;
             ShowModal("SecurePouch", () =>
@@ -198,6 +216,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _pouch.Hide();
             _oven.Hide();
             _saw.Hide();
+            _team.Hide();
+            CloseBuilder();
             ShowModal("Generator", () =>
             {
                 _generator.Show();
@@ -222,6 +242,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _pouch.Hide();
             _generator.Hide();
             _saw.Hide();
+            _team.Hide();
+            CloseBuilder();
             ShowModal("Oven", () =>
             {
                 _oven.Show();
@@ -246,6 +268,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _pouch.Hide();
             _generator.Hide();
             _oven.Hide();
+            CloseBuilder();
             ShowModal("Saw", () =>
             {
                 _saw.Show(profile);
@@ -258,7 +281,96 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (_root == null)
                 return;
             _saw.Hide();
+            _team.Hide();
             SyncModal();
+        }
+
+        internal void ShowTeam(string personId)
+        {
+            if (IsSiegeLocked() || _coordinator.Phase != SessionPhase.Hideout || !Build() || _debrief.IsVisible)
+                return;
+            HideHideoutModals();
+            CloseBuilder();
+            ShowModal("Team", () =>
+            {
+                _team.Show(personId);
+                SelectForPad(_team.FirstSelected);
+            }, _team.Hide);
+        }
+
+        private void OpenTeamFromHud()
+        {
+            (_coordinator as RaidCoordinator)?.RequestOpenTeam();
+        }
+
+        private void HideTeam()
+        {
+            _team.Hide();
+            SyncModal();
+        }
+
+        public void ShowBuild()
+        {
+            if (IsSiegeLocked() || _coordinator.Phase != SessionPhase.Hideout || !Build() || _debrief.IsVisible)
+                return;
+            HideHideoutModals();
+            SyncModal();
+            if (PluginServices.Furniture == null || !PluginServices.Furniture.CanBuild || PluginServices.StructureView == null || !PluginServices.StructureView.IsActive)
+            {
+                _diagnostics?.LogWarning("[Presentation] Building is not available in this hideout");
+                return;
+            }
+            try
+            {
+                SovietUiStyle.EnsureEventSystem();
+                _builder.Enter();
+                _builderBar.Show(_builder.IsActive);
+            }
+            catch (Exception ex)
+            {
+                CloseBuilder();
+                _diagnostics?.LogError("[Presentation] Opening the builder failed: " + ex);
+            }
+        }
+
+        public void HideBuild()
+        {
+            CloseBuilder();
+        }
+
+        private void CloseBuilder()
+        {
+            try
+            {
+                _builder.Exit();
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogError("[Presentation] Closing the builder failed: " + ex);
+            }
+            _builderBar?.Show(false);
+        }
+
+        private void TickBuilder(SessionPhase phase)
+        {
+            if (!_builder.IsActive)
+                return;
+            try
+            {
+                if (phase != SessionPhase.Hideout || IsSiegeLocked() || AnyModalVisible || Core.mainMenu || Core.loadingGame || !CanUseHideoutDeploy())
+                    CloseBuilder();
+                else
+                    _builder.Tick(BuilderInput.OverUi);
+                if (_builder.IsActive)
+                    _builderBar.Tick();
+                else
+                    _builderBar.Show(false);
+            }
+            catch (Exception ex)
+            {
+                CloseBuilder();
+                _diagnostics?.LogError("[Presentation] The builder failed: " + ex);
+            }
         }
 
         /// <summary>
@@ -277,6 +389,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _generator.RefreshIfOpen();
                 _oven.RefreshIfOpen();
                 _saw.RefreshIfOpen();
+                _team.RefreshIfOpen();
+                _builderBar.Refresh();
             }
             catch (Exception ex)
             {
@@ -412,6 +526,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _generator.Hide();
             _oven.Hide();
             _saw.Hide();
+            _team.Hide();
+            CloseBuilder();
         }
 
         public void SetInteractionPrompt(string text)
@@ -432,6 +548,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _hud.Hide();
             _hud.HideSiege();
             _hud.SetPrompt(null);
+            SetHideoutChromeVisible(false);
             SyncModal();
         }
 
@@ -452,6 +569,21 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
                 var hudCanvas = SovietUiStyle.CreateCanvas("Hud", root.transform, 4800, false);
                 _hud = new RaidHudOverlay(hudCanvas.transform);
+                _squad = new SquadHud(hudCanvas.transform);
+                var chromeCanvas = SovietUiStyle.CreateCanvas("HideoutChrome", root.transform, 4850, true);
+                _hideoutChrome = chromeCanvas.gameObject;
+                _deployButton = SovietUiStyle.CreateButton("HideoutDeploy", chromeCanvas.transform, "DEPLOY  [M]", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OpenDeployBriefingFromHud);
+                SovietUiStyle.Anchor((RectTransform)_deployButton.transform, new Vector2(1f, 1f), new Vector2(-20f, -18f), new Vector2(210f, 42f));
+                _deployButton.gameObject.AddComponent<HideoutChromeHover>();
+                _buildButton = SovietUiStyle.CreateButton("HideoutBuild", chromeCanvas.transform, "BUILD  [B]", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OpenBuildFromHud);
+                SovietUiStyle.Anchor((RectTransform)_buildButton.transform, new Vector2(1f, 1f), new Vector2(-20f, -66f), new Vector2(210f, 36f));
+                _buildButton.gameObject.AddComponent<HideoutChromeHover>();
+                var teamButton = SovietUiStyle.CreateButton("HideoutTeam", chromeCanvas.transform, "TEAM  [T]", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OpenTeamFromHud);
+                SovietUiStyle.Anchor((RectTransform)teamButton.transform, new Vector2(1f, 1f), new Vector2(-20f, -108f), new Vector2(210f, 36f));
+                teamButton.gameObject.AddComponent<HideoutChromeHover>();
+                _deployButtonLabel = "DEPLOY  [M]";
+                _deployButtonSiege = false;
+                _hideoutChrome.SetActive(false);
                 var menuCanvas = SovietUiStyle.CreateCanvas("MainMenu", root.transform, 4950, true);
                 _mainMenu = new ExtractionMainMenuOverlay(menuCanvas.transform);
 
@@ -466,6 +598,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _generator = new GeneratorPanel(_modalCanvas, HideGenerator);
                 _oven = new OvenPerkPanel(_modalCanvas, HideOven);
                 _saw = new SawPanel(_modalCanvas, HideSaw);
+                _team = new TeamPanel(_modalCanvas, HideTeam);
+                _builderBar = new BuilderBar(SovietUiStyle.CreateCanvas("Builder", root.transform, 4840, true).transform, _builder, HideBuild);
                 _debrief = new RaidDebriefPanel(_modalCanvas);
 
                 root.AddComponent<PresentationDriver>().Owner = this;
@@ -568,8 +702,32 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             if (_pouch.IsVisible && (phase != _pouchPhase || (PouchOpenInRaid && _coordinator.PlayerPhase != PlayerPhase.Alive)))
                 HideSecurePouch();
-            if (Input.GetKeyDown(KeyCode.V))
+            var placing = _builder.IsActive;
+            TickBuilder(phase);
+            if (phase == SessionPhase.Hideout && Input.GetKeyDown(KeyCode.B))
+            {
+                if (placing)
+                    CloseBuilder();
+                else if (!AnyModalVisible && !IsSiegeLocked() && !_inputGate.IsModalActive && !Core.mainMenu && !Core.loadingGame && !Core.ForbidInputs && CanUseHideoutDeploy())
+                    OpenBuildFromHud();
+            }
+            if (!placing && Input.GetKeyDown(KeyCode.V))
                 ToggleSecurePouch(phase);
+            if (!placing && phase == SessionPhase.Hideout && Input.GetKeyDown(KeyCode.M))
+            {
+                if (_deploy.IsVisible)
+                    HideDeployBriefing();
+                else if (!AnyModalVisible && !IsSiegeLocked() && !_inputGate.IsModalActive && !Core.mainMenu && !Core.loadingGame && !Core.ForbidInputs && CanUseHideoutDeploy())
+                    OpenDeployBriefingFromHud();
+            }
+
+            if (!placing && phase == SessionPhase.Hideout && Input.GetKeyDown(KeyCode.T))
+            {
+                if (_team.IsVisible)
+                    HideTeam();
+                else if (!AnyModalVisible && !IsSiegeLocked() && !_inputGate.IsModalActive && !Core.mainMenu && !Core.loadingGame && !Core.ForbidInputs && CanUseHideoutDeploy())
+                    OpenTeamFromHud();
+            }
 
             if (AnyModalVisible)
             {
@@ -591,6 +749,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                         HideOven();
                     else if (_saw.IsVisible)
                         HideSaw();
+                    else if (_team.IsVisible)
+                        HideTeam();
                 }
             }
 
@@ -602,7 +762,25 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _mainMenu.Tick(AnyModalVisible);
             // The clock and warnings keep counting while the case is open in a raid.
             _hud.Tick(Core.mainMenu || (AnyModalVisible && !PouchOpenInRaid));
+            TickSquad(phase);
+            UpdateHideoutChrome(phase);
             InputGate.Current?.Tick();
+        }
+
+        private void TickSquad(SessionPhase phase)
+        {
+            bool fights = (phase == SessionPhase.InRaid || phase == SessionPhase.InSiege) && _coordinator.PlayerPhase == PlayerPhase.Alive && !Core.mainMenu;
+            _squad.Tick(fights && (!AnyModalVisible || PouchOpenInRaid));
+            var player = Player.Instance;
+            if (!fights || AnyModalVisible || _inputGate.IsModalActive || Core.loadingGame || Core.ForbidInputs || PluginServices.Team == null
+                || player == null || !player.alive || player.dying || player.inMenu() || (player.Inventory != null && player.Inventory.open))
+                return;
+            if (SquadInput.Down(SquadInput.SendKey))
+                PluginServices.Team.OrderTo(SquadInput.Point);
+            if (SquadInput.Down(SquadInput.HoldKey))
+                PluginServices.Team.ToggleHold();
+            if (SquadInput.Down(SquadInput.SelectKey))
+                PluginServices.Team.SelectNext();
         }
 
         private void ToggleSecurePouch(SessionPhase phase)
@@ -642,6 +820,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _generator.Hide();
                 _oven.Hide();
                 _saw.Hide();
+                _team.Hide();
+                CloseBuilder();
+                SetHideoutChromeVisible(false);
             }
             if (phase == SessionPhase.LoadingHideout || phase == SessionPhase.GeneratingRaid || phase == SessionPhase.MainMenu)
                 _debrief.Hide();
@@ -682,11 +863,86 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return true;
         }
 
+        private void OpenBuildFromHud()
+        {
+            InputGate.PointerOverChrome = false;
+            // The list shows what is owned, so it needs the current state of every container.
+            _coordinator.CommitHideoutInventoryIfStable();
+            ShowBuild();
+        }
+
+        private void OpenDeployBriefingFromHud()
+        {
+            InputGate.PointerOverChrome = false;
+            try
+            {
+                _coordinator.HandleInteraction(InteractionKind.DeployMap, "hud_deploy", _coordinator.SessionGenerationId);
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogError("[Presentation] Opening deploy briefing failed: " + ex);
+            }
+        }
+
+        private void UpdateHideoutChrome(SessionPhase phase)
+        {
+            bool visible = phase == SessionPhase.Hideout && !AnyModalVisible && !IsSiegeLocked() && !_builder.IsActive
+                && !Core.mainMenu && !Core.loadingGame && CanUseHideoutDeploy();
+            SetHideoutChromeVisible(visible);
+            if (!visible)
+                return;
+
+            if (_buildButtonPad != UiInput.ControllerMode)
+            {
+                _buildButtonPad = UiInput.ControllerMode;
+                SovietUiStyle.SetButtonLabel(_buildButton, _buildButtonPad ? "BUILD" : "BUILD  [B]");
+            }
+
+            bool siege = _coordinator.CurrentProfile?.Hideout?.PendingSiege != null;
+            string label = siege
+                ? (UiInput.ControllerMode ? "DEFEND HIDEOUT" : "DEFEND HIDEOUT  [M]")
+                : (UiInput.ControllerMode ? "DEPLOY" : "DEPLOY  [M]");
+            if (_deployButtonLabel != label)
+            {
+                _deployButtonLabel = label;
+                SovietUiStyle.SetButtonLabel(_deployButton, label);
+            }
+            if (_deployButtonSiege != siege)
+            {
+                _deployButtonSiege = siege;
+                SovietUiStyle.SetButtonFill(_deployButton, siege ? SovietUiStyle.Blood : SovietUiStyle.SurfaceRow);
+            }
+        }
+
+        private void SetHideoutChromeVisible(bool visible)
+        {
+            if (_hideoutChrome != null && _hideoutChrome.activeSelf != visible)
+            {
+                _hideoutChrome.SetActive(visible);
+                if (!visible)
+                    InputGate.PointerOverChrome = false;
+            }
+            else if (!visible)
+            {
+                InputGate.PointerOverChrome = false;
+            }
+        }
+
+        private static bool CanUseHideoutDeploy()
+        {
+            var player = Player.Instance;
+            return player != null && player.alive && !player.dying && !player.inMenu()
+                && !(player.Inventory != null && player.Inventory.open) && player.openedItemInventory == null;
+        }
+
         internal void OnDriverDestroyed()
         {
+            CloseBuilder();
+            InputGate.PointerOverChrome = false;
             if (ReferenceEquals(Current, this))
                 Current = null;
             _root = null;
+            _hideoutChrome = null;
             _lease?.Dispose();
             _lease = null;
         }
@@ -714,6 +970,24 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void OnDestroy()
         {
             Owner?.OnDriverDestroyed();
+        }
+    }
+
+    internal sealed class HideoutChromeHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+    {
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            InputGate.PointerOverChrome = true;
+        }
+
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            InputGate.PointerOverChrome = false;
+        }
+
+        private void OnDisable()
+        {
+            InputGate.PointerOverChrome = false;
         }
     }
 }

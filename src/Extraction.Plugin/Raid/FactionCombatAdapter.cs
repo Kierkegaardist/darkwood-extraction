@@ -13,16 +13,20 @@ namespace DarkwoodExtraction.Plugin.Raid
 
     /// <summary>
     /// Assigns director-owned characters to one of the four human factions (301..304), unaligned outlaws (army),
-    /// or mutants by editing each instance's own enemyTypes list and sprite tint. Prefabs are never touched.
+    /// or mutants by editing each instance's own enemyTypes list and clothes. Prefabs are never touched.
     /// </summary>
     public static class FactionCombatAdapter
     {
+        /// <summary>People without a faction. Only mutants, animals and outlaws are after them.</summary>
+        internal const Faction OutsiderFaction = (Faction)305;
+
         private static readonly Faction[] AllCustomHumanFactions =
         {
             (Faction)301, // trader (The Couriers)
             (Faction)302, // piotrek (The Salvagers)
             (Faction)303, // wolfman (The Pack)
-            (Faction)304  // the_three (The Swampfolk)
+            (Faction)304, // the_three (The Swampfolk)
+            OutsiderFaction
         };
 
         public static Faction NativeFactionFor(string factionId)
@@ -66,7 +70,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 Faction other = AllCustomHumanFactions[i];
                 if (other != native)
-                    SetRelation(character, other, true, false);
+                    SetRelation(character, other, other != OutsiderFaction, false);
             }
             SetRelation(character, Faction.army, true, false);
             SetRelation(character, Faction.mutant, true, false);
@@ -78,8 +82,70 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (isHuman)
             {
                 MakeFighter(character);
-                ApplyFactionTint(character, descriptor.FactionId);
+                FactionClothes.Dress(character, descriptor.FactionId, GetFactionTint(descriptor.FactionId));
             }
+        }
+
+        /// <summary>At peace with all four factions, which recruit from people like him.</summary>
+        internal static void ConfigureOutsider(Character character)
+        {
+            JoinArmySide(character);
+            MakeFighter(character);
+            character.faction = OutsiderFaction;
+            SetRelation(character, Faction.player, false, false);
+            SetRelation(character, Faction.army, true, false);
+            foreach (Faction human in AllCustomHumanFactions)
+                SetRelation(character, human, false, false);
+        }
+
+        /// <summary>
+        /// One of the player's men. Whoever attacks the player attacks him as well, and he fights whoever is hostile.
+        /// </summary>
+        internal static void ConfigureTeammate(Character character, Func<string, bool> isHostile, bool outsidersHostile)
+        {
+            character.faction = Faction.player;
+            character.cowardiness = Cowardiness.never;
+            if (character.aggressiveness == Aggressiveness.defensive)
+                character.aggressiveness = Aggressiveness.attackOnSight;
+            character.aggressive = true;
+            SetRelation(character, Faction.player, false, false);
+            SetRelation(character, Faction.army, true, false);
+            SetRelation(character, Faction.mutant, true, false);
+            SetRelation(character, Faction.animalAggressive, true, false);
+            SetRelation(character, Faction.villagerNeutral, false, false);
+            SetRelation(character, Faction.villagerPsycho, true, false);
+            SetRelation(character, Faction.animalPassive, false, false);
+            foreach (var faction in FactionStandingPolicy.All)
+                SetRelation(character, (Faction)faction.NativeFactionCode, isHostile(faction.FactionId), false);
+            SetRelation(character, OutsiderFaction, outsidersHostile, false);
+        }
+
+        internal static void SetPeaceful(Character character)
+        {
+            SetRelation(character, Faction.player, false, false);
+        }
+
+        /// <summary>Hostile to everyone but one faction, without being a member of it: the Wolfman among the Pack.</summary>
+        public static void ConfigureFactionAlly(Character character, string factionId)
+        {
+            var descriptor = FactionStandingPolicy.Find(factionId);
+            if (character == null || descriptor == null)
+                return;
+            ConfigureMutant(character);
+            character.faction = (Faction)descriptor.NativeFactionCode;
+            SetRelation(character, character.faction, false, false);
+            SetRelation(character, Faction.mutant, true, false);
+        }
+
+        /// <summary>For a boss that cannot move and would only waste itself on whoever comes to help it.</summary>
+        public static void AttackOnlyPlayer(Character character)
+        {
+            if (character == null)
+                return;
+            foreach (Faction faction in Enum.GetValues(typeof(Faction)))
+                SetRelation(character, faction, faction == Faction.player, false);
+            for (int i = 0; i < AllCustomHumanFactions.Length; i++)
+                SetRelation(character, AllCustomHumanFactions[i], false, false);
         }
 
         public static void ConfigureMutant(Character character)
@@ -150,23 +216,6 @@ namespace DarkwoodExtraction.Plugin.Raid
                 case "the_three": return new Color32(0x7F, 0xB0, 0x74, 255);
                 default: return new Color32(0xE4, 0xE4, 0xE0, 255);
             }
-        }
-
-        /// <summary>Tints body and legs sprites only, preserving alpha. Never touches character.shadow.</summary>
-        private static void ApplyFactionTint(Character character, string factionId)
-        {
-            Color tint = GetFactionTint(factionId);
-            TintSprite(character.sprite, tint);
-            if (character.legsAnimator != null)
-                TintSprite(character.legsAnimator.GetComponent<tk2dBaseSprite>(), tint);
-        }
-
-        private static void TintSprite(tk2dBaseSprite sprite, Color tint)
-        {
-            if (sprite == null)
-                return;
-            Color current = sprite.color;
-            sprite.color = new Color(tint.r, tint.g, tint.b, current.a);
         }
 
         private static void MakeFighter(Character character)

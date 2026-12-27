@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "floorPrefab": "locations/outside_bunker_underground_03/outside_bunker_underground_02/dream/ground_dream_underground_floor",
+  "floorTint": [1.0, 0.93, 0.78],
+  "rooms": [
+    { "room": "workshop", "totalLevels": 2, "clearBranches": false, "rects": [{ "x0": -524, "z0": 232, "x1": -104, "z1": 590 }, { "x0": -106, "z0": 386, "x1": -84, "z1": 512 }, { "x0": -384, "z0": 212, "x1": -256, "z1": 236 }] },
+    { "room": "hall", "totalLevels": 4, "clearBranches": false, "rects": [{ "x0": -86, "z0": 360, "x1": 214, "z1": 590 }, { "x0": 2, "z0": 588, "x1": 128, "z1": 632 }] },
+    { "room": "east", "totalLevels": 6, "clearBranches": false, "rects": [{ "x0": 234, "z0": -76, "x1": 588, "z1": 590 }, { "x0": 212, "z0": 192, "x1": 236, "z1": 322 }] },
+    { "room": "kitchen", "totalLevels": 9, "clearBranches": false, "rects": [{ "x0": -86, "z0": -76, "x1": 214, "z1": 344 }] },
+    { "room": "ruin", "totalLevels": 12, "clearBranches": true, "rects": [{ "x0": -524, "z0": -76, "x1": -84, "z1": 216 }, { "x0": -106, "z0": -76, "x1": -84, "z1": 92 }] }
+  ],
+  "families": [
+    {
+      "upgradeId": "workbench",
+      "pieces": [
+        { "name": "Shelf", "prefab": "furnitures/cottage/shelf", "x": -459.0, "z": 570.0, "yaw": 0, "size": 130, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },
+        { "name": "Bowl", "prefab": "furnitures/cottage/bowl_metal", "x": -499.2, "z": 528.9, "yaw": 0, "size": 28, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },
+        { "name": "Tray", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1a", "x": -412.6, "z": 531.0, "yaw": 0, "size": 48, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },
+        { "name": "CrateA", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1b", "x": -509.2, "z": 478.2, "yaw": 90, "size": 72, "layer": "furniture", "role": "solid", "minLevel": 2, "maxLevel": 2 },
+        { "name": "CrateB", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1b", "x": -481.2, "z": 478.2, "yaw": 90, "size": 72, "layer": "furniture", "role": "solid", "minLevel": 2, "maxLevel": 2 },
+        { "name": "Top", "prefab": "furnitures/epilog/wardrobe_epilog_01", "x": -453.5, "z": 553.0, "yaw": 180, "size": 0, "layer": "furniture", "role": "decor", "minLevel": 3 },
+        { "name": "BoxA", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1b", "x": -482.6, "z": 569.5, "yaw": 0, "size": 70, "layer": "top", "role": "decor", "minLevel": 3 },
+        { "name": "BoxB", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1b", "x": -420.6, "z": 569.5, "yaw": 0, "size": 70, "layer": "top", "role": "decor", "minLevel": 3 },
+        { "name": "Pad", "prefab": "furnitures/cottage/table_4", "x": -449.2, "z": 532.4, "yaw": 0, "size": 86, "layer": "top", "role": "decor", "minLevel": 3 },
+        { "name": "Rifle", "prefab": "additional_items/cottage/assaultrifle_droppedbywolf", "x": -454.2, "z": 545.9, "yaw": 108, "size": 0, "layer": "high", "role": "decor", "minLevel": 3 },
+        { "name": "AmmoBelt", "prefab": "items/chainsegment", "x": -453.5, "z": 528.8, "yaw": 0, "size": 52, "layer": "high", "role": "decor", "minLevel": 3 },
+        { "name": "Cabinet", "prefab": "furnitures/epilog/wardrobe_small_epilog_01", "x": -498.0, "z": 479.5, "yaw": 90, "size": 72, "layer": "furniture", "role": "solid", "minLevel": 3 }
+      ]
+    },
+    {
+      "upgradeId": "smuggler_stash",
+      "pieces": [
+        { "name": "OldCrate", "prefab": "loot_containers/_locations/lootcontainer_woodencrate_1a", "x": -125, "z": 286, "yaw": 4, "size": 100, "layer": "furniture", "role": "station", "minLevel": 1, "maxLevel": 1 },
+        { "name": "OldBox", "prefab": "furnitures/cottage/appleboxempty", "x": -132, "z": 279, "yaw": 94, "size": 56, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 1 },
+        { "name": "Sack", "prefab": "items/sack_01_doctor", "x": -141, "z": 360, "yaw": 0, "size": 68, "layer": "furniture", "role": "decor", "minLevel": 1, "maxLevel": 1 },
+        { "name": "CrateSouth", "prefab": "loot_containers/_locations/lootcontainer_woodencrate_1a", "x": -132, "z": 277, "yaw": 180, "size": 90, "layer": "furniture", "role": "station", "minLevel": 2, "maxLevel": 2 },
+        { "name": "CrateNorth", "prefab": "loot_containers/_locations/lootcontainer_woodencrate_1a", "x": -132, "z": 351, "yaw": 180, "size": 90, "layer": "furniture", "role": "station", "minLevel": 2, "maxLevel": 2 },
+        { "name": "BoxSouth", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1b", "x": -132, "z": 278, "yaw": 90, "size": 66, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },
+        { "name": "BoxNorth", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1b", "x": -132, "z": 352, "yaw": 90, "size": 66, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },
+        { "name": "SteelSouthBack", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1a", "x": -129, "z": 277, "yaw": 90, "size": 90, "layer": "furniture", "role": "decor", "minLevel": 3 },
+        { "name": "SteelNorthBack", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1a", "x": -129, "z": 353, "yaw": 90, "size": 90, "layer": "furniture", "role": "decor", "minLevel": 3 },
+        { "name": "SteelNorth", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1a", "x": -161, "z": 353, "yaw": 90, "size": 90, "layer": "furniture", "role": "station", "minLevel": 3 },
+        { "name": "SteelSouth", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1a", "x": -161, "z": 277, "yaw": 90, "size": 90, "layer": "furniture", "role": "station", "minLevel": 3 }
+      ]
+    },
+    {
+      "upgradeId": "secure_case",
+      "pieces": [
+        { "name": "Strongbox", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_big_1a", "x": -207.9, "z": 533.8, "yaw": 0, "size": 100, "layer": "furniture", "role": "station", "minLevel": 1 },
+        { "name": "Safe", "prefab": "objects/safefloor_01", "x": -210.0, "z": 527.8, "yaw": 0, "size": 46, "layer": "top", "role": "decor", "minLevel": 1 },
+        { "name": "CrateA", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1b", "x": -137.0, "z": 513.0, "yaw": 0, "size": 60, "layer": "furniture", "role": "solid", "minLevel": 1 },
+        { "name": "CrateB", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1b", "x": -137.0, "z": 534.8, "yaw": 0, "size": 60, "layer": "furniture", "role": "decor", "minLevel": 1 }
+      ]
+    },
+    {
+      "upgradeId": "pack_rig",
+      "pieces": [
+        { "name": "OldTable", "prefab": "furnitures/cottage/table_7", "x": 545, "z": 486, "yaw": 66, "size": 150, "layer": "furniture", "role": "solid", "minLevel": 1, "maxLevel": 1 },
+        { "name": "OldPack", "prefab": "additional_items/cottage/backpack_01", "x": 544, "z": 513, "yaw": 12, "size": 0, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 1 },
+        { "name": "OldCloth", "prefab": "additional_items/cottage/cloth_05", "x": 550, "z": 450, "yaw": 0, "size": 0, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 1 },
+        { "name": "Table", "prefab": "furnitures/cottage/table_3", "x": 548, "z": 501, "yaw": 90, "size": 0, "layer": "furniture", "role": "solid", "minLevel": 2, "maxLevel": 2 },
+        { "name": "PackNorth", "prefab": "additional_items/cottage/backpack_01", "x": 548, "z": 523, "yaw": -27, "size": 66, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },
+        { "name": "PackSouth", "prefab": "additional_items/cottage/backpack_01", "x": 548, "z": 477, "yaw": -27, "size": 66, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },
+        { "name": "Cupboard", "prefab": "furnitures/cottage/wardrobe_small_1", "x": 559, "z": 403, "yaw": 270, "size": 0, "layer": "furniture", "role": "solid", "minLevel": 2, "maxLevel": 2 },
+        { "name": "Box", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1b", "x": 554, "z": 395, "yaw": 90, "size": 60, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },
+        { "name": "CabinetLong", "prefab": "furnitures/epilog/wardrobe_epilog_01", "x": 553, "z": 493, "yaw": 90, "size": 0, "layer": "furniture", "role": "solid", "minLevel": 3 },
+        { "name": "CabinetSmall", "prefab": "furnitures/epilog/wardrobe_small_epilog_01", "x": 553, "z": 399, "yaw": 90, "size": 0, "layer": "furniture", "role": "solid", "minLevel": 3 },
+        { "name": "PackA", "prefab": "additional_items/cottage/backpack_01", "x": 560, "z": 520, "yaw": -27, "size": 72, "layer": "top", "role": "decor", "minLevel": 3 },
+        { "name": "PackB", "prefab": "additional_items/cottage/backpack_01", "x": 560, "z": 458, "yaw": -27, "size": 72, "layer": "top", "role": "decor", "minLevel": 3 },
+        { "name": "PackC", "prefab": "additional_items/cottage/backpack_01", "x": 560, "z": 395, "yaw": -27, "size": 72, "layer": "top", "role": "decor", "minLevel": 3 }
+      ]
+    },
+    {
+      "upgradeId": "field_radio",
+      "pieces": [
+        { "name": "Table", "prefab": "furnitures/cottage/table_workbench", "x": 50.5, "z": 386.5, "yaw": 0, "size": 0, "layer": "furniture", "role": "station", "minLevel": 1, "maxLevel": 1 },
+        { "name": "Radio", "prefab": "furnitures/cottage/radio", "x": 47.5, "z": 400.1, "yaw": 0, "size": 0, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 1 },
+        { "name": "Stool", "prefab": "furnitures/cottage/stool", "x": -21.1, "z": 374.2, "yaw": 0, "size": 46, "layer": "furniture", "role": "decor", "minLevel": 1, "maxLevel": 1 },
+        { "name": "Desk", "prefab": "furnitures/cottage/table_8", "x": 41.0, "z": 388.8, "yaw": 0, "size": 100, "layer": "furniture", "role": "station", "minLevel": 2 },
+        { "name": "Cabinet", "prefab": "furnitures/epilog/wardrobe_epilog_01", "x": 145.5, "z": 396.5, "yaw": 180, "size": 130, "layer": "furniture", "role": "solid", "minLevel": 2 },
+        { "name": "Transceiver", "prefab": "objects/compressor_01", "x": 34.8, "z": 394.1, "yaw": 90, "size": 86, "layer": "top", "role": "decor", "minLevel": 2 },
+        { "name": "CaseA", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1b", "x": 108.6, "z": 384.1, "yaw": 0, "size": 42, "layer": "top", "role": "decor", "minLevel": 2 },
+        { "name": "CabinetRadio", "prefab": "furnitures/cottage/radio", "x": 146.2, "z": 382.5, "yaw": -13, "size": 0, "layer": "top", "role": "decor", "minLevel": 2 },
+        { "name": "CaseB", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1b", "x": 184.6, "z": 384.1, "yaw": 0, "size": 42, "layer": "top", "role": "decor", "minLevel": 2 }
+      ]
+    },
+    {
+      "upgradeId": "med_station",
+      "pieces": [
+        { "name": "Table", "prefab": "furnitures/cottage/table_8", "x": 504.0, "z": 303.8, "yaw": 0, "size": 100, "layer": "furniture", "role": "station", "minLevel": 1, "maxLevel": 2 },
+        { "name": "Bag", "prefab": "objects/medical_bag", "x": 480.1, "z": 318.8, "yaw": -10, "size": 54, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 2 },
+        { "name": "Basin", "prefab": "furnitures/cottage/bowl_metal", "x": 526.4, "z": 315.9, "yaw": 0, "size": 42, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 1 },
+        { "name": "WoodCabinet", "prefab": "furnitures/cottage/wardrobe_small_1", "x": 422.0, "z": 322.5, "yaw": 180, "size": 64, "layer": "furniture", "role": "solid", "minLevel": 2, "maxLevel": 2 },
+        { "name": "CabinetBasin", "prefab": "furnitures/cottage/bowl_metal", "x": 430.9, "z": 314.9, "yaw": 0, "size": 42, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },
+        { "name": "SortTray", "prefab": "furnitures/wedding/plate_4", "x": 520.8, "z": 318.9, "yaw": -28, "size": 42, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },
+        { "name": "BottleA", "prefab": "items/bottle_thrown", "x": 488.0, "z": 294.0, "yaw": 0, "size": 26, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },
+        { "name": "BottleB", "prefab": "items/bottle_thrown", "x": 502.0, "z": 294.0, "yaw": 0, "size": 26, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },
+        { "name": "BottleC", "prefab": "items/bottle_thrown", "x": 516.0, "z": 294.0, "yaw": 0, "size": 26, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },
+        { "name": "Cabinet", "prefab": "furnitures/epilog/wardrobe_small_epilog_01", "x": 419.0, "z": 311.8, "yaw": 0, "size": 62, "layer": "furniture", "role": "solid", "minLevel": 3 },
+        { "name": "Sink", "prefab": "furnitures/epilog/sink_epilog_01", "x": 418.8, "z": 322.1, "yaw": 180, "size": 58, "layer": "top", "role": "decor", "minLevel": 3 },
+        { "name": "CleanTable", "prefab": "furnitures/cottage/table_4", "x": 500.0, "z": 310.8, "yaw": 0, "size": 111, "layer": "furniture", "role": "station", "minLevel": 3 },
+        { "name": "CleanBag", "prefab": "objects/medical_bag", "x": 468.4, "z": 316.9, "yaw": -10, "size": 50, "layer": "top", "role": "decor", "minLevel": 3 },
+        { "name": "SteelTray", "prefab": "furnitures/wedding/plate_4", "x": 501.6, "z": 316.9, "yaw": -28, "size": 36, "layer": "top", "role": "decor", "minLevel": 3 },
+        { "name": "KnifeA", "prefab": "items/knife_thrown", "x": 517.9, "z": 317.8, "yaw": 0, "size": 0, "layer": "top", "role": "decor", "minLevel": 3 },
+        { "name": "KnifeB", "prefab": "items/knife_thrown", "x": 525.9, "z": 317.8, "yaw": 0, "size": 0, "layer": "top", "role": "decor", "minLevel": 3 },
+        { "name": "KnifeC", "prefab": "items/knife_thrown", "x": 533.9, "z": 317.8, "yaw": 0, "size": 0, "layer": "top", "role": "decor", "minLevel": 3 }
+      ]
+    }
+  ]
+}

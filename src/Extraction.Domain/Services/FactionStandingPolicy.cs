@@ -20,6 +20,8 @@ namespace DarkwoodExtraction.Domain.Services
         public string MerchantId { get; }
         public string HomeSectorId { get; }
         public int NativeFactionCode { get; }
+        public string RivalFactionId { get; }
+        public int DefaultStanding { get; }
 
         public FactionDescriptor(
             string factionId,
@@ -27,7 +29,9 @@ namespace DarkwoodExtraction.Domain.Services
             string shortName,
             string merchantId,
             string homeSectorId,
-            int nativeFactionCode)
+            int nativeFactionCode,
+            string rivalFactionId,
+            int defaultStanding)
         {
             FactionId = factionId;
             DisplayName = displayName;
@@ -35,25 +39,33 @@ namespace DarkwoodExtraction.Domain.Services
             MerchantId = merchantId;
             HomeSectorId = homeSectorId;
             NativeFactionCode = nativeFactionCode;
+            RivalFactionId = rivalFactionId;
+            DefaultStanding = defaultStanding;
         }
     }
 
-    /// <summary>Canonical definitions, stance tiers, clamping, and siege hostility selection for the four factions.</summary>
+    /// <summary>
+    /// Canonical definitions, stance tiers, clamping, rivalries, and siege hostility selection for the four factions.
+    /// The factions form two rival pairs that start at a sum of -1. A kill costs the victim's faction as much as it
+    /// can earn with the rival, so in a new campaign the two sides of a pair can never both be on good terms.
+    /// </summary>
     public static class FactionStandingPolicy
     {
         public const int MinStanding = -10;
-        public const int MaxStanding = 100;
+        public const int MaxStanding = 10;
         public const int FriendlyThreshold = 3;
         public const int ForcedSiegeHostilityThreshold = -2;
-        public const double FriendlyBuyDiscountMultiplier = 0.90;
         public const int KillPenaltyPerMember = -1;
+        public const int RivalKillGainPerMember = 1;
+        public const int MaxRivalGainPerFactionPerRaid = 3;
+        public const int FriendlyBountyBonusPerKill = 25;
 
         public static readonly IReadOnlyList<FactionDescriptor> All = new[]
         {
-            new FactionDescriptor("trader", "THE COURIERS", "COURIERS", "trader", "dry_meadow", 301),
-            new FactionDescriptor("piotrek", "THE SALVAGERS", "SALVAGERS", "piotrek", "silent_forest", 302),
-            new FactionDescriptor("wolfman", "THE PACK", "THE PACK", "wolfman", "old_woods", 303),
-            new FactionDescriptor("the_three", "THE SWAMPFOLK", "SWAMPFOLK", "the_three", "swamp", 304)
+            new FactionDescriptor("trader", "THE COURIERS", "COURIERS", "trader", "dry_meadow", 301, "wolfman", 0),
+            new FactionDescriptor("piotrek", "THE SALVAGERS", "SALVAGERS", "piotrek", "silent_forest", 302, "the_three", 0),
+            new FactionDescriptor("wolfman", "THE PACK", "THE PACK", "wolfman", "old_woods", 303, "trader", -1),
+            new FactionDescriptor("the_three", "THE SWAMPFOLK", "SWAMPFOLK", "the_three", "swamp", 304, "piotrek", -1)
         };
 
         public static bool IsKnownFaction(string factionId)
@@ -93,6 +105,23 @@ namespace DarkwoodExtraction.Domain.Services
             return FindBySector(sectorId)?.FactionId ?? string.Empty;
         }
 
+        /// <summary>The sworn rival of the faction, or an empty string if the faction is unknown.</summary>
+        public static string RivalOf(string factionId)
+        {
+            return Find(factionId)?.RivalFactionId ?? string.Empty;
+        }
+
+        public static int DefaultStandingFor(string factionId)
+        {
+            return Find(factionId)?.DefaultStanding ?? 0;
+        }
+
+        /// <summary>What a rival pays per kill before any Friendly bonus: 35, 50 or 65 credits.</summary>
+        public static int BaseBountyForTier(int threatTier)
+        {
+            return 20 + 15 * Math.Max(1, Math.Min(3, threatTier));
+        }
+
         public static int GetStanding(CampaignProfile profile, string factionId)
         {
             var descriptor = Find(factionId);
@@ -129,6 +158,17 @@ namespace DarkwoodExtraction.Domain.Services
 
         public static void EnsureInitialized(CampaignProfile profile, int defaultStanding = 0)
         {
+            Normalize(profile, _ => defaultStanding);
+        }
+
+        /// <summary>Like <see cref="EnsureInitialized"/>, but each missing faction gets its own starting stance.</summary>
+        public static void EnsureInitializedWithDefaults(CampaignProfile profile)
+        {
+            Normalize(profile, faction => faction.DefaultStanding);
+        }
+
+        private static void Normalize(CampaignProfile profile, Func<FactionDescriptor, int> missing)
+        {
             if (profile == null)
                 return;
             var normalized = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -141,12 +181,11 @@ namespace DarkwoodExtraction.Domain.Services
                         normalized[descriptor.FactionId] = Clamp(kv.Value);
                 }
             }
-            var initial = Clamp(defaultStanding);
             for (var i = 0; i < All.Count; i++)
             {
                 var id = All[i].FactionId;
                 if (!normalized.ContainsKey(id))
-                    normalized[id] = initial;
+                    normalized[id] = Clamp(missing(All[i]));
             }
             profile.FactionStanding = normalized;
         }

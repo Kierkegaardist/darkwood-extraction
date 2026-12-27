@@ -456,15 +456,15 @@ namespace DarkwoodExtraction.Domain.Tests
             var issued = Make.Item("bandages", origin: ItemOrigin.IssuedRecovery);
             var captured = Make.Pouch(Make.Item("axe", origin: ItemOrigin.FoundInRaid), issued, Make.Item("pills"), Make.Item("tape", 2), Make.Item("nail", 3));
             var profile = Raid(RunOutcomeKind.Extracted, captured, Make.Pouch(), Make.Pouch());
-            profile.HomeInventory.Stash = SerializedInventory.Empty(24);
-            for (var i = 0; i < 22; i++)
+            profile.HomeInventory.Stash = SerializedInventory.Empty(44);
+            for (var i = 0; i < 42; i++)
                 InventoryOperations.SetSlot(profile.HomeInventory.Stash, i, Make.Item("knife"));
 
             var after = Settle(profile, out var report);
             Assert.Equal("pills", Assert.Single(after.SecurePouch.Slots).Item.TypeId);
-            Assert.Equal(new[] { "axe", "tape" }, after.HomeInventory.Stash.Slots.Skip(22).Select(s => s.Item.TypeId));
-            Assert.Equal(ItemOrigin.Standard, after.HomeInventory.Stash.Slots[22].Item.Origin);
-            Assert.Equal(24, after.HomeInventory.Stash.Capacity);
+            Assert.Equal(new[] { "axe", "tape" }, after.HomeInventory.Stash.Slots.Skip(42).Select(s => s.Item.TypeId));
+            Assert.Equal(ItemOrigin.Standard, after.HomeInventory.Stash.Slots[42].Item.Origin);
+            Assert.Equal(44, after.HomeInventory.Stash.Capacity);
             Assert.Equal("nail", Assert.Single(after.OverflowItems).TypeId);
             Assert.Equal((1, 1), (report.ReclaimedIssuedCount, report.SecuredItemCount));
             Assert.Equal(new[] { "axe", "tape", "nail" }, report.RecoveredItems.Select(l => l.TypeId));
@@ -589,13 +589,15 @@ namespace DarkwoodExtraction.Domain.Tests
         private readonly ContentCatalog _catalog = Content.Load();
 
         [Fact]
-        public void OffersUnlockWithStanding()
+        public void OffersUnlockWithMerchantTrust()
         {
             var profile = Make.Profile(1000);
             Assert.DoesNotContain(Core(profile).GetVisibleOffers(), o => o.TypeId == "axe");
             Assert.False(Core(profile).BuyOffer("axe", 1).Success);
             profile.Standing = 3;
             profile.FactionStanding["wolfman"] = 3;
+            Assert.DoesNotContain(Core(profile).GetVisibleOffers(), o => o.TypeId == "axe");
+            profile.MerchantTrust["wolfman"] = 3;
             Assert.Contains(Core(profile).GetVisibleOffers(), o => o.TypeId == "axe");
             Assert.True(Core(profile).BuyOffer("axe", 1).Success);
         }

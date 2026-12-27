@@ -26,13 +26,13 @@ namespace DarkwoodExtraction.Persistence.Tests
         }
 
         [Fact]
-        public void NewCampaignInitializesAllFourFactionsAtZeroAndMilestone430()
+        public void NewCampaignInitializesAllFourFactionsAtTheirDefaultsAndMilestone440()
         {
             var store = Open();
             var profile = store.Current;
-            Assert.Equal((4, 430), (profile.SchemaVersion, profile.MinimumReaderMilestone));
+            Assert.Equal((4, 450), (profile.SchemaVersion, profile.MinimumReaderMilestone));
             foreach (var f in FactionStandingPolicy.All)
-                Assert.Equal(0, FactionStandingPolicy.GetStanding(profile, f.FactionId));
+                Assert.Equal(f.DefaultStanding, FactionStandingPolicy.GetStanding(profile, f.FactionId));
         }
 
         [Fact]
@@ -53,7 +53,7 @@ namespace DarkwoodExtraction.Persistence.Tests
 
             _open.ApplyProfileMutation(p => p, migrated.CampaignRevision);
             var written = JObject.Parse(File.ReadAllText(Main));
-            Assert.Equal(430, (int)written["MinimumReaderMilestone"]);
+            Assert.Equal(450, (int)written["MinimumReaderMilestone"]);
             Assert.Equal(4, (int)written["FactionStanding"]["trader"]);
             Assert.Equal(4, (int)written["FactionStanding"]["the_three"]);
         }
@@ -93,7 +93,7 @@ namespace DarkwoodExtraction.Persistence.Tests
 
             // Reload and start the siege, verifying AttackerFactionId propagates into ActiveSiegeLedger.
             var reloaded = Open();
-            Assert.Equal(6, FactionStandingPolicy.GetStanding(reloaded.Current, "trader"));
+            Assert.Equal(5, FactionStandingPolicy.GetStanding(reloaded.Current, "trader"));
             Assert.Equal(-2, FactionStandingPolicy.GetStanding(reloaded.Current, "piotrek"));
             Assert.Equal(-3, FactionStandingPolicy.GetStanding(reloaded.Current, "wolfman"));
             Assert.Equal(-2, Assert.Single(reloaded.Current.CompletedRuns).FactionStandingDeltas["piotrek"]);
@@ -114,7 +114,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             Assert.Throws<InvalidOperationException>(() =>
                 store.ApplyProfileMutation(p => { p.FactionStanding["trader"] = -11; return p; }, store.Current.CampaignRevision));
             Assert.Throws<InvalidOperationException>(() =>
-                store.ApplyProfileMutation(p => { p.FactionStanding["trader"] = 101; return p; }, store.Current.CampaignRevision));
+                store.ApplyProfileMutation(p => { p.FactionStanding["trader"] = 11; return p; }, store.Current.CampaignRevision));
             Assert.Throws<InvalidOperationException>(() =>
                 store.ApplyProfileMutation(p =>
                 {

@@ -706,7 +706,11 @@ namespace DarkwoodExtraction.Plugin.Raid
                 case "backpack": return home.PlayerInventory;
                 case "hotbar": return home.Hotbar;
                 case "stash": return home.Stash;
-                default: return null;
+                default:
+                    return InventoryOperations.TryParseFurnitureContainerId(kind, out var id)
+                        ? home.FurnitureContainers?.FirstOrDefault(c => c != null
+                            && string.Equals(c.ContainerId, id, StringComparison.OrdinalIgnoreCase))?.Inventory
+                        : null;
             }
         }
 

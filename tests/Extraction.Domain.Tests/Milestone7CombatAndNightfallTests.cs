@@ -27,8 +27,27 @@ namespace DarkwoodExtraction.Domain.Tests
             var boss = Raid("silent_forest").HvtBoss;
             Assert.Equal("THE POACHER CAPTAIN", boss.BossName);
             Assert.True(boss.RangedArmed);
-            Assert.Equal("Redneck02", boss.BossPrefab);
+            Assert.Equal("Villager", boss.BossPrefab);
             Assert.Equal("shotgun", boss.RangedArchetype);
+        }
+
+        /// <summary>The game's Savages look like creatures; the plain Villager is the human model that can hold a gun.</summary>
+        [Fact]
+        public void ArmedGroups_AreLedByAHumanGunman()
+        {
+            foreach (var raid in _catalog.Raids.Raids)
+            {
+                var groups = raid.DaytimePatrols.Select(p => (p.GroupId, p.Prefabs, p.RangedArmed))
+                    .Concat(raid.PoiDefenders.Select(p => (p.GroupId, p.Prefabs, p.RangedArmed)))
+                    .Append(("caches", raid.FieldCaches.GuardPrefabs, raid.FieldCaches.GuardsRangedArmed))
+                    .Append(("transmission", raid.LastTransmissionGuards, false));
+                Assert.All(groups, g =>
+                {
+                    Assert.DoesNotContain(g.Item2, p => p.StartsWith("Redneck", StringComparison.OrdinalIgnoreCase));
+                    if (g.Item3)
+                        Assert.Equal("Villager", g.Item2[0]);
+                });
+            }
         }
 
         [Fact]
@@ -36,7 +55,7 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var raiders = Assert.Single(Raid("old_woods").PoiDefenders, g => g.GroupId == "woods_hideout_raiders");
             Assert.True(raiders.RangedArmed);
-            Assert.Equal("Redneck02", raiders.Prefabs[0]);
+            Assert.Equal("Villager", raiders.Prefabs[0]);
             Assert.Equal("shotgun", raiders.RangedArchetype);
         }
 

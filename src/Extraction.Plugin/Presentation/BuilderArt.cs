@@ -1,0 +1,215 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Hideout;
+using DarkwoodExtraction.Plugin.Runtime;
+using UnityEngine;
+using UnityEngine.UI;
+using UObject = UnityEngine.Object;
+
+namespace DarkwoodExtraction.Plugin.Presentation
+{
+    /// <summary>A few straight lines as a symbol, in a square from -1 to 1.</summary>
+    internal sealed class LineGlyph : MaskableGraphic
+    {
+        /// <summary>x0, y0, x1, y1 and thickness of each line.</summary>
+        private float[][] _lines = new float[0][];
+
+        internal void Set(params float[][] lines)
+        {
+            _lines = lines;
+            SetVerticesDirty();
+        }
+
+        protected override void OnPopulateMesh(VertexHelper vh)
+        {
+            vh.Clear();
+            var rect = GetPixelAdjustedRect();
+            var half = Mathf.Min(rect.width, rect.height) / 2f;
+            foreach (var l in _lines)
+            {
+                Vector2 a = rect.center + new Vector2(l[0], l[1]) * half, b = rect.center + new Vector2(l[2], l[3]) * half;
+                var along = (b - a).normalized;
+                var side = new Vector2(-along.y, along.x) * (l[4] * half / 2f);
+                var first = vh.currentVertCount;
+                foreach (var corner in new[] { a - side, a + side, b + side, b - side })
+                    vh.AddVert(corner, color, Vector2.zero);
+                vh.AddTriangle(first, first + 1, first + 2);
+                vh.AddTriangle(first, first + 2, first + 3);
+            }
+        }
+    }
+
+    /// <summary>One mesh of a native object, flat in the interface.</summary>
+    internal sealed class ArtPiece : MaskableGraphic
+    {
+        private Texture _texture;
+        private Vector2[] _points = new Vector2[0];
+        private Vector2[] _uvs = new Vector2[0];
+        private Color32[] _tints = new Color32[0];
+        private int[] _triangles = new int[0];
+
+        public override Texture mainTexture
+        {
+            get { return _texture != null ? _texture : s_WhiteTexture; }
+        }
+
+        /// <param name="points">Relative to the middle, 1 being half the size of the rect.</param>
+        internal void Set(Texture texture, Vector2[] points, Vector2[] uvs, Color32[] tints, int[] triangles)
+        {
+            _texture = texture;
+            _points = points;
+            _uvs = uvs;
+            _tints = tints;
+            _triangles = triangles;
+            SetAllDirty();
+        }
+
+        protected override void OnPopulateMesh(VertexHelper vh)
+        {
+            vh.Clear();
+            var rect = GetPixelAdjustedRect();
+            var half = Mathf.Min(rect.width, rect.height) / 2f;
+            for (var i = 0; i < _points.Length; i++)
+                vh.AddVert(rect.center + _points[i] * half, (Color)_tints[i] * color, _uvs[i]);
+            for (var i = 0; i + 2 < _triangles.Length; i += 3)
+                vh.AddTriangle(_triangles[i], _triangles[i + 1], _triangles[i + 2]);
+        }
+    }
+
+    /// <summary>Pictures of what can be built, taken from the art that will stand in the hideout.</summary>
+    internal static class BuilderArt
+    {
+        private sealed class Layer
+        {
+            internal Texture Texture;
+            internal Vector2[] Points;
+            internal Vector2[] Uvs;
+            internal Color32[] Tints;
+            internal int[] Triangles;
+            internal float Height;
+        }
+
+        private static readonly Dictionary<string, List<Layer>> Known = new Dictionary<string, List<Layer>>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, Texture2D> Floors = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+
+        internal static void AddFurniture(Transform parent, FurnitureDefinition definition, Color tint)
+        {
+            if (!Known.TryGetValue(definition.TypeId, out var layers))
+            {
+                layers = new List<Layer>();
+                try
+                {
+                    layers = Photograph(definition);
+                }
+                catch (Exception ex)
+                {
+                    PluginServices.Diagnostics?.LogWarning("[Builder] No picture of " + definition.TypeId + ": " + ex.Message);
+                }
+                Known[definition.TypeId] = layers;
+            }
+            foreach (var layer in layers)
+            {
+                var piece = SovietUiStyle.NewRect("Art", parent).gameObject.AddComponent<ArtPiece>();
+                SovietUiStyle.Stretch(piece.rectTransform, 0f, 0f, 0f, 0f);
+                piece.raycastTarget = false;
+                piece.color = tint;
+                piece.Set(layer.Texture, layer.Points, layer.Uvs, layer.Tints, layer.Triangles);
+            }
+        }
+
+        private static List<Layer> Photograph(FurnitureDefinition definition)
+        {
+            var prefab = Resources.Load<GameObject>("Prefabs/" + definition.Prefab);
+            if (prefab == null)
+                throw new InvalidOperationException("missing prefab");
+            var ghost = HideoutProjectionService.CreateGhost(prefab, "Photo");
+            try
+            {
+                ghost.transform.localScale = FurnitureDisplay.Stretch(definition, ghost.transform.localScale);
+                HideoutProjectionService.CenterOn(ghost, Vector2.zero);
+                FurnitureDisplay.Attach(ghost, definition, Vector2.zero, 0f, null, true);
+                var layers = new List<Layer>();
+                foreach (var filter in ghost.GetComponentsInChildren<MeshFilter>())
+                {
+                    var renderer = filter.GetComponent<MeshRenderer>();
+                    var mesh = filter.sharedMesh;
+                    if (renderer == null || !renderer.enabled || mesh == null || renderer.sharedMaterial == null || renderer.sharedMaterial.mainTexture == null || mesh.vertexCount == 0)
+                        continue;
+                    var world = mesh.vertices.Select(v => filter.transform.TransformPoint(v)).ToArray();
+                    var colors = mesh.colors32;
+                    layers.Add(new Layer
+                    {
+                        Texture = renderer.sharedMaterial.mainTexture,
+                        Points = world.Select(w => new Vector2(w.x, w.z)).ToArray(),
+                        Uvs = mesh.uv,
+                        Tints = colors.Length == world.Length ? colors : Enumerable.Repeat(new Color32(255, 255, 255, 255), world.Length).ToArray(),
+                        Triangles = mesh.triangles,
+                        Height = world[0].y
+                    });
+                }
+                if (layers.Count == 0)
+                    throw new InvalidOperationException("no art");
+                var all = layers.SelectMany(l => l.Points).ToList();
+                var min = new Vector2(all.Min(p => p.x), all.Min(p => p.y));
+                var max = new Vector2(all.Max(p => p.x), all.Max(p => p.y));
+                var middle = (min + max) / 2f;
+                var half = Mathf.Max(1f, Mathf.Max(max.x - min.x, max.y - min.y) / 2f);
+                foreach (var layer in layers)
+                    layer.Points = layer.Points.Select(p => (p - middle) / half).ToArray();
+                return layers.OrderBy(l => l.Height).ToList();
+            }
+            finally
+            {
+                ghost.SetActive(false);
+                UObject.Destroy(ghost);
+            }
+        }
+
+        internal static void AddFloor(Transform parent, FloorStyle style)
+        {
+            var tint = style.Tint != null && style.Tint.Count >= 3 ? new Color(style.Tint[0], style.Tint[1], style.Tint[2]) : Color.white;
+            if (!string.IsNullOrEmpty(style.Image))
+            {
+                var image = SovietUiStyle.NewRect("Art", parent).gameObject.AddComponent<RawImage>();
+                SovietUiStyle.Stretch(image.rectTransform, 0f, 0f, 0f, 0f);
+                image.raycastTarget = false;
+                image.texture = Load(style.Image);
+                // About three tiles of the hideout.
+                var part = Mathf.Clamp(HideoutPlanCells * 64f / Mathf.Max(64f, style.Size), 0.2f, 1f);
+                image.uvRect = new Rect(0f, 0f, part, part);
+                image.color = tint;
+                return;
+            }
+            var prefab = Resources.Load<GameObject>("Prefabs/" + PluginServices.Catalog?.HideoutVisuals?.FloorPrefab);
+            var sprite = prefab != null ? prefab.GetComponent<tk2dBaseSprite>() : null;
+            var definition = sprite != null && sprite.Collection != null ? sprite.Collection.spriteDefinitions[sprite.spriteId] : null;
+            if (definition?.material == null || definition.uvs.Length != 4)
+                return;
+            var right = definition.uvs[1] - definition.uvs[0];
+            var up = definition.uvs[2] - definition.uvs[0];
+            Vector2 At(float a, float b) => definition.uvs[0] + right * a + up * b;
+            var piece = SovietUiStyle.NewRect("Art", parent).gameObject.AddComponent<ArtPiece>();
+            SovietUiStyle.Stretch(piece.rectTransform, 0f, 0f, 0f, 0f);
+            piece.raycastTarget = false;
+            piece.color = tint;
+            piece.Set(definition.material.mainTexture, new[] { new Vector2(-1f, -1f), new Vector2(1f, -1f), new Vector2(-1f, 1f), new Vector2(1f, 1f) },
+                new[] { At(0.4f, 0.4f), At(0.62f, 0.4f), At(0.4f, 0.62f), At(0.62f, 0.62f) }, Enumerable.Repeat(new Color32(255, 255, 255, 255), 4).ToArray(), new[] { 0, 2, 1, 1, 2, 3 });
+        }
+
+        private const float HideoutPlanCells = 3f;
+
+        private static Texture2D Load(string file)
+        {
+            if (Floors.TryGetValue(file, out var known) && known != null)
+                return known;
+            var path = Path.Combine(PluginServices.PluginDirectory, "content", "art", Path.GetFileName(file));
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave };
+            if (File.Exists(path))
+                texture.LoadImage(File.ReadAllBytes(path));
+            return Floors[file] = texture;
+        }
+    }
+}

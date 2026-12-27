@@ -316,6 +316,18 @@ namespace DarkwoodExtraction.Persistence.Tests
         }
 
         [Fact]
+        public void CheckpointsKeepBarricadesUntilTheNextOnes()
+        {
+            var store = OpenActive(out var id);
+            Assert.Null(store.Current.ActiveSiege.CapturedBarricades);
+            store.CheckpointSiege(id, null, null, 0, 1f, 0, store.Current.CampaignRevision, new Dictionary<string, int> { ["built/barricade_logs/1"] = 44 });
+            store.CheckpointSiege(id, null, null, 0, 2f, 0, store.Current.CampaignRevision);
+            Assert.Equal(44, JsonConvert.DeserializeObject<CampaignProfile>(File.ReadAllText(Main)).ActiveSiege.CapturedBarricades["built/barricade_logs/1"]);
+            foreach (var bad in new[] { new Dictionary<string, int> { ["built/barricade_logs/1"] = -1 }, new Dictionary<string, int> { ["shelf"] = 1 } })
+                Assert.Throws<InvalidOperationException>(() => store.CheckpointSiege(id, null, null, 0, 3f, 0, store.Current.CampaignRevision, bad));
+        }
+
+        [Fact]
         public void CheckpointsTellNothingCapturedFromNothingLeft()
         {
             var store = OpenActive(out var id);

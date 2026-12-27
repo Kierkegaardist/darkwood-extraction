@@ -1,0 +1,106 @@
+using System;
+using HarmonyLib;
+using UnityEngine;
+
+namespace DarkwoodExtraction.Plugin.Raid
+{
+    using Character = global::Character;
+    using CharBase = global::CharBase;
+    using MeleeSensor = global::MeleeSensor;
+
+    /// <summary>
+    /// Keeps the peace between the player and his men. Darkwood lets a swing hit whoever stands in the way, and
+    /// whoever bumps into the player attacks him.
+    /// </summary>
+    internal static class TeamPatches
+    {
+        [HarmonyPatch(typeof(MeleeSensor), "OnTriggerEnter", new[] { typeof(Collider) })]
+        internal static class MeleeSensorPatch
+        {
+            private static bool Prefix(MeleeSensor __instance, Collider _collider)
+            {
+                if (TeamMate.All.Count == 0 || _collider == null || __instance.attackerTransform == null || !TeamMate.IsOwnSide(__instance.attackerTransform))
+                    return true;
+                if (TeamMate.IsOwnSide(_collider))
+                    return false;
+                // His swing also stops short of whoever has nothing to do with it.
+                TeamMate mate = TeamMate.Of(__instance.attackerTransform);
+                Character other = mate != null ? _collider.GetComponentInParent<Character>() : null;
+                return other == null || mate.Character.attacksFaction(other.faction);
+            }
+        }
+
+        [HarmonyPatch(typeof(Character), "attackCharacter", new[] { typeof(Transform) })]
+        internal static class AttackCharacterPatch
+        {
+            private static bool Prefix(Character __instance, Transform destTransform)
+            {
+                return TeamMate.Of(__instance) == null || !TeamMate.IsOwnSide(destTransform);
+            }
+        }
+
+        [HarmonyPatch(typeof(Character), "reactToCharacter", new[] { typeof(Character), typeof(Transform), typeof(bool) })]
+        internal static class ReactToCharacterPatch
+        {
+            private static bool Prefix(Character __instance, Transform attackerTransform)
+            {
+                return TeamMate.Of(__instance) == null || !TeamMate.IsOwnSide(attackerTransform);
+            }
+        }
+
+        /// <summary>His friends in the line of fire do not keep him from shooting: his bullets pass them.</summary>
+        [HarmonyPatch(typeof(Character), "canAttackTarget")]
+        internal static class CanAttackTargetPatch
+        {
+            private const int SightMask = 18925569;
+            private static readonly RaycastHit[] Hits = new RaycastHit[32];
+
+            private static void Postfix(Character __instance, ref bool __result)
+            {
+                if (__result || TeamMate.All.Count == 0 || !__instance.hasRangedAttack || __instance.target == null)
+                    return;
+                TeamMate mate = TeamMate.Of(__instance);
+                if (mate == null || !mate.HasLoadedGun)
+                    return;
+                Vector3 way = __instance.target.position - __instance.transform.position;
+                if (way.magnitude < __instance.wantToRangedAttackDistance && Vector3.Angle(way, __instance.transform.up) < __instance.fieldOfViewRange)
+                    __result = HasLineOfFire(__instance, __instance.target);
+            }
+
+            /// <summary>What Darkwood asks before every attack, but friends do not count.</summary>
+            internal static bool HasLineOfFire(Character shooter, Transform target)
+            {
+                Vector3 here = shooter.transform.position;
+                Vector3 way = target.position - here;
+                int count = Physics.RaycastNonAlloc(here, way, Hits, way.magnitude + 60f, SightMask);
+                Transform first = null;
+                float closest = float.PositiveInfinity;
+                for (int i = 0; i < count; i++)
+                {
+                    if (Hits[i].distance >= closest || TeamMate.IsOwnSide(Hits[i].transform))
+                        continue;
+                    closest = Hits[i].distance;
+                    first = Hits[i].transform;
+                }
+
+                return first == target;
+            }
+        }
+
+        /// <summary>
+        /// An alert names whoever caused it. For one of the player's men that is no enemy, but the enemy he fights is.
+        /// </summary>
+        internal static bool Redirect(Character character, ref Transform target)
+        {
+            if (TeamMate.Of(character) == null || !TeamMate.IsOwnSide(target))
+                return true;
+            TeamMate caller = TeamMate.Of(target);
+            CharBase enemy = caller != null && caller.Character != null && caller.Character.target != null
+                ? caller.Character.target.GetComponent<CharBase>() : null;
+            if (enemy == null || !enemy.alive || !character.attacksFaction(enemy.faction))
+                return false;
+            target = enemy.transform;
+            return true;
+        }
+    }
+}

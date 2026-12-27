@@ -18,7 +18,11 @@ namespace DarkwoodExtraction.Plugin.Raid
     using InvItemClass = global::InvItemClass;
     using InvSlot = global::InvSlot;
     using ItemsDatabase = global::ItemsDatabase;
+    using Item = global::Item;
     using Location = global::Location;
+    using Locked = global::Locked;
+    using Padlock = global::Padlock;
+    using Trigger = global::Trigger;
     using NPC = global::NPC;
 
     /// <summary>Marks a container already filled by the extraction loot tables in a given session.</summary>
@@ -52,6 +56,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         private readonly HashSet<string> _hotZoneIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly List<Vector3> _hotZonePositions = new List<Vector3>();
 
+        /// <summary>Containers of the world filled by this service. Never vaults, stashes, pouches or the hideout.</summary>
+        private readonly List<Inventory> _filled = new List<Inventory>();
+
         private RaidDefinition _raid;
         private System.Random _rng;
 
@@ -78,6 +85,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _keyDropRng = new System.Random(worldSeed ^ KeyDropSeedSalt);
             _containerKeysDroppedThisRaid = 0;
             _populatedCount = 0;
+            _filled.Clear();
             _reportedUnknownItems.Clear();
 
             // The sweep below fills containers for good, so the sector's tiers have to be known by now.
@@ -185,6 +193,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 inventory.clear();
                 Fill(inventory, tier, pool, _rng, false);
                 _populatedCount++;
+                _filled.Add(inventory);
                 if (highValue && inventory.invType == Inventory.InvType.itemInv)
                     TryDropContainerKey(inventory, inHotZone);
             }
@@ -192,6 +201,49 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 _diagnostics?.LogWarning("Loot: could not fill container '" + source.name + "': " + ex.Message);
             }
+        }
+
+        /// <summary>The containers scavengers may empty: filled with ordinary raid loot, and open to anyone who walks up.</summary>
+        internal List<Inventory> GetSearchableContainers()
+        {
+            List<Inventory> result = new List<Inventory>();
+            foreach (Inventory inventory in _filled)
+            {
+                if (inventory != null && inventory.invType == Inventory.InvType.itemInv && !inventory.removeWhenEmpty
+                    && IsOpenToAnyone(inventory) && inventory.getAllItems().Count > 0)
+                    result.Add(inventory);
+            }
+
+            return result;
+        }
+
+        private static bool IsOpenToAnyone(Inventory inventory)
+        {
+            Locked locked = inventory.GetComponent<Locked>();
+            Padlock padlock = inventory.GetComponent<Padlock>();
+            Item item = inventory.GetComponent<Item>();
+            return (locked == null || !locked.locked)
+                && (padlock == null || !padlock.locked)
+                && inventory.GetComponent<Trigger>() == null
+                && item != null && item.disarmTime <= 0f && !item.destroyToAccessInventory && item.shadowArmor == null;
+        }
+
+        /// <summary>Moves items out of a container, up to the given number of stacks.</summary>
+        internal static int TakeItems(Inventory inventory, List<SerializedItem> into, int maxStacks)
+        {
+            int taken = 0;
+            foreach (InvSlot slot in inventory.slots)
+            {
+                if (taken >= maxStacks)
+                    break;
+                if (slot == null || InvItemClass.isNull(slot.invItem) || slot.invItem.baseClass == null || slot.invItem.isRecipe)
+                    continue;
+                into.Add(DarkwoodInventoryBridge.SerializeLiveItem(slot.invItem));
+                slot.removeItem();
+                taken++;
+            }
+
+            return taken;
         }
 
         public void PopulateCacheInventory(object inventoryComponent, string tierId, int seedOffset)
@@ -247,6 +299,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _sessionId = 0;
             _worldSeed = 0;
             _populatedCount = 0;
+            _filled.Clear();
             _standardTierId = DefaultStandardTierId;
             _highValueTierId = DefaultHighValueTierId;
         }

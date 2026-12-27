@@ -5,6 +5,7 @@ using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 using UObject = UnityEngine.Object;
@@ -22,26 +23,19 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const string MerchantNamePrefix = "DWX_Merchant_";
 
         private const string SmallCratePrefab = "Loot_Containers/_Locations/LootContainer_MetalCrate_big_1A";
-        private const string RadioDeskPrefab = "Furnitures/Cottage/tableradio";
-        private const string TablePrefab = "Furnitures/Cottage/table_metal_01";
         private const string MedBagPrefab = "Objects/medical_bag";
-        private const string SafePrefab = "Furnitures/safe_dream_tutorial";
-        private const string SafeSpritePrefab = "Objects/safeFloor_01";
-        private const string LampPrefab = "Furnitures/Lamps/lamp_old_yellow_01";
-        private const string CandlePrefab = "Furnitures/Lamps/candle_02";
         private const string CandlesPrefab = "Furnitures/Lamps/candles_02";
         private const string FlamePrefab = "FX/candle_light";
-        private const string WaymarkerPrefab = "Objects/standingTorch_medium_01_noFire";
         private const string CampfirePrefab = "Objects/camp_fire_02_unselectable";
         private const string LogPrefab = "Objects/woodlogs/log_big_cut_01";
         private const string TentPrefab = "Objects/tent_01";
         private const string RocketPrefab = "Objects/Piotrek_rocket_disaster_01";
         private const string MilitaryTentPrefab = "Objects/tent_military_01";
 
-        // Darkwood sorts its flat sprites by height: furniture lies below characters, camp gear on the ground.
+        // Darkwood sorts its flat sprites by height. Upgrade props take theirs from HideoutVisualPolicy.
         private const float GroundY = -11f;
-        private const float FurnitureY = 6f;
-        private const float OnTopY = 10f;
+        // The painted floor of the house is at -80, native floor decals start at -70.
+        private const float RestoredFloorY = -79f;
 
         private const float LayoutTolerance = 150f;
         private const float FallbackFixtureRange = 1200f;
@@ -50,31 +44,26 @@ namespace DarkwoodExtraction.Plugin.Hideout
         // Coordinates of the standalone med_hideout_04 scene, chosen to keep its doors and walkways free.
         private static readonly Vector2 StandaloneWorkbench = new Vector2(-452f, 550f);
         private static readonly Vector2 StandaloneMerchantCamp = new Vector2(360f, 820f);
-        private static readonly Vector2[] StandaloneWaymarkers =
-        {
-            new Vector2(-1180f, -915f), new Vector2(1180f, -915f), new Vector2(-1180f, 1445f), new Vector2(1180f, 1445f)
-        };
 
         // Purely visual components that a decoration may keep, besides the tk2d ones.
         private static readonly HashSet<string> VisualScripts = new HashSet<string> { "Light2D", "AnimateColor", "SpriteRandomizer" };
-        private static readonly HashSet<string> LampScripts = new HashSet<string> { "Item", "ItemLight", "ItemSounds" };
 
         private enum Family { SmugglerStash, FieldRadio, MedStation, SecureLockbox, Workbench, PackRig }
 
         private sealed class FamilyState
         {
             public int Level;
-            public Vector2 Base;
             public readonly List<GameObject> Props = new List<GameObject>();
         }
 
         private readonly IDiagnosticsService _diagnostics;
         private readonly Dictionary<Family, FamilyState> _families = new Dictionary<Family, FamilyState>();
         private readonly Dictionary<Family, Vector2> _spots = new Dictionary<Family, Vector2>();
+        private readonly Dictionary<Family, Vector2> _shifts = new Dictionary<Family, Vector2>();
         private readonly List<GameObject> _fixtures = new List<GameObject>();
         private readonly List<GameObject> _camp = new List<GameObject>();
         private readonly List<ExtractionInteractable> _nativeMarkers = new List<ExtractionInteractable>();
-        private readonly List<Item> _lamps = new List<Item>();
+        private readonly HashSet<string> _restoredRooms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         private bool _initialized;
         private string _sessionId = string.Empty;
@@ -102,7 +91,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Cleanup();
             _sessionId = sessionGenerationId.ToString(CultureInfo.InvariantCulture);
             _anchor = new Vector3(anchorX, anchorY, anchorZ);
-            IsStandaloneLayout = isStandaloneHideout && Vector2.Distance(Flat(_anchor), StandaloneWorkbench) <= LayoutTolerance;
+            IsStandaloneLayout = isStandaloneHideout && IsKnownLayout(_anchor);
             if (isStandaloneHideout && !IsStandaloneLayout)
                 _diagnostics?.LogWarning(LogTag + "Hideout is not at its usual place (" + _anchor + "), arranging props around the workbench");
             _initialized = true;
@@ -110,18 +99,22 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Guard("generator", BindGenerator);
             Guard("oven", BindOven);
             Guard("saw", BindSaw);
-            if (IsStandaloneLayout)
-            {
-                for (int i = 0; i < StandaloneWaymarkers.Length; i++)
-                {
-                    var spot = StandaloneWaymarkers[i];
-                    Guard("waymarker", () => SpawnDecoration(_fixtures, WaymarkerPrefab, "Waymarker", spot, GroundY, 0f));
-                }
-            }
 
             Check("GeneratorFixture", IsGeneratorFixtureBound, IsGeneratorFixtureBound ? _generator.name : "no generator found");
             Check("OvenFixture", IsOvenFixtureBound, IsOvenFixtureBound ? "bound" : "no oven found");
             Check("SawFixture", IsSawFixtureBound, IsSawFixtureBound ? "bound" : "no saw found");
+        }
+
+        /// <summary>True when the bench stands where the coordinates of this class and of hideout_visuals.json expect it.</summary>
+        internal static bool IsKnownLayout(Vector3 workbench)
+        {
+            return Vector2.Distance(Flat(workbench), StandaloneWorkbench) <= LayoutTolerance;
+        }
+
+        /// <summary>Moves the center of the art to the spot, whatever the pivot of the prefab.</summary>
+        internal static void CenterOn(GameObject go, Vector2 spot)
+        {
+            FitInto(go, spot, 0f);
         }
 
         public void RefreshAll(CampaignProfile profile)
@@ -129,13 +122,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (!_initialized || profile == null)
                 return;
             var upgrades = profile.Upgrades ?? new HideoutUpgradeState();
-            RefreshFamily(Family.SmugglerStash, upgrades.SmugglerStashLevel, 1, BuildSmugglerStash);
-            RefreshFamily(Family.FieldRadio, upgrades.FieldRadioLevel, 1, BuildFieldRadio);
-            RefreshFamily(Family.MedStation, upgrades.MedStationLevel, 1, BuildMedStation);
-            RefreshFamily(Family.SecureLockbox, upgrades.SecureCaseLevel, 1, BuildSecureLockbox);
-            // Every campaign starts with a level 1 bench.
-            RefreshFamily(Family.Workbench, upgrades.WorkbenchLevel, 2, BuildWorkbenchLamps);
-            RefreshFamily(Family.PackRig, upgrades.PackRigLevel, 1, BuildPackRig);
+            RefreshFamily(Family.SmugglerStash, HideoutVisualPolicy.StashUpgradeId, upgrades);
+            RefreshFamily(Family.FieldRadio, "field_radio", upgrades);
+            RefreshFamily(Family.MedStation, "med_station", upgrades);
+            RefreshFamily(Family.SecureLockbox, "secure_case", upgrades);
+            RefreshFamily(Family.Workbench, "workbench", upgrades);
+            RefreshFamily(Family.PackRig, "pack_rig", upgrades);
+            Guard("rooms", () => RestoreRooms(upgrades));
             RefreshGeneratorVisuals(profile);
         }
 
@@ -151,7 +144,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             if (_generator != null)
                 Guard("generator state", () => ShowGenerator(fuel, capacity, powered));
-            Guard("workbench lamps", () => ShowLamps(powered));
+        }
+
+        /// <summary>The generator of the house is running now.</summary>
+        internal bool IsPowered
+        {
+            get { return _generator != null && _generator.isOn; }
         }
 
         public void RefreshMerchantCamp(string merchantId)
@@ -206,10 +204,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 Remove(family.Props);
             _families.Clear();
             _spots.Clear();
+            _shifts.Clear();
             Remove(_camp);
             Remove(_fixtures);
             _campMerchantId = string.Empty;
-            _lamps.Clear();
+            _restoredRooms.Clear();
 
             foreach (var marker in _nativeMarkers)
             {
@@ -340,13 +339,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _generator.maxFuel = capacity;
             _generator.fuel = fuel;
 
-            // Location rebuilds this list from its own children, which drops our lamps.
             _generator.powerItems.RemoveAll(item => item == null);
-            foreach (var lamp in _lamps)
-            {
-                if (lamp != null && !_generator.powerItems.Contains(lamp))
-                    _generator.powerItems.Add(lamp);
-            }
 
             var body = _generator.GetComponent<Item>();
             if (powered && fuel > 0)
@@ -369,7 +362,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             foreach (var item in _generator.powerItems)
             {
-                if (item.hasPower == powered)
+                // HideoutLamps looks after these.
+                if (item.isLight || item.hasPower == powered)
                     continue;
                 if (powered)
                     item.restorePower();
@@ -378,31 +372,16 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
         }
 
-        private void ShowLamps(bool powered)
-        {
-            _lamps.RemoveAll(lamp => lamp == null);
-            foreach (var lamp in _lamps)
-            {
-                if (powered)
-                {
-                    lamp.hasPower = true;
-                    if (!lamp.isOn)
-                        lamp.turnOn();
-                    lamp.restorePower();
-                }
-                else
-                {
-                    if (lamp.isOn)
-                        lamp.turnOff();
-                    lamp.cutPower();
-                }
-            }
-        }
-
         // ---- upgrades --------------------------------------------------------------------
 
-        private void RefreshFamily(Family family, int level, int firstVisibleLevel, Action<FamilyState> build)
+        private static HideoutVisualsConfig Visuals
         {
+            get { return PluginServices.Catalog?.HideoutVisuals; }
+        }
+
+        private void RefreshFamily(Family family, string upgradeId, HideoutUpgradeState upgrades)
+        {
+            int level = HideoutVisualPolicy.LevelOf(upgrades, upgradeId);
             FamilyState state;
             if (!_families.TryGetValue(family, out state))
                 _families[family] = state = new FamilyState();
@@ -411,92 +390,190 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             Remove(state.Props);
             state.Level = level;
-            if (level < firstVisibleLevel)
-                return;
             try
             {
-                state.Base = SpotFor(family);
-                build(state);
+                BuildFamily(family, HideoutVisualPolicy.PiecesAt(Visuals, upgradeId, level), state.Props);
             }
             catch (Exception ex)
             {
                 _diagnostics?.LogWarning(LogTag + family + " failed: " + ex.Message);
+                _diagnostics?.RecordCheck("HideoutProjection", family.ToString(), false, ex.Message);
                 Remove(state.Props);
                 state.Level = -1;
             }
         }
 
-        private void BuildSmugglerStash(FamilyState state)
+        private void BuildFamily(Family family, List<HideoutVisualPiece> pieces, List<GameObject> props)
         {
-            // Keep a single stash trunk (DWX_StashTrunk from HideoutController); do not spawn duplicate trunks.
+            // The stash also opens at the workbench, so its shelves never take floor in an unknown layout.
+            if (pieces.Count == 0 || family == Family.SmugglerStash && !IsStandaloneLayout)
+                return;
+
+            var shift = ShiftFor(family, pieces);
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                var piece = pieces[i];
+                if (HideoutVisualPolicy.IsStation(piece))
+                    MarkStation(family, SpawnPiece(props, family, piece, shift, i)); // without it the upgrade cannot be used
+                else
+                    Guard(family + " " + piece.Name, () => SpawnPiece(props, family, piece, shift, i));
+            }
+            UpdatePaths(BodiesOf(props));
         }
 
-        private void BuildFieldRadio(FamilyState state)
+        private GameObject SpawnPiece(List<GameObject> owner, Family family, HideoutVisualPiece piece, Vector2 shift, int order)
         {
-            var desk = SpawnFurniture(state.Props, RadioDeskPrefab, "FieldRadio", state.Base, FurnitureY, 0f);
-            MarkStation(desk, InteractionKind.HideoutFieldRadio, "hideout_field_radio", "FIELD RADIO");
-            if (state.Level >= 2)
-                SpawnDecoration(state.Props, CandlePrefab, "FieldRadioCandle", state.Base + new Vector2(45f, 10f), OnTopY, 0f);
-            if (state.Level >= 3)
-                SpawnDecoration(state.Props, MedBagPrefab, "FieldRadioKit", state.Base + new Vector2(-48f, -5f), OnTopY, 40f);
+            float height;
+            HideoutVisualPolicy.TryGetLayerHeight(piece.Layer, out height);
+            var spot = new Vector2(piece.X, piece.Z) + shift;
+            var go = Spawn(owner, piece.Prefab, family + "_" + piece.Name, spot, height + order * 0.02f, piece.Yaw, HideoutVisualPolicy.HasBody(piece));
+            if (go != null)
+                FitInto(go, spot, piece.Size);
+            return go;
         }
 
-        private void BuildMedStation(FamilyState state)
+        private void MarkStation(Family family, GameObject go)
         {
-            var table = SpawnFurniture(state.Props, TablePrefab, "MedStation", state.Base, FurnitureY, 0f);
-            MarkStation(table, InteractionKind.HideoutMedStation, "hideout_med_station", "MED STATION");
-            SpawnDecoration(state.Props, MedBagPrefab, "MedBag1", state.Base + new Vector2(-35f, 0f), OnTopY, 0f);
-            if (state.Level >= 2)
-                SpawnDecoration(state.Props, CandlePrefab, "MedCandle", state.Base + new Vector2(5f, 15f), OnTopY, 0f);
-            if (state.Level >= 3)
-                SpawnDecoration(state.Props, MedBagPrefab, "MedBag2", state.Base + new Vector2(42f, -3f), OnTopY, 0f);
+            if (go == null)
+                throw new InvalidOperationException("the station is missing");
+            switch (family)
+            {
+                case Family.SmugglerStash: MarkStation(go, InteractionKind.HideoutStash, "hideout_stash", "OPEN STASH"); break;
+                case Family.FieldRadio: MarkStation(go, InteractionKind.HideoutFieldRadio, "hideout_field_radio", "FIELD RADIO"); break;
+                case Family.MedStation: MarkStation(go, InteractionKind.HideoutMedStation, "hideout_med_station", "MED STATION"); break;
+                case Family.SecureLockbox: MarkStation(go, InteractionKind.HideoutSecureBox, "hideout_secure_box", "SECURE LOCKBOX"); break;
+            }
         }
 
-        private void BuildSecureLockbox(FamilyState state)
+        /// <summary>From the known layout to where this family stands. Kept per family, so that buying a level never moves a station.</summary>
+        private Vector2 ShiftFor(Family family, List<HideoutVisualPiece> pieces)
         {
-            // The native safe has a body but no picture, the floor safe a picture but no use for its body.
-            var safe = SpawnFurniture(state.Props, SafePrefab, "SecureLockbox", state.Base, FurnitureY, 0f);
-            SpawnDecoration(state.Props, SafeSpritePrefab, "SecureLockboxDoor", state.Base, FurnitureY, 0f);
-            MarkStation(safe, InteractionKind.HideoutSecureBox, "hideout_secure_box", "SECURE LOCKBOX");
-            if (state.Level >= 2)
-                SpawnDecoration(state.Props, CandlePrefab, "SecureLockboxCandle", state.Base + new Vector2(30f, 20f), OnTopY, 0f);
-        }
-
-        private void BuildWorkbenchLamps(FamilyState state)
-        {
-            SpawnLamp(state.Props, "WorkbenchLamp1", state.Base + new Vector2(-48f, 20f));
-            if (state.Level >= 3)
-                SpawnLamp(state.Props, "WorkbenchLamp2", state.Base + new Vector2(37f, 20f));
-        }
-
-        private void BuildPackRig(FamilyState state)
-        {
-            // Keep a single stash trunk (DWX_StashTrunk from HideoutController); do not spawn duplicate trunks.
-        }
-
-        /// <summary>Kept per family, so that buying a level never moves a station.</summary>
-        private Vector2 SpotFor(Family family)
-        {
-            Vector2 spot;
-            if (_spots.TryGetValue(family, out spot))
-                return spot;
+            if (IsStandaloneLayout)
+                return Vector2.zero;
+            Vector2 shift;
+            if (_shifts.TryGetValue(family, out shift))
+                return shift;
             if (family == Family.Workbench)
-                spot = Flat(_anchor);
-            else if (!IsStandaloneLayout)
-                spot = FindFreeSpot();
+            {
+                _spots[family] = Flat(_anchor);
+                shift = Flat(_anchor) - StandaloneWorkbench;
+            }
             else
             {
-                switch (family)
-                {
-                    case Family.SmugglerStash: spot = new Vector2(-180f, 556f); break;
-                    case Family.FieldRadio: spot = new Vector2(40f, 398f); break;
-                    case Family.MedStation: spot = new Vector2(330f, 305f); break;
-                    case Family.SecureLockbox: spot = new Vector2(-270f, 520f); break;
-                    default: spot = new Vector2(530f, 392f); break;
-                }
+                var core = pieces.FirstOrDefault(HideoutVisualPolicy.IsStation) ?? pieces.FirstOrDefault(HideoutVisualPolicy.HasBody) ?? pieces[0];
+                var spot = FindFreeSpot();
+                _spots[family] = spot;
+                shift = spot - new Vector2(core.X, core.Z);
             }
-            _spots[family] = spot;
-            return spot;
+            _shifts[family] = shift;
+            return shift;
+        }
+
+        /// <summary>Everything bought that blocks the way in the standalone hideout. It is placed without looking for free floor.</summary>
+        internal static List<Vector2> StandaloneStationSpots(HideoutUpgradeState upgrades)
+        {
+            return HideoutVisualPolicy.Bodies(Visuals, upgrades).Select(piece => new Vector2(piece.X, piece.Z)).ToList();
+        }
+
+        private static List<Bounds> BodiesOf(IEnumerable<GameObject> props)
+        {
+            Physics.SyncTransforms();
+            return props.Where(prop => prop != null).SelectMany(prop => prop.GetComponents<Collider>())
+                .Where(collider => collider.enabled && !collider.isTrigger).Select(collider => collider.bounds).ToList();
+        }
+
+        /// <summary>Raiders walk around what stands there now, and through what is gone.</summary>
+        private void UpdatePaths(List<Bounds> changed)
+        {
+            if (changed.Count == 0 || AstarPath.active == null)
+                return;
+            Guard("updating paths", () =>
+            {
+                Physics.SyncTransforms();
+                foreach (var bounds in changed)
+                {
+                    var area = bounds;
+                    area.Expand(20f);
+                    AstarPath.active.UpdateGraphs(area);
+                }
+                AstarPath.active.FlushGraphUpdates();
+            });
+        }
+
+        // ---- condition of the house ------------------------------------------------------
+
+        private void RestoreRooms(HideoutUpgradeState upgrades)
+        {
+            if (!IsStandaloneLayout)
+                return;
+            foreach (var room in HideoutVisualPolicy.RestoredRooms(Visuals, upgrades))
+            {
+                if (_restoredRooms.Contains(room.Room))
+                    continue;
+                LayFloor(room);
+                if (room.ClearBranches)
+                    PluginServices.StructureView?.FellHouseTree();
+                _restoredRooms.Add(room.Room);
+                _diagnostics?.LogInfo(LogTag + "Restored " + room.Room);
+            }
+        }
+
+        /// <summary>
+        /// Dirt, cables and debris are painted into one picture of the whole house, so clean native boards are laid over
+        /// it. They are cut from another native floor by world position and therefore run on from room to room.
+        /// </summary>
+        private void LayFloor(HideoutRoomRestoration room)
+        {
+            var prefab = Resources.Load<GameObject>("Prefabs/" + Visuals.FloorPrefab);
+            var sprite = prefab != null ? prefab.GetComponent<tk2dBaseSprite>() : null;
+            var definition = sprite != null && sprite.Collection != null ? sprite.Collection.spriteDefinitions[sprite.spriteId] : null;
+            if (definition == null || definition.material == null || definition.positions.Length != 4 || definition.uvs.Length != 4)
+                throw new InvalidOperationException("no usable floor picture " + Visuals.FloorPrefab);
+
+            var corners = definition.positions
+                .Select(p => Flat(prefab.transform.TransformVector(Vector3.Scale(p, sprite.scale)))).ToArray();
+            var right = corners[1] - corners[0];
+            var up = corners[2] - corners[0];
+            var tint = Visuals.FloorTint != null && Visuals.FloorTint.Count >= 3
+                ? new Color(Visuals.FloorTint[0], Visuals.FloorTint[1], Visuals.FloorTint[2], 1f) : Color.white;
+
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+            foreach (var rect in room.Rects)
+            {
+                int first = vertices.Count;
+                foreach (var corner in new[]
+                {
+                    new Vector2(rect.X0, rect.Z0), new Vector2(rect.X1, rect.Z0), new Vector2(rect.X0, rect.Z1), new Vector2(rect.X1, rect.Z1)
+                })
+                {
+                    var from = corner - corners[0];
+                    vertices.Add(new Vector3(corner.x, 0f, corner.y));
+                    uvs.Add(definition.uvs[0]
+                        + (definition.uvs[1] - definition.uvs[0]) * (Vector2.Dot(from, right) / right.sqrMagnitude)
+                        + (definition.uvs[2] - definition.uvs[0]) * (Vector2.Dot(from, up) / up.sqrMagnitude));
+                }
+                triangles.AddRange(new[] { first, first + 2, first + 1, first + 1, first + 2, first + 3 });
+            }
+
+            var mesh = new Mesh { name = NamePrefix + "Floor_" + room.Room };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetColors(Enumerable.Repeat(tint, vertices.Count).ToList());
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+            mesh.RecalculateNormals();
+
+            var go = new GameObject(mesh.name);
+            go.transform.position = new Vector3(0f, RestoredFloorY, 0f);
+            go.layer = prefab.layer;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = definition.material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            _fixtures.Add(go);
         }
 
         /// <summary>Clear floor near the workbench, apart from every station and every other upgrade.</summary>
@@ -529,7 +606,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             throw new InvalidOperationException("no free floor near the workbench");
         }
 
-        private static int SolidMask()
+        internal static int SolidMask()
         {
             int mask = (1 << 0) | (1 << 15);
             foreach (var name in new[] { "Furniture", "Blockade", "Water" })
@@ -570,31 +647,15 @@ namespace DarkwoodExtraction.Plugin.Hideout
         /// <summary>A picture without a body. With a size, larger art is scaled down to fit and centered.</summary>
         private GameObject SpawnDecoration(List<GameObject> owner, string prefabPath, string name, Vector2 spot, float y, float yaw, float size = 0f)
         {
-            var go = Spawn(owner, prefabPath, name, spot, y, yaw, false, null);
+            var go = Spawn(owner, prefabPath, name, spot, y, yaw, false);
             if (go != null && size > 0f)
                 FitInto(go, spot, size);
             return go;
         }
 
-        /// <summary>Solid in the known layout. Elsewhere it could block a way, so there it is only a picture.</summary>
-        private GameObject SpawnFurniture(List<GameObject> owner, string prefabPath, string name, Vector2 spot, float y, float yaw)
-        {
-            return Spawn(owner, prefabPath, name, spot, y, yaw, true, null);
-        }
-
-        private void SpawnLamp(List<GameObject> owner, string name, Vector2 spot)
-        {
-            var go = Spawn(owner, LampPrefab, name, spot, OnTopY, 0f, false, LampScripts);
-            var lamp = go != null ? go.GetComponent<Item>() : null;
-            if (lamp == null)
-                return;
-            _lamps.Add(lamp);
-            if (_generator != null && !_generator.powerItems.Contains(lamp))
-                _generator.powerItems.Add(lamp);
-        }
-
+        /// <summary>Furniture is solid in the known layout. Elsewhere it could block a way, so there it is only a picture.</summary>
         private GameObject Spawn(List<GameObject> owner, string prefabPath, string name, Vector2 spot, float y, float yaw,
-            bool furniture, HashSet<string> extraScripts)
+            bool furniture)
         {
             var prefab = Resources.Load<GameObject>("Prefabs/" + prefabPath);
             if (prefab == null)
@@ -612,22 +673,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 go = UObject.Instantiate(prefab, new Vector3(spot.x, y, spot.y),
                     Quaternion.Euler(0f, yaw, 0f) * prefab.transform.rotation, nursery.transform);
                 go.name = NamePrefix + name;
-                StripInteractiveComponents(go, extraScripts);
+                StripInteractiveComponents(go);
                 foreach (var collider in go.GetComponentsInChildren<Collider>(true))
                 {
                     if (!furniture || collider.gameObject != go)
                         UObject.DestroyImmediate(collider);
                     else
                         collider.isTrigger = !IsStandaloneLayout || IsPlayerNear(spot);
-                }
-
-                var lamp = extraScripts != null ? go.GetComponent<Item>() : null;
-                if (lamp != null)
-                {
-                    lamp.isOn = false;
-                    lamp.hasPower = false;
-                    lamp.destructible = false;
-                    lamp.draggable = false;
                 }
 
                 go.transform.SetParent(null, true);
@@ -654,17 +706,48 @@ namespace DarkwoodExtraction.Plugin.Hideout
             return go;
         }
 
+        /// <summary>A picture of a prefab whose body can be measured but touches nothing.</summary>
+        internal static GameObject CreateGhost(GameObject prefab, string name)
+        {
+            GameObject go = null;
+            var nursery = new GameObject(NamePrefix + "Nursery");
+            nursery.SetActive(false);
+            try
+            {
+                go = UObject.Instantiate(prefab, Vector3.zero, prefab.transform.rotation, nursery.transform);
+                go.name = NamePrefix + name;
+                StripInteractiveComponents(go);
+                foreach (var collider in go.GetComponentsInChildren<Collider>(true))
+                    collider.enabled = false;
+                go.transform.SetParent(null, true);
+                go.SetActive(true);
+                foreach (var collider in go.GetComponentsInChildren<Collider>(true))
+                    collider.enabled = false;
+                return go;
+            }
+            catch
+            {
+                if (go != null)
+                    UObject.DestroyImmediate(go);
+                throw;
+            }
+            finally
+            {
+                UObject.Destroy(nursery);
+            }
+        }
+
         /// <summary>
         /// Leaves only what draws the prop: no free loot, no vanilla lines or events, nothing to save. Works from a list
         /// of what may stay, so an unknown script can never slip through.
         /// </summary>
-        private static void StripInteractiveComponents(GameObject go, HashSet<string> extraScripts = null)
+        private static void StripInteractiveComponents(GameObject go)
         {
             // Unity refuses to remove a component that another one requires, hence the repeated passes.
             for (int pass = 0; pass < 4; pass++)
             {
                 var unwanted = go.GetComponentsInChildren<Component>(true)
-                    .Where(component => component != null && !IsVisual(component, extraScripts)).ToList();
+                    .Where(component => component != null && !IsVisual(component)).ToList();
                 if (unwanted.Count == 0)
                     return;
                 for (int i = unwanted.Count - 1; i >= 0; i--)
@@ -675,12 +758,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
 
             var left = go.GetComponentsInChildren<Component>(true)
-                .FirstOrDefault(component => component != null && !IsVisual(component, extraScripts));
+                .FirstOrDefault(component => component != null && !IsVisual(component));
             if (left != null)
                 throw new InvalidOperationException(go.name + " keeps an unwanted " + left.GetType().Name);
         }
 
-        private static bool IsVisual(Component component, HashSet<string> extraScripts)
+        private static bool IsVisual(Component component)
         {
             if (component is Transform || component is Collider || component is MeshFilter)
                 return true;
@@ -689,8 +772,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (!(component is MonoBehaviour))
                 return false;
             string type = component.GetType().Name;
-            return type.StartsWith("tk2d", StringComparison.Ordinal) || VisualScripts.Contains(type)
-                || (extraScripts != null && extraScripts.Contains(type));
+            return type.StartsWith("tk2d", StringComparison.Ordinal) || VisualScripts.Contains(type);
         }
 
         /// <summary>A solid prop appearing on top of the player would trap or fling them.</summary>
@@ -706,7 +788,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (!TryMeasure(go, out bounds))
                 return;
             float largest = Mathf.Max(bounds.size.x, bounds.size.z);
-            if (largest > size)
+            if (size > 0f && largest > size)
                 go.transform.localScale *= size / largest;
             // Large native art is often drawn far away from its pivot.
             if (TryMeasure(go, out bounds))
@@ -720,7 +802,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             foreach (var sprite in go.GetComponentsInChildren<tk2dBaseSprite>())
             {
                 var renderer = sprite.GetComponent<Renderer>();
-                if (renderer == null || !renderer.enabled || renderer.bounds.size.x < 0.01f
+                if (renderer == null || !renderer.enabled || renderer.bounds.size.x < 0.01f || sprite.GetComponentInParent<FurnitureDisplay>() != null
                     || sprite.GetComponentInParent<Light2D>() != null)
                     continue;
                 if (found)
@@ -734,6 +816,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private void Remove(List<GameObject> props)
         {
+            var bodies = BodiesOf(props);
             foreach (var prop in props)
             {
                 if (prop == null)
@@ -744,14 +827,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     var player = Player.Instance;
                     if (player != null && player.selectedObject != null && player.selectedObject.IsChildOf(go.transform))
                         player.deselectObject(true);
-                    var lamp = go.GetComponent<Item>();
-                    if (lamp != null && _lamps.Remove(lamp) && _generator != null)
-                        _generator.powerItems.Remove(lamp);
                 });
                 go.SetActive(false);
                 UObject.Destroy(go);
             }
             props.Clear();
+            UpdatePaths(bodies);
         }
 
         // ---- helpers ---------------------------------------------------------------------

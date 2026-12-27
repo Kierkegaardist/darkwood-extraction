@@ -11,6 +11,52 @@ namespace DarkwoodExtraction.Domain.Services
     /// <summary>Pure helpers over serialized inventories. Methods mutate only the inventory they are given.</summary>
     public static class InventoryOperations
     {
+        public const string FurnitureKindPrefix = "furniture:";
+
+        public static string MakeFurnitureKind(string containerId)
+        {
+            return FurnitureKindPrefix + (containerId ?? string.Empty);
+        }
+
+        public static bool TryParseFurnitureContainerId(string containerKind, out string containerId)
+        {
+            containerId = string.Empty;
+            if (containerKind == null || !containerKind.StartsWith(FurnitureKindPrefix, StringComparison.OrdinalIgnoreCase))
+                return false;
+            var id = containerKind.Substring(FurnitureKindPrefix.Length);
+            if (string.IsNullOrWhiteSpace(id))
+                return false;
+            containerId = id;
+            return true;
+        }
+
+        /// <summary>Stash, furniture. Null inventories are skipped.</summary>
+        public static IEnumerable<SerializedInventory> EnumerateStorageInventories(HomeInventorySnapshot home)
+        {
+            if (home?.Stash != null)
+                yield return home.Stash;
+            foreach (var inventory in EnumerateFurnitureInventories(home))
+                yield return inventory;
+        }
+
+        /// <summary>Stash, furniture, backpack, hotbar. Null inventories are skipped.</summary>
+        public static IEnumerable<SerializedInventory> EnumerateAllInventories(HomeInventorySnapshot home)
+        {
+            foreach (var inventory in EnumerateStorageInventories(home))
+                yield return inventory;
+            if (home?.PlayerInventory != null)
+                yield return home.PlayerInventory;
+            if (home?.Hotbar != null)
+                yield return home.Hotbar;
+        }
+
+        internal static IEnumerable<SerializedInventory> EnumerateFurnitureInventories(HomeInventorySnapshot home)
+        {
+            return (home?.FurnitureContainers ?? new List<HideoutContainerSnapshot>())
+                .Where(c => c?.Inventory != null)
+                .Select(c => c.Inventory);
+        }
+
         public static bool IsEmpty(SerializedItem item)
         {
             return item == null || string.IsNullOrEmpty(item.TypeId) || item.Amount <= 0;
@@ -43,10 +89,11 @@ namespace DarkwoodExtraction.Domain.Services
         {
             return home == null
                 ? Enumerable.Empty<SerializedItem>()
-                : EnumerateItems(home.Stash).Concat(EnumerateItems(home.PlayerInventory)).Concat(EnumerateItems(home.Hotbar));
+                : EnumerateItems(home.Stash).Concat(EnumerateItems(home.PlayerInventory)).Concat(EnumerateItems(home.Hotbar))
+                    .Concat(EnumerateFurnitureInventories(home).SelectMany(EnumerateItems));
         }
 
-        /// <summary>Everything stored at home: stash, carried gear, secure pouch and overflow. A run's ledger is not included.</summary>
+        /// <summary>Everything stored at home: stash, furniture, carried gear, secure pouch and overflow. A run's ledger is not included.</summary>
         public static IEnumerable<SerializedItem> EnumerateOwned(CampaignProfile profile)
         {
             return profile == null
@@ -211,7 +258,8 @@ namespace DarkwoodExtraction.Domain.Services
             return home != null
                 && (RemoveByInstanceId(home.Stash, instanceId, quantity)
                     || RemoveByInstanceId(home.PlayerInventory, instanceId, quantity)
-                    || RemoveByInstanceId(home.Hotbar, instanceId, quantity));
+                    || RemoveByInstanceId(home.Hotbar, instanceId, quantity)
+                    || EnumerateFurnitureInventories(home).Any(i => RemoveByInstanceId(i, instanceId, quantity)));
         }
 
         public static SerializedInventory Sanitize(SerializedInventory source, int fallbackCapacity)
@@ -269,8 +317,42 @@ namespace DarkwoodExtraction.Domain.Services
                 PlayerInventory = Sanitize(source?.PlayerInventory, limits.PlayerInventoryCapacity, ids),
                 Hotbar = Sanitize(source?.Hotbar, limits.HotbarCapacity, ids)
             };
+            home.FurnitureContainers = SanitizeFurniture(source?.FurnitureContainers, ids);
             home.SelectedHotbarIndex = ClampSelected(source?.SelectedHotbarIndex ?? 0, home.Hotbar.Capacity);
             return home;
+        }
+
+        /// <summary>
+        /// Drops entries without a container id. Entries sharing a container id are merged into the first one; an
+        /// instance id repeated between them is the same item and is kept once.
+        /// </summary>
+        private static List<HideoutContainerSnapshot> SanitizeFurniture(List<HideoutContainerSnapshot> source, ISet<string> ids)
+        {
+            var result = new List<HideoutContainerSnapshot>();
+            var groups = (source ?? new List<HideoutContainerSnapshot>())
+                .Where(c => !string.IsNullOrWhiteSpace(c?.ContainerId))
+                .GroupBy(c => c.ContainerId, StringComparer.OrdinalIgnoreCase);
+            foreach (var group in groups)
+            {
+                var first = group.First();
+                var inventory = Sanitize(first.Inventory, 0, ids);
+                var merged = new HashSet<string>(EnumerateItems(first.Inventory).Select(i => i.InstanceId ?? string.Empty), StringComparer.Ordinal);
+                foreach (var duplicate in group.Skip(1))
+                {
+                    var rest = duplicate.Inventory?.Clone() ?? SerializedInventory.Empty(0);
+                    rest.Slots.RemoveAll(s => !string.IsNullOrEmpty(s.Item?.InstanceId) && !merged.Add(s.Item.InstanceId));
+                    foreach (var item in EnumerateItems(Sanitize(rest, 0, ids)))
+                        PlaceOrGrow(inventory, item);
+                }
+                inventory.Slots.Sort((x, y) => x.Index.CompareTo(y.Index));
+                result.Add(new HideoutContainerSnapshot
+                {
+                    ContainerId = first.ContainerId,
+                    DisplayName = first.DisplayName ?? string.Empty,
+                    Inventory = inventory
+                });
+            }
+            return result;
         }
 
         public static LoadoutSnapshot Sanitize(LoadoutSnapshot source, BalanceConfig balance = null)
@@ -295,16 +377,23 @@ namespace DarkwoodExtraction.Domain.Services
         public static HomeInventorySnapshot RestoreLoadout(HomeInventorySnapshot home, LoadoutSnapshot loadout)
         {
             var carried = EnumerateItems(home.PlayerInventory).Concat(EnumerateItems(home.Hotbar)).Select(i => i.Clone()).ToList();
+            var ids = new HashSet<string>(StringComparer.Ordinal);
             var result = Sanitize(new HomeInventorySnapshot
             {
                 Stash = home.Stash,
+                FurnitureContainers = home.Clone().FurnitureContainers,
                 PlayerInventory = loadout?.PlayerInventory ?? SerializedInventory.Empty(home.PlayerInventory?.Capacity ?? 0),
                 Hotbar = loadout?.Hotbar ?? SerializedInventory.Empty(home.Hotbar?.Capacity ?? 0),
                 SelectedHotbarIndex = loadout?.SelectedHotbarIndex ?? 0
-            });
+            }, null, ids);
 
             foreach (var item in carried)
             {
+                if (string.IsNullOrEmpty(item.InstanceId) || !ids.Add(item.InstanceId))
+                {
+                    item.InstanceId = NewId();
+                    ids.Add(item.InstanceId);
+                }
                 var target = FindFreeSlot(result.PlayerInventory) >= 0 ? result.PlayerInventory
                     : FindFreeSlot(result.Hotbar) >= 0 ? result.Hotbar
                     : result.Stash;

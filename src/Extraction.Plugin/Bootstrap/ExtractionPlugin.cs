@@ -106,7 +106,9 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
             host.AddComponent<DiagnosticsOverlay>();
 
             PluginServices.Catalog = catalog;
-            PluginServices.CampaignStore = new JsonCampaignStore(SaveIsolationState.CampaignRoot);
+            var slotStore = new SlotCampaignStore(SaveIsolationState.ExtractionRoot);
+            PluginServices.SlotStore = slotStore;
+            PluginServices.CampaignStore = slotStore;
             var generatorFuel = new GeneratorFuelService();
             var ovenPerks = new OvenPerkService();
             PluginServices.GeneratorFuel = generatorFuel;
@@ -116,6 +118,9 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
             PluginServices.MerchantRotation = new MerchantRotationService(
                 PluginServices.CampaignStore, catalog, generatorFuel);
             PluginServices.Upgrades = new HideoutUpgradeService(PluginServices.CampaignStore, catalog);
+            PluginServices.Building = new HideoutBuildService(PluginServices.CampaignStore, catalog);
+            PluginServices.Structure = new HideoutStructureService(PluginServices.CampaignStore, catalog);
+            PluginServices.TeamGear = new TeamService(PluginServices.CampaignStore, catalog);
             PluginServices.Contracts = new ContractService(PluginServices.CampaignStore, catalog);
             PluginServices.Questlines = new QuestlineService(PluginServices.CampaignStore, catalog);
             PluginServices.Insurance = new RaidInsuranceService(PluginServices.CampaignStore, catalog);
@@ -130,6 +135,7 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
             PluginServices.LootService = new LootService(catalog, _diagnostics);
             PluginServices.Drops = new EncounterDropService(PluginServices.LootService, _diagnostics);
             PluginServices.Encounters = new EncounterDirector(PluginServices.Drops, _diagnostics);
+            PluginServices.Team = new TeamDirector(_diagnostics);
             PluginServices.Vaults = new VaultService(_diagnostics);
             PluginServices.LastTransmission = new LastTransmissionDirector(_diagnostics);
             PluginServices.Extracts = new ExtractionService(_diagnostics);
@@ -146,6 +152,8 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
             PluginServices.HideoutProjection = new HideoutProjectionService(_diagnostics);
             PluginServices.Fortifications = new HideoutFortificationService(_diagnostics);
             PluginServices.Traps = new HideoutTrapService(_diagnostics);
+            PluginServices.Furniture = new HideoutFurnitureService(_diagnostics);
+            PluginServices.StructureView = new HideoutStructureView(_diagnostics);
             PluginServices.SiegeDirector = new HideoutSiegeDirector(_diagnostics);
             PluginServices.Hideout = new HideoutController(
                 coordinator, PluginServices.InventoryBridge, PluginServices.InputGate, _diagnostics);

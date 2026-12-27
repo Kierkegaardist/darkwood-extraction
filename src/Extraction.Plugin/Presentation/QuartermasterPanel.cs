@@ -44,11 +44,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly GameObject _root;
         private readonly Text _title;
         private readonly DarkwoodPortraitView _portrait;
-        private readonly Text _greeting;
         private readonly Text _specialty;
         private readonly Text _next;
         private readonly Text _credits;
         private readonly Text _standing;
+        private readonly Text _faction;
         private readonly Text _status;
         private readonly UButton _sortStash;
         private readonly RectTransform _rows;
@@ -65,20 +65,21 @@ namespace DarkwoodExtraction.Plugin.Presentation
             // Merchant banner: animated B&W dialogue portrait + info + credits/standing.
             _portrait = DarkwoodPortraitView.Create(card, "Portrait", 24f, 62f, 128f, 96f);
 
-            _greeting = SovietUiStyle.CreateText("Greeting", card, string.Empty, 13, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Italic);
-            SovietUiStyle.FitText(_greeting, 10);
-            SovietUiStyle.TopLeft(_greeting.rectTransform, 166f, 64f, 710f, 38f);
             _specialty = SovietUiStyle.CreateText("Specialty", card, string.Empty, 13, SovietUiStyle.MossBright, TextAnchor.MiddleLeft, FontStyle.Bold);
             SovietUiStyle.FitText(_specialty, 10);
-            SovietUiStyle.TopLeft(_specialty.rectTransform, 166f, 104f, 710f, 24f);
+            SovietUiStyle.TopLeft(_specialty.rectTransform, 166f, 78f, 710f, 24f);
             _next = SovietUiStyle.CreateText("Next", card, string.Empty, 12, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
             SovietUiStyle.FitText(_next, 9);
-            SovietUiStyle.TopLeft(_next.rectTransform, 166f, 130f, 710f, 22f);
+            SovietUiStyle.TopLeft(_next.rectTransform, 166f, 110f, 710f, 22f);
 
             _credits = SovietUiStyle.CreateHeading("Credits", card, string.Empty, 19, SovietUiStyle.Ember, TextAnchor.MiddleRight);
-            SovietUiStyle.TopLeft(_credits.rectTransform, 890f, 70f, 346f, 30f);
+            SovietUiStyle.TopLeft(_credits.rectTransform, 890f, 64f, 346f, 30f);
             _standing = SovietUiStyle.CreateText("Standing", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleRight, FontStyle.Bold);
-            SovietUiStyle.TopLeft(_standing.rectTransform, 890f, 104f, 346f, 24f);
+            SovietUiStyle.FitText(_standing, 9);
+            SovietUiStyle.TopLeft(_standing.rectTransform, 890f, 96f, 346f, 24f);
+            _faction = SovietUiStyle.CreateText("Faction", card, string.Empty, 12, SovietUiStyle.Bone, TextAnchor.MiddleRight, FontStyle.Bold);
+            SovietUiStyle.FitText(_faction, 9);
+            SovietUiStyle.TopLeft(_faction.rectTransform, 890f, 124f, 346f, 24f);
 
             // Tab strip.
             const float tabGap = 8f;
@@ -219,23 +220,25 @@ namespace DarkwoodExtraction.Plugin.Presentation
             string role = merchant != null ? merchant.RoleTag : null;
             _title.text = MerchantName(merchant) + (string.IsNullOrEmpty(role) ? string.Empty : " \u2014 " + role.ToUpperInvariant());
             _portrait.ShowPortrait(MerchantPortraitPath(merchant));
-            _greeting.text = merchant != null && !string.IsNullOrEmpty(merchant.Greeting) ? "\"" + merchant.Greeting + "\"" : string.Empty;
 
             var faction = merchant != null ? FactionStandingPolicy.Find(merchant.MerchantId) : null;
-            int factionStanding = faction != null ? FactionStandingPolicy.GetStanding(profile, faction.FactionId) : profile.Standing;
+            int factionStanding = faction != null ? FactionStandingPolicy.GetStanding(profile, faction.FactionId) : 0;
             FactionStance stance = FactionStandingPolicy.GetStance(factionStanding);
-            bool friendly = faction != null && stance == FactionStance.Friendly;
+            int trust = merchant != null ? MerchantTrustPolicy.GetTrust(profile, merchant.MerchantId) : profile.Standing;
+            bool trusted = merchant != null && MerchantTrustPolicy.IsTrusted(profile, merchant.MerchantId);
             _specialty.text = merchant != null
-                ? "PAYS " + BonusTag(merchant) + ": " + Specialties(merchant) + (friendly ? "  \u2022  -10% FRIENDLY BUY" : string.Empty)
+                ? "PAYS " + BonusTag(merchant) + ": " + Specialties(merchant) + (trusted ? "  \u2022  -10% TRUSTED BUY" : string.Empty)
                 : string.Empty;
 
             var next = RadioLevel(profile) >= 1 ? PluginServices.MerchantRotation?.GetNextMerchant(profile) : null;
             _next.text = next != null ? "NEXT: " + MerchantName(next) : string.Empty;
             _credits.text = "CREDITS " + profile.Credits;
-            _standing.text = faction != null
+            _standing.text = "TRUST " + trust + (trusted ? "  (-10% BUY)" : "  (DISCOUNT AT " + MerchantTrustPolicy.TrustedDiscountThreshold + ")");
+            _standing.color = trusted ? SovietUiStyle.MossBright : SovietUiStyle.Bone;
+            _faction.text = faction != null
                 ? faction.ShortName + "  " + SovietUiStyle.Signed(factionStanding) + " (" + FactionStandingPolicy.FormatStanceLabel(stance) + ")"
-                : "STANDING " + profile.Standing;
-            _standing.color = StanceColor(stance);
+                : string.Empty;
+            _faction.color = StanceColor(stance);
         }
 
         private static Color StanceColor(FactionStance stance)
@@ -390,8 +393,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             string text = definition.RewardCredits + " CR";
             if (definition.RewardStanding != 0)
             {
-                var faction = FactionStandingPolicy.Find(definition.IssuerMerchantId);
-                text += "   " + SovietUiStyle.Signed(definition.RewardStanding) + " " + (faction != null ? faction.ShortName + " REP" : "STANDING");
+                string issuerName = string.IsNullOrEmpty(definition.IssuerMerchantId)
+                    ? null
+                    : PluginServices.Catalog?.FindMerchant(definition.IssuerMerchantId)?.DisplayName;
+                text += "   " + SovietUiStyle.Signed(definition.RewardStanding) + " " + (issuerName != null ? issuerName.ToUpperInvariant() + " TRUST" : "TRUST");
             }
             if (!string.IsNullOrEmpty(definition.BonusItemTypeId) && definition.BonusItemAmount > 0)
                 text += "   " + definition.BonusItemAmount + "x " + ItemText.Name(definition.BonusItemTypeId).ToUpperInvariant();
@@ -463,7 +468,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             AddText(row, ready ? "COMPLETE" : progress + " / " + target, 14, ready ? SovietUiStyle.MossBright : SovietUiStyle.Bone,
                 FontStyle.Bold, 648f, 75f, 226f, 20f);
 
-            string reward = QuestRewardText(step);
+            string reward = QuestRewardText(step, merchantId);
             if (reward.Length > 0)
                 AddText(row, "REWARD: " + reward, 13, SovietUiStyle.MossBright, FontStyle.Bold, 14f, 99f, 860f, 20f);
             string unlocks = UnlockText(contract.GrantsFlag);
@@ -490,19 +495,21 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return target;
             int progress = state != null ? state.Progress : 0;
             if (contract.Kind == ContractObjectiveKind.DeliverItems && profile.HomeInventory != null)
-                progress = Mathf.Max(progress, ItemText.CountOwned(contract.TargetItemTypeId, profile.HomeInventory.Stash));
+                progress = Mathf.Max(progress, ItemText.CountOwned(contract.TargetItemTypeId, InventoryOperations.EnumerateStorageInventories(profile.HomeInventory)));
             return Mathf.Clamp(progress, 0, target);
         }
 
         /// <summary>Empty for a step that only unlocks something.</summary>
-        private static string QuestRewardText(QuestlineStepDefinition step)
+        private static string QuestRewardText(QuestlineStepDefinition step, string merchantId)
         {
             var contract = step.Contract;
             var parts = new List<string>();
             if (contract.RewardCredits > 0)
                 parts.Add(contract.RewardCredits + " CR");
-            if (contract.RewardStanding > 0)
-                parts.Add("+" + contract.RewardStanding + " STANDING");
+            // A quest always earns a known merchant's trust, even when its content lists none.
+            int trustEarned = MerchantTrustPolicy.IsKnownMerchant(merchantId) ? Math.Max(1, contract.RewardStanding) : Math.Max(0, contract.RewardStanding);
+            if (trustEarned > 0)
+                parts.Add("+" + trustEarned + " TRUST");
             if (step.RewardRawEssence > 0)
                 parts.Add("+" + step.RewardRawEssence + " RAW ESSENCE");
             if (!string.IsNullOrEmpty(contract.BonusItemTypeId) && contract.BonusItemAmount > 0)
@@ -588,11 +595,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var next = level >= definition.MaxLevel ? null : FindLevel(definition, level + 1);
             string name = definition.DisplayName.ToUpperInvariant();
 
-            var row = SovietUiStyle.CreateRow(_rows, 102f, SovietUiStyle.RowTint);
+            var row = SovietUiStyle.CreateRow(_rows, 84f, SovietUiStyle.RowTint);
             AddText(row, name, 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 430f, 22f);
             AddText(row, "LV " + level + " / " + definition.MaxLevel, 13, SovietUiStyle.MossBright, FontStyle.Bold, 456f, 9f, 160f, 20f);
-            AddText(row, definition.Summary, 12, SovietUiStyle.Ash, FontStyle.Italic, 14f, 32f, 620f, 20f);
-            AddText(row, "NOW:  " + (current != null ? current.Description : "No bonus"), 12, SovietUiStyle.Bone, FontStyle.Normal, 14f, 54f, 620f, 20f);
+            AddText(row, "NOW:  " + (current != null ? current.Description : BaseBonus(upgradeId)), 12, SovietUiStyle.Bone, FontStyle.Normal, 14f, 34f, 620f, 20f);
 
             if (next == null)
             {
@@ -601,7 +607,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             }
 
-            AddText(row, "NEXT: " + next.Description, 12, SovietUiStyle.Bone, FontStyle.Bold, 14f, 76f, 620f, 20f);
+            AddText(row, "NEXT: " + next.Description, 12, SovietUiStyle.Bone, FontStyle.Bold, 14f, 56f, 620f, 20f);
             AddText(row, "COST: " + next.Credits + " CR", 13, profile.Credits >= next.Credits ? SovietUiStyle.Ember : SovietUiStyle.BloodBright, FontStyle.Bold, 650f, 8f, 286f, 20f);
             if (next.Materials != null)
             {
@@ -611,7 +617,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 {
                     if (material == null)
                         continue;
-                    int owned = ItemText.CountOwned(material.TypeId, home.Stash, home.PlayerInventory, home.Hotbar);
+                    int owned = ItemText.CountOwned(material.TypeId, InventoryOperations.EnumerateAllInventories(home));
                     AddText(row, owned + "/" + material.Amount + " " + ItemText.Name(material.TypeId).ToUpperInvariant(), 12,
                         owned >= material.Amount ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright, FontStyle.Bold, 650f, y, 286f, 20f);
                     y += 22f;
@@ -626,6 +632,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 AddText(row, reason, 11, SovietUiStyle.BloodBright, FontStyle.Normal, 974f, 56f, 200f, 38f);
         }
 
+        private static string BaseBonus(string upgradeId)
+        {
+            var balance = PluginServices.Catalog?.Balance;
+            return upgradeId == "smuggler_stash" && balance != null ? balance.StashCapacity + " stash slots." : "No bonus";
+        }
+
         private void AddTreatmentRow(CampaignProfile profile)
         {
             var service = PluginServices.Upgrades;
@@ -634,12 +646,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var modifiers = HideoutPower.Modifiers(profile);
             int cost = HideoutPower.Cost(profile, HideoutPower.TreatmentCost);
 
-            var row = SovietUiStyle.CreateRow(_rows, 92f, prepared ? SovietUiStyle.Rgb(0x1E, 0x26, 0x1C) : SovietUiStyle.RowTint);
-            AddText(row, "MED STATION \u2014 EMERGENCY TREATMENT", 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 760f, 22f);
+            var row = SovietUiStyle.CreateRow(_rows, 72f, prepared ? SovietUiStyle.Rgb(0x1E, 0x26, 0x1C) : SovietUiStyle.RowTint);
+            AddText(row, "MED STATION \u2014 EMERGENCY TREATMENT", 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 10f, 760f, 22f);
             AddText(row, "TRIGGERS AT " + Percent(modifiers.EmergencyTriggerHealthFraction) + " HP, HEALS +" + Percent(modifiers.EmergencyHealFraction),
-                13, SovietUiStyle.MossBright, FontStyle.Bold, 14f, 34f, 760f, 20f);
-            AddText(row, "Carried into your next raid. Used on entry; refunded only if launch fails.",
-                12, SovietUiStyle.Ash, FontStyle.Italic, 14f, 58f, 760f, 26f);
+                13, SovietUiStyle.MossBright, FontStyle.Bold, 14f, 38f, 760f, 20f);
 
             if (level < 1 || prepared)
             {
@@ -688,12 +698,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 }
             }
             AddText(row, "TRAPS ARMED: " + armed + "/" + HideoutFortificationCatalog.MaxPlacedTraps, 13, armed > 0 ? SovietUiStyle.MossBright : SovietUiStyle.Bone,
-                FontStyle.Bold, 560f, 36f, 330f, 22f);
+                FontStyle.Bold, 560f, 36f, 180f, 22f);
+            var barricades = HideoutBuildPolicy.Barricades(PluginServices.Catalog?.Furniture, profile);
+            int standing = barricades.FindAll(b => b.Health > 0).Count;
+            AddText(row, "BARRICADES: " + standing + "/" + barricades.Count, 13, standing > 0 && standing == barricades.Count ? SovietUiStyle.MossBright : SovietUiStyle.Bone,
+                FontStyle.Bold, 750f, 36f, 190f, 22f);
             if (pending)
                 AddButton(row, "DEFEND HIDEOUT", SovietUiStyle.Blood, SovietUiStyle.Bone, true, 946f, 14f, 228f, 40f, OnDefend);
 
             float mult = PluginServices.OvenPerks?.ResolveModifiers(profile).BarricadeHpMultiplier ?? 1f;
-            foreach (var spec in HideoutFortificationCatalog.GetSpecs(hideout.LayoutId, hideout.LayoutVersion))
+            foreach (var spec in HideoutFortificationCatalog.GetSpecs(hideout))
             {
                 var fixture = HideoutFortificationCatalog.ResolveEffective(hideout, spec.FixtureId, mult);
                 string damage = DescribeDamage(spec, fixture, mult);
@@ -825,21 +839,23 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 string name = MerchantName(merchant);
                 bool visiting = active != null && string.Equals(active.MerchantId, merchantId, StringComparison.OrdinalIgnoreCase);
 
-                var row = SovietUiStyle.CreateRow(_rows, 114f, SovietUiStyle.RowTint);
+                var row = SovietUiStyle.CreateRow(_rows, 86f, SovietUiStyle.RowTint);
                 var faction = FactionStandingPolicy.Find(merchantId);
-                string factionLine = string.Empty;
-                Color factionColor = SovietUiStyle.Ash;
+                int trust = MerchantTrustPolicy.GetTrust(profile, merchantId);
+                bool trusted = MerchantTrustPolicy.IsTrusted(profile, merchantId);
+                string detailLine = "TRUST " + trust + (trusted ? " (-10%)" : string.Empty);
+                Color detailColor = trusted ? SovietUiStyle.MossBright : SovietUiStyle.Ash;
                 if (faction != null)
                 {
                     int rep = FactionStandingPolicy.GetStanding(profile, faction.FactionId);
                     FactionStance stance = FactionStandingPolicy.GetStance(rep);
-                    string homeName = PluginServices.Catalog?.FindRaid(faction.HomeSectorId)?.DisplayName ?? faction.HomeSectorId.ToUpperInvariant();
-                    factionLine = "  \u2022  " + faction.ShortName + " (" + homeName + "): " + SovietUiStyle.Signed(rep) + " " + FactionStandingPolicy.FormatStanceLabel(stance);
-                    factionColor = StanceColor(stance);
+                    var rival = FactionStandingPolicy.Find(faction.RivalFactionId);
+                    detailLine += "  \u2022  " + faction.ShortName + ": " + SovietUiStyle.Signed(rep) + " " + FactionStandingPolicy.FormatStanceLabel(stance)
+                        + (rival != null ? "  \u2022  RIVAL: " + rival.ShortName : string.Empty);
+                    detailColor = StanceColor(stance);
                 }
                 AddText(row, name + " \u2014 " + merchant.RoleTag, 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 10f, 880f, 24f);
-                AddText(row, "PAYS " + BonusTag(merchant) + ": " + Specialties(merchant) + factionLine, 13, faction != null ? factionColor : SovietUiStyle.MossBright, FontStyle.Bold, 14f, 38f, 880f, 22f);
-                AddText(row, "\"" + merchant.Greeting + "\"", 12, SovietUiStyle.Ash, FontStyle.Italic, 14f, 64f, 880f, 38f);
+                AddText(row, "PAYS " + BonusTag(merchant) + ": " + Specialties(merchant) + "  \u2022  " + detailLine, 13, detailColor, FontStyle.Bold, 14f, 38f, 880f, 22f);
                 string refusal = null;
                 if (!visiting)
                 {
@@ -847,10 +863,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
                         ?? HideoutPower.Refusal(PluginServices.HideoutActions?.QuoteRadioCallIn(profile, merchantId));
                 }
                 AddButton(row, visiting ? "VISITING NOW" : "SUMMON\n" + price, visiting ? SovietUiStyle.SurfaceRow : SovietUiStyle.Moss,
-                    SovietUiStyle.Bone, !visiting && refusal == null, 946f, 18f, 228f, 48f,
+                    SovietUiStyle.Bone, !visiting && refusal == null, 946f, 10f, 228f, 44f,
                     () => Request(c => c.RequestCallMerchant(merchantId), ActiveMerchantId, name + " IS ON THE WAY (-" + cost + " CR, -" + fuel + " FUEL)", "CALL FAILED", true), true);
                 if (!visiting)
-                    AddText(row, refusal ?? "GEN ON", 11, refusal != null ? SovietUiStyle.BloodBright : SovietUiStyle.MossBright, FontStyle.Bold, 946f, 72f, 228f, 28f).alignment = TextAnchor.UpperCenter;
+                    AddText(row, refusal ?? "GEN ON", 11, refusal != null ? SovietUiStyle.BloodBright : SovietUiStyle.MossBright, FontStyle.Bold, 946f, 58f, 228f, 22f).alignment = TextAnchor.UpperCenter;
             }
         }
 
@@ -912,9 +928,20 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 count += AddSellRows(trade, merchant, "STASH", home.Stash);
                 count += AddSellRows(trade, merchant, "CARRIED", home.PlayerInventory);
                 count += AddSellRows(trade, merchant, "HOTBAR", home.Hotbar);
+                foreach (var container in home.FurnitureContainers ?? new List<HideoutContainerSnapshot>())
+                {
+                    if (container != null)
+                        count += AddSellRows(trade, merchant, Storage(container), container.Inventory);
+                }
             }
             if (count == 0)
                 AddEmptyRow("\u2014 NOTHING TO SELL \u2014");
+        }
+
+        private static string Storage(HideoutContainerSnapshot container)
+        {
+            string label = PluginServices.InventoryBridge?.GetContainerDisplayLabel(InventoryOperations.MakeFurnitureKind(container.ContainerId));
+            return string.IsNullOrEmpty(label) ? "FURNITURE" : label;
         }
 
         /// <summary>The coordinator refreshes this panel itself, whether or not the sort succeeds.</summary>

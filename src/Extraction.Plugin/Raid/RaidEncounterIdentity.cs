@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 
@@ -45,6 +47,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         public bool KillCreditEligible;
         public bool IsHvt;
         public string HvtName = string.Empty;
+        /// <summary>Set for every boss, also for one that is no HVT.</summary>
+        public string BossId = string.Empty;
         public string CategoryTag = MutantCategory;
         public string DropTierId = string.Empty;
         public string FactionId = string.Empty;
@@ -58,6 +62,51 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         /// <summary>The banshee blew itself up. Never a player kill, however recently the player hit it.</summary>
         public bool SelfDestructed;
+
+        /// <summary>Share of the damage he takes from mutants. Hunters know what they are doing.</summary>
+        public float MutantDamageTaken = 1f;
+
+        /// <summary>He has fallen back and sees to his wounds.</summary>
+        public bool Wounded;
+
+        /// <summary>Who he is in the campaign. Null for bosses, animals and siege attackers.</summary>
+        public Person Person;
+
+        /// <summary>The player has hurt him during this raid.</summary>
+        public bool HitByPlayer;
+
+        /// <summary>The player has helped him during this raid.</summary>
+        public bool Helped;
+
+        /// <summary>One of the player's own men.</summary>
+        public bool IsTeammate;
+
+        public bool IsOutsider
+        {
+            get { return Person != null && string.IsNullOrEmpty(FactionId) && !IsTeammate; }
+        }
+
+        /// <summary>Never attacks the player first, whatever his faction thinks.</summary>
+        public bool IsFriend
+        {
+            get { return Person != null && !HitByPlayer && (Helped || Person.Grateful); }
+        }
+
+        /// <summary>Came into this raid with a score to settle with the player.</summary>
+        public bool HasGrudge
+        {
+            get { return Person != null && Person.GrudgeFor > 0; }
+        }
+
+        /// <summary>Outsiders are on nobody's side but each other's.</summary>
+        public bool IsSameSide(RaidEncounterIdentity other)
+        {
+            return other != null && other.IsOutsider == IsOutsider
+                && string.Equals(other.FactionId, FactionId, System.StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Taken out of containers during this raid. Goes into the salvage pouch when he dies.</summary>
+        public readonly List<SerializedItem> Carried = new List<SerializedItem>();
 
         /// <summary>
         /// Native loot was removed at spawn, so anything in the inventory by now is the player's own

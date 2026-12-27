@@ -180,6 +180,65 @@ namespace DarkwoodExtraction.Domain.Campaign
             return null;
         }
 
+        /// <summary>
+        /// The doors and windows of this campaign's own floor plan. Native ones keep their name and the state they were found in.
+        /// </summary>
+        public static IReadOnlyList<FixtureBaselineSpec> GetSpecs(HideoutState hideout)
+        {
+            if (hideout == null || GetSpecs(hideout.LayoutId, hideout.LayoutVersion).Count == 0)
+                return Array.Empty<FixtureBaselineSpec>();
+            var plan = hideout.Plan ?? HideoutPlan.Default;
+            var cached = _planSpecs;
+            if (cached != null && ReferenceEquals(cached.Item1, plan))
+                return cached.Item2;
+
+            var grid = new HideoutPlanGrid(plan);
+            var perimeter = grid.PerimeterOpenings();
+            var specs = new List<FixtureBaselineSpec>();
+            var numbers = new Dictionary<string, int>();
+            foreach (var opening in grid.Openings)
+            {
+                var id = HideoutPlanGeometry.FixtureId(opening);
+                var native = FindSpec(HideoutState.DefaultLayoutId, HideoutState.DefaultLayoutVersion, id);
+                var isDoor = opening.Kind != HideoutPlanOpening.KindWindow;
+                var name = native?.DisplayName;
+                if (name == null)
+                {
+                    name = isDoor ? "Door" : "Window";
+                    numbers.TryGetValue(name, out var number);
+                    numbers[name] = ++number;
+                    name += " " + number;
+                }
+                specs.Add(new FixtureBaselineSpec
+                {
+                    FixtureId = id,
+                    Kind = isDoor ? KindDoor : KindWindow,
+                    DisplayName = name,
+                    BaseDoorHealth = isDoor ? DefaultDoorHealth : 0,
+                    BaseBarricadeHealth = isDoor ? BaseDoorBarricadeHealth : BaseWindowBarricadeHealth,
+                    InitiallyBarricaded = native != null && native.InitiallyBarricaded,
+                    InitiallyDestroyed = native != null && native.InitiallyDestroyed,
+                    IsPerimeterDefense = perimeter.Contains(opening)
+                });
+            }
+            _planSpecs = Tuple.Create(plan, (IReadOnlyList<FixtureBaselineSpec>)specs);
+            return specs;
+        }
+
+        // Plans are never changed in place, so the object stands for its content.
+        private static Tuple<HideoutPlan, IReadOnlyList<FixtureBaselineSpec>> _planSpecs;
+
+        public static FixtureBaselineSpec FindSpec(HideoutState hideout, string fixtureId)
+        {
+            var specs = GetSpecs(hideout);
+            for (var i = 0; i < specs.Count; i++)
+            {
+                if (string.Equals(specs[i].FixtureId, fixtureId, StringComparison.Ordinal))
+                    return specs[i];
+            }
+            return null;
+        }
+
         public static bool IsSupportedTrapType(string typeId)
         {
             if (string.IsNullOrEmpty(typeId))
@@ -239,7 +298,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 }
             }
 
-            var spec = FindSpec(hideout.LayoutId, hideout.LayoutVersion, fixtureId);
+            var spec = FindSpec(hideout, fixtureId) ?? FindSpec(hideout.LayoutId, hideout.LayoutVersion, fixtureId);
             return spec != null ? CreateBaseline(spec, barricadeHpMultiplier) : null;
         }
 

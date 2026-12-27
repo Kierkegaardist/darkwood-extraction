@@ -43,11 +43,11 @@ namespace DarkwoodExtraction.Domain.Tests
             return new CampaignProfile { CampaignRevision = 1, Credits = credits, MerchantState = { ActiveMerchantId = merchantId } };
         }
 
-        /// <summary>A profile with the capacities of a new campaign: 24 stash, 12 backpack and 3 hotbar slots.</summary>
+        /// <summary>A profile with the capacities of a new campaign: 44 stash, 12 backpack and 3 hotbar slots.</summary>
         public static CampaignProfile NewCampaign(int credits)
         {
             var profile = Profile(credits);
-            profile.HomeInventory.Stash = SerializedInventory.Empty(24);
+            profile.HomeInventory.Stash = SerializedInventory.Empty(44);
             profile.HomeInventory.PlayerInventory = SerializedInventory.Empty(12);
             profile.HomeInventory.Hotbar = SerializedInventory.Empty(3);
             return profile;
@@ -194,7 +194,7 @@ namespace DarkwoodExtraction.Domain.Tests
             }, expectedRevision);
         }
 
-        public CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision)
+        public CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision, Dictionary<string, int> barricades = null, List<PersonFate> people = null)
         {
             return Mutate(p =>
             {
@@ -203,6 +203,7 @@ namespace DarkwoodExtraction.Domain.Tests
                     throw new InvalidRunTransitionException($"The siege is {siege.Status}.");
                 siege.DamageRevision++;
                 Record(siege, fortifications, traps, fuelConsumed, survivalSeconds, enemiesDefeated);
+                siege.CapturedBarricades = barricades ?? siege.CapturedBarricades;
                 return p;
             }, expectedRevision);
         }
@@ -219,6 +220,7 @@ namespace DarkwoodExtraction.Domain.Tests
                 siege.CapturedSurvivors = capture.SurvivingLoadout;
                 siege.FailureReason = capture.FailureReason;
                 Record(siege, capture.Fortifications, capture.Traps, capture.FuelConsumed, capture.SurvivalSeconds, capture.EnemiesDefeated);
+                siege.CapturedBarricades = capture.Barricades ?? siege.CapturedBarricades;
                 return p;
             }, expectedRevision);
         }

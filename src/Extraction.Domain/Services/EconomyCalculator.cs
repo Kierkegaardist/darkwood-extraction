@@ -78,13 +78,19 @@ namespace DarkwoodExtraction.Domain.Services
             return ToCredits((double)entry.BaseBuyPrice * Math.Max(1, offer.BundleAmount));
         }
 
-        /// <summary>Price of one bundle after applying the Friendly standing buy discount, if eligible.</summary>
-        public static int GetBuyPriceForStanding(TraderOfferEntry offer, int factionStanding, ContentCatalog catalog)
+        /// <summary>Price of one bundle after applying the discount of a merchant who trusts the player, if eligible.</summary>
+        public static int GetBuyPriceForTrust(TraderOfferEntry offer, int merchantTrust, ContentCatalog catalog)
         {
             var basePrice = GetBuyPrice(offer, catalog);
-            if (factionStanding < FactionStandingPolicy.FriendlyThreshold)
+            if (merchantTrust < MerchantTrustPolicy.TrustedDiscountThreshold)
                 return basePrice;
-            return Math.Max(1, ToCredits(Math.Floor(basePrice * FactionStandingPolicy.FriendlyBuyDiscountMultiplier + Epsilon)));
+            return Math.Max(1, ToCredits(Math.Floor(basePrice * MerchantTrustPolicy.TrustedBuyDiscountMultiplier + Epsilon)));
+        }
+
+        /// <summary>The older name of <see cref="GetBuyPriceForTrust"/>; the value is merchant trust, not faction standing.</summary>
+        public static int GetBuyPriceForStanding(TraderOfferEntry offer, int standing, ContentCatalog catalog)
+        {
+            return GetBuyPriceForTrust(offer, standing, catalog);
         }
 
         public static int ComputeLiquidatableValue(HomeInventorySnapshot home, ContentCatalog catalog)
@@ -138,7 +144,7 @@ namespace DarkwoodExtraction.Domain.Services
         private static int OfferBuyPrice(TraderOfferEntry offer, ContentCatalog catalog, bool assumeFriendlyDiscount)
         {
             return assumeFriendlyDiscount
-                ? GetBuyPriceForStanding(offer, FactionStandingPolicy.FriendlyThreshold, catalog)
+                ? GetBuyPriceForTrust(offer, MerchantTrustPolicy.TrustedDiscountThreshold, catalog)
                 : GetBuyPrice(offer, catalog);
         }
 
@@ -171,7 +177,7 @@ namespace DarkwoodExtraction.Domain.Services
             };
             if (outputAmount <= 0 || Ingredients(recipe).Count == 0)
                 return false;
-            var model = new ValueModel(catalog, recipe);
+            var model = new ValueModel(catalog, recipe, true);
             return model.Converged && model.Profit(recipe) < -Epsilon;
         }
 
@@ -660,8 +666,7 @@ namespace DarkwoodExtraction.Domain.Services
             {
                 var used = new List<string> { raid.StandardLootTierId, raid.HighValueLootTierId, raid.LastTransmissionLootTierId };
                 used.AddRange((raid.DaytimePatrols ?? new List<DaytimePatrolGroupConfig>()).Where(p => p != null).Select(p => p.DropTierId));
-                if (raid.HvtBoss?.Enabled == true)
-                    used.Add(raid.HvtBoss.DropTierId);
+                used.AddRange(HvtRosterPolicy.All(raid).Select(b => b.DropTierId));
                 if (raid.FieldCaches?.Enabled == true)
                 {
                     used.Add(raid.FieldCaches.LootTierId);

@@ -30,6 +30,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const int PositionAttempts = 24;
         private const float SpawnMinDistance = 750f;
         private const float SpawnMaxDistance = 1150f;
+        // From the outermost walls, whatever the size of the house.
+        private const float SpawnMinMargin = 450f;
+        private const float SpawnMaxMargin = 850f;
         private const float PreferredPlayerDistance = 700f;
         private const float MinimumPlayerDistance = 450f;
 
@@ -37,6 +40,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const float WatchIntervalSeconds = 4f;
         private const float StallDistance = 15f;
         private const float FixtureReach = 200f;
+        private const float BarricadeReach = 170f;
+        private const float FarBarricadeReach = 600f;
+        private const int RousesBeforeBarricade = 2;
+        private const float BarricadeFightSeconds = 6f;
 
         private const float SecondsPerFuelUnit = 5f;
         private const float CheckpointIntervalSeconds = 25f;
@@ -55,20 +62,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const float DuskRampSeconds = 6f;
         private const float DuskStepSeconds = 0.1f;
 
-        // Standalone med_hideout_04, in world units.
-        private static readonly Rect SpawnBounds = Rect.MinMaxRect(-1220f, -950f, 1220f, 1480f);
-        private static readonly Rect HouseFootprint = Rect.MinMaxRect(-580f, -140f, 640f, 640f);
-        private static readonly Rect StandaloneYard = Rect.MinMaxRect(-1180f, -920f, 1180f, 1450f);
         private const float FallbackYardHalfExtent = 1300f;
         /// <summary>Beyond this overshoot the player was moved by something other than walking.</summary>
         private const float NudgeLimit = 100f;
 
-        private const string Breacher = "Redneck";
-        private const string Gunman = "Redneck02";
+        private const string Breacher = "Villager3_plank";
+        private const float BreacherStrength = 1.25f;
+        private const string Gunman = ArmedScavConfigurator.GunmanPrefab;
         private const string Hound = "DogMutated";
         private const string RedChomper = "ChomperRed";
         private const string BlackChomper = "ChomperBlack";
-        private static readonly string[] Raiders = { "VillagerPitchfork", "VillagerTorch", "Villager3_plank" };
+        private static readonly string[] Raiders = { "VillagerPitchfork", "VillagerTorch" };
 
         private sealed class Wave
         {
@@ -88,6 +92,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             public Character Character;
             public Vector3 LastPosition;
             public float NextWatchAt;
+            /// <summary>How often in a row it had to be sent after the player again.</summary>
+            public int Roused;
         }
 
         private readonly IDiagnosticsService _diagnostics;
@@ -112,7 +118,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private bool _standalone;
         private Rect _yard;
-        private Vector3 _spawnCenter;
         private Vector3 _lastInsidePosition;
 
         private bool _duskOwned;
@@ -206,9 +211,16 @@ namespace DarkwoodExtraction.Plugin.Hideout
             });
             _secondsPerUnit = SecondsPerFuelUnit / (drain > 0.01f ? drain : 1f);
 
+            // Darkwood's hideout scene comes with an invisible player, whom nobody can attack.
+            player.setInvisible(false);
             ChooseGround(player);
             BuildWaves();
             Guard("siege alert baseline", () => PluginServices.Fortifications?.ResetSiegeAlertBaseline());
+            Guard("barricades", () =>
+            {
+                PluginServices.Furniture?.Barricades.ResetAlerts();
+                PluginServices.Furniture?.Barricades.Rescan(null);
+            });
 
             _duskOwned = true;
             _active = true;
@@ -451,7 +463,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 var forts = PluginServices.Fortifications;
                 var fortifications = forts != null && forts.BoundFixtureCount > 0 ? forts.SnapshotCurrentState(coordinator.CurrentProfile) : null;
                 var traps = PluginServices.Traps?.SnapshotCurrentState();
-                coordinator.RequestCheckpointSiege(fortifications, traps, _fuelConsumed, ElapsedSeconds, EnemiesDefeated);
+                coordinator.RequestCheckpointSiege(fortifications, traps, _fuelConsumed, ElapsedSeconds, EnemiesDefeated,
+                    PluginServices.Furniture?.SnapshotBarricades(), PluginServices.Team?.SnapshotFates());
             });
             // The profile still has its fuel, so a refresh caused by the checkpoint would light the lamps again.
             if (_active && _blackout)
@@ -465,10 +478,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
             int tier = _threatTier;
             if (_kind == SiegeKind.ScavengerRaid)
             {
-                AddWave(3f, Units(Breacher, 1), RandomRaiders(1 + tier));
-                AddWave(25f, Units(Breacher, 1), RandomRaiders(1 + tier), Units(Gunman, tier >= 2 ? 1 : 0));
-                AddWave(50f, Units(Breacher, tier >= 3 ? 2 : 1), RandomRaiders(1 + tier), Units(Gunman, 1));
-                AddWave(72f, Units(Breacher, tier >= 2 ? 2 : 1), RandomRaiders(tier), Units(Gunman, tier >= 2 ? 2 : 1));
+                AddWave(3f, Units(Breacher, 1), RandomRaiders(tier));
+                AddWave(25f, Units(Breacher, 1), RandomRaiders(tier), Units(Gunman, tier >= 2 ? 1 : 0));
+                AddWave(50f, Units(Breacher, tier >= 3 ? 2 : 1), RandomRaiders(tier), Units(Gunman, 1));
+                AddWave(72f, Units(Breacher, tier >= 2 ? 2 : 1), RandomRaiders(tier - 1), Units(Gunman, tier >= 2 ? 2 : 1));
                 return;
             }
 
@@ -603,6 +616,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 FactionCombatAdapter.ConfigureMutant(character);
             if (prefab == Gunman)
                 ArmedScavConfigurator.TryArm(character, _diagnostics);
+            else if (prefab == Breacher)
+                ArmedScavConfigurator.ApplyStatMultipliers(character, BreacherStrength, BreacherStrength);
 
             // A territorial character walks home once it is 1300 from its spawn point.
             character.territorial = false;
@@ -630,13 +645,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private void ChooseGround(Player player)
         {
             var position = player.transform.position;
-            var projection = PluginServices.HideoutProjection;
-            _standalone = projection != null && projection.IsStandaloneLayout && Contains(StandaloneYard, position);
+            var view = PluginServices.StructureView;
+            var yard = view != null && view.IsActive ? view.Bounds(HideoutStructureView.WalkMargin) : new Rect();
+            _standalone = Contains(yard, position);
             _lastInsidePosition = position;
             if (_standalone)
             {
-                _yard = StandaloneYard;
-                _spawnCenter = new Vector3(HouseFootprint.center.x, 0f, HouseFootprint.center.y);
+                _yard = yard;
                 return;
             }
             _yard = Rect.MinMaxRect(
@@ -646,22 +661,19 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private bool TryFindSpawnPosition(Vector3 playerPosition, out Vector3 position)
         {
-            var center = _standalone ? _spawnCenter : playerPosition;
             for (int attempt = 0; attempt < PositionAttempts; attempt++)
             {
-                float radians = RaidWorldUtil.Range(_rng, 0f, Mathf.PI * 2f);
-                float distance = RaidWorldUtil.Range(_rng, SpawnMinDistance, SpawnMaxDistance);
-                position = new Vector3(
-                    center.x + Mathf.Sin(radians) * distance,
-                    Core.getYpos(PosType.character, false),
-                    center.z + Mathf.Cos(radians) * distance);
                 if (_standalone)
                 {
-                    position.x = Mathf.Clamp(position.x, SpawnBounds.xMin, SpawnBounds.xMax);
-                    position.z = Mathf.Clamp(position.z, SpawnBounds.yMin, SpawnBounds.yMax);
-                    if (Contains(HouseFootprint, position))
-                        continue;
+                    position = PointAround(PluginServices.StructureView.Bounds(RaidWorldUtil.Range(_rng, SpawnMinMargin, SpawnMaxMargin)));
                 }
+                else
+                {
+                    float radians = RaidWorldUtil.Range(_rng, 0f, Mathf.PI * 2f);
+                    float distance = RaidWorldUtil.Range(_rng, SpawnMinDistance, SpawnMaxDistance);
+                    position = playerPosition + new Vector3(Mathf.Sin(radians), 0f, Mathf.Cos(radians)) * distance;
+                }
+                position.y = Core.getYpos(PosType.character, false);
 
                 // The first half of the attempts looks for ideal ground, the second half takes what is acceptable:
                 // closed doors can make a barricaded player unreachable for the path grid.
@@ -676,6 +688,18 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
             position = Vector3.zero;
             return false;
+        }
+
+        /// <summary>Anywhere on the edge of the area, long sides more often.</summary>
+        private Vector3 PointAround(Rect area)
+        {
+            float at = RaidWorldUtil.Range(_rng, 0f, 2f * (area.width + area.height));
+            bool far = at > area.width + area.height;
+            if (far)
+                at -= area.width + area.height;
+            return at < area.width
+                ? new Vector3(area.xMin + at, 0f, far ? area.yMax : area.yMin)
+                : new Vector3(far ? area.xMax : area.xMin, 0f, area.yMin + at - area.width);
         }
 
         // ---- attackers -------------------------------------------------------------------
@@ -725,8 +749,55 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 hostile.LastPosition = position;
                 // After a failed path the game may send an attacker back to its waypoints: moving, but not attacking.
                 bool distracted = character.target == null || character.behaviour != Character.Behaviour.chasingTarget;
-                if ((stalled || distracted) && !IsBusy(character))
-                    Guard("stall watchdog", () => Rouse(character));
+                if (!stalled && !distracted || IsBusy(character))
+                {
+                    hostile.Roused = 0;
+                    continue;
+                }
+                hostile.Roused++;
+                Guard("stall watchdog", () =>
+                {
+                    if (!TryBreakBarricade(hostile, stalled))
+                        Rouse(character);
+                });
+            }
+        }
+
+        /// <summary>
+        /// For an attacker who gets no further: the barricade in its way, and after a few tries also one further off,
+        /// as it may have no path to the player at all.
+        /// </summary>
+        private static bool TryBreakBarricade(Hostile hostile, bool stalled)
+        {
+            var character = hostile.Character;
+            if (!character.canAttackDoor)
+                return false;
+            var stuck = hostile.Roused > RousesBeforeBarricade;
+            if (!stalled && !stuck)
+                return false;
+            var barricade = PluginServices.Furniture?.Barricades.FindNearest(character.transform.position, stuck ? FarBarricadeReach : BarricadeReach);
+            if (barricade == null)
+                return false;
+            // Every other time the player again, in case the barricade cannot be reached either.
+            if (stuck && hostile.Roused % 2 == 0)
+                return false;
+            character.dontMove = false;
+            if (character.AIpath != null)
+                character.AIpath.canSearch = true;
+            character.attack(barricade.gameObject);
+            return true;
+        }
+
+        /// <summary>Whoever was busy with it goes on to the player at once.</summary>
+        internal void OnBarricadeDown(Transform barricade)
+        {
+            foreach (var hostile in _hostiles)
+            {
+                var character = hostile.Character;
+                if (character == null || !character.alive || character.target != barricade)
+                    continue;
+                hostile.Roused = 0;
+                Guard("barricade down", () => Rouse(character));
             }
         }
 
@@ -735,6 +806,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (character.attacking || character.recoveringFromAttack || character.inBearTrap || character.jumping)
                 return true;
             var target = character.target;
+            if (PluginServices.Furniture != null && PluginServices.Furniture.Barricades.WasHitWithin(target, BarricadeFightSeconds))
+                return true;
             // Breaking through a door or window: between two blows it stands still.
             return target != null
                 && (target.GetComponent<Door>() != null || target.GetComponent<Window>() != null)
@@ -817,8 +890,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _alertPollTimer = 0f;
             Guard("siege alerts", () =>
             {
-                var fortifications = PluginServices.Fortifications;
-                if (fortifications == null || !fortifications.PollSiegeAlerts(out var alert, out var severity))
+                var alert = string.Empty;
+                var severity = 0;
+                PluginServices.Fortifications?.PollSiegeAlerts(out alert, out severity);
+                // Both are always read, so that neither reports old news later.
+                if (PluginServices.Furniture != null && PluginServices.Furniture.Barricades.PollAlerts(out var barricadeAlert, out var barricadeSeverity)
+                    && barricadeSeverity > severity)
+                {
+                    alert = barricadeAlert;
+                    severity = barricadeSeverity;
+                }
+                if (severity <= 0)
                     return;
                 bool isBreach = severity >= BannerBreach;
                 ShowBanner(alert, isBreach ? BannerBreach : severity >= BannerBarricadeDown ? BannerBarricadeDown : BannerUnderAttack);

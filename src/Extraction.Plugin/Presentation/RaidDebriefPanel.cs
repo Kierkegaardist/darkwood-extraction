@@ -159,8 +159,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var badges = new List<string>();
             if (ConditionText.IsSpecial(summary.ConditionDisplayName))
                 badges.Add("CONDITION: " + summary.ConditionDisplayName.ToUpperInvariant());
-            if (summary.CreditsDelta > 0)
-                badges.Add("+" + summary.CreditsDelta + " CR CONDITION BONUS");
+            // CreditsDelta already includes the bounties.
+            int conditionCredits = Math.Max(0, summary.CreditsDelta - summary.FactionBountyCredits);
+            if (conditionCredits > 0)
+                badges.Add("+" + conditionCredits + " CR CONDITION BONUS");
             if (summary.ReachedNightfall)
                 badges.Add("NIGHTFALL REACHED");
             if (summary.LootedLastTransmission)
@@ -186,9 +188,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 : refunded ? "NO LOSSES"
                 : "LOST VALUE: " + summary.LostKitValue + " CR";
             totals += "     STANDING: " + SovietUiStyle.Signed(summary.StandingDelta);
+            if (summary.FactionBountyCredits > 0)
+                totals += "     RIVAL BOUNTY: +" + summary.FactionBountyCredits + " CR";
             string factionRep = FormatFactionDeltas(summary.FactionStandingDeltas);
             if (factionRep.Length > 0)
                 totals += "\nFACTION REP: " + factionRep;
+            if (summary.PeopleUpdates != null && summary.PeopleUpdates.Count > 0)
+                totals += "\nMEN: " + string.Join("  \u2022  ", summary.PeopleUpdates.ToArray());
             if (!string.IsNullOrEmpty(summary.EntryKeyConsumedName))
                 totals += (summary.EntryKeyRefunded ? "\nENTRY KEY REFUNDED: " : "\nENTRY KEY USED: ") + summary.EntryKeyConsumedName.ToUpperInvariant();
             if (summary.InsuranceFeePaid > 0 || !string.IsNullOrEmpty(summary.InsuranceStatus))
@@ -252,6 +258,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 totals += "\nISSUED ITEMS RECLAIMED: " + summary.ReclaimedIssuedCount;
             if (!string.IsNullOrEmpty(summary.Notes))
                 totals += "\n" + summary.Notes;
+            if (summary.PeopleUpdates != null && summary.PeopleUpdates.Count > 0)
+                totals += "\nMEN: " + string.Join("  \u2022  ", summary.PeopleUpdates.ToArray());
             if (!string.IsNullOrEmpty(summary.BonusNotes))
                 totals += "\n" + summary.BonusNotes;
             _totals.text = totals;

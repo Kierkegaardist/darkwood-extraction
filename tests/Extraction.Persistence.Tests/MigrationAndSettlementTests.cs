@@ -283,7 +283,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             var profile = store.RecoverInterruptedRun(_catalog, out var report);
             Assert.Equal(expected, report.Outcome);
             Assert.Null(profile.ActiveRun);
-            Assert.Equal(54, profile.HomeInventory.Stash.Capacity);
+            Assert.Equal(status == RunLedgerStatus.Committed ? 54 : 80, profile.HomeInventory.Stash.Capacity);
             Assert.Equal(12, profile.HomeInventory.PlayerInventory.Capacity);
             Assert.Equal(6, profile.HomeInventory.Hotbar.Capacity);
             AssertStacksFit(Owned(profile));
@@ -628,7 +628,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             store.CaptureOutcome(runId, RunOutcomeKind.Extracted, survivors, 1f, false, false, "", "", store.Current.CampaignRevision);
 
             var profile = store.CommitSettlement(runId, _catalog, store.Current.CampaignRevision, out _);
-            Assert.Equal(24, profile.HomeInventory.Stash.Capacity);
+            Assert.Equal(44, profile.HomeInventory.Stash.Capacity);
             Assert.Equal(12, profile.HomeInventory.PlayerInventory.Capacity);
             var waiting = Assert.Single(profile.OverflowItems);
             Assert.Equal("toolbox", waiting.TypeId);
@@ -641,20 +641,20 @@ namespace DarkwoodExtraction.Persistence.Tests
         public void CapacityFollowsUpgradesEntitlementsAndContents()
         {
             var bare = CapacityPlanResolver.Resolve(null, _catalog);
-            Assert.Equal(new[] { 12, 3, 24, 1 }, new[] { bare.BackpackSlots, bare.HotbarSlots, bare.StashSlots, bare.WorkbenchLevel });
+            Assert.Equal(new[] { 12, 3, 44, 1 }, new[] { bare.BackpackSlots, bare.HotbarSlots, bare.StashSlots, bare.WorkbenchLevel });
             Assert.False(bare.MerchantCallInUnlocked);
 
             var profile = Open().Current.Clone();
             profile.Upgrades = new HideoutUpgradeState { PackRigLevel = 2, FieldRadioLevel = 2, MedStationLevel = 1, WorkbenchLevel = 3, SmugglerStashLevel = 1 };
             var plan = CapacityPlanResolver.Resolve(profile, _catalog);
-            Assert.Equal(new[] { 16, 5, 34, 3 }, new[] { plan.BackpackSlots, plan.HotbarSlots, plan.StashSlots, plan.WorkbenchLevel });
+            Assert.Equal(new[] { 16, 5, 56, 3 }, new[] { plan.BackpackSlots, plan.HotbarSlots, plan.StashSlots, plan.WorkbenchLevel });
             Assert.Equal(new[] { 25f, 15f, 0.3f, 120f }, new[] { plan.BonusMaxHealth, plan.BonusMaxStamina, plan.RepairDiscountFraction, plan.LastTransmissionLeadSeconds });
             Assert.True(plan.MerchantCallInUnlocked && plan.AutoHealInHideout);
 
-            profile.LegacyEntitlements = new LegacyCapacityEntitlements { MinHotbarSlots = 6, MinStashSlots = 54 };
+            profile.LegacyEntitlements = new LegacyCapacityEntitlements { MinHotbarSlots = 6, MinStashSlots = 60 };
             Put(profile.HomeInventory.PlayerInventory, 19, Item("axe"));
             plan = CapacityPlanResolver.Resolve(profile, _catalog);
-            Assert.Equal(new[] { 20, 6, 54 }, new[] { plan.BackpackSlots, plan.HotbarSlots, plan.StashSlots });
+            Assert.Equal(new[] { 20, 6, 60 }, new[] { plan.BackpackSlots, plan.HotbarSlots, plan.StashSlots });
         }
 
         // ---- helpers ----
@@ -754,7 +754,7 @@ namespace DarkwoodExtraction.Persistence.Tests
 
         private static CampaignProfile V1()
         {
-            return new CampaignProfile { SchemaVersion = 1, CampaignRevision = 7, Credits = 10 }; // default inventories: 54, 12 and 6 slots
+            return new CampaignProfile { SchemaVersion = 1, CampaignRevision = 7, Credits = 10, HomeInventory = { Stash = SerializedInventory.Empty(54) } }; // 54, 12 and 6 slots
         }
 
         private static CampaignProfile FullV1()

@@ -161,22 +161,49 @@ namespace DarkwoodExtraction.Domain.Inventory
         }
     }
 
+    public sealed class HideoutContainerSnapshot
+    {
+        public string ContainerId { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public SerializedInventory Inventory { get; set; } = SerializedInventory.Empty(0);
+
+        public HideoutContainerSnapshot Clone()
+        {
+            return new HideoutContainerSnapshot
+            {
+                ContainerId = ContainerId ?? string.Empty,
+                DisplayName = DisplayName ?? string.Empty,
+                Inventory = Inventory?.Clone() ?? SerializedInventory.Empty(0)
+            };
+        }
+    }
+
     public sealed class HomeInventorySnapshot
     {
-        public SerializedInventory Stash { get; set; } = SerializedInventory.Empty(54);
+        public SerializedInventory Stash { get; set; } = SerializedInventory.Empty(44);
         public SerializedInventory PlayerInventory { get; set; } = SerializedInventory.Empty(12);
         public SerializedInventory Hotbar { get; set; } = SerializedInventory.Empty(6);
         public int SelectedHotbarIndex { get; set; }
+        public List<HideoutContainerSnapshot> FurnitureContainers { get; set; } = new List<HideoutContainerSnapshot>();
 
         public HomeInventorySnapshot Clone()
         {
-            return new HomeInventorySnapshot
+            var copy = new HomeInventorySnapshot
             {
-                Stash = Stash?.Clone() ?? SerializedInventory.Empty(54),
+                Stash = Stash?.Clone() ?? SerializedInventory.Empty(44),
                 PlayerInventory = PlayerInventory?.Clone() ?? SerializedInventory.Empty(12),
                 Hotbar = Hotbar?.Clone() ?? SerializedInventory.Empty(6),
                 SelectedHotbarIndex = SelectedHotbarIndex
             };
+            if (FurnitureContainers != null)
+            {
+                foreach (var container in FurnitureContainers)
+                {
+                    if (container != null)
+                        copy.FurnitureContainers.Add(container.Clone());
+                }
+            }
+            return copy;
         }
 
         public LoadoutSnapshot ToLoadout()

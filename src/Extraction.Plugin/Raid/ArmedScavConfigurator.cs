@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Contracts;
+using DarkwoodExtraction.Domain.Services;
 using UnityEngine;
 
 namespace DarkwoodExtraction.Plugin.Raid
@@ -11,13 +12,29 @@ namespace DarkwoodExtraction.Plugin.Raid
     using FastProjectile = global::FastProjectile;
     using MoveMe = global::MoveMe;
 
-    /// <summary>Gives a rock-throwing Redneck02 a pistol or a shotgun, and scales boss stats. Only touches the given instance.</summary>
+    /// <summary>Gives a plain Villager (or a rock-throwing Redneck02) a pistol or a shotgun, and scales boss stats. Only touches the given instance.</summary>
     public static class ArmedScavConfigurator
     {
         public const string PistolArchetype = "pistol";
         public const string ShotgunArchetype = "shotgun";
 
         private const string BulletPrefabPath = "Prefabs/FX/BulletPistol";
+
+        /// <summary>The one villager whose animations include drawing and firing a pistol.</summary>
+        public const string GunmanPrefab = "Villager";
+
+        // A gunman fights like the Redneck02 he stands in for, so only his looks differ.
+        private const float GunmanHealth = 30f;
+        private const int GunmanFistDamage = 10;
+        private const float GunmanSightSeconds = 3.5f;
+        private const string GunSensorName = "extraction_gun";
+        private const float GunClipFps = 15f;
+        private const int GunAimHoldFrames = 4;
+        private const int GunLowerHoldFrames = 3;
+        /// <summary>From the middle of a gunman to the end of his barrel.</summary>
+        private const float GunmanBarrelLength = 60f;
+        // The event number of Character.checkFrameTrigger that fires the sensor named by the frame.
+        private const int FireSensorEvent = 997;
 
         // Redneck02 throws rocks for 15 damage at 150-400 range with a 2 second recovery.
         private const int BulletDamage = 16;
@@ -46,6 +63,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private static GameObject _bulletTemplate;
         private static GameObject _shotgunTemplate;
         private static bool _missingReported;
+        private static tk2dSpriteAnimation _gunmanSource;
+        private static tk2dSpriteAnimation _gunmanAnimations;
 
         /// <summary>False when the character has no ranged attack, or when it keeps its rocks.</summary>
         public static bool TryArm(Character character, IDiagnosticsService diagnostics)
@@ -59,6 +78,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (character == null)
                 return false;
 
+            bool shotgun = string.Equals(archetype, ShotgunArchetype, StringComparison.OrdinalIgnoreCase);
+            GameObject template = GetBulletTemplate(shotgun, diagnostics);
+            if (template == null)
+                return false;
+
+            TryMakeGunman(character);
             Character.SensorType ranged = null;
             List<Character.SensorType> sensors = CloneSensors(character);
             foreach (Character.SensorType sensor in sensors)
@@ -67,13 +92,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                     ranged = sensor;
             }
 
-            // The plain Redneck has melee sensors and animations only; it stays the group's melee fighter.
+            // The others have melee sensors and animations only; they stay the group's melee fighters.
             if (ranged == null)
-                return false;
-
-            bool shotgun = string.Equals(archetype, ShotgunArchetype, StringComparison.OrdinalIgnoreCase);
-            GameObject template = GetBulletTemplate(shotgun, diagnostics);
-            if (template == null)
                 return false;
 
             ranged.sensor = template;
@@ -108,6 +128,186 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>
+        /// Gives a teammate the weapon the player handed him, with its own damage, range and rhythm. Null leaves him
+        /// his fists.
+        /// </summary>
+        internal static void Equip(Character character, TeamWeapon weapon, bool loaded, IDiagnosticsService diagnostics)
+        {
+            if (weapon != null && weapon.IsGun && loaded
+                && TryArm(character, diagnostics, weapon.Shotgun ? ShotgunArchetype : PistolArchetype))
+            {
+                foreach (Character.SensorType sensor in character.sensorTypes)
+                {
+                    if (sensor.isRanged)
+                        sensor.damage = weapon.Damage;
+                }
+
+                foreach (Character.Attack attack in character.attacks)
+                {
+                    if (attack.minAttackDistance <= 0)
+                    {
+                        // Otherwise he would as soon punch as shoot.
+                        attack.maxAttackDistance = Math.Min(attack.maxAttackDistance, weapon.MinRange + 5);
+                        continue;
+                    }
+                    attack.minAttackDistance = weapon.MinRange;
+                    attack.maxAttackDistance = weapon.Range;
+                    attack.recoverTime = weapon.Recover;
+                    attack.attackInterval = weapon.Interval;
+                }
+
+                character.accuracy = weapon.Spread;
+                character.wantToRangedAttackDistance = weapon.Range;
+                character.farViewDistance = Math.Max(character.farViewDistance, weapon.Range + 80);
+                character.nearViewDistance = Math.Max(character.nearViewDistance, weapon.Range);
+                character.skirmisher = true;
+                character.skirmishDistance = weapon.MinRange + 80f;
+                return;
+            }
+
+            List<Character.SensorType> sensors = CloneSensors(character);
+            foreach (Character.SensorType sensor in sensors)
+            {
+                if (!sensor.isRanged)
+                    sensor.damage = weapon == null || weapon.IsGun ? GunmanFistDamage : weapon.Damage;
+            }
+
+            character.sensorTypes = sensors;
+        }
+
+        /// <summary>A blow kept him from firing: the shot he had begun does not count.</summary>
+        internal static void ReturnShot(Character character)
+        {
+            foreach (Character.Attack.Interval interval in character.attackIntervals)
+            {
+                if (interval.name == GunSensorName)
+                    interval.lastTimeAttacked = -999f;
+            }
+        }
+
+        /// <summary>Out of ammo: he goes on with his fists.</summary>
+        internal static void PutGunAway(Character character)
+        {
+            if (character == null)
+                return;
+            int reach = 0;
+            foreach (Character.Attack attack in character.attacks)
+            {
+                if (attack.minAttackDistance > 0)
+                    attack.disabled = true;
+                else
+                    reach = Math.Max(reach, attack.maxAttackDistance);
+            }
+
+            character.hasRangedAttack = false;
+            character.wantToAttackDistance = reach;
+            character.skirmisher = false;
+        }
+
+        /// <summary>
+        /// Darkwood never gave the Villager's pistol animations an attack. This adds one as his next "AttackN",
+        /// so the game's own AI turns him, draws, fires and recovers. False for every other model.
+        /// </summary>
+        private static bool TryMakeGunman(Character character)
+        {
+            tk2dSpriteAnimator animator = character.GetComponent<tk2dSpriteAnimator>();
+            tk2dSpriteAnimation source = animator != null ? animator.Library : null;
+            if (source == null || source == _gunmanAnimations || character.attacks == null || character.hasRangedAttack)
+                return false;
+            tk2dSpriteAnimationClip aim = source.GetClipByName("PistolAim");
+            tk2dSpriteAnimationClip fire = source.GetClipByName("PistolFire");
+            string clipName = "Attack" + (character.attacks.Count + 1);
+            if (aim == null || aim.Empty || fire == null || fire.Empty || source.GetClipByName(clipName) != null)
+                return false;
+
+            if (_gunmanAnimations == null || _gunmanSource != source)
+                BuildGunmanAnimations(source, aim, fire, clipName);
+            animator.Library = _gunmanAnimations;
+
+            List<Character.SensorType> sensors = CloneSensors(character);
+            foreach (Character.SensorType fists in sensors)
+                fists.damage = GunmanFistDamage;
+            sensors.Add(new Character.SensorType { name = GunSensorName, isRanged = true });
+            character.sensorTypes = sensors;
+
+            // TryArm sets the distances and times for the chosen weapon.
+            List<Character.Attack> attacks = CloneAttacks(character);
+            attacks.Add(new Character.Attack
+            {
+                name = GunSensorName,
+                intervalType = GunSensorName,
+                minAttackDistance = MinShotDistance,
+                maxAttackDistance = MaxShotDistance,
+                dontMove = true,
+                alignWithTarget = true
+            });
+            character.attacks = attacks;
+            // Prefabs bring these along, and an attack without one is never chosen.
+            character.attackIntervals.Add(new Character.Attack.Interval { name = GunSensorName, lastTimeAttacked = -999f });
+
+            character.maxHealth = GunmanHealth;
+            character.enemyInSightCounterTarget = GunmanSightSeconds;
+            return true;
+        }
+
+        /// <summary>Kept for the whole session: characters of an ended raid may still be playing it.</summary>
+        private static void BuildGunmanAnimations(
+            tk2dSpriteAnimation source, tk2dSpriteAnimationClip aim, tk2dSpriteAnimationClip fire, string clipName)
+        {
+            List<tk2dSpriteAnimationFrame> frames = new List<tk2dSpriteAnimationFrame>();
+            foreach (tk2dSpriteAnimationFrame frame in aim.frames)
+                frames.Add(CopyLook(frame));
+            for (int i = 0; i < GunAimHoldFrames; i++)
+                frames.Add(CopyLook(aim.frames[aim.frames.Length - 1]));
+
+            // Darkwood's own attacks also stop turning one frame before the hit.
+            SetEvent(frames[frames.Count - 1], "StopRotating", 0);
+            int shot = frames.Count;
+            foreach (tk2dSpriteAnimationFrame frame in fire.frames)
+                frames.Add(CopyLook(frame));
+            SetEvent(frames[shot], GunSensorName, FireSensorEvent);
+            for (int i = 0; i < GunLowerHoldFrames; i++)
+                frames.Add(CopyLook(fire.frames[fire.frames.Length - 1]));
+
+            tk2dSpriteAnimationClip clip = new tk2dSpriteAnimationClip
+            {
+                name = clipName,
+                fps = GunClipFps,
+                wrapMode = tk2dSpriteAnimationClip.WrapMode.Once,
+                frames = frames.ToArray()
+            };
+            // Added at the end, because animators also look clips up by number.
+            List<tk2dSpriteAnimationClip> clips = new List<tk2dSpriteAnimationClip>(source.clips) { clip };
+
+            GameObject holder = new GameObject("ExtractionGunmanAnimations");
+            UnityEngine.Object.DontDestroyOnLoad(holder);
+            _gunmanAnimations = holder.AddComponent<tk2dSpriteAnimation>();
+            _gunmanAnimations.clips = clips.ToArray();
+            _gunmanSource = source;
+        }
+
+        private static tk2dSpriteAnimationFrame CopyLook(tk2dSpriteAnimationFrame source)
+        {
+            tk2dSpriteAnimationFrame frame = new tk2dSpriteAnimationFrame();
+            frame.CopyFrom(source, false);
+            return frame;
+        }
+
+        private static void SetEvent(tk2dSpriteAnimationFrame frame, string info, int number)
+        {
+            frame.triggerEvent = true;
+            frame.eventInfo = info;
+            frame.eventInt = number;
+        }
+
+        /// <summary>How far in front of the shooter the muzzle flash belongs. 0 for models without a visible gun.</summary>
+        internal static float BarrelLength(Character shooter)
+        {
+            tk2dSpriteAnimator animator = shooter != null ? shooter.GetComponent<tk2dSpriteAnimator>() : null;
+            return animator != null && _gunmanAnimations != null && animator.Library == _gunmanAnimations ? GunmanBarrelLength : 0f;
+        }
+
+        /// <summary>
         /// Scales health and every attack. Call after <see cref="TryArm"/> so the bullet damage is scaled too.
         /// strengthModifier is not used: it only affects melee, and status effects reset it to 1.
         /// </summary>
@@ -136,6 +336,28 @@ namespace DarkwoodExtraction.Plugin.Raid
                 ch.sensorTypes = sensors;
                 ch.aroundMeDamage = Mathf.RoundToInt(ch.aroundMeDamage * damageMult);
             }
+        }
+
+        /// <summary>One pistol bullet from a character without a ranged attack of its own.</summary>
+        internal static bool Shoot(Character shooter, Transform target, int damage, float spreadDegrees, IDiagnosticsService diagnostics)
+        {
+            GameObject template = shooter != null && target != null ? GetBulletTemplate(false, diagnostics) : null;
+            if (template == null)
+                return false;
+            Vector3 aim = target.position - shooter.transform.position;
+            aim.y = 0f;
+            if (aim == Vector3.zero)
+                return false;
+            float yaw = Quaternion.LookRotation(aim).eulerAngles.y + UnityEngine.Random.Range(-spreadDegrees, spreadDegrees);
+            GameObject clone = UnityEngine.Object.Instantiate(template, shooter.transform.position + new Vector3(0f, 2f, 0f), Quaternion.Euler(90f, yaw, 0f));
+            // The bullet reads both in its Start, a moment from now.
+            Bullet bullet = clone.GetComponent<Bullet>();
+            bullet.objectThatSpawnedMe = shooter.transform;
+            bullet.damage = damage;
+            Collider mine = shooter.GetComponent<Collider>();
+            if (mine != null)
+                Physics.IgnoreCollision(clone.GetComponent<Collider>(), mine);
+            return true;
         }
 
         public static void Cleanup()
@@ -187,7 +409,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (prefab == null || prefab.GetComponent<Bullet>() == null || prefab.GetComponent<Collider>() == null)
             {
                 if (!_missingReported)
-                    diagnostics?.LogWarning("Encounters: " + BulletPrefabPath + " is missing or incomplete; armed scavs keep throwing rocks.");
+                    diagnostics?.LogWarning("Encounters: " + BulletPrefabPath + " is missing or incomplete; armed scavs stay without guns.");
                 _missingReported = true;
                 return null;
             }
@@ -221,6 +443,20 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             return template;
+        }
+
+        /// <summary>Multiplies what he does with his hands, or how far his shots stray.</summary>
+        internal static void ScaleSkill(Character character, float meleeDamage, float spread)
+        {
+            List<Character.SensorType> sensors = CloneSensors(character);
+            foreach (Character.SensorType sensor in sensors)
+            {
+                if (!sensor.isRanged)
+                    sensor.damage = Mathf.RoundToInt(sensor.damage * meleeDamage);
+            }
+
+            character.sensorTypes = sensors;
+            character.accuracy *= spread;
         }
 
         private static List<Character.SensorType> CloneSensors(Character character)
@@ -289,6 +525,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private Faction _shooterFaction;
         private float _travelled;
         private bool _spent;
+        /// <summary>Set when one of the player's own men fired it.</summary>
+        private TeamMate _mate;
 
         private float MaxTravel
         {
@@ -322,6 +560,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             else
                 RaidWorldUtil.PlayFirstValid(transform.position, 1f, "gun_shot_small_caliber_01", "gun_shot_small_caliber_02_outside");
             ShowMuzzleFlash();
+            EncounterDirector.ReportGunfire(transform.position);
+            _mate = TeamMate.Of(shooter);
+            _mate?.OnShot();
 
             if (PelletCount > 1 && _bullet != null)
                 FirePellets(shooter);
@@ -354,6 +595,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 pellet._shooterChar = _shooterChar;
                 pellet._hasShooterFaction = _hasShooterFaction;
                 pellet._shooterFaction = _shooterFaction;
+                pellet._mate = _mate;
 
                 Bullet bullet = clone.GetComponent<Bullet>();
                 bullet.objectThatSpawnedMe = _bullet.objectThatSpawnedMe;
@@ -377,7 +619,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             try
             {
-                GameObject flash = global::Core.AddPrefab(MuzzleFlashPrefab, transform.position, transform.rotation, null, true);
+                Vector3 muzzle = transform.position + transform.up * ArmedScavConfigurator.BarrelLength(_shooterChar);
+                GameObject flash = global::Core.AddPrefab(MuzzleFlashPrefab, muzzle, transform.rotation, null, true);
                 if (flash != null)
                     Destroy(flash, MuzzleFlashSeconds);
             }
@@ -443,6 +686,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return false;
             // Neutral or friendly faction allies never deal friendly-fire bullet damage to the player.
             if (victim.faction == Faction.player && _shooterChar != null && !_shooterChar.attacksFaction(Faction.player))
+                return false;
+            // The player's men do not start fights by accident.
+            Character bystander = _mate != null ? victim as Character : null;
+            if (bystander != null && _shooterChar != null && !_shooterChar.attacksFaction(bystander.faction) && _shooterChar.target != bystander.transform)
                 return false;
             return true;
         }

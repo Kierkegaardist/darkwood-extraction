@@ -435,7 +435,7 @@ namespace DarkwoodExtraction.Domain.Tests
 
             Preset(("knife", 1, 0, true), ("shovel", 1, 1, true)); // the shovel makes room for the axe
             Assert.True(Service.EquipLoadoutPreset(Home, 0, false).Success);
-            Assert.Equal(24, Home.Stash.Capacity);
+            Assert.Equal(44, Home.Stash.Capacity);
         }
 
         [Fact]

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DarkwoodExtraction.Domain.Inventory;
 
 namespace DarkwoodExtraction.Domain.Campaign
@@ -123,6 +124,43 @@ namespace DarkwoodExtraction.Domain.Campaign
         }
     }
 
+    public sealed class HideoutFurniturePlacementRecord
+    {
+        public string FurnitureId { get; set; } = string.Empty;
+        public float WorldX { get; set; }
+        public float WorldZ { get; set; }
+        public float RotationY { get; set; }
+
+        public HideoutFurniturePlacementRecord Clone()
+        {
+            return new HideoutFurniturePlacementRecord
+            {
+                FurnitureId = FurnitureId ?? string.Empty,
+                WorldX = WorldX,
+                WorldZ = WorldZ,
+                RotationY = RotationY
+            };
+        }
+    }
+
+    /// <summary>Furniture the player has built. The position is the center of its art; dragging it is recorded in MovedFurniture.</summary>
+    public sealed class HideoutBuiltFurnitureRecord
+    {
+        public string FurnitureId { get; set; } = string.Empty;
+        public string TypeId { get; set; } = string.Empty;
+        public int Number { get; set; } = 1;
+        public float WorldX { get; set; }
+        public float WorldZ { get; set; }
+        public float RotationY { get; set; }
+        /// <summary>Barricades only. Zero is a wreck, which can still be repaired.</summary>
+        public int Health { get; set; }
+
+        public HideoutBuiltFurnitureRecord Clone()
+        {
+            return (HideoutBuiltFurnitureRecord)MemberwiseClone();
+        }
+    }
+
     public sealed class HideoutState
     {
         public const string DefaultLayoutId = "med_hideout_04";
@@ -142,6 +180,17 @@ namespace DarkwoodExtraction.Domain.Campaign
         public PendingSiegeRecord PendingSiege { get; set; }
         public List<HideoutFortificationRecord> Fortifications { get; set; } = new List<HideoutFortificationRecord>();
         public List<HideoutTrapRecord> PlacedTraps { get; set; } = new List<HideoutTrapRecord>();
+        public List<HideoutFurniturePlacementRecord> MovedFurniture { get; set; } = new List<HideoutFurniturePlacementRecord>();
+        /// <summary>Missing in campaigns from before build mode, which simply have none.</summary>
+        public List<HideoutBuiltFurnitureRecord> BuiltFurniture { get; set; } = new List<HideoutBuiltFurnitureRecord>();
+        /// <summary>Keys of the starter furniture this campaign has already been given.</summary>
+        public List<string> StartersGiven { get; set; } = new List<string>();
+        /// <summary>Furniture ids of the lamps the player has switched off. All others burn whenever there is power.</summary>
+        public List<string> LampsOff { get; set; } = new List<string>();
+        /// <summary>Null for the house as it was found. A plan is replaced, never changed.</summary>
+        public HideoutPlan Plan { get; set; }
+        /// <summary>By sector. Null until the first extraction that counts them; read it through HideoutTrophyPolicy.</summary>
+        public Dictionary<string, int> BossKills { get; set; }
 
         public HideoutState Clone()
         {
@@ -158,7 +207,12 @@ namespace DarkwoodExtraction.Domain.Campaign
                 Heat = Heat,
                 PendingSiege = PendingSiege?.Clone(),
                 Fortifications = new List<HideoutFortificationRecord>(),
-                PlacedTraps = new List<HideoutTrapRecord>()
+                PlacedTraps = new List<HideoutTrapRecord>(),
+                MovedFurniture = new List<HideoutFurniturePlacementRecord>(),
+                StartersGiven = new List<string>(StartersGiven ?? new List<string>()),
+                LampsOff = new List<string>(LampsOff ?? new List<string>()),
+                Plan = Plan?.Clone(),
+                BossKills = BossKills == null ? null : new Dictionary<string, int>(BossKills, BossKills.Comparer)
             };
             if (PerkRanks != null)
             {
@@ -182,6 +236,22 @@ namespace DarkwoodExtraction.Domain.Campaign
                 {
                     if (t != null)
                         copy.PlacedTraps.Add(t.Clone());
+                }
+            }
+            if (MovedFurniture != null)
+            {
+                foreach (var f in MovedFurniture)
+                {
+                    if (f != null)
+                        copy.MovedFurniture.Add(f.Clone());
+                }
+            }
+            if (BuiltFurniture != null)
+            {
+                foreach (var f in BuiltFurniture)
+                {
+                    if (f != null)
+                        copy.BuiltFurniture.Add(f.Clone());
                 }
             }
             return copy;
@@ -210,6 +280,10 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<HideoutFortificationRecord> CapturedFortifications { get; set; }
         /// <summary>Null means not captured yet; empty means none left.</summary>
         public List<HideoutTrapRecord> CapturedTraps { get; set; }
+        /// <summary>Health of the built barricades by furniture id. Null means not captured yet.</summary>
+        public Dictionary<string, int> CapturedBarricades { get; set; }
+        /// <summary>What has happened to the player's men. Null means not captured yet.</summary>
+        public List<PersonFate> CapturedPeople { get; set; }
         public List<SerializedItem> RewardManifest { get; set; } = new List<SerializedItem>();
         public bool CheckpointMirrorPending { get; set; }
         public string FailureReason { get; set; } = string.Empty;
@@ -238,6 +312,8 @@ namespace DarkwoodExtraction.Domain.Campaign
                 CapturedSurvivors = CapturedSurvivors?.Clone(),
                 CapturedFortifications = CloneList(CapturedFortifications, f => f.Clone()),
                 CapturedTraps = CloneList(CapturedTraps, t => t.Clone()),
+                CapturedBarricades = CapturedBarricades == null ? null : new Dictionary<string, int>(CapturedBarricades),
+                CapturedPeople = CloneList(CapturedPeople, p => p.Clone()),
                 RewardManifest = new List<SerializedItem>(),
                 CheckpointMirrorPending = CheckpointMirrorPending,
                 FailureReason = FailureReason ?? string.Empty,
@@ -321,6 +397,10 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<HideoutFortificationRecord> Fortifications { get; set; }
         /// <summary>Null means not captured; empty means none left.</summary>
         public List<HideoutTrapRecord> Traps { get; set; }
+        /// <summary>Health of the built barricades by furniture id. Null means not captured.</summary>
+        public Dictionary<string, int> Barricades { get; set; }
+        /// <summary>Null means not captured.</summary>
+        public List<PersonFate> People { get; set; }
         public int FuelConsumed { get; set; }
         public float SurvivalSeconds { get; set; }
         public int EnemiesDefeated { get; set; }
@@ -348,6 +428,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<string> ContractUpdates { get; set; } = new List<string>();
         public List<string> QuestUpdates { get; set; } = new List<string>();
         public string BonusNotes { get; set; } = string.Empty;
+        /// <summary>One line for each of the player's men who was killed or wounded.</summary>
+        public List<string> PeopleUpdates { get; set; } = new List<string>();
         public string AttackerFactionId { get; set; } = string.Empty;
         public string Notes { get; set; } = string.Empty;
     }
@@ -473,6 +555,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int MutantKills { get; set; }
         public bool HvtDefeated { get; set; }
         public string HvtName { get; set; } = string.Empty;
+        /// <summary>The ids of all bosses the player killed, also of those that are no HVT.</summary>
+        public List<string> BossesDefeated { get; set; } = new List<string>();
         public bool LastTransmissionIntercepted { get; set; }
         public bool NightfallReached { get; set; }
         public int VaultsUnlocked { get; set; }
@@ -481,6 +565,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int TransmissionsLooted { get; set; }
         public Dictionary<string, int> KillsByCategory { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, int> FactionKills { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        public List<PersonFate> People { get; set; } = new List<PersonFate>();
 
         public CapturedRaidFacts Clone()
         {
@@ -493,6 +578,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 MutantKills = MutantKills,
                 HvtDefeated = HvtDefeated,
                 HvtName = HvtName ?? string.Empty,
+                BossesDefeated = new List<string>((BossesDefeated ?? new List<string>()).Where(id => !string.IsNullOrEmpty(id))),
                 LastTransmissionIntercepted = LastTransmissionIntercepted,
                 NightfallReached = NightfallReached,
                 VaultsUnlocked = VaultsUnlocked,
@@ -500,7 +586,8 @@ namespace DarkwoodExtraction.Domain.Campaign
                 FieldCachesLooted = FieldCachesLooted,
                 TransmissionsLooted = TransmissionsLooted,
                 KillsByCategory = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
-                FactionKills = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                FactionKills = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
+                People = new List<PersonFate>((People ?? new List<PersonFate>()).Where(fate => fate != null).Select(fate => fate.Clone()))
             };
             if (VaultIdsUnlocked != null)
             {
@@ -649,7 +736,7 @@ namespace DarkwoodExtraction.Domain.Campaign
     {
         public int BackpackSlots { get; set; } = 12;
         public int HotbarSlots { get; set; } = 3;
-        public int StashSlots { get; set; } = 24;
+        public int StashSlots { get; set; } = 44;
         public int SecurePouchSlots { get; set; } = 1;
         public float BonusMaxHealth { get; set; }
         public float BonusMaxStamina { get; set; }
@@ -759,6 +846,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public string InsuranceStatus { get; set; } = string.Empty;
         public string ConditionId { get; set; } = string.Empty;
         public int CreditsDelta { get; set; }
+        /// <summary>The part of <see cref="CreditsDelta"/> paid by rivals of the factions whose members were killed.</summary>
+        public int FactionBountyCredits { get; set; }
         public Dictionary<string, int> FactionStandingDeltas { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         public DateTime CompletedUtc { get; set; } = DateTime.UtcNow;
 
@@ -798,6 +887,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 InsuranceStatus = InsuranceStatus ?? string.Empty,
                 ConditionId = ConditionId ?? string.Empty,
                 CreditsDelta = CreditsDelta,
+                FactionBountyCredits = FactionBountyCredits,
                 FactionStandingDeltas = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
                 CompletedUtc = CompletedUtc
             };
@@ -879,7 +969,11 @@ namespace DarkwoodExtraction.Domain.Campaign
         public string ConditionId { get; set; } = string.Empty;
         public string ConditionDisplayName { get; set; } = string.Empty;
         public int CreditsDelta { get; set; }
+        /// <summary>The part of <see cref="CreditsDelta"/> paid by rivals of the factions whose members were killed.</summary>
+        public int FactionBountyCredits { get; set; }
         public Dictionary<string, int> FactionStandingDeltas { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>One line for each faction that lost or gained men.</summary>
+        public List<string> PeopleUpdates { get; set; } = new List<string>();
         public List<SummaryItemLine> SecuredItems { get; set; } = new List<SummaryItemLine>();
         public string NextMerchantName { get; set; } = string.Empty;
         public List<string> ContractUpdates { get; set; } = new List<string>();
@@ -905,10 +999,12 @@ namespace DarkwoodExtraction.Domain.Campaign
         public const int CurrentSchemaVersion = 4;
         public const int TargetMilestone3SchemaVersion = 3;
         public const int TargetMilestone4SchemaVersion = 4;
-        public const int CurrentReaderMilestone = 430;
+        public const int CurrentReaderMilestone = 450;
         public const int TargetMilestone4BReaderMilestone = 410;
         public const int TargetMilestone5ReaderMilestone = 420;
         public const int TargetMilestone6ReaderMilestone = 430;
+        public const int TargetMilestone7ReaderMilestone = 440;
+        public const int TargetMilestone8ReaderMilestone = 450;
         public const int LoadoutPresetSlots = 3;
 
         public int SchemaVersion { get; set; } = CurrentSchemaVersion;
@@ -916,7 +1012,9 @@ namespace DarkwoodExtraction.Domain.Campaign
         public long CampaignRevision { get; set; }
         public int Credits { get; set; }
         public int Standing { get; set; }
+        /// <summary>Relations in the field. Never affects shops; see <see cref="MerchantTrust"/>.</summary>
         public Dictionary<string, int> FactionStanding { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, int> MerchantTrust { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         public HomeInventorySnapshot HomeInventory { get; set; } = new HomeInventorySnapshot();
         public SerializedInventory SecurePouch { get; set; } = SerializedInventory.Empty(1);
         public List<string> UnlockedFlags { get; set; } = new List<string>();
@@ -935,6 +1033,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<LoadoutPreset> LoadoutPresets { get; set; } = new List<LoadoutPreset> { null, null, null };
         public List<MerchantQuestProgress> Questlines { get; set; } = new List<MerchantQuestProgress>();
         public List<InsuranceDelivery> InsuranceDeliveries { get; set; } = new List<InsuranceDelivery>();
+        /// <summary>Null until the first deployment that knows about people; see PeopleRoster.</summary>
+        public PeopleState Population { get; set; }
         public long ConditionEpoch { get; set; }
         public int TotalExtractions { get; set; }
         public int TotalDeaths { get; set; }
@@ -952,6 +1052,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 Credits = Credits,
                 Standing = Standing,
                 FactionStanding = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
+                MerchantTrust = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
                 HomeInventory = HomeInventory?.Clone() ?? new HomeInventorySnapshot(),
                 SecurePouch = SecurePouch?.Clone() ?? SerializedInventory.Empty(1),
                 UnlockedFlags = new List<string>(),
@@ -969,6 +1070,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 LoadoutPresets = LoadoutPresets?.ConvertAll(p => p?.Clone()) ?? NormalizeLoadoutPresets(null),
                 Questlines = new List<MerchantQuestProgress>(),
                 InsuranceDeliveries = new List<InsuranceDelivery>(),
+                Population = Population?.Clone(),
                 ConditionEpoch = ConditionEpoch,
                 TotalExtractions = TotalExtractions,
                 TotalDeaths = TotalDeaths,
@@ -992,6 +1094,15 @@ namespace DarkwoodExtraction.Domain.Campaign
                 {
                     if (!string.IsNullOrEmpty(kv.Key))
                         copy.FactionStanding[kv.Key] = kv.Value;
+                }
+            }
+
+            if (MerchantTrust != null)
+            {
+                foreach (var kv in MerchantTrust)
+                {
+                    if (!string.IsNullOrEmpty(kv.Key))
+                        copy.MerchantTrust[kv.Key] = kv.Value;
                 }
             }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Plugin.Darkwood.Inventory;
 using DarkwoodExtraction.Plugin.Presentation;
 using DarkwoodExtraction.Plugin.Runtime;
 using HarmonyLib;
@@ -105,6 +106,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 case InteractionKind.HideoutFieldRadio:
                 case InteractionKind.HideoutMedStation:
                 case InteractionKind.HideoutSecureBox:
+                case InteractionKind.HideoutStash:
+                case InteractionKind.Trophy:
+                case InteractionKind.Barricade:
+                case InteractionKind.Bed:
+                case InteractionKind.Teammate:
                     return true;
                 default:
                     return false;
@@ -118,14 +124,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
     }
 
     /// <summary>
-    /// The hideout world is never saved, only the bound stash and what the player carries. Anything
+    /// The hideout world is never saved, only the bound stash and furniture and what the player carries. Anything
     /// that could store, drop or hand out items elsewhere is therefore closed.
     /// </summary>
     internal static class HideoutRules
     {
         internal const string Sealed = "Sealed while the hideout is under attack.";
-        internal const string UseStations = "USE STASH TRUNK OR WORKBENCH";
-        internal const string FloorNotSaved = "STORE GEAR IN STASH TRUNK — FLOOR ITEMS ARE NOT SAVED";
+        internal const string UseStations = "USE STASH OR WORKBENCH";
+        internal const string FloorNotSaved = "STORE GEAR IN STASH — FLOOR ITEMS ARE NOT SAVED";
 
         private const float MessageInterval = 1.5f;
         private static float _nextMessageAt;
@@ -194,8 +200,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var inventory = item.GetComponent<Inventory>();
             var sealedOff = IsSiegeLocked();
 
-            if (IsBoundStash(inventory))
+            if (IsBoundStash(inventory) || IsBoundFurnitureStorage(inventory))
                 return !sealedOff;
+            // Native activate drags or switches these and opens nothing.
+            if (inventory == null && IsDraggableFurniture(item))
+                return true;
             if (HideoutTraps.IsTracked(item))
                 return !sealedOff;
 
@@ -229,6 +238,29 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var hub = PluginServices.Hideout as HideoutController;
             return inventory != null && hub != null && hub.HubWorkbench != null
                 && inventory == hub.HubWorkbench.normalInventory;
+        }
+
+        internal static bool IsBoundFurnitureStorage(Inventory inventory)
+        {
+            var bridge = PluginServices.InventoryBridge as DarkwoodInventoryBridge;
+            return bridge != null && bridge.IsLiveFurniture(inventory);
+        }
+
+        /// <summary>Also during a siege, when it can block a door but is not saved.</summary>
+        internal static bool IsDraggableFurniture(Item item)
+        {
+            return PluginServices.Furniture != null && PluginServices.Furniture.IsDraggable(item);
+        }
+    }
+
+    /// <summary>The hideout is always known, so it shows no discovery popup. Raid locations keep theirs.</summary>
+    [HarmonyPatch(typeof(Location), "discoverMe", new[] { typeof(bool), typeof(bool), typeof(bool) })]
+    internal static class HideoutDiscoveryPopupPatch
+    {
+        private static void Prefix(ref bool showPopup)
+        {
+            if (PluginServices.IsInExtractionHideout)
+                showPopup = false;
         }
     }
 
@@ -306,10 +338,18 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 HideoutTraps.Disarm(Player.Instance, __instance);
                 return false;
             }
-            if (HideoutRules.IsBoundStash(__instance.GetComponent<Inventory>()) && !HideoutRules.IsSiegeLocked())
+            var inventory = __instance.GetComponent<Inventory>();
+            if ((HideoutRules.IsBoundStash(inventory) || HideoutRules.IsBoundFurnitureStorage(inventory)) && !HideoutRules.IsSiegeLocked())
                 return true;
             HideoutRules.SayRefused(HideoutRules.UseStations);
             return false;
+        }
+
+        private static void Postfix(Item __instance)
+        {
+            // Own storage is never shown as already searched.
+            if (HideoutRules.Active && HideoutRules.IsBoundFurnitureStorage(__instance.GetComponent<Inventory>()))
+                __instance.searched = false;
         }
     }
 
@@ -410,7 +450,31 @@ namespace DarkwoodExtraction.Plugin.Hideout
         // dragMe toggles, so a drag already in progress must still be allowed to end.
         private static bool Prefix(Item __instance)
         {
-            return !PluginServices.IsInExtractionHideout || __instance.beingDragged;
+            if (!PluginServices.IsInExtractionHideout || __instance.beingDragged)
+                return true;
+            if (!HideoutRules.IsDraggableFurniture(__instance))
+                return false;
+            PluginServices.Furniture.BeforeDrag(__instance);
+            return true;
+        }
+
+        private static void Postfix(Item __instance)
+        {
+            if (PluginServices.IsInExtractionHideout)
+                PluginServices.Furniture?.AfterDragAttempt(__instance);
+        }
+    }
+
+    [HarmonyPatch(typeof(Item), "stopDragging", new[] { typeof(bool) })]
+    internal static class ItemStopDraggingPatch
+    {
+        private static void Postfix(Item __instance)
+        {
+            // The native method does nothing while the player is still taking hold or letting go.
+            if (!PluginServices.IsInExtractionHideout || __instance.beingDragged)
+                return;
+            try { PluginServices.Furniture?.OnDragStopped(__instance); }
+            catch (Exception ex) { InteractionSupport.Report("stopDragging", ex); }
         }
     }
 

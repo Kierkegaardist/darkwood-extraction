@@ -18,7 +18,7 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var catalog = Content.Load();
             Assert.NotNull(catalog.FindItem("plank_nails"));
-            Assert.Equal(24, catalog.Balance.StashCapacity);
+            Assert.Equal(44, catalog.Balance.StashCapacity);
             Assert.NotEmpty(catalog.Loot.Tiers);
         }
 

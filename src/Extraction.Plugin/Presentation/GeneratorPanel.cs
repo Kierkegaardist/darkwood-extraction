@@ -259,7 +259,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (cans.Count == 0 || profile == null)
             {
                 var empty = SovietUiStyle.CreateRow(_cans, RowHeight, Color.clear);
-                AddText(empty, "\u2014 NO GASOLINE IN STASH, BACKPACK OR HOTBAR \u2014", 13, SovietUiStyle.Ash, 12f, 12f, 760f, 28f);
+                AddText(empty, "\u2014 NO GASOLINE IN STORAGE, BACKPACK OR HOTBAR \u2014", 13, SovietUiStyle.Ash, 12f, 12f, 760f, 28f);
                 return;
             }
 
@@ -302,7 +302,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var row = SovietUiStyle.CreateRow(_cans, RowHeight, SovietUiStyle.RowTint);
             SovietUiStyle.CreateItemSlot(row, can.TypeId, 8f, 6f, 40f);
             string title = ItemText.Name(can.TypeId).ToUpperInvariant() + (can.Amount > 1 ? " x" + can.Amount : string.Empty)
-                + (item != null ? ItemText.Condition(item) : string.Empty) + "  \u2014  " + (can.ContainerKind ?? string.Empty).ToUpperInvariant();
+                + (item != null ? ItemText.Condition(item) : string.Empty) + "  \u2014  " + (PluginServices.InventoryBridge?.GetContainerDisplayLabel(can.ContainerKind) ?? string.Empty);
             AddText(row, title, 13, allowed ? SovietUiStyle.Bone : SovietUiStyle.Ash, 56f, 5f, 594f, 22f);
             AddText(row, detail, 12, allowed ? SovietUiStyle.MossBright : full ? SovietUiStyle.Ember : SovietUiStyle.BloodBright, 56f, 27f, 594f, 20f);
             var pour = SovietUiStyle.CreateButton("Pour", row, "POUR", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => Pour(can));

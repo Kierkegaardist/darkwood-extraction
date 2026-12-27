@@ -183,7 +183,7 @@ namespace DarkwoodExtraction.Domain.Tests
                 Assert.False(Service(profile, out _).CanUpgrade(profile, definition.UpgradeId, out _));
             }
             var home = profile.HomeInventory;
-            Assert.Equal((54, 18, 6), (home.Stash.Capacity, home.PlayerInventory.Capacity, home.Hotbar.Capacity));
+            Assert.Equal((80, 18, 6), (home.Stash.Capacity, home.PlayerInventory.Capacity, home.Hotbar.Capacity));
             var spent = _catalog.Upgrades.Upgrades.SelectMany(u => u.Levels).Sum(l => l.Credits);
             Assert.Equal(100000 - spent, profile.Credits);
         }
@@ -226,7 +226,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(5, Assert.Single(InventoryOperations.EnumerateItems(home.Stash)).Amount);
             Assert.Empty(home.PlayerInventory.Slots);
             Assert.Equal(1, Assert.Single(InventoryOperations.EnumerateItems(home.Hotbar)).Amount);
-            Assert.Equal((24, 14, 4), (home.Stash.Capacity, home.PlayerInventory.Capacity, home.Hotbar.Capacity));
+            Assert.Equal((44, 14, 4), (home.Stash.Capacity, home.PlayerInventory.Capacity, home.Hotbar.Capacity));
         }
 
         [Fact]
@@ -268,11 +268,12 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void LargerExistingCapacitiesAreNeverCut()
         {
-            var profile = Make.Profile(320); // 54 stash slots
+            var profile = Make.Profile(320);
+            profile.HomeInventory.Stash = SerializedInventory.Empty(90);
             Give(profile.HomeInventory.Stash, "wood", 3);
             Give(profile.HomeInventory.Stash, "nail", 8);
             Assert.True(Service(profile, out var store).PurchaseUpgrade("smuggler_stash").Success);
-            Assert.Equal(54, store.Current.HomeInventory.Stash.Capacity);
+            Assert.Equal(90, store.Current.HomeInventory.Stash.Capacity);
         }
 
         [Fact]

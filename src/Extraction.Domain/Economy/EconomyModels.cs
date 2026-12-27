@@ -7,9 +7,9 @@ namespace DarkwoodExtraction.Domain.Economy
     /// <summary>For cloning configuration: a missing list stays missing, and every other one becomes independent.</summary>
     internal static class CloneList
     {
-        public static List<string> Values(List<string> source)
+        public static List<T> Values<T>(List<T> source)
         {
-            return source == null ? null : new List<string>(source);
+            return source == null ? null : new List<T>(source);
         }
 
         public static List<T> Deep<T>(List<T> source, Func<T, T> clone) where T : class
@@ -321,7 +321,7 @@ namespace DarkwoodExtraction.Domain.Economy
         public int Version { get; set; } = 2;
         public int StarterCredits { get; set; } = 400;
         public int MinimumViableKitCost { get; set; } = 150;
-        public int StashCapacity { get; set; } = 24;
+        public int StashCapacity { get; set; } = 44;
         public int PlayerInventoryCapacity { get; set; } = 12;
         public int HotbarCapacity { get; set; } = 3;
         public int SecurePouchCapacity { get; set; } = 1;

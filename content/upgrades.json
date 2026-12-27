@@ -164,34 +164,34 @@
         {
           "level": 1,
           "credits": 320,
-          "description": "34 stash slots.",
+          "description": "56 stash slots.",
           "materials": [
             { "typeId": "wood", "amount": 3 },
             { "typeId": "nail", "amount": 8 }
           ],
-          "stashSlots": 34
+          "stashSlots": 56
         },
         {
           "level": 2,
           "credits": 700,
-          "description": "44 stash slots.",
+          "description": "68 stash slots.",
           "materials": [
             { "typeId": "woodLog", "amount": 2 },
             { "typeId": "wire", "amount": 3 },
             { "typeId": "nail", "amount": 12 }
           ],
-          "stashSlots": 44
+          "stashSlots": 68
         },
         {
           "level": 3,
           "credits": 1250,
-          "description": "54 stash slots.",
+          "description": "80 stash slots.",
           "materials": [
             { "typeId": "pipe_metal", "amount": 2 },
             { "typeId": "toolbox", "amount": 1 },
             { "typeId": "tape", "amount": 2 }
           ],
-          "stashSlots": 54
+          "stashSlots": 80
         }
       ]
     },

@@ -51,7 +51,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Text _conditions;
         private readonly Text _entry;
         private readonly Text _exits;
-        private readonly Text _description;
         private readonly Text _vault;
         private readonly Text _case;
         private readonly Text[] _contracts = new Text[ContractLines];
@@ -100,8 +99,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.FitText(_sector, 13);
             SovietUiStyle.TopLeft(_sector.rectTransform, 224f, 162f, 312f, 52f);
             _conditions = SovietUiStyle.CreateText("Conditions", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Normal);
-            SovietUiStyle.FitText(_conditions, 10);
-            _conditions.lineSpacing = 1.28f;
+            SovietUiStyle.FitText(_conditions, 9);
+            _conditions.lineSpacing = 1.18f;
             SovietUiStyle.TopLeft(_conditions.rectTransform, 224f, 218f, 312f, ConditionsHeight);
             _entry = SovietUiStyle.CreateText("EntryKey", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
             SovietUiStyle.FitText(_entry, 9);
@@ -110,12 +109,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _exits = SovietUiStyle.CreateText("Exits", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
             SovietUiStyle.FitText(_exits, 10);
             SovietUiStyle.TopLeft(_exits.rectTransform, 24f, 360f, 512f, 58f);
-            _description = SovietUiStyle.CreateText("Description", card, string.Empty, 13, SovietUiStyle.Ash, TextAnchor.UpperLeft, FontStyle.Normal);
-            SovietUiStyle.FitText(_description, 10);
-            SovietUiStyle.TopLeft(_description.rectTransform, 24f, 424f, 512f, 60f);
             _vault = SovietUiStyle.CreateText("Vault", card, string.Empty, 12, SovietUiStyle.Ember, TextAnchor.UpperLeft, FontStyle.Bold);
             SovietUiStyle.FitText(_vault, 10);
-            SovietUiStyle.TopLeft(_vault.rectTransform, 24f, 490f, 512f, 50f);
+            SovietUiStyle.TopLeft(_vault.rectTransform, 24f, 424f, 512f, 50f);
 
             var contractHeading = SovietUiStyle.CreateHeading("ContractHeading", card, "ACTIVE CONTRACTS", 13, SovietUiStyle.Ember, TextAnchor.UpperLeft);
             SovietUiStyle.TopLeft(contractHeading.rectTransform, 24f, 548f, 512f, 24f);
@@ -252,7 +248,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _conditions.text = OverviewText(profile, raid, condition);
             FillEntryKey(profile, raid);
             _exits.text = ExitText(raid, profile);
-            _description.text = raid.Description;
             _vault.text = VaultText(raid);
             _case.text = "SECURE CASE: " + SecurePouchPanel.UsedSlots(profile?.SecurePouch) + "/" + SecurePouchPanel.PlannedCapacity(profile) + " SLOTS";
             FillSectors(profile);
@@ -362,7 +357,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _entry.text = "ENTRY: " + wanted + " (HAVE " + owned + ")";
                 _entry.color = SovietUiStyle.Bone;
             }
-            else if (ItemText.CountOwned(raid.EntryKeyTypeId, profile?.SecurePouch) > 0)
+            else if (ItemText.CountOwned(raid.EntryKeyTypeId, new[] { profile?.SecurePouch }) > 0)
             {
                 _entry.text = "ENTRY KEY IS IN SECURE CASE";
                 _entry.color = SovietUiStyle.Ember;
@@ -374,11 +369,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
         }
 
-        /// <summary>Keys the deployment can use up: carried or in the stash, never issued ones or those in the secure case.</summary>
+        /// <summary>Keys the deployment can use up: carried or stored, never issued ones or those in the secure case.</summary>
         private static int CountEntryKeys(CampaignProfile profile, RaidDefinition raid)
         {
             var home = profile?.HomeInventory;
-            return home == null ? 0 : ItemText.CountOwned(raid.EntryKeyTypeId, home.Hotbar, home.PlayerInventory, home.Stash);
+            return ItemText.CountOwned(raid.EntryKeyTypeId, InventoryOperations.EnumerateAllInventories(home));
         }
 
         private static bool HasEntryKey(CampaignProfile profile, RaidDefinition raid)
@@ -487,8 +482,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var faction = FactionStandingPolicy.Find(id);
             if (faction == null)
                 return string.Empty;
-            int rep = FactionStandingPolicy.GetStanding(profile, faction.FactionId);
-            return "\nFACTION: " + faction.DisplayName + " (" + FactionStandingPolicy.FormatStanceLabel(FactionStandingPolicy.GetStance(rep)) + ", " + SovietUiStyle.Signed(rep) + ")";
+            int homeRep = FactionStandingPolicy.GetStanding(profile, faction.FactionId);
+            var homeStance = FactionStandingPolicy.GetStance(homeRep);
+            var rival = FactionStandingPolicy.Find(faction.RivalFactionId);
+            string text = "\nTURF: " + faction.ShortName + " (" + FactionStandingPolicy.FormatStanceLabel(homeStance) + " " + SovietUiStyle.Signed(homeRep) + ")  MEN " + PeopleRoster.CountMen(profile, faction.FactionId) + "/" + PeopleRoster.FactionSize;
+            if (rival != null)
+            {
+                int rivalRep = FactionStandingPolicy.GetStanding(profile, rival.FactionId);
+                text += "  VS " + rival.ShortName + " (" + SovietUiStyle.Signed(rivalRep) + ")";
+            }
+            return text;
         }
 
         private static string AreaText(RaidDefinition raid)
@@ -563,7 +566,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             var vault = raid.Vault;
             return vault == null || !vault.Enabled ? string.Empty
-                : vault.DisplayName + "\nNeeds " + ItemText.Name(vault.KeyTypeId) + ". Not always present.";
+                : vault.DisplayName.ToUpperInvariant() + "  \u2022  KEY: " + ItemText.Name(vault.KeyTypeId).ToUpperInvariant();
         }
 
         private void OnOpenCase()
@@ -922,7 +925,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return text;
         }
 
-        internal static int CountOwned(string typeId, params SerializedInventory[] inventories)
+        internal static int CountOwned(string typeId, IEnumerable<SerializedInventory> inventories)
         {
             var entry = PluginServices.Catalog != null ? PluginServices.Catalog.FindItem(typeId) : null;
             bool checkGasDurability = entry != null && !entry.IgnoreDurabilityInValue && entry.NominalDurability > 0f
@@ -1075,7 +1078,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             int progress = entry.Progress;
             var definition = Definition(entry);
             if (definition != null && definition.Kind == ContractObjectiveKind.DeliverItems && profile != null && profile.HomeInventory != null)
-                progress = Mathf.Max(progress, ItemText.CountOwned(definition.TargetItemTypeId, profile.HomeInventory.Stash));
+                progress = Mathf.Max(progress, ItemText.CountOwned(definition.TargetItemTypeId, InventoryOperations.EnumerateStorageInventories(profile.HomeInventory)));
             return Mathf.Clamp(progress, 0, entry.Target);
         }
 

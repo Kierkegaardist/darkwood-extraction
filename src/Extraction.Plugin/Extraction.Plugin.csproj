@@ -41,6 +41,10 @@
       <HintPath>$(DarkwoodManagedDir)\UnityEngine.CoreModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="UnityEngine.ImageConversionModule">
+      <HintPath>$(DarkwoodManagedDir)\UnityEngine.ImageConversionModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine.UI">
       <HintPath>$(DarkwoodManagedDir)\UnityEngine.UI.dll</HintPath>
       <Private>false</Private>
@@ -95,10 +99,12 @@
     <ItemGroup>
       <PluginAssemblies Include="$(OutputPath)Extraction.Plugin.dll;$(OutputPath)Extraction.Domain.dll;$(OutputPath)Extraction.Persistence.dll" />
       <ContentFiles Include="$(MSBuildThisFileDirectory)..\..\content\*.json" />
+      <ArtFiles Include="$(MSBuildThisFileDirectory)..\..\content\art\*.png" />
     </ItemGroup>
-    <MakeDir Directories="$(BepInExPluginsDir);$(BepInExPluginsDir)\content" />
+    <MakeDir Directories="$(BepInExPluginsDir);$(BepInExPluginsDir)\content;$(BepInExPluginsDir)\content\art" />
     <Copy SourceFiles="@(PluginAssemblies)" DestinationFolder="$(BepInExPluginsDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(ContentFiles)" DestinationFolder="$(BepInExPluginsDir)\content" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(ArtFiles)" DestinationFolder="$(BepInExPluginsDir)\content\art" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="Deployed DarkwoodExtraction to $(BepInExPluginsDir)" />
   </Target>
 </Project>

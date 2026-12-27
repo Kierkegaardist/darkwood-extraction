@@ -24,9 +24,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const float BoundsOutlierDistance = 2600f;
         private const float StandalonePadding = 120f;
         private const float StationSpacing = 80f;
-        private const int StationCount = 3;
+        private const int StationCount = 1;
 
-        private const string CratePrefab = "Loot_Containers/_Locations/LootContainer_MetalCrate_big_2A";
         private const string RadioPrefab = "Furnitures/Cottage/radio";
         private const string FallbackMerchantId = "wolfman";
         private const string FallbackMerchantName = "THE WOLFMAN";
@@ -35,7 +34,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const string LampPrefab = "FX/candle_light";
 
         private static readonly Color WarmLamp = new Color(1f, 0.72f, 0.38f, 1f);
-        private static readonly Color CrimsonLamp = new Color(0.95f, 0.32f, 0.2f, 1f);
 
         private readonly IRaidCoordinator _coordinator;
         private readonly IInventoryBridge _inventoryBridge;
@@ -79,6 +77,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private bool _commitPending;
         private float _nextCommitAttempt;
         private float _nextHostileSweep;
+        private float _nextFurnitureCommit;
 
         private bool _environmentCaptured;
         private bool _previousDoUpdateTime;
@@ -100,7 +99,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         public bool IsHideoutReady { get; private set; }
 
-        /// <summary>Stations wired into the world: stash trunk, visiting merchant and deploy map.</summary>
+        /// <summary>Stations wired into the world: the visiting merchant. The stash is the storage of the workbench.</summary>
         internal int PhysicalStationsReady { get; private set; }
 
         /// <summary>The bench whose storage is the bound stash.</summary>
@@ -126,12 +125,20 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _location = FindLocation(player);
             ComputeHideoutBounds(player);
             _lastInsidePosition = player.transform.position;
+            if (_isStandaloneHideout && _location != null && _workbench != null && HideoutProjectionService.IsKnownLayout(_workbench.transform.position))
+            {
+                Guard("structure", () => PluginServices.StructureView?.InitializeForHideout(_location.transform, _coordinator.CurrentProfile));
+                RefreshGrounds();
+            }
 
             Guard("environment", FreezeMorning);
             Guard("clutter", DisableCampaignClutter);
             Guard("hostiles", ClearHostiles);
             // Before the saved inventory is applied, so it can never empty restored gear.
             Guard("native containers", () => EmptyNativeContainers(player));
+            // Before the inventory is applied, which fills the furniture, and before the stations look for free floor.
+            Guard("furniture", () => PluginServices.Furniture?.InitializeForHideout(_location != null ? _location.transform : null, _workbench,
+                Rect.MinMaxRect(_yardMinX, _yardMinZ, _yardMaxX, _yardMaxZ), _isStandaloneHideout, _coordinator.CurrentProfile));
 
             // Fail closed: marking the hub ready without a live stash would let the next
             // commit overwrite the saved stash with an empty one.
@@ -152,20 +159,18 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (_workbench != null)
                 _occupied.Add(_workbench.transform.position);
 
-            Guard("stash trunk", () => SetupStash(player));
             Guard("merchant", () => SetupMerchant(player));
-            Guard("deploy map", () => SetupDeployMap(player));
 
             // After the stations, whose spots the projection keeps clear.
             Guard("projection", ProjectHideout);
 
-            // Diagnostics only: the yard perimeter always offers a way to deploy.
+            // Diagnostics only: the hideout deploy button and yard perimeter always offer a way to deploy.
             PhysicalStationsReady = _marked.Count;
-            bool deployMapWired = _marked.Exists(marker => marker != null && marker.Kind == InteractionKind.DeployMap);
-            string stations = PhysicalStationsReady + "/" + StationCount + " wired, deploy map " + (deployMapWired ? "yes" : "no");
+            string stations = PhysicalStationsReady + "/" + StationCount + " wired";
             Check("PhysicalStationsReady", PhysicalStationsReady == StationCount, stations);
             _diagnostics?.LogInfo(LogTag + "Physical stations " + stations);
 
+            Guard("arrival", Unstick);
             _runtime = HideoutRuntime.Create(this);
             _wasInventoryOpen = IsAnyInventoryOpen();
             IsHideoutReady = true;
@@ -189,7 +194,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
             IsHideoutReady = false;
             Guard("projection cleanup", () => PluginServices.HideoutProjection?.Cleanup());
             Guard("trap cleanup", () => PluginServices.Traps?.Cleanup());
+            Guard("furniture cleanup", () => PluginServices.Furniture?.Cleanup());
             Guard("fortification cleanup", () => PluginServices.Fortifications?.Cleanup());
+            Guard("structure cleanup", () => PluginServices.StructureView?.Cleanup());
             PhysicalStationsReady = 0;
             InputGate.PointerOverChrome = false;
             _wasModalActive = false;
@@ -243,6 +250,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             if (!IsHideoutReady)
                 return;
+            // Also during a siege, when the power can fail.
+            PluginServices.Furniture?.Lamps.Tick((PluginServices.HideoutProjection as HideoutProjectionService)?.IsPowered ?? false);
             if (!_coordinator.IsSessionCurrent(_sessionId) || _coordinator.Phase != SessionPhase.Hideout)
             {
                 // A deployment owns the inventory now; a late commit could resurrect deployed gear.
@@ -264,6 +273,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             CheckHideoutPerimeter(now);
             WatchInventory(now);
+            var furniture = PluginServices.Furniture;
+            if (furniture != null && furniture.IsDirty && furniture.IsSettled && now >= _nextFurnitureCommit)
+            {
+                _nextFurnitureCommit = now + 2f; // only matters if it fails
+                (_coordinator as RaidCoordinator)?.CommitHideoutFurnitureIfDirty();
+            }
         }
 
         // ---- perimeter -------------------------------------------------------------------
@@ -373,6 +388,23 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 + ", sanitized to " + Mathf.RoundToInt(_sanitizeRadius));
         }
 
+        /// <summary>The bigger the house, the further out the player may walk. Again after every change of the floor plan.</summary>
+        internal void RefreshGrounds()
+        {
+            var view = PluginServices.StructureView;
+            if (view == null || !view.IsActive)
+                return;
+            var area = view.Bounds(HideoutStructureView.WalkMargin);
+            _yardMinX = area.xMin;
+            _yardMaxX = area.xMax;
+            _yardMinZ = area.yMin;
+            _yardMaxZ = area.yMax;
+            _hubCenter = new Vector3(area.center.x, _hubCenter.y, area.center.y);
+            _hubRadius = Mathf.Max(area.width, area.height) / 2f;
+            _sanitizeRadius = Mathf.Max(MinimumSanitizeRadius, area.size.magnitude / 2f + 600f);
+            PluginServices.Furniture?.SetYard(area);
+        }
+
         private void EncapsulatePoint(Vector3 point, float margin)
         {
             if (point.x - margin < _yardMinX) _yardMinX = point.x - margin;
@@ -457,7 +489,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return;
             }
 
-            ReturnPlayer(player, FindReturnSpot(position));
+            Guard("ending a drag", () => PluginServices.Furniture?.EndDrag());
+            var edge = new Vector3(Mathf.Clamp(position.x, _yardMinX, _yardMaxX), position.y, Mathf.Clamp(position.z, _yardMinZ, _yardMaxZ));
+            // On open grass the player is only held. A teleport would also snap the camera.
+            if (PluginServices.StructureView != null && PluginServices.StructureView.IsActive && FlatDistance(position, edge) < 100f)
+                player.transform.position = edge;
+            else
+                ReturnPlayer(player, FindReturnSpot(position));
             if (!_requireReentryBeforeNextPrompt && now >= _perimeterPromptCooldownUntil)
             {
                 _requireReentryBeforeNextPrompt = true;
@@ -498,6 +536,29 @@ namespace DarkwoodExtraction.Plugin.Hideout
             catch (Exception ex)
             {
                 _diagnostics?.LogError(LogTag + "Returning the player to the hub failed: " + ex.Message);
+            }
+        }
+
+        /// <summary>Moves the player to the nearest free spot if something was built on top of them.</summary>
+        internal static void Unstick()
+        {
+            var player = Player.Instance;
+            if (player == null || !player.alive)
+                return;
+            Physics.SyncTransforms();
+            var from = player.transform.position;
+            if (!Physics.CheckSphere(from, 16f, BlockMask, QueryTriggerInteraction.Ignore))
+                return;
+            for (var distance = 30f; distance < 700f; distance += 25f)
+            {
+                for (var turn = 0f; turn < 360f; turn += 22.5f)
+                {
+                    var spot = from + Quaternion.Euler(0f, turn, 0f) * Vector3.forward * distance;
+                    if (!IsStandable(spot))
+                        continue;
+                    player.teleportTo(spot, player.transform.rotation);
+                    return;
+                }
             }
         }
 
@@ -755,6 +816,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     || character.GetComponentInParent<ExtractionInteractable>() != null
                     || character.GetComponentInChildren<ExtractionInteractable>() != null
                     || !IsInHub(character.transform)
+                    || Raid.TeamMate.Of(character) != null
                     || PluginServices.SiegeDirector?.OwnsHostile(character) == true)
                     continue;
                 // Character.removeMe() kills first, which leaves drops and death effects behind.
@@ -778,15 +840,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
         }
 
         // ---- stations --------------------------------------------------------------------
-
-        private void SetupStash(Player player)
-        {
-            var anchor = _workbench != null ? _workbench.transform.position : player.transform.position;
-            var crate = FindExisting("lootcontainer_metalcrate_big", anchor, 450f);
-            if (crate == null)
-                crate = SpawnProp(CratePrefab, "DWX_StashTrunk", PickSpot(anchor, player, 90f));
-            Mark(crate, InteractionKind.StashTrunk, "stash_trunk", "OPEN STASH", 45f);
-        }
 
         private void SetupMerchant(Player player)
         {
@@ -1083,27 +1136,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 if (body != null)
                     body.isKinematic = true;
             });
-        }
-
-        private void SetupDeployMap(Player player)
-        {
-            var door = FindExitDoor(player.transform.position);
-            var anchor = door != null ? door.transform.position : player.transform.position;
-            var spot = PickSpot(anchor, player, 70f);
-
-            var map = new GameObject("DWX_DeployMap");
-            map.transform.position = new Vector3(spot.x, player.transform.position.y + 1f, spot.z);
-            // The world lies in the XZ plane and the camera looks straight down.
-            map.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-            _spawned.Add(map);
-
-            var renderer = map.AddComponent<SpriteRenderer>();
-            renderer.sprite = SovietUiStyle.MapSprite;
-            float width = renderer.sprite.bounds.size.x;
-            map.transform.localScale = Vector3.one * (52f / Mathf.Max(0.01f, width));
-
-            Mark(map, InteractionKind.DeployMap, "deploy_map", "STUDY SECTOR MAP", 42f);
-            SpawnLamp(map.transform.position, CrimsonLamp);
         }
 
         private void Mark(GameObject go, InteractionKind kind, string targetId, string prompt, float radius)

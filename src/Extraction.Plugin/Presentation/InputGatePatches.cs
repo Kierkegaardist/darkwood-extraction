@@ -45,8 +45,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
     [HarmonyPatch(typeof(Player), "FindInput", new Type[0])]
     internal static class PlayerFindInputPatch
     {
-        private static bool Prefix()
+        private static bool Prefix(Player __instance)
         {
+            if (InputGate.Placing && !CombatVulnerableInput.HoldsBackPlayer && !Core.ForbidInputs)
+            {
+                Hideout.PlacementWalk.Read(__instance);
+                return false;
+            }
             return !CombatVulnerableInput.HoldsBackPlayer;
         }
     }
@@ -54,8 +59,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
     [HarmonyPatch(typeof(Player), "FindInputController", new Type[0])]
     internal static class PlayerFindInputControllerPatch
     {
-        private static bool Prefix()
+        private static bool Prefix(Player __instance)
         {
+            if (InputGate.Placing && !CombatVulnerableInput.HoldsBackPlayer && !Core.ForbidInputs)
+            {
+                Hideout.PlacementWalk.Read(__instance);
+                return false;
+            }
             return !CombatVulnerableInput.HoldsBackPlayer;
         }
     }

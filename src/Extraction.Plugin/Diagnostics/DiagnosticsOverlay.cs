@@ -108,6 +108,9 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
                 sb.Append("Merchant ").Append(string.IsNullOrEmpty(merchantName) ? "-" : merchantName)
                     .Append("   Sector ").AppendLine(string.IsNullOrEmpty(sectorId) ? "-" : sectorId);
 
+                (PluginServices.Encounters as Raid.EncounterDirector)?.DescribePatrols(sb);
+                PluginServices.Team?.Describe(sb);
+
                 if (profile != null && profile.Upgrades != null)
                 {
                     var u = profile.Upgrades;

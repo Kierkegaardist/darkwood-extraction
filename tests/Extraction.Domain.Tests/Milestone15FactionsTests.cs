@@ -33,7 +33,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var profile = Make.NewCampaign(500);
             Assert.Equal(-10, FactionStandingPolicy.Adjust(profile, "trader", -99));
             Assert.Equal(FactionStandingPolicy.MinStanding, FactionStandingPolicy.GetStanding(profile, "trader"));
-            Assert.Equal(110, FactionStandingPolicy.Adjust(profile, "trader", 500));
+            Assert.Equal(20, FactionStandingPolicy.Adjust(profile, "trader", 500));
             Assert.Equal(FactionStandingPolicy.MaxStanding, FactionStandingPolicy.GetStanding(profile, "trader"));
             Assert.Equal(0, FactionStandingPolicy.Adjust(profile, "unknown", 5));
         }
@@ -80,12 +80,12 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
-        public void ShopUnlocksAndFriendlyDiscountArePerMerchantAndNegativeRepDoesNotSoftlockBasics()
+        public void ShopUnlocksAndTrustedDiscountArePerMerchantAndNegativeRepDoesNotSoftlockBasics()
         {
             var profile = Make.NewCampaign(2000);
             profile.MerchantState.ActiveMerchantId = "wolfman";
             profile.FactionStanding["wolfman"] = -3;
-            profile.FactionStanding["trader"] = 3;
+            profile.MerchantTrust["trader"] = 4;
             var store = new MemoryStore(profile);
             var trade = new TradeServiceCore(store, _catalog);
 
@@ -95,7 +95,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var knife = wolfOffers.Single(o => o.TypeId == "knife");
             Assert.Equal(170, trade.GetBuyPrice(knife));
 
-            // Switch to Trader (Friendly = 3): gets 10% buy discount.
+            // Switch to Trader (trust 4): gets 10% buy discount.
             store.ApplyProfileMutation(p => { p.MerchantState.ActiveMerchantId = "trader"; return p; }, store.Current.CampaignRevision);
             var traderOffers = trade.GetVisibleOffers();
             var bandage = traderOffers.Single(o => o.TypeId == "bandages");
@@ -109,7 +109,7 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
-        public void ContractsAndQuestlinesRaiseOnlyTheirIssuingFactionStanding()
+        public void ContractsAndQuestlinesRaiseOnlyTheirIssuingMerchantTrust()
         {
             var profile = Make.NewCampaign(500);
             FactionStandingPolicy.EnsureInitialized(profile, 0);
@@ -126,10 +126,10 @@ namespace DarkwoodExtraction.Domain.Tests
             var store = new MemoryStore(profile);
             var contracts = new ContractService(store, _catalog);
             Assert.True(contracts.TurnInContract("c-wolf").Success);
-            Assert.Equal(1, FactionStandingPolicy.GetStanding(store.Current, "wolfman"));
-            Assert.Equal(0, FactionStandingPolicy.GetStanding(store.Current, "trader"));
-            Assert.Equal(0, FactionStandingPolicy.GetStanding(store.Current, "piotrek"));
-            Assert.Equal(0, FactionStandingPolicy.GetStanding(store.Current, "the_three"));
+            Assert.Equal(1, MerchantTrustPolicy.GetTrust(store.Current, "wolfman"));
+            Assert.Equal(0, MerchantTrustPolicy.GetTrust(store.Current, "trader"));
+            Assert.Equal(0, MerchantTrustPolicy.GetTrust(store.Current, "piotrek"));
+            Assert.Equal(0, MerchantTrustPolicy.GetTrust(store.Current, "the_three"));
 
             // Questline step for trader (+1 standing).
             var quest = new QuestlineService(store, _catalog);
@@ -139,24 +139,25 @@ namespace DarkwoodExtraction.Domain.Tests
                 return p;
             }, store.Current.CampaignRevision);
             Assert.True(quest.ClaimStep("trader", "quest_trader_1", null).Success);
-            Assert.Equal(1, FactionStandingPolicy.GetStanding(store.Current, "trader"));
-            Assert.Equal(1, FactionStandingPolicy.GetStanding(store.Current, "wolfman"));
-            Assert.Equal(0, FactionStandingPolicy.GetStanding(store.Current, "piotrek"));
+            Assert.Equal(1, MerchantTrustPolicy.GetTrust(store.Current, "trader"));
+            Assert.Equal(1, MerchantTrustPolicy.GetTrust(store.Current, "wolfman"));
+            Assert.Equal(0, MerchantTrustPolicy.GetTrust(store.Current, "piotrek"));
+            Assert.All(FactionStandingPolicy.All, f => Assert.Equal(0, FactionStandingPolicy.GetStanding(store.Current, f.FactionId)));
         }
 
         [Fact]
-        public void ExtractionRaisesHomeFactionOnlyWhenUnbetrayedAndKillsAlwaysPenalize()
+        public void ExtractionAloneNeverRaisesTheHomeFactionAndKillsAlwaysPenalize()
         {
-            // Clean Silent Forest extraction -> +1 piotrek, rivals untouched.
+            // Clean Silent Forest extraction -> nobody's stance moves.
             var clean = Make.WithRun(Make.NewCampaign(400), RunOutcomeKind.Extracted, new LoadoutSnapshot());
             clean.ActiveRun.SectorId = "silent_forest";
             clean.ActiveRun.CapturedFacts = new CapturedRaidFacts { SectorId = "silent_forest" };
             var afterClean = RaidSettlementCalculator.Settle(clean, clean.ActiveRun.RunId, _catalog, out var cleanReport);
-            Assert.Equal(1, FactionStandingPolicy.GetStanding(afterClean, "piotrek"));
+            Assert.Equal(0, FactionStandingPolicy.GetStanding(afterClean, "piotrek"));
             Assert.Equal(0, FactionStandingPolicy.GetStanding(afterClean, "trader"));
-            Assert.Equal(1, cleanReport.FactionStandingDeltas["piotrek"]);
+            Assert.Empty(cleanReport.FactionStandingDeltas);
 
-            // Extraction after killing 1 Piotrek member and 2 Wolfman members -> no home gain, -1 piotrek, -2 wolfman.
+            // Killing 1 Piotrek member and 2 Wolfman members penalizes both and pleases the rival of each.
             var betrayed = Make.WithRun(Make.NewCampaign(400), RunOutcomeKind.Extracted, new LoadoutSnapshot());
             betrayed.ActiveRun.SectorId = "silent_forest";
             betrayed.ActiveRun.CapturedFacts = new CapturedRaidFacts
@@ -166,8 +167,9 @@ namespace DarkwoodExtraction.Domain.Tests
             };
             var afterBetrayed = RaidSettlementCalculator.Settle(betrayed, betrayed.ActiveRun.RunId, _catalog, out var betrayedReport);
             Assert.Equal(-1, FactionStandingPolicy.GetStanding(afterBetrayed, "piotrek"));
-            Assert.Equal(-2, FactionStandingPolicy.GetStanding(afterBetrayed, "wolfman"));
-            Assert.Equal(0, FactionStandingPolicy.GetStanding(afterBetrayed, "trader"));
+            Assert.Equal(-3, FactionStandingPolicy.GetStanding(afterBetrayed, "wolfman")); // started at -1
+            Assert.Equal(2, FactionStandingPolicy.GetStanding(afterBetrayed, "trader"));
+            Assert.Equal(0, FactionStandingPolicy.GetStanding(afterBetrayed, "the_three")); // started at -1
             Assert.Equal(-1, betrayedReport.FactionStandingDeltas["piotrek"]);
             Assert.Equal(-2, betrayedReport.FactionStandingDeltas["wolfman"]);
 
@@ -185,7 +187,7 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
-        public void HighHostilityForcesScavengerSiegeAndSiegeVictorySkipsAttackerStanding()
+        public void HighHostilityForcesScavengerSiegeAndSiegeVictoryRaisesOnlyTrust()
         {
             // Force heat to hit 100 with wolfman at -2 -> MUST be ScavengerRaid led by wolfman.
             var profile = Make.WithRun(Make.NewCampaign(400), RunOutcomeKind.Extracted, new LoadoutSnapshot());
@@ -199,7 +201,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(SiegeKind.ScavengerRaid, pendingAfter.Hideout.PendingSiege.Kind);
             Assert.Equal("wolfman", pendingAfter.Hideout.PendingSiege.AttackerFactionId);
 
-            // Victory while active merchant IS the attacker -> attacker standing does NOT increase.
+            // Victory while active merchant IS the attacker -> its faction stays hostile, but the merchant is grateful.
             pendingAfter.MerchantState.ActiveMerchantId = "wolfman";
             pendingAfter.ActiveSiege = new ActiveSiegeLedger
             {
@@ -215,12 +217,14 @@ namespace DarkwoodExtraction.Domain.Tests
             var afterAttackerWin = SiegeSettlementCalculator.Settle(pendingAfter, "s-1", _catalog, out var siegeReport);
             Assert.Equal("wolfman", siegeReport.AttackerFactionId);
             Assert.Equal(-2, FactionStandingPolicy.GetStanding(afterAttackerWin, "wolfman"));
+            Assert.Equal(1, MerchantTrustPolicy.GetTrust(afterAttackerWin, "wolfman"));
 
-            // Victory while active merchant is someone else (piotrek) -> piotrek gains +1.
+            // Victory while active merchant is someone else (piotrek) -> piotrek trusts the player more.
             var otherMerchant = pendingAfter.Clone();
             otherMerchant.MerchantState.ActiveMerchantId = "piotrek";
             var afterOtherWin = SiegeSettlementCalculator.Settle(otherMerchant, "s-1", _catalog, out _);
-            Assert.Equal(1, FactionStandingPolicy.GetStanding(afterOtherWin, "piotrek"));
+            Assert.Equal(1, MerchantTrustPolicy.GetTrust(afterOtherWin, "piotrek"));
+            Assert.Equal(0, FactionStandingPolicy.GetStanding(afterOtherWin, "piotrek"));
             Assert.Equal(-2, FactionStandingPolicy.GetStanding(afterOtherWin, "wolfman"));
         }
 
@@ -234,6 +238,7 @@ namespace DarkwoodExtraction.Domain.Tests
                 var profile = Make.NewCampaign(400);
                 profile.Hideout.Heat = 90;
                 profile.FactionStanding["the_three"] = -1;
+                profile.FactionStanding["wolfman"] = 0; // starts out hostile too
                 profile.ActiveRun = new ActiveRunLedger
                 {
                     RunId = "run-hostile-" + i,

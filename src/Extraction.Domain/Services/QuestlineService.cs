@@ -15,6 +15,7 @@ namespace DarkwoodExtraction.Domain.Services
         public string Message { get; set; } = string.Empty;
         public int CreditsEarned { get; set; }
         public int StandingEarned { get; set; }
+        public int MerchantTrustEarned { get; set; }
         public int RawEssenceEarned { get; set; }
         public string UnlockedFlag { get; set; } = string.Empty;
         public string BonusItemName { get; set; } = string.Empty;
@@ -71,7 +72,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (home != null)
                 updated.HomeInventory = CopyHome(profile, home, _catalog);
             if (contract.Kind == ContractObjectiveKind.DeliverItems
-                && !ProfileTransaction.TakeOwnedFrom(updated.HomeInventory.Stash, contract.TargetItemTypeId, Math.Max(1, contract.TargetCount), _catalog))
+                && !ProfileTransaction.TakeOwnedFromStorage(updated.HomeInventory, contract.TargetItemTypeId, Math.Max(1, contract.TargetCount), _catalog))
                 return Fail("The items are no longer there.");
 
             var result = new QuestClaimResult
@@ -84,8 +85,9 @@ namespace DarkwoodExtraction.Domain.Services
             };
             updated.Credits = (int)Math.Min(int.MaxValue, (long)updated.Credits + result.CreditsEarned);
             updated.Standing = (int)Math.Min(int.MaxValue, (long)updated.Standing + result.StandingEarned);
-            if (result.StandingEarned > 0 && FactionStandingPolicy.IsKnownFaction(merchantId))
-                FactionStandingPolicy.Adjust(updated, merchantId, result.StandingEarned);
+            // Every finished step earns some trust, even one that pays no standing.
+            result.MerchantTrustEarned = MerchantTrustPolicy.IsKnownMerchant(merchantId) ? Math.Max(1, result.StandingEarned) : 0;
+            MerchantTrustPolicy.Adjust(updated, merchantId, result.MerchantTrustEarned);
             updated.Hideout.RawEssence = (int)Math.Min(int.MaxValue, (long)updated.Hideout.RawEssence + result.RawEssenceEarned);
             if (contract.BonusItemAmount > 0 && !string.IsNullOrEmpty(contract.BonusItemTypeId))
             {
@@ -150,7 +152,7 @@ namespace DarkwoodExtraction.Domain.Services
             var target = Math.Max(1, contract.TargetCount);
             if (contract.Kind != ContractObjectiveKind.DeliverItems)
                 return progress.Progress >= target ? string.Empty : $"Objective not met yet: {Math.Max(0, progress.Progress)} of {target}.";
-            var owned = ProfileTransaction.CountOwnedIn((home ?? profile.HomeInventory)?.Stash, contract.TargetItemTypeId, _catalog);
+            var owned = ProfileTransaction.CountOwnedInStorage(home ?? profile.HomeInventory, contract.TargetItemTypeId, _catalog);
             return owned >= target ? string.Empty
                 : $"{owned} of {target} {DisplayName(contract.TargetItemTypeId)} in the stash. Issued recovery gear does not count.";
         }

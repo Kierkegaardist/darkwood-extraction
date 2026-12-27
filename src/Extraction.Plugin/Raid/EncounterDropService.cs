@@ -32,6 +32,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private GameObject _nursery;
         private string _lastPouchSpawnId = string.Empty;
         private Inventory _lastPouchInventory;
+        private readonly Dictionary<string, Inventory> _pouches = new Dictionary<string, Inventory>(StringComparer.Ordinal);
 
         public EncounterDropService(ILootService lootService, IDiagnosticsService diagnostics)
         {
@@ -41,7 +42,18 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         public bool SpawnSalvagePouch(long sessionGenerationId, string spawnId, string tierId, float worldX, float worldY, float worldZ)
         {
-            if (_lootService == null || string.IsNullOrEmpty(spawnId) || string.IsNullOrEmpty(tierId)
+            return !string.IsNullOrEmpty(tierId) && SpawnPouch(sessionGenerationId, spawnId, tierId, null, worldX, worldY, worldZ);
+        }
+
+        /// <summary>A pouch with exactly these items: what one of the player's men had on him.</summary>
+        internal bool SpawnGearPouch(long sessionGenerationId, string spawnId, List<SerializedItem> items, Vector3 at)
+        {
+            return items != null && items.Count > 0 && SpawnPouch(sessionGenerationId, spawnId, "gear", items, at.x, at.y, at.z);
+        }
+
+        private bool SpawnPouch(long sessionGenerationId, string spawnId, string tierId, List<SerializedItem> items, float worldX, float worldY, float worldZ)
+        {
+            if (_lootService == null || string.IsNullOrEmpty(spawnId)
                 || !_handledSpawns.Add(sessionGenerationId + "/" + spawnId))
                 return false;
 
@@ -79,7 +91,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                     throw new InvalidOperationException("the backpack prefab has no Inventory");
                 inventory.init();
                 inventory.clear();
-                _lootService.PopulateCacheInventory(inventory, tierId, StableHash(spawnId));
+                if (items == null)
+                    _lootService.PopulateCacheInventory(inventory, tierId, StableHash(spawnId));
+                foreach (SerializedItem item in items ?? new List<SerializedItem>())
+                    LootService.TryPlaceItem(inventory, item, true);
                 if (inventory.getAllItems().Count == 0)
                 {
                     UnityEngine.Object.Destroy(pouch);
@@ -98,6 +113,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     Singleton<WorldGrid>.Instance.registerToNode(pouch, WorldGrid.Cullable.Type.normal);
                 _lastPouchSpawnId = spawnId;
                 _lastPouchInventory = inventory;
+                _pouches[spawnId] = inventory;
                 _diagnostics?.LogInfo("Drops: salvage pouch (" + tierId + ") for " + spawnId + ".");
                 return true;
             }
@@ -112,6 +128,13 @@ namespace DarkwoodExtraction.Plugin.Raid
 
                 return false;
             }
+        }
+
+        /// <summary>What this enemy dropped. Null when it dropped nothing or the pouch is gone.</summary>
+        internal Inventory FindPouch(string spawnId)
+        {
+            Inventory pouch;
+            return _pouches.TryGetValue(spawnId, out pouch) && pouch != null ? pouch : null;
         }
 
         /// <summary>
@@ -167,6 +190,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             _spawnedPouches.Clear();
+            _pouches.Clear();
             _handledSpawns.Clear();
             if (_nursery != null)
                 UnityEngine.Object.Destroy(_nursery);

@@ -18,7 +18,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void AllNineFilesLoadWithoutDoubledLists()
         {
-            Assert.Equal(10, Directory.GetFiles(Content.Directory, "*.json").Length);
+            Assert.Equal(13, Directory.GetFiles(Content.Directory, "*.json").Length);
             Assert.Equal(new[] { "wolfman", "trader", "piotrek", "the_three" }, _catalog.Merchants.RotationOrder);
             Assert.Equal(4, _catalog.Merchants.Merchants.Count);
             Assert.Equal(4, _catalog.Questlines.Questlines.Count);
@@ -230,10 +230,10 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void TheRestOfAPartlyUsedIngredientCountsAsResold()
         {
-            // 90% of a 110 credit canister leaves one that still sells for 59, so the real cost is 51, not 99.
+            // At the 0.90x Trusted price (99), 90% of a gasoline canister leaves one that still sells for 59, so the real cost is 40.
             var most = new RecipeIngredientSpec { TypeId = "gasoline", DurabilityFraction = 0.9f };
-            Assert.True(Native("nail", 12, most));  // 48
-            Assert.False(Native("nail", 13, most)); // 52
+            Assert.True(Native("nail", 9, most));   // 36
+            Assert.False(Native("nail", 10, most)); // 40
         }
 
         [Theory]

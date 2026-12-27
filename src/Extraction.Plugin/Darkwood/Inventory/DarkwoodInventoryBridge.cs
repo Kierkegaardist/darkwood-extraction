@@ -15,6 +15,17 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
 {
     using Inventory = global::Inventory; // otherwise the name means this namespace
 
+    /// <summary>A piece of hideout furniture whose slots belong to the campaign.</summary>
+    internal sealed class FurnitureStorage
+    {
+        public string ContainerId;
+        public string Label;
+        public Inventory Inventory;
+        public int NativeSlots;
+        /// <summary>True once the campaign has been shown in it. Until then it looks empty and must not be captured.</summary>
+        public bool Applied;
+    }
+
     /// <summary>
     /// Copies inventories between the campaign and the live game. Captures refuse to run until the campaign has
     /// been applied to the current scene, because an unapplied stash would look like an empty one.
@@ -32,6 +43,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
 
         private Inventory _stash;
         private Inventory _appliedStash;
+        private readonly List<FurnitureStorage> _furniture = new List<FurnitureStorage>();
         private Player _appliedHomePlayer;
         private Player _appliedRaidPlayer;
         private Player _failedHomePlayer; // set while the campaign could not be shown to this player
@@ -135,7 +147,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             if (player == null || player.Inventory == null || player.Hotbar == null)
                 return;
 
-            foreach (var inventory in new[] { player.Inventory, player.Hotbar, _stash })
+            foreach (var inventory in new[] { player.Inventory, player.Hotbar, _stash }.Concat(LiveFurniture().Select(f => f.Inventory)))
             {
                 if (inventory == null || !inventory.open)
                     continue;
@@ -200,6 +212,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
 
             var player = Player.Instance;
             var live = new[] { player != null ? player.Inventory : null, player != null ? player.Hotbar : null, IsHomeLive ? _stash : null }
+                .Concat(LiveFurniture().Select(f => f.Inventory))
                 .Where(i => i != null)
                 .SelectMany(i => i.getAllItems())
                 .FirstOrDefault(i => ProvenanceTracker.IsSameInstance(held, i));
@@ -239,9 +252,11 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             var player = Player.Instance;
             if (player == null)
                 return null;
-            // The stash only counts while it shows the campaign and no siege has sealed it. Anything put in earlier would be overwritten or lost.
-            var allowStash = IsHomeLive && PluginServices.CampaignStore?.Current?.ActiveSiege == null;
-            var candidates = new[] { player.Inventory, player.Hotbar, allowStash ? _stash : null }.Where(i => i != null).ToList();
+            // Storage only counts while it shows the campaign and no siege has sealed it. Anything put in earlier would be overwritten or lost.
+            var allowStorage = IsHomeLive && PluginServices.CampaignStore?.Current?.ActiveSiege == null;
+            var candidates = new[] { player.Inventory, player.Hotbar, allowStorage ? _stash : null }
+                .Concat(allowStorage ? LiveFurniture().Select(f => f.Inventory) : Enumerable.Empty<Inventory>())
+                .Where(i => i != null).ToList();
             if (origin != null && InvItemClass.isNull(origin.invItem) && candidates.Contains(origin.inventory))
                 return origin;
             return candidates.Select(i => i.getNextFreeSlot()).FirstOrDefault(s => s != null);
@@ -277,6 +292,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             return true;
         }
 
+        /// <summary>The storage of the workbench, without the bench. The game does not mind how far away it is.</summary>
         public bool OpenHideoutStash()
         {
             if (HideoutRules.IsSiegeLocked() || !BindHideoutStashInventory())
@@ -303,6 +319,78 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             // The upgrade bonuses were held back together with the inventory.
             if (IsHomeLive)
                 Guard("applying hideout bonuses", () => PluginServices.Hideout?.ApplyHideoutStatsProjection());
+        }
+
+        // ---- furniture -------------------------------------------------------------------
+
+        /// <summary>Call it before the campaign is applied, which is what makes the containers usable.</summary>
+        internal void BindFurniture(IEnumerable<FurnitureStorage> storages)
+        {
+            _furniture.Clear();
+            _furniture.AddRange(storages);
+        }
+
+        /// <summary>One more container. It stays out of every capture until the campaign is applied again.</summary>
+        internal void AddFurniture(FurnitureStorage storage)
+        {
+            RemoveFurniture(storage.ContainerId);
+            _furniture.Add(storage);
+        }
+
+        internal void RemoveFurniture(string containerId)
+        {
+            _furniture.RemoveAll(f => string.Equals(f.ContainerId, containerId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        internal void UnbindFurniture()
+        {
+            _furniture.Clear();
+        }
+
+        internal bool IsLiveFurniture(Inventory inventory)
+        {
+            return inventory != null && LiveFurniture().Any(f => f.Inventory == inventory);
+        }
+
+        /// <summary>Furniture that shows the campaign right now.</summary>
+        private IEnumerable<FurnitureStorage> LiveFurniture()
+        {
+            return IsHomeLive ? _furniture.Where(f => f.Applied && f.Inventory != null) : Enumerable.Empty<FurnitureStorage>();
+        }
+
+        /// <summary>Furniture that counts as material storage: only at the open hideout bench, as natively for the stash.</summary>
+        internal IEnumerable<Inventory> CraftingFurniture()
+        {
+            var player = Player.Instance;
+            if (!PluginServices.IsInExtractionHideout || !IsHomeLive || HideoutRules.IsSiegeLocked()
+                || player.openedItemInventory2 == null || player.openedItemInventory == null || !player.openedItemInventory.isWorkbench)
+                return Enumerable.Empty<Inventory>();
+            return LiveFurniture().Select(f => f.Inventory);
+        }
+
+        private static IEnumerable<HideoutContainerSnapshot> SavedFurniture()
+        {
+            return (PluginServices.CampaignStore?.Current?.HomeInventory?.FurnitureContainers ?? new List<HideoutContainerSnapshot>()).Where(c => c != null);
+        }
+
+        /// <summary>Saved containers without a live copy. Every capture has to carry them along.</summary>
+        private List<HideoutContainerSnapshot> UnshownFurniture()
+        {
+            var live = new HashSet<string>(LiveFurniture().Select(f => f.ContainerId), StringComparer.OrdinalIgnoreCase);
+            return SavedFurniture().Where(c => !live.Contains(c.ContainerId ?? string.Empty)).ToList();
+        }
+
+        /// <summary>The name shown for a container kind. Never the kind of a piece of furniture, which holds its raw id.</summary>
+        public string GetContainerDisplayLabel(string containerKind)
+        {
+            if (string.IsNullOrEmpty(containerKind))
+                return string.Empty;
+            if (!containerKind.StartsWith(InventoryOperations.FurnitureKindPrefix, StringComparison.OrdinalIgnoreCase))
+                return containerKind.ToUpperInvariant();
+            InventoryOperations.TryParseFurnitureContainerId(containerKind, out var id);
+            var label = _furniture.FirstOrDefault(f => string.Equals(f.ContainerId, id, StringComparison.OrdinalIgnoreCase))?.Label
+                ?? SavedFurniture().FirstOrDefault(c => string.Equals(c.ContainerId, id, StringComparison.OrdinalIgnoreCase))?.DisplayName;
+            return string.IsNullOrWhiteSpace(label) ? "FURNITURE" : label.ToUpperInvariant();
         }
 
         private static Workbench FindHideoutWorkbench()
@@ -332,13 +420,19 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             if (!IsHomeLive)
                 throw new InvalidOperationException("The campaign inventory has not been applied to this hideout.");
             var player = Player.Instance;
-            var ids = ReservedIds();
+            var ids = ReservedHomeIds();
             return new HomeInventorySnapshot
             {
                 Stash = CaptureInventory(_stash, ids),
                 PlayerInventory = CaptureInventory(player.Inventory, ids),
                 Hotbar = CaptureInventory(player.Hotbar, ids),
-                SelectedHotbarIndex = player.Hotbar.getSelectedSlotId()
+                SelectedHotbarIndex = player.Hotbar.getSelectedSlotId(),
+                FurnitureContainers = HideoutFurniturePolicy.MergeContainers(SavedFurniture(), LiveFurniture().Select(f => new HideoutContainerSnapshot
+                {
+                    ContainerId = f.ContainerId,
+                    DisplayName = f.Label,
+                    Inventory = CaptureInventory(f.Inventory, ids)
+                }).ToList())
             };
         }
 
@@ -356,8 +450,17 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             _appliedStash = null;
             _appliedHomePlayer = null;
             _failedHomePlayer = player;
+            foreach (var storage in _furniture)
+                storage.Applied = false;
             SyncCatalogWithNativeItems();
             ApplyInventory(_stash, snapshot.Stash, ResolvePlan().StashSlots, true);
+            foreach (var storage in _furniture.Where(f => f.Inventory != null))
+            {
+                var saved = snapshot.FurnitureContainers?.FirstOrDefault(c => c != null
+                    && string.Equals(c.ContainerId, storage.ContainerId, StringComparison.OrdinalIgnoreCase));
+                ApplyInventory(storage.Inventory, saved?.Inventory, storage.NativeSlots, true);
+                storage.Applied = true;
+            }
             ApplyCarried(player, snapshot.PlayerInventory, snapshot.Hotbar, snapshot.SelectedHotbarIndex);
             _appliedStash = _stash;
             _appliedHomePlayer = player;
@@ -418,8 +521,8 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             var player = Player.Instance;
             if (player == null)
                 return;
-            var ids = ReservedIds();
-            foreach (var inventory in new[] { _stash, player.Inventory, player.Hotbar })
+            var ids = PluginServices.IsInExtractionHideout ? ReservedHomeIds() : ReservedIds();
+            foreach (var inventory in new[] { _stash, player.Inventory, player.Hotbar }.Concat(LiveFurniture().Select(f => f.Inventory)))
             {
                 if (inventory == null)
                     continue;
@@ -533,7 +636,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             ApplyInventory(inventory, snapshot, null, false);
         }
 
-        private void ApplyInventory(Inventory inventory, SerializedInventory snapshot, int? capacity, bool isStash)
+        private void ApplyInventory(Inventory inventory, SerializedInventory snapshot, int? capacity, bool isStorage)
         {
             if (inventory == null)
                 throw new ArgumentNullException(nameof(inventory));
@@ -550,7 +653,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                 .Where(s => s?.Item != null && s.Index >= 0 && !string.IsNullOrEmpty(s.Item.TypeId) && s.Item.Amount > 0)
                 .ToList();
             var occupied = slots.Count > 0 ? slots.Max(s => s.Index) + 1 : 0;
-            ResizeInventoryToCapacity(inventory, Math.Max(occupied, capacity ?? inventory.slots.Count), isStash);
+            ResizeInventoryToCapacity(inventory, Math.Max(occupied, capacity ?? inventory.slots.Count), isStorage);
 
             foreach (var slot in slots)
                 CreateItem(inventory.slots[slot.Index], slot.Item);
@@ -609,7 +712,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         /// Gives the inventory exactly the target number of slots, except that slots holding an item always stay.
         /// Call it before restoring items and after emptying the cursor.
         /// </summary>
-        private static void ResizeInventoryToCapacity(Inventory inventory, int targetCapacity, bool isStash)
+        private static void ResizeInventoryToCapacity(Inventory inventory, int targetCapacity, bool isStorage)
         {
             // The hotbar counts as open all the time, and the game adds and removes its slot icons itself. Any
             // other open window can only be extended: a new column count would not move the icons on screen.
@@ -633,7 +736,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                 inventory.removeSlot();
             }
 
-            if (isStash)
+            if (isStorage)
                 inventory.maxColumns = Math.Max(targetCapacity, inventory.slots.Count) >= 30 ? 6 : 4; // as Inventory.init does
             // Where the next slot goes, counted the way Inventory.initSlots does.
             var columns = Math.Max(1, inventory.maxColumns);
@@ -706,6 +809,15 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             return new HashSet<string>(_livePouchIds, StringComparer.Ordinal);
         }
 
+        /// <summary>Also the ids of saved furniture items without a live copy.</summary>
+        private HashSet<string> ReservedHomeIds()
+        {
+            var ids = ReservedIds();
+            ids.UnionWith(UnshownFurniture().SelectMany(c => InventoryOperations.EnumerateItems(c.Inventory))
+                .Select(i => i.InstanceId).Where(id => !string.IsNullOrEmpty(id)));
+            return ids;
+        }
+
         private static HashSet<string> NewIdSet()
         {
             return new HashSet<string>(StringComparer.Ordinal);
@@ -719,7 +831,10 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                 case BackpackKind: return player != null ? player.Inventory : null;
                 case HotbarKind: return player != null ? player.Hotbar : null;
                 case StashKind: return IsHomeLive ? _stash : null;
-                default: return null;
+                default:
+                    return InventoryOperations.TryParseFurnitureContainerId(kind, out var id)
+                        ? LiveFurniture().FirstOrDefault(f => string.Equals(f.ContainerId, id, StringComparison.OrdinalIgnoreCase))?.Inventory
+                        : null;
             }
         }
 
@@ -729,9 +844,16 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             return inventory != null && index >= 0 && index < inventory.slots.Count ? inventory.slots[index] : null;
         }
 
-        private static string[] CarryKinds(bool includeStash)
+        /// <summary>With the stash comes all other storage of the hideout.</summary>
+        private List<string> CarryKinds(bool includeStash)
         {
-            return includeStash ? new[] { BackpackKind, HotbarKind, StashKind } : new[] { BackpackKind, HotbarKind };
+            var kinds = new List<string> { BackpackKind, HotbarKind };
+            if (includeStash)
+            {
+                kinds.Add(StashKind);
+                kinds.AddRange(LiveFurniture().Select(f => InventoryOperations.MakeFurnitureKind(f.ContainerId)));
+            }
+            return kinds;
         }
 
         public IReadOnlyList<NativeItemReference> ListCarryableItems(bool includeStash)
@@ -773,7 +895,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         }
 
         /// <summary>
-        /// Where a live item is right now, or null if it is not in the backpack, hotbar or stash. Ask after
+        /// Where a live item is right now, or null if it is neither carried nor stored. Ask after
         /// capturing the inventory, which may give duplicate stacks new ids.
         /// </summary>
         internal NativeItemReference FindReference(InvItemClass item)

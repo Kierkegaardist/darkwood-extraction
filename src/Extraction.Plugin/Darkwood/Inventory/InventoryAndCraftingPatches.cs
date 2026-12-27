@@ -179,7 +179,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             {
                 if (requirement?.item == null)
                     continue;
-                var items = Player.Instance.Inventory.getAllItemsInPlayer(requirement.item.type, true);
+                var items = FurnitureMaterials.ItemsInReach(requirement.item.type);
                 if (!items.Any(ProvenanceTracker.IsIssued))
                     continue; // nothing issued is involved, so the native check already answers this
                 var owned = items.Where(i => !ProvenanceTracker.IsIssued(i)).ToList();
@@ -205,6 +205,18 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                 return false;
             }
             return true;
+        }
+
+        public static void TeachFieldRecipes(Player player)
+        {
+            foreach (var entry in PluginServices.Catalog.Recipes.Recipes)
+            {
+                if (entry.RequiresWorkbench || player.hasRecipe(entry.OutputTypeId) || !ItemsDatabase.Instance.hasItem(entry.OutputTypeId))
+                    continue;
+                var recipes = ItemsDatabase.Instance.getItem(entry.OutputTypeId, false).GetComponent<CraftingRecipes>();
+                if (recipes != null)
+                    player.recipes.Add(recipes);
+            }
         }
 
         /// <summary>Reduces a crafting list to whitelisted recipes and adds whitelisted ones the character has not learned.</summary>
@@ -580,6 +592,52 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         }
     }
 
+    // ---- weapon racks ----------------------------------------------------------------------
+
+    /// <summary>Every native way into another slot: placing, swapping (which also fills the slot the held item came from) and sending over.</summary>
+    internal static class WeaponRackRule
+    {
+        internal static bool Allows(Inventory inventory, InvItemClass item)
+        {
+            if (!PluginServices.IsInExtractionHideout || PluginServices.Furniture == null || !PluginServices.Furniture.Refuses(inventory, item))
+                return true;
+            Player.Instance.displayMessage("WEAPONS ONLY");
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(InvSlot), "placeItem", new[] { typeof(bool) })]
+    internal static class RackPlacePatch
+    {
+        private static bool Prefix(InvSlot __instance, bool force)
+        {
+            return force || WeaponRackRule.Allows(__instance.inventory, Controller.Instance.pickedUpItem);
+        }
+    }
+
+    [HarmonyPatch(typeof(InvSlot), "swapItems", new Type[0])]
+    internal static class RackSwapPatch
+    {
+        private static bool Prefix(InvSlot __instance)
+        {
+            var held = Controller.Instance.pickedUpItem;
+            return InvItemClass.isNull(held) || WeaponRackRule.Allows(__instance.inventory, held)
+                && WeaponRackRule.Allows(held.slot != null ? held.slot.inventory : null, __instance.invItem);
+        }
+    }
+
+    [HarmonyPatch(typeof(InvSlot), "moveItemToFreeSlotIn", new[] { typeof(int), typeof(Inventory) })]
+    internal static class RackTransferPatch
+    {
+        private static bool Prefix(InvSlot __instance, Inventory _destInv, ref bool __result)
+        {
+            if (WeaponRackRule.Allows(_destInv, __instance.invItem))
+                return true;
+            __result = false;
+            return false;
+        }
+    }
+
     // ---- keeping issued stacks separate ----------------------------------------------------
 
     [HarmonyPatch(typeof(InventoryController), "stackOrSwampItems", new[] { typeof(InvItemClass), typeof(InvItemClass) })]
@@ -696,6 +754,133 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                 && i.type == type
                 && !ProvenanceTracker.IsIssued(i)
                 && (!i.baseClass.hasDurability || i.durability / i.baseClass.maxDurability >= minDurability));
+        }
+    }
+
+    // ---- furniture as material storage -----------------------------------------------------
+
+    /// <summary>
+    /// At the bench the game counts and takes materials from the stash as well. These add the hideout furniture, always
+    /// last. getAllItemsInPlayer stays native: it also decides which stacks finished items are merged into.
+    /// </summary>
+    internal static class FurnitureMaterials
+    {
+        public static List<Inventory> InReach(bool includeStorage)
+        {
+            var bridge = includeStorage ? PluginServices.InventoryBridge as DarkwoodInventoryBridge : null;
+            return bridge != null ? bridge.CraftingFurniture().ToList() : new List<Inventory>();
+        }
+
+        /// <summary>Everything the player, the open stash and the furniture hold of this type.</summary>
+        public static List<InvItemClass> ItemsInReach(string type)
+        {
+            var items = Player.Instance.Inventory.getAllItemsInPlayer(type, true);
+            items.AddRange(InReach(true).SelectMany(i => i.getAllItems(type)));
+            return items;
+        }
+
+        public static float Fraction(InvItemClass item)
+        {
+            return item.durability / Math.Max(0.0001f, item.baseClass.maxDurability);
+        }
+    }
+
+    [HarmonyPatch(typeof(Inventory), "haveItemAmountInPlayer", new[] { typeof(string), typeof(bool) })]
+    internal static class HaveItemAmountFurniturePatch
+    {
+        private static void Postfix(string __0, bool __1, ref float __result)
+        {
+            foreach (var inventory in FurnitureMaterials.InReach(__1))
+                __result += inventory.haveItemAmount(__0);
+        }
+    }
+
+    [HarmonyPatch(typeof(Inventory), "haveItemDurabilityInPlayer", new[] { typeof(string), typeof(bool), typeof(bool) })]
+    internal static class HaveItemDurabilityFurniturePatch
+    {
+        private static void Postfix(string __0, bool __1, bool __2, ref float __result)
+        {
+            var stored = FurnitureMaterials.InReach(__1).Sum(i => i.haveItemDurability(__0));
+            if (stored <= 0f)
+                return;
+            if (!__2)
+            {
+                __result += stored;
+                return;
+            }
+            var max = ItemsDatabase.Instance.getItem(__0, false).maxDurability;
+            __result = Mathf.Round((__result + stored / Math.Max(0.0001f, max)) * 100f) / 100f; // rounded as natively
+        }
+    }
+
+    [HarmonyPatch(typeof(Inventory), "removeItemAmountFromPlayer", new[] { typeof(string), typeof(int), typeof(bool) })]
+    internal static class RemoveItemAmountFurniturePatch
+    {
+        // The native body counts its argument down, so the wanted amount is kept from before.
+        private static void Prefix(int __1, out int __state) { __state = __1; }
+
+        /// <summary>The native result is the amount taken.</summary>
+        private static void Postfix(string __0, bool __2, int __state, ref int __result)
+        {
+            var missing = __state - __result;
+            if (missing <= 0)
+                return;
+            foreach (var inventory in FurnitureMaterials.InReach(__2))
+            {
+                if (missing <= 0)
+                    break;
+                missing = inventory.removeItemAmount(__0, missing);
+            }
+            __result = __state - missing;
+        }
+    }
+
+    [HarmonyPatch(typeof(Inventory), "removeItemDurabilityFromPlayer", new[] { typeof(string), typeof(float), typeof(bool) })]
+    internal static class RemoveItemDurabilityFurniturePatch
+    {
+        /// <summary>What the native method cannot cover, in whole items.</summary>
+        private static void Prefix(string __0, float __1, bool __2, out float __state)
+        {
+            __state = 0f;
+            if (FurnitureMaterials.InReach(__2).Count > 0)
+                __state = __1 - Player.Instance.Inventory.getAllItemsInPlayer(__0, true).Where(i => i.durability > 0f).Sum(i => FurnitureMaterials.Fraction(i));
+        }
+
+        private static void Postfix(string __0, bool __2, float __state)
+        {
+            const float nothing = 0.0001f;
+            if (__state <= nothing)
+                return;
+            foreach (var item in FurnitureMaterials.InReach(__2).SelectMany(i => i.getAllItems(__0)).Where(i => i.durability > 0f).ToList())
+            {
+                if (__state <= nothing)
+                    break;
+                var available = FurnitureMaterials.Fraction(item);
+                item.drainDurability(__state * item.baseClass.maxDurability);
+                __state -= available;
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(Inventory), "getItemInPlayer", new[] { typeof(string), typeof(float), typeof(bool) })]
+    internal static class GetItemInPlayerFurniturePatch
+    {
+        /// <summary>
+        /// Only while ingredients are taken. canCraft asks the same question to learn whether a carried slot will come
+        /// free, which an item in the furniture never does.
+        /// </summary>
+        private static void Postfix(string __0, float __1, bool __2, ref InvItemClass __result)
+        {
+            if (!StackScope.Current.Crafting || !InvItemClass.isNull(__result))
+                return;
+            foreach (var inventory in FurnitureMaterials.InReach(__2))
+            {
+                var item = inventory.getItem(__0, __1);
+                if (InvItemClass.isNull(item))
+                    continue;
+                __result = item;
+                return;
+            }
         }
     }
 
@@ -924,7 +1109,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             {
                 if (requirement?.item == null)
                     continue;
-                var owned = Player.Instance.Inventory.getAllItemsInPlayer(requirement.item.type, true)
+                var owned = FurnitureMaterials.ItemsInReach(requirement.item.type)
                     .Where(i => !ProvenanceTracker.IsIssued(i)).ToList();
                 // Durability is drained from one single item, so one of them has to have enough.
                 var enough = requirement.durabilityAmount > 0f
@@ -946,7 +1131,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
 
         private static float Fraction(InvItemClass item)
         {
-            return item.durability / Math.Max(0.0001f, item.baseClass.maxDurability);
+            return FurnitureMaterials.Fraction(item);
         }
     }
 
@@ -1117,6 +1302,45 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         {
             if (CraftingPolicy.Enforced && __instance.invType == Inventory.InvType.crafting)
                 CraftingPolicy.ApplyWhitelist(__instance, __instance.isWorkbench);
+        }
+    }
+
+    /// <summary>
+    /// The game shows the field crafting list only to a character that has learned a recipe, and forgets them all on
+    /// every load. Recipes that need no workbench are therefore taught before the inventory opens.
+    /// </summary>
+    [HarmonyPatch(typeof(Player), "initiateOpenCloseInventory", new[] { typeof(Inventory) })]
+    internal static class TeachFieldRecipesPatch
+    {
+        private static void Prefix(Player __instance)
+        {
+            try
+            {
+                if (CraftingPolicy.Enforced && ItemsDatabase.Instance != null)
+                    CraftingPolicy.TeachFieldRecipes(__instance);
+            }
+            catch (Exception ex)
+            {
+                PluginServices.Diagnostics?.LogError("[Crafting] Problem while teaching field recipes: " + ex);
+            }
+        }
+    }
+
+    /// <summary>Opening the workbench, whose storage is the stash, makes up for a failed refresh of the hideout inventory.</summary>
+    [HarmonyPatch(typeof(Player), "initiateOpenCloseInventory", new[] { typeof(Inventory) })]
+    internal static class RefreshStashPatch
+    {
+        private static void Prefix()
+        {
+            try
+            {
+                if (PluginServices.IsInExtractionHideout && !HideoutRules.IsSiegeLocked())
+                    (PluginServices.InventoryBridge as DarkwoodInventoryBridge)?.RetryFailedHomeApply();
+            }
+            catch (Exception ex)
+            {
+                PluginServices.Diagnostics?.LogError("[Inventory] Problem while refreshing the stash: " + ex);
+            }
         }
     }
 

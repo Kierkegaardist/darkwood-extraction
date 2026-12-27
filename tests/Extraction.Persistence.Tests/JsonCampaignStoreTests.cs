@@ -41,7 +41,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             Assert.Equal(new[] { "plank_nails", "bandages", "torch" }, profile.HomeInventory.Hotbar.Slots.Select(s => s.Item.TypeId));
             Assert.Equal("rag", Assert.Single(profile.HomeInventory.PlayerInventory.Slots).Item.TypeId);
             Assert.Equal(_catalog.Balance.StarterStash.Count, profile.HomeInventory.Stash.Slots.Count);
-            Assert.Equal(24, profile.HomeInventory.Stash.Capacity);
+            Assert.Equal(44, profile.HomeInventory.Stash.Capacity);
             Assert.Equal(12, profile.HomeInventory.PlayerInventory.Capacity);
             Assert.Equal(3, profile.HomeInventory.Hotbar.Capacity);
             Assert.Equal(4, profile.SchemaVersion);

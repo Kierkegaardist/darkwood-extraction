@@ -192,6 +192,16 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
             }
         }
 
+        /// <summary>Not only events unlock them. What happens in here must not reach the player's Steam profile.</summary>
+        [HarmonyPatch(typeof(Core), "unlockAchievement", new[] { typeof(string) })]
+        internal static class UnlockAchievementPatch
+        {
+            private static bool Prefix()
+            {
+                return !PluginServices.IsInExtractionMode;
+            }
+        }
+
         [HarmonyPatch(typeof(DisplayMessage), "init", new Type[0])]
         internal static class DisplayMessageInitPatch
         {

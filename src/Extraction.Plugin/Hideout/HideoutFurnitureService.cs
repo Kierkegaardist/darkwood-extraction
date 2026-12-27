@@ -1,0 +1,881 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Contracts;
+using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Darkwood.Inventory;
+using DarkwoodExtraction.Plugin.Runtime;
+using UnityEngine;
+using UObject = UnityEngine.Object;
+
+namespace DarkwoodExtraction.Plugin.Hideout
+{
+    /// <summary>
+    /// The native furniture of the hideout: which pieces store items for the campaign, which can be dragged, and where
+    /// the campaign left them.
+    /// </summary>
+    public sealed class HideoutFurnitureService
+    {
+        private const string LogTag = "[Furniture] ";
+        // Item.startDragging looks for the piece on exactly these layers.
+        private const int DragMask = 8470529;
+        // Position Y and tilt stay fixed, as in the native presets.
+        private const RigidbodyConstraints FlatConstraints = (RigidbodyConstraints)52;
+        private const float PlayerClearance = 22f;
+        private const float StationClearance = 20f;
+
+        private static readonly string[] FurnitureWords =
+        {
+            "table", "chair", "stool", "shelf", "cupboard", "wardrobe", "drawer", "dresser", "cabinet", "container", "crate",
+            "chest", "trunk", "desk", "bookcase", "bed", "couch", "sofa", "bench", "barrel", "box", "lamp"
+        };
+
+        private static readonly string[] NotFurnitureWords =
+        {
+            "junk", "dead", "corpse", "body", "woodlog", "wood_log", "grave", "mushroom", "package", "wall"
+        };
+
+        // Stations of the extraction hub, or what it turns into one after this service has run.
+        private static readonly string[] StationPrefixes = { "radio", "dwx_" };
+
+        private struct Origin
+        {
+            public Vector3 Position;
+            public Quaternion Rotation;
+        }
+
+        private sealed class Piece
+        {
+            public Item Item;
+            public string Id;
+            public Origin Origin;
+            public bool Draggable;
+            public Quaternion BaseRotation;
+            /// <summary>The body was added here and only moves while it is dragged.</summary>
+            public bool OwnsBody;
+            public Bounds LastBounds;
+            /// <summary>Set for furniture the player has built, which this service has spawned.</summary>
+            public HideoutBuiltFurnitureRecord Built;
+        }
+
+        private readonly IDiagnosticsService _diagnostics;
+        private readonly List<Piece> _pieces = new List<Piece>();
+        // By object, across Cleanup: the original spot can only be read before the first move.
+        private readonly Dictionary<Item, Origin> _origins = new Dictionary<Item, Origin>();
+        private readonly HashSet<Item> _ownBodies = new HashSet<Item>();
+        private Rect _yard;
+        private float _floorY;
+        private bool _savesPositions;
+        private bool _moved;
+
+        public HideoutFurnitureService(IDiagnosticsService diagnostics)
+        {
+            _diagnostics = diagnostics;
+            Barricades = new HideoutBarricades(diagnostics);
+        }
+
+        internal HideoutBarricades Barricades { get; }
+
+        internal HideoutLamps Lamps { get; } = new HideoutLamps();
+
+        /// <summary>Health of the built barricades by furniture id, or null if this hideout does not show them.</summary>
+        internal Dictionary<string, int> SnapshotBarricades()
+        {
+            return CanBuild ? Barricades.Snapshot() : null;
+        }
+
+        /// <summary>A drag has ended whose result is not saved yet.</summary>
+        internal bool IsDirty
+        {
+            get { return _moved || _savesPositions && !HideoutRules.IsSiegeLocked() && Lamps.HasChanges; }
+        }
+
+        /// <summary>Building needs world positions that mean the same on the next visit.</summary>
+        internal bool CanBuild { get; private set; }
+
+        /// <param name="yard">X and Z of the hideout grounds.</param>
+        internal void InitializeForHideout(Transform location, Workbench workbench, Rect yard, bool isStandalone, CampaignProfile profile)
+        {
+            Cleanup();
+            _yard = yard;
+            // Elsewhere the world is generated, so a world position means nothing on the next visit.
+            _savesPositions = isStandalone;
+            CanBuild = isStandalone && workbench != null && HideoutProjectionService.IsKnownLayout(workbench.transform.position);
+            _floorY = workbench != null ? workbench.transform.position.y : 0f;
+            foreach (var gone in _origins.Keys.Where(i => i == null).ToList())
+                _origins.Remove(gone);
+            _ownBodies.RemoveWhere(i => i == null);
+
+            var storages = new List<Piece>();
+            foreach (var item in UObject.FindObjectsOfType<Item>())
+            {
+                if (item == null || !IsCandidate(item, workbench))
+                    continue;
+                var stores = CanStore(item);
+                var drags = CanDrag(item, stores);
+                if (!stores && !drags)
+                    continue;
+                if (!_origins.TryGetValue(item, out var origin))
+                    _origins[item] = origin = new Origin { Position = item.transform.position, Rotation = item.transform.rotation };
+                var piece = new Piece { Item = item, Origin = origin, Draggable = drags };
+                _pieces.Add(piece);
+                if (stores)
+                    storages.Add(piece);
+            }
+
+            AssignIds(location, profile);
+            if (CanBuild)
+            {
+                foreach (var record in BuiltIn(profile))
+                {
+                    Guard("placing " + record.FurnitureId, () =>
+                    {
+                        var piece = SpawnBuilt(record);
+                        if (piece != null && HideoutBuildPolicy.StoresItems(DefinitionOf(piece)))
+                            storages.Add(piece);
+                    });
+                }
+            }
+            Guard("lamps", () => BindLamps(profile));
+            foreach (var piece in _pieces.Where(p => p.Draggable))
+                Guard("preparing " + piece.Id, () => PrepareBody(piece));
+            BindStorages(storages);
+            Physics.SyncTransforms();
+            Guard("restoring positions", () => RestorePositions(profile));
+            foreach (var piece in _pieces)
+            {
+                piece.LastBounds = BoundsOf(piece.Item);
+                if (piece.Built != null)
+                    RefreshPaths(piece, piece.LastBounds);
+            }
+            if (CanBuild)
+                Guard("updating paths", () => Barricades.Rescan(null));
+
+            _diagnostics?.LogInfo(LogTag + "Storage: " + Names(storages) + ". Draggable: " + Names(_pieces.Where(p => p.Draggable)));
+            _diagnostics?.RecordCheck("Hideout", "FurnitureBound", true, storages.Count + " storage, " + _pieces.Count(p => p.Draggable) + " draggable");
+        }
+
+        private void BindLamps(CampaignProfile profile)
+        {
+            Lamps.Begin(profile?.Hideout?.LampsOff);
+            foreach (var piece in _pieces.Where(p => p.Item != null && p.Item.isLight))
+                Lamps.Add(piece.Item, _savesPositions ? piece.Id : string.Empty);
+            // Lamps that are neither dragged nor built, for example on a wall.
+            foreach (var item in UObject.FindObjectsOfType<Item>().Where(i => i.isLight && !i.destroyed && !i.isDroppedItem && _yard.Contains(Flat(i.transform.position))))
+                Lamps.Add(item, string.Empty);
+            _diagnostics?.LogInfo(LogTag + "Lamps: " + Lamps.Count);
+        }
+
+        /// <param name="yard">X and Z of the hideout grounds, after they have grown or shrunk.</param>
+        internal void SetYard(Rect yard)
+        {
+            _yard = yard;
+        }
+
+        public void Cleanup()
+        {
+            Guard("ending a drag", EndDrag);
+            (PluginServices.InventoryBridge as DarkwoodInventoryBridge)?.UnbindFurniture();
+            foreach (var piece in _pieces.Where(p => p.Built != null && p.Item != null))
+                Discard(piece);
+            Barricades.Clear();
+            Lamps.Clear();
+            _pieces.Clear();
+            _moved = false;
+            CanBuild = false;
+        }
+
+        // ---- built furniture -------------------------------------------------------------
+
+        private static List<HideoutBuiltFurnitureRecord> BuiltIn(CampaignProfile profile)
+        {
+            return (profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>()).Where(b => b != null).ToList();
+        }
+
+        /// <summary>The record of the built piece at this spot. What stands on a rug goes before the rug.</summary>
+        internal HideoutBuiltFurnitureRecord BuiltAt(Vector2 spot)
+        {
+            return _pieces.Where(p => p.Built != null && p.Item != null && AreaOf(p).Contains(spot))
+                .OrderBy(p => AreaOf(p).width * AreaOf(p).height).FirstOrDefault()?.Built;
+        }
+
+        internal Rect AreaOf(string furnitureId)
+        {
+            var piece = _pieces.Find(p => string.Equals(p.Id, furnitureId, StringComparison.OrdinalIgnoreCase));
+            return piece?.Item != null ? AreaOf(piece) : new Rect();
+        }
+
+        private static Rect AreaOf(Piece piece)
+        {
+            var body = piece.Item.GetComponent<Collider>();
+            if (body != null && body.enabled)
+                return Rect.MinMaxRect(body.bounds.min.x, body.bounds.min.z, body.bounds.max.x, body.bounds.max.z);
+            // Rugs and wrecks have no body.
+            var definition = DefinitionOf(piece);
+            var turn = Quaternion.Euler(0f, piece.Built.RotationY, 0f);
+            Vector3 a = turn * new Vector3(definition?.Width ?? 40f, 0f, definition?.Depth ?? 40f), b = turn * new Vector3(definition?.Width ?? 40f, 0f, -(definition?.Depth ?? 40f));
+            var size = new Vector2(Mathf.Max(Mathf.Abs(a.x), Mathf.Abs(b.x)), Mathf.Max(Mathf.Abs(a.z), Mathf.Abs(b.z)));
+            return new Rect(piece.Built.WorldX - size.x / 2f, piece.Built.WorldZ - size.y / 2f, size.x, size.y);
+        }
+
+        /// <summary>True if the object belongs to anything the player has built.</summary>
+        internal bool IsBuilt(Transform part)
+        {
+            return part != null && _pieces.Any(p => p.Built != null && p.Item != null && part.IsChildOf(p.Item.transform));
+        }
+
+        /// <summary>True if the object belongs to this piece of built furniture.</summary>
+        internal bool IsPartOf(Transform part, string furnitureId)
+        {
+            var piece = _pieces.Find(p => string.Equals(p.Id, furnitureId, StringComparison.OrdinalIgnoreCase));
+            return piece != null && piece.Item != null && part != null && part.IsChildOf(piece.Item.transform);
+        }
+
+        /// <summary>
+        /// Brings the scene in line with what the campaign says is built. New containers show nothing until the home
+        /// inventory is applied, which has to follow.
+        /// </summary>
+        internal void SyncBuilt(CampaignProfile profile)
+        {
+            if (!CanBuild)
+                return;
+            var bridge = PluginServices.InventoryBridge as DarkwoodInventoryBridge;
+            var records = BuiltIn(profile);
+            var barricadesChanged = false;
+            foreach (var piece in _pieces.Where(p => p.Built != null).ToList())
+            {
+                barricadesChanged |= HideoutBuildPolicy.IsBarricade(DefinitionOf(piece));
+                var record = records.Find(r => string.Equals(r.FurnitureId, piece.Id, StringComparison.OrdinalIgnoreCase));
+                if (record == null || piece.Item == null)
+                {
+                    bridge?.RemoveFurniture(piece.Id);
+                    _pieces.Remove(piece);
+                    if (piece.Item != null)
+                    {
+                        var bounds = BoundsOf(piece.Item);
+                        Discard(piece);
+                        UpdatePaths(bounds);
+                    }
+                }
+                else if (HideoutBuildPolicy.IsBarricade(DefinitionOf(piece)))
+                {
+                    if (!SameSpot(record, piece.Built) || record.Health != piece.Built.Health)
+                    {
+                        PutAt(piece, record);
+                        ShowBarricade(piece);
+                    }
+                }
+                else if (!SameSpot(record, piece.Built))
+                {
+                    var before = BoundsOf(piece.Item);
+                    PutAt(piece, record);
+                    Physics.SyncTransforms();
+                    RefreshPaths(piece, before);
+                    piece.LastBounds = BoundsOf(piece.Item);
+                }
+            }
+            foreach (var record in records.Where(r => _pieces.All(p => !string.Equals(p.Id, r.FurnitureId, StringComparison.OrdinalIgnoreCase))).ToList())
+            {
+                var piece = SpawnBuilt(record);
+                if (piece == null)
+                    continue;
+                barricadesChanged |= HideoutBuildPolicy.IsBarricade(DefinitionOf(piece));
+                if (piece.Draggable)
+                    PrepareBody(piece);
+                if (HideoutBuildPolicy.StoresItems(DefinitionOf(piece)))
+                    bridge?.AddFurniture(PrepareStorage(piece, HideoutBuildPolicy.LabelOf(PluginServices.Catalog.Furniture, record)));
+                Physics.SyncTransforms();
+                piece.LastBounds = BoundsOf(piece.Item);
+                RefreshPaths(piece, piece.LastBounds);
+            }
+            if (barricadesChanged)
+                Guard("updating paths", () => Barricades.Rescan(null));
+        }
+
+        private void ShowBarricade(Piece piece)
+        {
+            Barricades.Show(piece.Item, DefinitionOf(piece), piece.Built, HideoutBuildPolicy.LabelOf(PluginServices.Catalog?.Furniture, piece.Built));
+        }
+
+        private static bool SameSpot(HideoutBuiltFurnitureRecord a, HideoutBuiltFurnitureRecord b)
+        {
+            return a.WorldX.Equals(b.WorldX) && a.WorldZ.Equals(b.WorldZ) && a.RotationY.Equals(b.RotationY);
+        }
+
+        private Piece SpawnBuilt(HideoutBuiltFurnitureRecord record)
+        {
+            var definition = PluginServices.Catalog?.Furniture?.Find(record.TypeId);
+            var prefab = definition != null ? Resources.Load<GameObject>("Prefabs/" + definition.Prefab) : null;
+            if (prefab == null)
+            {
+                // Its items stay in the campaign untouched, as those of any container without a live copy.
+                _diagnostics?.LogError(LogTag + "Cannot show " + record.FurnitureId + ": unknown type or missing prefab");
+                return null;
+            }
+
+            GameObject go = null;
+            // Below an inactive parent nothing wakes up before the free loot is gone.
+            var nursery = new GameObject("DWX_Nursery");
+            nursery.SetActive(false);
+            try
+            {
+                go = UObject.Instantiate(prefab, new Vector3(record.WorldX, _floorY, record.WorldZ), prefab.transform.rotation, nursery.transform);
+                go.name = "DWX_Built_" + record.TypeId + "_" + record.Number;
+                go.transform.localScale = FurnitureDisplay.Stretch(definition, go.transform.localScale);
+                var stores = HideoutBuildPolicy.StoresItems(definition);
+                var barricade = HideoutBuildPolicy.IsBarricade(definition);
+                foreach (var random in go.GetComponentsInChildren<InventoryRandom>(true))
+                    UObject.DestroyImmediate(random);
+                if (!stores)
+                {
+                    foreach (var inventory in go.GetComponentsInChildren<global::Inventory>(true))
+                        UObject.DestroyImmediate(inventory);
+                }
+                // PrepareBody adds one that only moves while it is dragged.
+                foreach (var body in go.GetComponentsInChildren<Rigidbody>(true))
+                    UObject.DestroyImmediate(body);
+                if (barricade)
+                {
+                    // One body instead of its many native ones, which hide what is behind them.
+                    foreach (var collider in go.GetComponentsInChildren<Collider>(true))
+                        UObject.DestroyImmediate(collider);
+                    foreach (var random in go.GetComponentsInChildren<SpriteRandomizer>(true))
+                        UObject.DestroyImmediate(random);
+                    // Characters look for what they attack on this layer. Shots and looks pass over it.
+                    go.layer = LayerMask.NameToLayer("Furniture");
+                    FitBody(go, definition, new Vector2(record.WorldX, record.WorldZ));
+                }
+                if (go.GetComponent<Item>() == null)
+                    AddItem(go, "dwx_" + definition.TypeId);
+                go.transform.SetParent(null, true);
+                go.SetActive(true);
+                var item = go.GetComponent<Item>();
+                if (item == null || stores != (go.GetComponent<global::Inventory>() != null))
+                    throw new InvalidOperationException(definition.Prefab + (stores ? " cannot store items" : " still stores items"));
+                // A later Start would apply the native body preset to the body added below.
+                item.init();
+                var piece = new Piece { Item = item, Id = record.FurnitureId, Draggable = !definition.Flat && !definition.NeedsWall && !barricade };
+                piece.BaseRotation = prefab.transform.rotation;
+                PutAt(piece, record);
+                FitBody(go, definition, new Vector2(record.WorldX, record.WorldZ));
+                Guard("dressing " + record.FurnitureId, () => FurnitureDisplay.Attach(go, definition, new Vector2(record.WorldX, record.WorldZ), record.RotationY,
+                    stores ? go.GetComponent<global::Inventory>() : null, false));
+                if (!stores)
+                {
+                    item.destructible = false;
+                    foreach (var saveable in go.GetComponentsInChildren<SaveableObject>(true))
+                        saveable.dontSave = true;
+                    if (barricade)
+                    {
+                        ExtractionInteractable.EnsureSelectableProxy(go, Domain.Raids.InteractionKind.Barricade, record.FurnitureId, string.Empty, definition.DisplayName, 50f);
+                        ShowBarricade(piece);
+                    }
+                    else if (HideoutBuildPolicy.IsBed(definition))
+                        ExtractionInteractable.EnsureSelectableProxy(go, Domain.Raids.InteractionKind.Bed, record.FurnitureId, string.Empty, definition.DisplayName, 50f);
+                    else if (!definition.Flat && !HideoutBuildPolicy.IsLamp(definition))
+                        ExtractionInteractable.EnsureSelectableProxy(go, Domain.Raids.InteractionKind.Trophy, definition.TypeId, string.Empty, definition.DisplayName, 50f);
+                }
+                _pieces.Add(piece);
+                Lamps.Add(item, record.FurnitureId);
+                return piece;
+            }
+            catch
+            {
+                if (go != null)
+                {
+                    go.SetActive(false);
+                    UObject.Destroy(go);
+                }
+                throw;
+            }
+            finally
+            {
+                UObject.Destroy(nursery);
+            }
+        }
+
+        /// <summary>For art without one. It must not be awake yet.</summary>
+        private static void AddItem(GameObject go, string name)
+        {
+            go.layer = LayerMask.NameToLayer("Furniture");
+            var item = go.AddComponent<Item>();
+            item.name = name;
+            item.maxHealth = 100;
+            item.health = 100;
+            if (item.particlesWhileOn == null)
+                item.particlesWhileOn = new List<ParticleSystem>();
+            if (item.gameObjectsToDeactivateWhilePlacing == null)
+                item.gameObjectsToDeactivateWhilePlacing = new List<GameObject>();
+        }
+
+        /// <summary>
+        /// Gives a trophy or barricade the body its definition asks for, as its native one belongs to something else or is missing.
+        /// The one of a rug only serves to measure. Their art lies straight: its X and Y are X and Z.
+        /// </summary>
+        internal static void FitBody(GameObject go, FurnitureDefinition definition, Vector2 center)
+        {
+            if (HideoutBuildPolicy.StoresItems(definition))
+                return;
+            var body = go.GetComponent<BoxCollider>();
+            if (body == null)
+                body = go.AddComponent<BoxCollider>();
+            var scale = go.transform.lossyScale;
+            body.size = new Vector3(definition.Width / Mathf.Abs(scale.x), definition.Depth / Mathf.Abs(scale.y), 50f / Mathf.Abs(scale.z));
+            body.center = go.transform.InverseTransformPoint(new Vector3(center.x, go.transform.position.y, center.y));
+            body.enabled = !definition.Flat;
+        }
+
+        private static FurnitureDefinition DefinitionOf(Piece piece)
+        {
+            return piece?.Built != null ? PluginServices.Catalog?.Furniture?.Find(piece.Built.TypeId) : null;
+        }
+
+        /// <summary>True if the inventory may not hold the item. Only weapon racks are particular.</summary>
+        internal bool Refuses(global::Inventory inventory, InvItemClass item)
+        {
+            if (inventory == null || InvItemClass.isNull(item))
+                return false;
+            var definition = DefinitionOf(_pieces.Find(p => p.Built != null && p.Item != null && p.Item.gameObject == inventory.gameObject));
+            return definition != null && HideoutBuildPolicy.IsKind(definition, FurnitureDefinition.KindWeapons)
+                && !HideoutBuildPolicy.Accepts(definition, PluginServices.Catalog?.FindItem(item.type));
+        }
+
+        /// <summary>The recorded spot is the original one: dragging the piece away from it is saved like for any other.</summary>
+        private static void PutAt(Piece piece, HideoutBuiltFurnitureRecord record)
+        {
+            var transform = piece.Item.transform;
+            transform.rotation = Quaternion.Euler(0f, record.RotationY, 0f) * piece.BaseRotation;
+            HideoutProjectionService.CenterOn(piece.Item.gameObject, new Vector2(record.WorldX, record.WorldZ));
+            Halt(piece.Item);
+            piece.Origin = new Origin { Position = transform.position, Rotation = transform.rotation };
+            piece.Built = record.Clone();
+        }
+
+        private void Discard(Piece piece)
+        {
+            Barricades.Remove(piece.Item);
+            Lamps.Remove(piece.Item);
+            var player = Player.Instance;
+            if (player != null && player.selectedObject != null && player.selectedObject.IsChildOf(piece.Item.transform))
+                player.deselectObject(true);
+            piece.Item.gameObject.SetActive(false);
+            UObject.Destroy(piece.Item.gameObject);
+        }
+
+        // ---- discovery -------------------------------------------------------------------
+
+        private bool IsCandidate(Item item, Workbench workbench)
+        {
+            var go = item.gameObject;
+            var name = go.name;
+            if (item.destroyed || item.isDroppedItem || item.invItem != null || item.GetComponent<Selectable>() == null
+                || !_yard.Contains(Flat(item.transform.position)))
+                return false;
+            if (StationPrefixes.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase)) || Matches(item, NotFurnitureWords))
+                return false;
+            if (workbench != null && (item.transform.IsChildOf(workbench.transform) || workbench.transform.IsChildOf(item.transform)))
+                return false;
+            if (item.shadowArmor != null || item.destroyToAccessInventory
+                || item.constructible != null && !item.constructible.constructed && !item.constructible.onlyWhenDestroyed)
+                return false;
+            var locked = item.GetComponent<Locked>();
+            var padlock = item.GetComponent<Padlock>();
+            if (locked != null && locked.locked || padlock != null && padlock.locked)
+                return false;
+            // Only these look upwards: the root of a location may carry world scripts of its own.
+            if (item.GetComponentInParent<Character>() != null || item.GetComponentInParent<Door>() != null
+                || item.GetComponentInParent<Window>() != null || item.GetComponentInParent<ExtractionInteractable>() != null)
+                return false;
+            return !Has<Character>(go) && !Has<NPC>(go) && !Has<Door>(go) && !Has<Window>(go) && !Has<Trigger>(go) && !Has<Workbench>(go)
+                && !Has<Generator>(go) && !Has<Saw>(go) && !Has<ExperienceMachine>(go) && !Has<Feeder>(go) && !Has<OutsideLocations>(go)
+                && !Has<TimeSkip>(go) && !Has<DreamTransition>(go) && !Has<InteractiveItem>(go) && !Has<JournalNoteReference>(go)
+                && !Has<DeathDrop>(go) && !Has<ExtractionInteractable>(go);
+        }
+
+        private static bool Has<T>(GameObject go) where T : Component
+        {
+            return go.GetComponentInChildren<T>() != null;
+        }
+
+        private static bool Matches(Item item, string[] words)
+        {
+            return words.Any(w => item.gameObject.name.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0
+                || item.name != null && item.name.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        private static bool CanStore(Item item)
+        {
+            var inventory = item.GetComponent<global::Inventory>();
+            return inventory != null && inventory.invType == global::Inventory.InvType.itemInv && !inventory.dontInitialize
+                && inventory.slots != null && inventory.slots.Count > 0 && !item.switchable
+                && item.GetComponents<Collider>().Any(c => c.enabled);
+        }
+
+        private static bool CanDrag(Item item, bool stores)
+        {
+            var go = item.gameObject;
+            if (!item.draggable && !stores && !Matches(item, FurnitureWords))
+                return false;
+            if ((DragMask & (1 << go.layer)) == 0 || !item.GetComponents<Collider>().Any(IsSolid))
+                return false;
+            // A piece with others on or in it is part of something bigger.
+            if (go.GetComponentsInChildren<Item>().Length > 1 || item.transform.parent != null && item.transform.parent.GetComponentInParent<Item>() != null)
+                return false;
+            // Lying flat, or the drag joint would turn it out of the ground plane.
+            if (Mathf.Abs(item.transform.forward.y) < 0.9f)
+                return false;
+            return !go.GetComponentsInChildren<Renderer>().Any(r => r.isPartOfStaticBatch);
+        }
+
+        private static bool IsSolid(Collider collider)
+        {
+            var mesh = collider as MeshCollider;
+            return collider.enabled && !collider.isTrigger && (mesh == null || mesh.convex);
+        }
+
+        private void AssignIds(Transform location, CampaignProfile profile)
+        {
+            var layout = location != null ? location.name : "hideout";
+            var known = (profile?.HomeInventory?.FurnitureContainers ?? new List<Domain.Inventory.HideoutContainerSnapshot>()).Select(c => c?.ContainerId)
+                .Concat((profile?.Hideout?.MovedFurniture ?? new List<HideoutFurniturePlacementRecord>()).Select(r => r?.FurnitureId));
+            // Built furniture is added later and brings its own id.
+            var ids = HideoutFurniturePolicy.AssignIds(layout, _pieces.Select(p =>
+            {
+                // Relative to the location, which a generated world may put elsewhere and turn around.
+                var position = p.Origin.Position;
+                if (location != null)
+                    position = Quaternion.Inverse(Quaternion.Euler(0f, YawOf(location.rotation), 0f)) * (position - location.position);
+                return new FurnitureSpot { Name = p.Item.gameObject.name, X = position.x, Z = position.z, RotationY = YawOf(p.Origin.Rotation) };
+            }).ToList(), known);
+            for (var i = 0; i < _pieces.Count; i++)
+                _pieces[i].Id = ids[i];
+        }
+
+        // ---- storage ---------------------------------------------------------------------
+
+        private void BindStorages(List<Piece> storages)
+        {
+            storages.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+            var native = storages.Where(p => p.Built == null).ToList();
+            var labels = HideoutFurniturePolicy.MakeLabels(native.Select(p => DisplayName(p.Item)).ToList());
+            var bound = native.Select((piece, i) => PrepareStorage(piece, labels[i])).ToList();
+            bound.AddRange(storages.Where(p => p.Built != null)
+                .Select(p => PrepareStorage(p, HideoutBuildPolicy.LabelOf(PluginServices.Catalog?.Furniture, p.Built))));
+            (PluginServices.InventoryBridge as DarkwoodInventoryBridge)?.BindFurniture(bound);
+        }
+
+        private static FurnitureStorage PrepareStorage(Piece piece, string label)
+        {
+            var item = piece.Item;
+            var inventory = item.GetComponent<global::Inventory>();
+            foreach (var random in item.GetComponents<InventoryRandom>())
+            {
+                random.disabled = true;
+                random.spawnedItems = true;
+            }
+            inventory.init(); // otherwise a late Start would refill the slots
+            inventory.clear();
+            inventory.removeWhenEmpty = false;
+            item.destructible = false; // a broken piece would spill or swallow its items
+            item.disarmTime = 0f;      // no search bar on every visit
+            foreach (var saveable in item.GetComponents<SaveableObject>())
+                saveable.dontSave = true;
+            var definition = piece.Built != null ? PluginServices.Catalog?.Furniture?.Find(piece.Built.TypeId) : null;
+            return new FurnitureStorage
+            {
+                ContainerId = piece.Id,
+                Label = label,
+                Inventory = inventory,
+                NativeSlots = definition != null ? definition.Slots : inventory.slots.Count
+            };
+        }
+
+        private static string DisplayName(Item item)
+        {
+            string text = null;
+            try
+            {
+                text = Language.Get(item.name, "Objects");
+            }
+            catch (Exception)
+            {
+                // Language files are not loaded.
+            }
+            // Without a translation the game echoes the key.
+            return string.IsNullOrWhiteSpace(text) || text == item.name || text.IndexOf('_') >= 0 ? "CONTAINER" : text;
+        }
+
+        // ---- positions -------------------------------------------------------------------
+
+        private void RestorePositions(CampaignProfile profile)
+        {
+            foreach (var piece in _pieces.Where(p => p.Draggable))
+                Place(piece, piece.Origin.Position.x, piece.Origin.Position.z, YawOf(piece.Origin.Rotation));
+            Physics.SyncTransforms();
+            var saved = profile?.Hideout?.MovedFurniture;
+            if (!_savesPositions || saved == null || saved.Count == 0)
+                return;
+
+            var stations = HideoutProjectionService.StandaloneStationSpots(profile.Upgrades);
+            var originals = _pieces.Where(p => p.Draggable).ToDictionary(p => p.Id, p => new FurnitureSpot
+            {
+                Name = p.Item.gameObject.name,
+                X = p.Origin.Position.x,
+                Z = p.Origin.Position.z,
+                RotationY = YawOf(p.Origin.Rotation)
+            });
+            var shown = HideoutFurniturePolicy.ResolvePlacements(originals, saved, record => IsFree(record, stations));
+            foreach (var piece in _pieces.Where(p => p.Draggable))
+            {
+                if (!shown.TryGetValue(piece.Id, out var record))
+                    continue;
+                var before = BoundsOf(piece.Item);
+                Place(piece, record.WorldX, record.WorldZ, record.RotationY);
+                Physics.SyncTransforms();
+                RefreshPaths(piece, before);
+            }
+            _diagnostics?.LogInfo(LogTag + "Restored " + shown.Count + " of " + saved.Count + " moved pieces");
+        }
+
+        /// <summary>In bounds, and neither on the player nor on a station. Tried out with the piece itself.</summary>
+        private bool IsFree(HideoutFurniturePlacementRecord record, List<Vector2> stations)
+        {
+            if (!HideoutFurniturePolicy.IsValidPlacement(record, _yard.xMin, _yard.xMax, _yard.yMin, _yard.yMax))
+                return false;
+            var piece = _pieces.First(p => string.Equals(p.Id, record.FurnitureId, StringComparison.OrdinalIgnoreCase));
+            var collider = piece.Item.GetComponents<Collider>().First(IsSolid);
+            Place(piece, record.WorldX, record.WorldZ, record.RotationY);
+            Physics.SyncTransforms();
+            var player = Player.Instance;
+            var free = (player == null || Gap(collider, Flat(player.transform.position)) >= PlayerClearance)
+                && stations.All(s => Gap(collider, s) >= StationClearance);
+            Place(piece, piece.Origin.Position.x, piece.Origin.Position.z, YawOf(piece.Origin.Rotation));
+            Physics.SyncTransforms();
+            return free;
+        }
+
+        private static float Gap(Collider collider, Vector2 point)
+        {
+            var nearest = collider.ClosestPoint(new Vector3(point.x, collider.bounds.center.y, point.y));
+            return Vector2.Distance(Flat(nearest), point);
+        }
+
+        /// <summary>Height and tilt stay: PositionOverride and the native layering own them.</summary>
+        private static void Place(Piece piece, float x, float z, float yaw)
+        {
+            var transform = piece.Item.transform;
+            transform.rotation = Quaternion.AngleAxis(yaw - YawOf(piece.Origin.Rotation), Vector3.up) * piece.Origin.Rotation;
+            transform.position = new Vector3(x, transform.position.y, z);
+            Halt(piece.Item);
+        }
+
+        private static void Halt(Item item)
+        {
+            var body = item.GetComponent<Rigidbody>();
+            if (body == null || body.isKinematic)
+                return;
+            body.velocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+        }
+
+        internal void MarkSaved(List<string> lampsOff)
+        {
+            _moved = false;
+            Lamps.MarkSaved(lampsOff);
+        }
+
+        /// <summary>True once the last drag is completely over, including the player's animation.</summary>
+        internal bool IsSettled
+        {
+            get
+            {
+                var player = Player.Instance;
+                return player == null || player.itemBeingDragged == null && !player.dragging && !player.startingDragging && !player.endingDragging;
+            }
+        }
+
+        /// <summary>Everything that stands away from its original spot, including pieces pushed aside by the dragged one.</summary>
+        internal List<HideoutFurniturePlacementRecord> BuildPlacements(IEnumerable<HideoutFurniturePlacementRecord> saved)
+        {
+            var live = _pieces.Where(p => p.Draggable && p.Item != null).ToList();
+            var moved = new List<HideoutFurniturePlacementRecord>();
+            foreach (var piece in live)
+            {
+                var position = piece.Item.transform.position;
+                var yaw = YawOf(piece.Item.transform.rotation);
+                var origin = piece.Origin.Position;
+                if (!HideoutFurniturePolicy.HasMoved(origin.x, origin.z, YawOf(piece.Origin.Rotation), position.x, position.z, yaw))
+                    continue;
+                var record = new HideoutFurniturePlacementRecord
+                {
+                    FurnitureId = piece.Id,
+                    WorldX = Mathf.Round(position.x * 100f) / 100f,
+                    WorldZ = Mathf.Round(position.z * 100f) / 100f,
+                    RotationY = Mathf.Round(yaw * 100f) / 100f
+                };
+                if (HideoutFurniturePolicy.IsValidPlacement(record, _yard.xMin, _yard.xMax, _yard.yMin, _yard.yMax))
+                    moved.Add(record);
+            }
+            return HideoutFurniturePolicy.MergePlacements(saved, live.Select(p => p.Id), moved);
+        }
+
+        // ---- dragging --------------------------------------------------------------------
+
+        internal bool IsDraggable(Item item)
+        {
+            var piece = Find(item);
+            return piece != null && piece.Draggable && !item.destroyed && ExtractionInteractable.Resolve(item) == null;
+        }
+
+        private Piece Find(Item item)
+        {
+            return item == null ? null : _pieces.Find(p => p.Item == item);
+        }
+
+        private void PrepareBody(Piece piece)
+        {
+            var item = piece.Item;
+            var body = item.GetComponent<Rigidbody>();
+            if (body == null)
+            {
+                body = item.gameObject.AddComponent<Rigidbody>();
+                body.isKinematic = true;
+                body.useGravity = false;
+                _ownBodies.Add(item);
+            }
+            piece.OwnsBody = _ownBodies.Contains(item);
+            // Trophies are used, not dragged. They move through the build menu.
+            item.draggable = piece.Built == null || HideoutBuildPolicy.IsDraggable(DefinitionOf(piece));
+        }
+
+        /// <summary>Before the native drag starts, which needs a body that can move.</summary>
+        internal void BeforeDrag(Item item)
+        {
+            var piece = Find(item);
+            var body = piece != null && piece.OwnsBody ? item.GetComponent<Rigidbody>() : null;
+            if (body == null)
+                return;
+            // As the native preset of a wardrobe. The piece's own preset may be a frozen one.
+            body.constraints = FlatConstraints;
+            body.mass = 6f;
+            body.drag = 12f;
+            body.angularDrag = 18f;
+            body.isKinematic = false;
+        }
+
+        /// <summary>After a drag attempt that may have been refused for distance.</summary>
+        internal void AfterDragAttempt(Item item)
+        {
+            if (!item.beingDragged)
+                Freeze(Find(item));
+        }
+
+        internal void OnDragStopped(Item item)
+        {
+            var piece = Find(item);
+            if (piece == null)
+                return;
+            Halt(item);
+            Freeze(piece);
+            var position = item.transform.position;
+            if (!_yard.Contains(Flat(position)))
+            {
+                // Out of the player's reach otherwise.
+                item.transform.position = new Vector3(Mathf.Clamp(position.x, _yard.xMin + 5f, _yard.xMax - 5f), position.y,
+                    Mathf.Clamp(position.z, _yard.yMin + 5f, _yard.yMax - 5f));
+            }
+            Physics.SyncTransforms();
+            RefreshPaths(piece, piece.LastBounds);
+            piece.LastBounds = BoundsOf(item);
+            // Whatever moves during a siege is back in place when the hideout is loaded after it.
+            if (_savesPositions && !HideoutRules.IsSiegeLocked())
+                _moved = true;
+        }
+
+        private static void Freeze(Piece piece)
+        {
+            if (piece == null || !piece.OwnsBody)
+                return;
+            var body = piece.Item.GetComponent<Rigidbody>();
+            if (body == null)
+                return;
+            body.isKinematic = true;
+        }
+
+        /// <summary>Ends a drag at once, wherever its animation is.</summary>
+        internal void EndDrag()
+        {
+            var player = Player.Instance;
+            var item = player != null ? player.itemBeingDragged : null;
+            if (item != null)
+                item.stopDragging(true);
+        }
+
+        /// <summary>Only for pieces that are static natively: the game does not rescan for the ones it lets players drag.</summary>
+        private void RefreshPaths(Piece piece, Bounds before)
+        {
+            if (!piece.OwnsBody || AstarPath.active == null)
+                return;
+            Guard("updating paths", () => Barricades.Rescan(astar =>
+            {
+                before.Expand(20f);
+                var after = BoundsOf(piece.Item);
+                after.Expand(20f);
+                astar.UpdateGraphs(before);
+                astar.UpdateGraphs(after);
+            }));
+        }
+
+        private void UpdatePaths(Bounds area)
+        {
+            if (AstarPath.active == null)
+                return;
+            Guard("updating paths", () => Barricades.Rescan(astar =>
+            {
+                area.Expand(20f);
+                astar.UpdateGraphs(area);
+            }));
+        }
+
+        // ---- helpers ---------------------------------------------------------------------
+
+        private static Bounds BoundsOf(Item item)
+        {
+            var collider = item.GetComponent<Collider>();
+            return collider != null ? collider.bounds : new Bounds(item.transform.position, Vector3.zero);
+        }
+
+        private static Vector2 Flat(Vector3 position)
+        {
+            return new Vector2(position.x, position.z);
+        }
+
+        /// <summary>Heading of an object that lies flat, as Quaternion.Euler(90, yaw, 0) sets it, or of an upright one.</summary>
+        private static float YawOf(Quaternion rotation)
+        {
+            var axis = rotation * Vector3.up;
+            if (Mathf.Abs(axis.y) > 0.7f)
+                axis = rotation * Vector3.forward;
+            return Mathf.Atan2(axis.x, axis.z) * Mathf.Rad2Deg;
+        }
+
+        private static string Names(IEnumerable<Piece> pieces)
+        {
+            var names = pieces.Select(p => p.Id).ToArray();
+            return names.Length > 0 ? string.Join(", ", names) : "none";
+        }
+
+        private void Guard(string what, Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                _diagnostics?.LogError(LogTag + "Problem while " + what + ": " + ex);
+            }
+        }
+    }
+}

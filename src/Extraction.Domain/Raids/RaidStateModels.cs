@@ -59,7 +59,7 @@ namespace DarkwoodExtraction.Domain.Raids
     {
         None = 0,
         DeployMap = 1,
-        StashTrunk = 2,
+        HideoutStash = 2,
         QuartermasterHatch = 3,
         ExtractionRadio = 4,
         LastTransmissionCache = 5,
@@ -72,7 +72,13 @@ namespace DarkwoodExtraction.Domain.Raids
         HideoutMedStation = 12,
         HideoutSecureBox = 13,
         FieldStashCache = 14,
-        HideoutSaw = 15
+        HideoutSaw = 15,
+        Trophy = 16,
+        Barricade = 17,
+        WoundedOutsider = 18,
+        Bed = 19,
+        Recruit = 20,
+        Teammate = 21
     }
 
     public enum InventoryCompletionKind
@@ -179,11 +185,66 @@ namespace DarkwoodExtraction.Domain.Raids
         }
     }
 
+    /// <summary>One way a boss can fight. A raid rolls one, so the same boss is not the same fight every time.</summary>
+    public sealed class HvtFightConfig
+    {
+        /// <summary>Wakes the boss's allies when it hunts the player.</summary>
+        public const string CallPack = "call_pack";
+        /// <summary>Draws the mutants of the area.</summary>
+        public const string CallSwamp = "call_swamp";
+        /// <summary>Faster, with more leaps, below half health.</summary>
+        public const string Enrage = "enrage";
+        /// <summary>Stops at a distance and fires bursts. Only for bosses with a shooting animation.</summary>
+        public const string Rifle = "rifle";
+        public static readonly string[] AllBehaviors = { CallPack, CallSwamp, Enrage, Rifle };
+
+        /// <summary>Shown behind the boss's name.</summary>
+        public string Label { get; set; } = string.Empty;
+        public int Weight { get; set; } = 1;
+        /// <summary>On top of the boss's own multipliers.</summary>
+        public float HealthMultiplier { get; set; } = 1f;
+        public float DamageMultiplier { get; set; } = 1f;
+        public float SpeedMultiplier { get; set; } = 1f;
+        /// <summary>Null keeps the boss's own guards, count or weapon.</summary>
+        public List<string> GuardPrefabs { get; set; }
+        public int? GuardCount { get; set; }
+        public string RangedArchetype { get; set; }
+        public List<string> Behaviors { get; set; } = new List<string>();
+        /// <summary>Joins the fight when the boss drops below each of these shares of its health.</summary>
+        public List<float> SummonAtHealth { get; set; } = new List<float>();
+        public List<string> SummonPrefabs { get; set; } = new List<string>();
+        public int SummonCount { get; set; }
+
+        public bool Has(string behavior) => Behaviors != null && Behaviors.Contains(behavior);
+
+        public HvtFightConfig Clone()
+        {
+            var copy = (HvtFightConfig)MemberwiseClone();
+            copy.GuardPrefabs = GuardPrefabs == null ? null : CloneList.Values(GuardPrefabs);
+            copy.Behaviors = CloneList.Values(Behaviors);
+            copy.SummonAtHealth = CloneList.Values(SummonAtHealth);
+            copy.SummonPrefabs = CloneList.Values(SummonPrefabs);
+            return copy;
+        }
+    }
+
     public sealed class HvtBossConfig
     {
+        /// <summary>What its trophy is unlocked by. Empty for the sector's own boss, which goes by the sector.</summary>
+        public string BossId { get; set; } = string.Empty;
+        /// <summary>The chance of this boss against the sector's others.</summary>
+        public int Weight { get; set; } = 1;
+        /// <summary>The boss is one that the game itself put into the world under this name. It stays where it is.</summary>
+        public string NativeCharacter { get; set; } = string.Empty;
+        /// <summary>The boss and its guards leave this faction alone, and the other way round.</summary>
+        public string AllyFactionId { get; set; } = string.Empty;
+        public bool Campfire { get; set; }
+        public List<HvtFightConfig> Fights { get; set; } = new List<HvtFightConfig>();
+        /// <summary>The fight this raid rolled. Set by HvtRosterPolicy.</summary>
+        public HvtFightConfig Fight { get; set; } = new HvtFightConfig();
         public bool Enabled { get; set; } = true;
         public string BossName { get; set; } = "SECTOR COMMANDER";
-        public string BossPrefab { get; set; } = "Redneck02";
+        public string BossPrefab { get; set; } = "Villager";
         public bool RangedArmed { get; set; }
         public string RangedArchetype { get; set; } = "pistol";
         public float HealthMultiplier { get; set; } = 2.0f;
@@ -198,6 +259,8 @@ namespace DarkwoodExtraction.Domain.Raids
             var copy = (HvtBossConfig)MemberwiseClone();
             copy.GuardPrefabs = CloneList.Values(GuardPrefabs);
             copy.PreferredLandmarks = CloneList.Values(PreferredLandmarks);
+            copy.Fights = CloneList.Deep(Fights, x => x.Clone());
+            copy.Fight = Fight?.Clone() ?? new HvtFightConfig();
             return copy;
         }
     }
@@ -354,7 +417,12 @@ namespace DarkwoodExtraction.Domain.Raids
         public ShortcutExtractConfig ShortcutExtract { get; set; } = new ShortcutExtractConfig();
         public int MaxDaytimePatrolGroups { get; set; } = 4;
         public List<DaytimePatrolGroupConfig> DaytimePatrols { get; set; } = new List<DaytimePatrolGroupConfig>();
+        /// <summary>The sector's own boss. In a running raid, the one that was rolled.</summary>
         public HvtBossConfig HvtBoss { get; set; } = new HvtBossConfig();
+        /// <summary>Bosses that may take the place of the sector's own.</summary>
+        public List<HvtBossConfig> OtherHvtBosses { get; set; } = new List<HvtBossConfig>();
+        /// <summary>A second boss that always lives at the same place. No target for contracts. Null without one.</summary>
+        public HvtBossConfig ResidentBoss { get; set; }
         public int MaxActivePursuers { get; set; } = 5;
         public float RecurringPursuitIntervalSeconds { get; set; } = 60f;
         public List<NightfallWaveConfig> NightfallWaves { get; set; } = new List<NightfallWaveConfig>();
@@ -376,6 +444,8 @@ namespace DarkwoodExtraction.Domain.Raids
             copy.ShortcutExtract = ShortcutExtract?.Clone();
             copy.DaytimePatrols = CloneList.Deep(DaytimePatrols, x => x.Clone());
             copy.HvtBoss = HvtBoss?.Clone();
+            copy.OtherHvtBosses = CloneList.Deep(OtherHvtBosses, x => x.Clone());
+            copy.ResidentBoss = ResidentBoss?.Clone();
             copy.NightfallWaves = CloneList.Deep(NightfallWaves, x => x.Clone());
             return copy;
         }
@@ -406,7 +476,10 @@ namespace DarkwoodExtraction.Domain.Raids
     public sealed class TransmissionState
     {
         public bool Triggered { get; set; }
+        /// <summary>By the player.</summary>
         public bool Looted { get; set; }
+        /// <summary>A group got there first. Empty while it is untouched.</summary>
+        public string TakenBy { get; set; } = string.Empty;
         public string LandmarkName { get; set; } = string.Empty;
         public float WorldX { get; set; }
         public float WorldZ { get; set; }
@@ -512,6 +585,9 @@ namespace DarkwoodExtraction.Domain.Raids
         public LootTableConfig Loot { get; set; } = new LootTableConfig();
         public RaidsCatalogConfig Raids { get; set; } = new RaidsCatalogConfig();
         public BalanceConfig Balance { get; set; } = new BalanceConfig();
+        public DarkwoodExtraction.Domain.Services.HideoutVisualsConfig HideoutVisuals { get; set; } = new DarkwoodExtraction.Domain.Services.HideoutVisualsConfig();
+        public DarkwoodExtraction.Domain.Services.FurnitureCatalogConfig Furniture { get; set; } = new DarkwoodExtraction.Domain.Services.FurnitureCatalogConfig();
+        public DarkwoodExtraction.Domain.Services.TeamConfig Team { get; set; } = new DarkwoodExtraction.Domain.Services.TeamConfig();
 
         private Dictionary<string, ItemCatalogEntry> _itemIndex;
         private Dictionary<string, MerchantProfileConfig> _merchantIndex;

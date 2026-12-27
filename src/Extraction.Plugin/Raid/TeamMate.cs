@@ -1,0 +1,221 @@
+using System.Collections.Generic;
+using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Runtime;
+using UnityEngine;
+
+namespace DarkwoodExtraction.Plugin.Raid
+{
+    using Character = global::Character;
+    using Player = global::Player;
+    using Waypoint = global::Waypoint;
+
+    internal enum MateOrder
+    {
+        Follow,
+        Hold,
+        Go,
+        Attack,
+        /// <summary>At home: he minds his own business, and in a siege he defends the house.</summary>
+        Home
+    }
+
+    /// <summary>One of the player's men in the scene, with the weapon and the rounds he carries.</summary>
+    internal sealed class TeamMate : MonoBehaviour
+    {
+        private const float BurstSeconds = 0.09f;
+
+        private static readonly List<TeamMate> Everyone = new List<TeamMate>();
+
+        public Character Character;
+        public RaidEncounterIdentity Identity;
+        public Person Person;
+        /// <summary>Null for bare hands, and for a recruit on his first raid, who fights with what he brought.</summary>
+        public TeamWeapon Weapon;
+        public int Rounds;
+        public int Shots;
+        public int Kills;
+        /// <summary>An outsider who joins when both get out.</summary>
+        public bool Recruited;
+        public int RecruitPrice;
+
+        public MateOrder Order;
+        /// <summary>What he returns to after an attack.</summary>
+        public MateOrder OrderBefore;
+        public Vector3 Spot;
+        public Character Victim;
+        public Waypoint Waypoint;
+        public bool Settled;
+        /// <summary>Until then he runs and fights nobody.</summary>
+        public float BreakOffUntil;
+        public float StuckFor;
+        public int Detours;
+        public Vector3 Detour;
+        public float DetourUntil;
+        public Vector3 LastPosition;
+        public float LeftBehindFor;
+        public float ClosestToPlayer = float.PositiveInfinity;
+        public float NextErrandAt;
+        public Vector3 View;
+        public bool Lying;
+        /// <summary>Too badly hurt to go on: he stays behind the player until he has seen to it.</summary>
+        public bool Hurt;
+        public float QuietFor;
+        /// <summary>He has only one bandage of his own.</summary>
+        public bool HasUsedBandage;
+        /// <summary>What he turns to while he stands. Darkwood only turns a man in the direction he walks.</summary>
+        public Transform Watches;
+
+        private const float TurnSpeed = 420f;
+        /// <summary>One blow staggers him, but the next ones in this time do not, or he would never get to strike back.</summary>
+        private const float SteadySeconds = 2.5f;
+
+        private bool _staggered;
+        private float _steadyUntil;
+
+        private int _burstLeft;
+        private float _nextBurstShot;
+        private int _burstInFlight;
+
+        public static IReadOnlyList<TeamMate> All
+        {
+            get { return Everyone; }
+        }
+
+        public bool IsUp
+        {
+            get { return Character != null && Character.alive && !Character.dying; }
+        }
+
+        /// <summary>What he is doing, for the player.</summary>
+        public string StateText
+        {
+            get
+            {
+                if (Lying || Hurt)
+                    return "WOUNDED";
+                if (BreakOffUntil > 0f)
+                    return "FALLING BACK";
+                if (Order == MateOrder.Attack || Character.attacking || Character.behaviour == global::Character.Behaviour.chasingTarget)
+                    return "FIGHTING";
+                switch (Order)
+                {
+                    case MateOrder.Follow: return "FOLLOWING";
+                    case MateOrder.Go: return "MOVING";
+                    case MateOrder.Hold: return "HOLDING";
+                    default: return "DEFENDING";
+                }
+            }
+        }
+
+        public bool HasLoadedGun
+        {
+            get { return Weapon != null && Weapon.IsGun && Rounds > 0; }
+        }
+
+        public static TeamMate Of(Component part)
+        {
+            if (part == null || Everyone.Count == 0)
+                return null;
+            foreach (TeamMate mate in Everyone)
+            {
+                if (mate != null && (part.transform == mate.transform || part.transform.IsChildOf(mate.transform)))
+                    return mate;
+            }
+
+            return null;
+        }
+
+        /// <summary>The player or one of his men: nobody a teammate would ever harm.</summary>
+        public static bool IsOwnSide(Component part)
+        {
+            return part != null && (Of(part) != null || Player.Instance != null && part.transform.IsChildOf(Player.Instance.transform));
+        }
+
+        private void Awake()
+        {
+            Everyone.Add(this);
+        }
+
+        // After Darkwood's own turning.
+        private void LateUpdate()
+        {
+            if (Watches == null || Character == null || !IsUp || Character.dontRotate || Character.inBearTrap || Time.timeScale <= 0f)
+                return;
+            Vector3 way = Watches.position - transform.position;
+            way.y = 0f;
+            if (way.sqrMagnitude < 1f)
+                return;
+            Quaternion rotation = Quaternion.Euler(90f, Mathf.MoveTowardsAngle(transform.eulerAngles.y, Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, TurnSpeed * Time.deltaTime), 0f);
+            transform.rotation = rotation;
+            Rigidbody body = Character.GetComponent<Rigidbody>();
+            if (body != null)
+                body.rotation = rotation;
+        }
+
+        private void OnDestroy()
+        {
+            Everyone.Remove(this);
+            if (Waypoint != null)
+                Destroy(Waypoint.gameObject);
+        }
+
+        /// <summary>A round has left the barrel.</summary>
+        public void OnShot()
+        {
+            if (Weapon == null || !Weapon.IsGun)
+                return;
+            Shots++;
+            Rounds = Mathf.Max(0, Rounds - 1);
+            if (_burstInFlight > 0)
+            {
+                _burstInFlight--;
+            }
+            else if (Weapon.Burst > 1)
+            {
+                _burstLeft = Mathf.Min(Weapon.Burst - 1, Rounds);
+                _nextBurstShot = Time.time + BurstSeconds;
+            }
+
+            if (Rounds > 0)
+                return;
+            _burstLeft = 0;
+            ArmedScavConfigurator.PutGunAway(Character);
+            PluginServices.Coordinator?.NotifyContractToast(Person.Name + ": NO AMMO");
+        }
+
+        private void Stagger()
+        {
+            if (!IsUp)
+                return;
+            bool staggered = Character.gettingHit;
+            if (staggered && !_staggered)
+            {
+                _steadyUntil = Time.time + SteadySeconds;
+                if (HasLoadedGun)
+                    ArmedScavConfigurator.ReturnShot(Character);
+            }
+
+            _staggered = staggered;
+            Character.dontGetInterrupted = Time.time < _steadyUntil;
+        }
+
+        private void Update()
+        {
+            Stagger();
+            if (_burstLeft <= 0 || Time.time < _nextBurstShot)
+                return;
+            _nextBurstShot = Time.time + BurstSeconds;
+            _burstLeft--;
+            if (!IsUp || Character.gettingHit || Character.target == null)
+            {
+                _burstLeft = 0;
+                return;
+            }
+
+            _burstInFlight++;
+            if (!ArmedScavConfigurator.Shoot(Character, Character.target, Weapon.Damage, Character.accuracy, PluginServices.Diagnostics))
+                _burstInFlight--;
+        }
+    }
+}

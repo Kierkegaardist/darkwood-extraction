@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Raids;
@@ -101,6 +102,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             public string LandmarkId = string.Empty;
             public GameObject Cache;
             public Vector3 CachePosition;
+
+            /// <summary>Empty when the guards belong to no faction.</summary>
+            public string GuardFactionId = string.Empty;
             public Inventory CacheInventory;
             public MapElement Pin;
 
@@ -291,6 +295,15 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             if (!inventory.open)
                 return;
+
+            if (!string.IsNullOrEmpty(drop.GuardFactionId))
+            {
+                EncounterDirector encounters = PluginServices.Encounters as EncounterDirector;
+                if (encounters != null
+                    && encounters.GetLiveStance(drop.GuardFactionId) == FactionStance.Neutral
+                    && drop.Guards.Exists(g => g != null && g.alive && !g.dying))
+                    encounters.ProvokeFaction(drop.GuardFactionId, "CACHE RAIDED", drop.CachePosition, 900f);
+            }
 
             if (!drop.State.Looted)
             {
@@ -516,6 +529,21 @@ namespace DarkwoodExtraction.Plugin.Raid
             UpdateNavigation(drop);
 
             int guards = SpawnGuards(drop, player);
+            (PluginServices.Encounters as EncounterDirector)?.AddRadioSite(new PatrolWalker.RadioSite
+            {
+                Position = drop.CachePosition,
+                Cache = drop.CacheInventory,
+                Guards = drop.Guards,
+                GuardFactionId = drop.GuardFactionId,
+                IsLooted = () => drop.State.Looted,
+                IsTaken = () => drop.State.TakenBy.Length > 0,
+                OnInbound = groups => PluginServices.Coordinator?.NotifyContractToast("RADIO CACHE: " + groups + " INBOUND"),
+                OnTaken = group =>
+                {
+                    drop.State.TakenBy = group;
+                    PluginServices.Coordinator?.NotifyContractToast("RADIO CACHE LOOTED: " + group);
+                }
+            });
             RaidWorldUtil.PlayFirstValid(player, 0.5f, "radio_message_01_end");
             _diagnostics?.RecordCheck(drop.Owner, "cache_placed", true,
                 landmark.Name + ", path " + (int)pathLength + ", guards " + guards);
@@ -595,7 +623,11 @@ namespace DarkwoodExtraction.Plugin.Raid
                 if (!TryFindGuardPosition(drop, player, out position))
                     continue;
 
-                Character guard = EncounterDirector.SpawnStationed(drop.Cache, position, types[i], _diagnostics);
+                string model = types[i];
+                Person person;
+                if (!RaidPeople.TryCast(homeFaction, ref model, false, out person))
+                    continue;
+                Character guard = EncounterDirector.SpawnStationed(drop.Cache, position, model, _diagnostics);
                 if (guard == null)
                     continue;
 
@@ -603,6 +635,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 bool isHuman = RaidEncounterIdentity.IsHumanPrefab(types[i]);
                 if (groupIsHuman && !string.IsNullOrEmpty(homeFaction))
                 {
+                    drop.GuardFactionId = homeFaction;
                     FactionCombatAdapter.ConfigureFactionMember(guard, isHuman, homeFaction, encounters != null && encounters.IsFactionHostile(homeFaction));
                     encounters?.RegisterFactionCharacter(guard);
                 }
@@ -610,10 +643,11 @@ namespace DarkwoodExtraction.Plugin.Raid
                 {
                     FactionCombatAdapter.ConfigureGroupMember(guard, isHuman, groupIsHuman);
                 }
-                RaidEncounterIdentity.Attach(
+                RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
                     guard, _sessionId, drop.TargetId, drop.GuardPrefix + i, EncounterOrigin.TransmissionGuard,
                     EncounterLootPolicy.AllowSalvageAndCorpse, RaidEncounterIdentity.CategoryForPrefab(types[i]),
                     isHuman ? "scav_drop" : "mutant_drop", homeFaction);
+                RaidPeople.Enlist(guard, identity, person);
                 spawned++;
             }
 

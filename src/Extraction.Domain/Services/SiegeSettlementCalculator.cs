@@ -142,6 +142,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (siege.CapturedOutcome == SiegeOutcomeKind.Victory || siege.CapturedOutcome == SiegeOutcomeKind.Defeat)
             {
                 RaidInsurancePolicy.Tick(updated);
+                report.PeopleUpdates = PeopleRoster.AfterSiege(updated, siege.CapturedPeople, catalog);
                 updated.ConditionEpoch++;
             }
 
@@ -198,6 +199,8 @@ namespace DarkwoodExtraction.Domain.Services
                     }
                     if (siege.CapturedFortifications != null)
                         MendBarricades(hideout, modifiers.PostSiegeBarricadeRepairFraction);
+                    if (siege.CapturedBarricades != null)
+                        MendBuilt(updated, catalog.Furniture, modifiers.PostSiegeBarricadeRepairFraction);
                     report.RewardItems = RaidSettlementCalculator.Lines(rewards, catalog);
                     report.BonusNotes = string.Join(" \u2022 ", bonusNotes);
                     report.ContractUpdates = ContractProgressEvaluator.EvaluateSiege(updated, siege.CapturedOutcome, poweredDefense, catalog);
@@ -208,9 +211,9 @@ namespace DarkwoodExtraction.Domain.Services
                     report.RawEssenceEarned = rawEssence;
                     updated.Standing += VictoryStanding;
                     var activeMerchantId = MerchantRotationService.ResolveActive(updated, catalog)?.MerchantId;
-                    if (FactionStandingPolicy.IsKnownFaction(activeMerchantId)
-                        && !string.Equals(activeMerchantId, siege.AttackerFactionId, StringComparison.OrdinalIgnoreCase))
-                        FactionStandingPolicy.Adjust(updated, activeMerchantId, VictoryStanding);
+                    // Even when the attackers were this merchant's faction: business is separate from the field.
+                    if (MerchantTrustPolicy.IsKnownMerchant(activeMerchantId))
+                        MerchantTrustPolicy.Adjust(updated, activeMerchantId, VictoryStanding);
                     hideout.PendingSiege = null;
                     hideout.Heat = 0;
                     RecoveryKitPolicy.ClearConsumedKit(updated);
@@ -318,13 +321,36 @@ namespace DarkwoodExtraction.Domain.Services
                 hideout.Fortifications = siege.CapturedFortifications;
             if (siege.CapturedTraps != null)
                 hideout.PlacedTraps = siege.CapturedTraps;
+            if (siege.CapturedBarricades == null || hideout.BuiltFurniture == null)
+                return;
+            // Nothing is built during a siege, and nothing gets better.
+            foreach (var record in hideout.BuiltFurniture.Where(b => b?.FurnitureId != null))
+            {
+                if (siege.CapturedBarricades.TryGetValue(record.FurnitureId, out var health))
+                    record.Health = Math.Max(0, Math.Min(record.Health, health));
+            }
+        }
+
+        private static void MendBuilt(CampaignProfile profile, FurnitureCatalogConfig config, float fraction)
+        {
+            if (fraction <= 0f)
+                return;
+            foreach (var record in HideoutBuildPolicy.Barricades(config, profile).Where(b => b.Health > 0))
+            {
+                var max = HideoutBuildPolicy.MaxHealth(config.Find(record.TypeId), profile);
+                var mended = (int)Math.Ceiling(Math.Round((double)max * fraction, 3));
+                record.Health = Math.Max(record.Health, Math.Min(max, record.Health + mended));
+            }
         }
 
         /// <summary>Enough boards still stand around the house, and no outer door was broken. Fixtures without a record count as built.</summary>
         private static bool IsPerimeterHeld(HideoutState hideout, float barricadeHpMultiplier)
         {
             var standing = 0;
-            foreach (var spec in HideoutFortificationCatalog.GetSpecs(hideout.LayoutId, hideout.LayoutVersion))
+            // No barricade closes a missing wall.
+            if (hideout.Plan != null && new HideoutPlanGrid(hideout.Plan).IsHouseOpen)
+                return false;
+            foreach (var spec in HideoutFortificationCatalog.GetSpecs(hideout))
             {
                 if (!spec.IsPerimeterDefense)
                     continue;

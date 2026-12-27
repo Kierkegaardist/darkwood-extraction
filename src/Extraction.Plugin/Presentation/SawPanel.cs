@@ -75,7 +75,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.FitText(_logs, 12);
             SovietUiStyle.TopLeft(_logs.rectTransform, textX, 12f, textW, 28f);
             var where = CreateLine(plate.transform, "Where", 11, SovietUiStyle.Ash, textX, 40f, textW, 20f);
-            where.text = "IN STASH, BACKPACK AND HOTBAR";
+            where.text = "IN STORAGE, BACKPACK AND HOTBAR";
             SovietUiStyle.CreateDivider(plate.transform, 14f, 72f, Inner - 28f, 1f, SovietUiStyle.BorderMid);
             _rate = CreateLine(plate.transform, "Rate", 14, SovietUiStyle.Bone, 14f, 78f, Inner - 28f, 24f);
             _discount = CreateLine(plate.transform, "Discount", 12, SovietUiStyle.MossBright, 14f, 102f, Inner - 28f, 20f);

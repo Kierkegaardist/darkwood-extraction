@@ -36,18 +36,18 @@ namespace DarkwoodExtraction.Domain.Services
             return EconomyCalculator.GetSellPriceForMerchant(item, GetActiveMerchant(), _catalog);
         }
 
-        /// <summary>What the present merchant charges for one bundle, including any Friendly faction discount.</summary>
+        /// <summary>What the present merchant charges for one bundle, including the discount for a trusted customer.</summary>
         public int GetBuyPrice(TraderOfferEntry offer)
         {
-            return EconomyCalculator.GetBuyPriceForStanding(offer, ActiveMerchantStanding(_store.Current), _catalog);
+            return EconomyCalculator.GetBuyPriceForTrust(offer, ActiveMerchantTrust(_store.Current), _catalog);
         }
 
         public IReadOnlyList<TraderOfferEntry> GetVisibleOffers()
         {
             var profile = _store.Current;
-            var standing = ActiveMerchantStanding(profile);
+            var trust = ActiveMerchantTrust(profile);
             return (GetActiveMerchant().Offers ?? new List<TraderOfferEntry>())
-                .Where(o => o != null && (o.MinStanding <= 0 || o.MinStanding <= standing) && _catalog.FindItem(o.TypeId) != null
+                .Where(o => o != null && (o.MinStanding <= 0 || o.MinStanding <= trust) && _catalog.FindItem(o.TypeId) != null
                     && (string.IsNullOrEmpty(o.RequiredFlag) || ContractProgressEvaluator.IsFlagUnlocked(profile, o.RequiredFlag)))
                 .ToList();
         }
@@ -143,10 +143,10 @@ namespace DarkwoodExtraction.Domain.Services
             return ProfileTransaction.Fail(profile, message);
         }
 
-        private int ActiveMerchantStanding(CampaignProfile profile)
+        private int ActiveMerchantTrust(CampaignProfile profile)
         {
             var merchant = MerchantRotationService.ResolveActive(profile, _catalog);
-            return FactionStandingPolicy.GetStanding(profile, merchant?.MerchantId);
+            return MerchantTrustPolicy.GetTrust(profile, merchant?.MerchantId);
         }
 
         private string DisplayName(string typeId)
@@ -204,12 +204,29 @@ namespace DarkwoodExtraction.Domain.Services
             return InventoryOperations.EnumerateItems(inventory).Where(i => IsOwned(i, typeId, catalog)).Sum(i => i.Amount);
         }
 
-        /// <summary>Takes units from the stash, then the backpack, then the hotbar. False, changing nothing, when there are too few.</summary>
+        /// <summary>Takes units from the stash, then furniture, backpack, hotbar. False, changing nothing, when there are too few.</summary>
         public static bool TakeOwned(HomeInventorySnapshot home, string typeId, int amount, ContentCatalog catalog = null)
         {
-            if (CountOwned(home, typeId, catalog) < amount)
+            return TakeAcross(Inventories(home).ToList(), typeId, amount, catalog);
+        }
+
+        /// <summary>The same as <see cref="CountOwned"/> for stash and furniture only.</summary>
+        public static int CountOwnedInStorage(HomeInventorySnapshot home, string typeId, ContentCatalog catalog)
+        {
+            return InventoryOperations.EnumerateStorageInventories(home).Sum(i => CountOwnedIn(i, typeId, catalog));
+        }
+
+        /// <summary>The same as <see cref="TakeOwned"/> for stash, then furniture.</summary>
+        public static bool TakeOwnedFromStorage(HomeInventorySnapshot home, string typeId, int amount, ContentCatalog catalog)
+        {
+            return TakeAcross(InventoryOperations.EnumerateStorageInventories(home).ToList(), typeId, amount, catalog);
+        }
+
+        private static bool TakeAcross(List<SerializedInventory> inventories, string typeId, int amount, ContentCatalog catalog)
+        {
+            if (inventories.Sum(i => CountOwnedIn(i, typeId, catalog)) < amount)
                 return false;
-            foreach (var inventory in Inventories(home))
+            foreach (var inventory in inventories)
             {
                 var taken = Math.Min(amount, CountOwnedIn(inventory, typeId, catalog));
                 TakeOwnedFrom(inventory, typeId, taken, catalog);
@@ -255,9 +272,9 @@ namespace DarkwoodExtraction.Domain.Services
             return item.Amount;
         }
 
-        private static SerializedInventory[] Inventories(HomeInventorySnapshot home)
+        private static IEnumerable<SerializedInventory> Inventories(HomeInventorySnapshot home)
         {
-            return new[] { home?.Stash, home?.PlayerInventory, home?.Hotbar };
+            return InventoryOperations.EnumerateAllInventories(home);
         }
 
         private static bool IsOwned(SerializedItem item, string typeId, ContentCatalog catalog)
