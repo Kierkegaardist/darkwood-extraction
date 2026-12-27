@@ -102,6 +102,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         public MateOrder LootBefore;
         public Vector3 SpotBefore;
         public int FoundRounds;
+        /// <summary>Handed to other men.</summary>
+        public int RoundsGiven;
         // Repairing.
         public string RepairId;
         public float NextRepairAt;
@@ -185,6 +187,10 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>The one he is getting back on his feet.</summary>
         public TeamMate Patient;
         public float HelpFor;
+        /// <summary>The one he brings rounds or a bandage.</summary>
+        public TeamMate Receiver;
+        public float ShareFor;
+        public float NextShareAt;
         /// <summary>The one he always has.</summary>
         public bool OwnBandage = true;
         /// <summary>Those he was given.</summary>
@@ -238,6 +244,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                     return "DOWN  " + Mathf.CeilToInt(Mathf.Max(0f, PluginServices.Catalog.Team.DownSeconds - DownFor)) + "s";
                 if (Patient != null)
                     return "HELPING " + Patient.Person.Name;
+                if (Receiver != null)
+                    return "SUPPLYING " + Receiver.Person.Name;
                 if (Nurses)
                     return "BANDAGE: YOU";
                 if (EscapeTo.HasValue)
@@ -327,6 +335,12 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             Patient = null;
             HelpFor = 0f;
+        }
+
+        public void StopSharing()
+        {
+            Receiver = null;
+            ShareFor = 0f;
         }
 
         public bool HasLoadedGun

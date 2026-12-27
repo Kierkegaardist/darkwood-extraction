@@ -29,6 +29,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private static readonly System.Reflection.MethodInfo Interrupt = AccessTools.Method(typeof(Character), "getInterrupted");
 
         private float _aid;
+        /// <summary>He has to let go of the key before he helps again.</summary>
+        private bool _aidGiven;
         private Vector3 _playerWas;
 
         /// <summary>The man the player could bandage from where he stands, or null.</summary>
@@ -39,7 +41,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>From 0 to 1.</summary>
         public float AidDone
         {
-            get { return _aid / AidSeconds; }
+            get { return _aid / (GivesRounds ? HandSeconds : AidSeconds); }
         }
 
         private bool InDanger
@@ -60,6 +62,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.CleansNow = false;
             mate.Watches = null;
             mate.StopHelping();
+            mate.StopSharing();
             EndBreakOff(mate);
             if (mate.Order == MateOrder.Attack)
             {
@@ -233,10 +236,11 @@ namespace DarkwoodExtraction.Plugin.Raid
             view = patient - here;
             view.y = 0f;
             float distance = view.magnitude;
-            spot = distance > 1f ? patient - view / distance * (MateAidReach * 0.6f) : here;
+            spot = distance > 1f ? patient - view / distance * CloseTo(MateAidReach) : here;
             if (distance > MateAidReach)
             {
                 mate.HelpFor = 0f;
+                mate.Settled = false;
                 return true;
             }
 
@@ -258,10 +262,13 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <param name="held">He holds the key.</param>
         public void TickAid(bool free, bool held)
         {
+            _aidGiven &= held;
+            held &= !_aidGiven;
             Player player = Player.Instance;
             if (!free || !InDanger || player == null || _mates.Count == 0)
             {
                 Patient = null;
+                GivesRounds = false;
                 _aid = 0f;
                 return;
             }
@@ -269,17 +276,20 @@ namespace DarkwoodExtraction.Plugin.Raid
             Vector3 here = player.transform.position;
             float speed = Time.deltaTime > 0f ? RaidWorldUtil.FlatDistance(here, _playerWas) / Time.deltaTime : 0f;
             _playerWas = here;
-            if (_aid <= 0f || Patient == null || !NeedsAid(Patient) || RaidWorldUtil.FlatDistance(Patient.transform.position, here) > AidReach * 1.3f)
+            if (_aid <= 0f || Patient == null || !(GivesRounds ? HandfulFor(Patient, player) > 0 : NeedsAid(Patient)) || RaidWorldUtil.FlatDistance(Patient.transform.position, here) > AidReach * 1.3f)
             {
                 _aid = 0f;
                 TeamMate before = Patient;
                 Patient = _mates.Where(one => one != null && NeedsAid(one) && RaidWorldUtil.FlatDistance(one.transform.position, here) <= AidReach)
                     .OrderBy(one => one.Down ? 0 : 1).ThenBy(one => RaidWorldUtil.FlatDistance(one.transform.position, here)).FirstOrDefault();
-                if (Patient != before)
+                if (Patient != before || GivesRounds)
                     PlayerHasBandage = Patient != null && CountBandages(player) > 0;
+                GivesRounds = false;
+                if (Patient == null || !Patient.Down && !PlayerHasBandage)
+                    OfferRounds(player, here);
             }
 
-            if (Patient == null || !held || !PlayerHasBandage)
+            if (Patient == null || !held || !GivesRounds && !PlayerHasBandage)
             {
                 _aid = 0f;
                 return;
@@ -290,11 +300,19 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
 
             _aid += Time.deltaTime;
-            if (_aid < AidSeconds)
+            if (_aid < (GivesRounds ? HandSeconds : AidSeconds))
                 return;
             _aid = 0f;
+            _aidGiven = true;
             TeamMate patient = Patient;
             Patient = null;
+            if (GivesRounds)
+            {
+                GivesRounds = false;
+                HandRounds(patient, player);
+                return;
+            }
+
             if (!TakeBandage(player))
                 return;
             if (patient.Down)

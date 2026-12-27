@@ -67,6 +67,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Vector2 screen = camera.WorldToScreenPoint((patient != null ? patient.transform.position : pile.Position) + new Vector3(0f, 0f, Above));
             _card.anchoredPosition = screen / scale;
             var text = patient == null ? pile.Kind.Label + "  [HOLD " + CleanInput.Label + "]"
+                : team.GivesRounds ? "GIVE " + team.HandfulRounds + " RDS  [HOLD " + CleanInput.Label + "]"
                 : team.PlayerHasBandage ? "BANDAGE  [HOLD " + CleanInput.Label + "]" : "NEEDS 1 BANDAGE";
             if (_label.text != text)
                 _label.text = text;

@@ -325,7 +325,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (fate == null)
                 return;
             fate.Dead |= dead;
-            fate.Shots = mate.Shots;
+            fate.Shots = mate.Shots + mate.RoundsGiven;
             fate.Kills = mate.Kills;
             fate.FoundRounds = mate.FoundRounds;
             fate.BandagesUsed = mate.BandagesUsed;
@@ -652,6 +652,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (!runs && IsFighting(character))
             {
                 mate.StopHelping();
+                mate.StopSharing();
                 Fight(mate, player);
                 return;
             }
@@ -666,7 +667,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Walk(mate, patientSpot, patientView, true, elapsed, player);
                 return;
             }
-            if (!runs && !mate.Hurt && TryHelpUp(mate, elapsed, out patientSpot, out patientView))
+            if (!runs && !mate.Hurt && (TryHelpUp(mate, elapsed, out patientSpot, out patientView) || TryShare(mate, elapsed, out patientSpot, out patientView)))
             {
                 Walk(mate, patientSpot, patientView, true, elapsed, player);
                 return;
@@ -1042,7 +1043,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             bool stands = RaidWorldUtil.FlatDistance(here, mate.LastPosition) < 4f;
             mate.StuckFor = stands ? mate.StuckFor + elapsed : 0f;
             mate.LastPosition = here;
-            bool follows = mate.Order == MateOrder.Follow && mate.Patient == null;
+            bool follows = mate.Order == MateOrder.Follow && mate.Patient == null && mate.Receiver == null;
             float toPlayer = RaidWorldUtil.FlatDistance(here, player);
             // Far off and not getting any closer: there may be no way to where the player is.
             if (!follows || toPlayer < RunDistance || toPlayer < mate.ClosestToPlayer - TrailStep)

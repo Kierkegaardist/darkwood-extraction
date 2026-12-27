@@ -419,6 +419,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 mate.Bandages = mate.Person.Bandages;
                 mate.BandagesUsed = 0;
                 mate.Shots = 0;
+                mate.RoundsGiven = 0;
+                mate.FoundRounds = 0;
                 mate.Kills = 0;
             }
         }

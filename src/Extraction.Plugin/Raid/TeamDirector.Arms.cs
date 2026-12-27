@@ -191,7 +191,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (distance > NurseReach)
             {
                 mate.HelpFor = 0f;
-                spot = player - view / distance * (NurseReach * 0.6f);
+                mate.Settled = false;
+                spot = player - view / distance * CloseTo(NurseReach);
                 return true;
             }
 
