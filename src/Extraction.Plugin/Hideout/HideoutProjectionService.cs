@@ -121,12 +121,16 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (!_initialized || profile == null)
                 return;
             var upgrades = profile.Upgrades ?? new HideoutUpgradeState();
-            RefreshFamily(Family.SmugglerStash, HideoutVisualPolicy.StashUpgradeId, upgrades);
-            RefreshFamily(Family.FieldRadio, "field_radio", upgrades);
-            RefreshFamily(Family.MedStation, "med_station", upgrades);
-            RefreshFamily(Family.SecureLockbox, "secure_case", upgrades);
             RefreshFamily(Family.Workbench, "workbench", upgrades);
-            RefreshFamily(Family.PackRig, "pack_rig", upgrades);
+            // In the known layout the others are furniture that the player puts down.
+            if (!IsStandaloneLayout)
+            {
+                RefreshFamily(Family.SmugglerStash, HideoutVisualPolicy.StashUpgradeId, upgrades);
+                RefreshFamily(Family.FieldRadio, "field_radio", upgrades);
+                RefreshFamily(Family.MedStation, "med_station", upgrades);
+                RefreshFamily(Family.SecureLockbox, "secure_case", upgrades);
+                RefreshFamily(Family.PackRig, "pack_rig", upgrades);
+            }
             if (IsStandaloneLayout)
                 Guard("dirt", () => PluginServices.MessView?.Show(profile));
             RefreshGeneratorVisuals(profile);
@@ -374,7 +378,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         // ---- upgrades --------------------------------------------------------------------
 
-        private static HideoutVisualsConfig Visuals
+        internal static HideoutVisualsConfig Visuals
         {
             get { return PluginServices.Catalog?.HideoutVisuals; }
         }
@@ -469,10 +473,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
             return shift;
         }
 
-        /// <summary>Everything bought that blocks the way in the standalone hideout. It is placed without looking for free floor.</summary>
+        /// <summary>What belongs to the workbench and blocks the way in the standalone hideout. It is placed without looking for free floor.</summary>
         internal static List<Vector2> StandaloneStationSpots(HideoutUpgradeState upgrades)
         {
-            return HideoutVisualPolicy.Bodies(Visuals, upgrades).Select(piece => new Vector2(piece.X, piece.Z)).ToList();
+            return HideoutVisualPolicy.PiecesAt(Visuals, "workbench", HideoutVisualPolicy.LevelOf(upgrades, "workbench")).Where(HideoutVisualPolicy.HasBody).Select(piece => new Vector2(piece.X, piece.Z)).ToList();
         }
 
         private static List<Bounds> BodiesOf(IEnumerable<GameObject> props)
@@ -712,7 +716,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             return player != null && Vector2.Distance(Flat(player.transform.position), spot) < 70f + PlayerClearance;
         }
 
-        private static void FitInto(GameObject go, Vector2 spot, float size)
+        internal static void FitInto(GameObject go, Vector2 spot, float size)
         {
             Bounds bounds;
             if (!TryMeasure(go, out bounds))

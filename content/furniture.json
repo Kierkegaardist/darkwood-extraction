@@ -308,6 +308,26 @@
       "parts": [ { "prefab": "objects/compressor_01", "image": "shock_box.png", "x": 0, "z": 0 } ]
     },
     {
+      "typeId": "upgrade_rig", "kind": "upgrade", "upgradeId": "pack_rig", "displayName": "PACK & RIG BENCH", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
+      "width": 88, "depth": 190, "home": [ 547, 460, 0 ]
+    },
+    {
+      "typeId": "upgrade_radio", "kind": "upgrade", "upgradeId": "field_radio", "displayName": "FIELD RADIO", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
+      "width": 230, "depth": 78, "home": [ 93, 401, 0 ]
+    },
+    {
+      "typeId": "upgrade_med", "kind": "upgrade", "upgradeId": "med_station", "displayName": "MED STATION", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
+      "width": 154, "depth": 74, "home": [ 472.5, 308, 0 ]
+    },
+    {
+      "typeId": "upgrade_case", "kind": "upgrade", "upgradeId": "secure_case", "displayName": "SECURE CASE", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
+      "width": 152, "depth": 74, "home": [ -186, 525, 0 ]
+    },
+    {
+      "typeId": "upgrade_stash", "kind": "upgrade", "upgradeId": "smuggler_stash", "displayName": "STASH", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
+      "width": 82, "depth": 154, "home": [ -149, 315, 0 ]
+    },
+    {
       "typeId": "crate_wood", "displayName": "WOODEN CRATE", "prefab": "loot_containers/_locations/lootcontainer_woodencrate_1b",
       "width": 84, "depth": 32, "slots": 12, "maxCount": 4, "workbenchLevel": 1, "credits": 50,
       "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 2 } ]
@@ -509,13 +529,15 @@
     { "icon": "sickle", "yaw": -29, "size": 38 },
     { "icon": "hammer", "yaw": -37, "size": 34 }
   ],
+  "native": [
+    { "id": "med_hideout_04/Lamp_old_green_01@368,-18", "typeId": "lamp_floor", "x": 368, "z": -18 },
+    { "id": "med_hideout_04/Lamp_old_yellow_01@-79,-8", "typeId": "lamp_floor", "x": -79, "z": -8 },
+    { "id": "med_hideout_04/Stool@-225,403", "typeId": "decor_stool", "x": -225, "z": 403 },
+    { "id": "med_hideout_04/Wardrobe_low_small_01@446,392", "typeId": "crate_wood", "x": 446, "z": 392 },
+    { "id": "med_hideout_04/container_test@176,67", "typeId": "crate_wood", "x": 176, "z": 67 }
+  ],
   "reserved": [
     { "label": "PASSAGE", "x0": -140, "z0": -60, "x1": -52, "z1": 80 },
-    { "label": "WORKBENCH", "x0": -522, "z0": 445, "x1": -378, "z1": 590 },
-    { "label": "SECURE CASE", "x0": -262, "z0": 488, "x1": -110, "z1": 562 },
-    { "label": "STASH", "x0": -190, "z0": 238, "x1": -108, "z1": 392 },
-    { "label": "FIELD RADIO", "x0": -45, "z0": 362, "x1": 205, "z1": 440 },
-    { "label": "PACK & RIG", "x0": 498, "z0": 362, "x1": 586, "z1": 556 },
-    { "label": "MED STATION", "x0": 400, "z0": 235, "x1": 545, "z1": 342 }
+    { "label": "WORKBENCH", "x0": -522, "z0": 445, "x1": -378, "z1": 590 }
   ]
 }

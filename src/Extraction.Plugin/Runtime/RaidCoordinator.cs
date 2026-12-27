@@ -350,6 +350,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 Guarded("mushrooms.apply", Darkwood.Inventory.EdibleMushrooms.Apply);
 
                 Guarded("furniture.starters", () => PluginServices.Building?.PlaceStarters());
+                Guarded("furniture.upgrades", () => PluginServices.Building?.PlaceOldUpgrades());
                 Guarded("furniture.walls", () => PluginServices.Building?.FreeFromWalls());
                 Guarded("mess.first", () => PluginServices.Mess?.EnsureSeeded());
 
@@ -579,6 +580,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
             RefreshOpenPanels();
         }
 
+        /// <summary>Just bought. Build mode opens with it once the panel is done with the purchase.</summary>
+        private string _stationToPlace;
+
         public void RequestPurchaseUpgrade(string upgradeId)
         {
             if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
@@ -605,6 +609,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     if (ReapplyHomeAfterMutation(true))
                         TellPlayer(result.Message);
                     Guarded("projection.refresh", () => PluginServices.HideoutProjection?.RefreshAll(CurrentProfile));
+                    Guarded("furniture.built", () => PluginServices.Furniture?.SyncBuilt(CurrentProfile));
+                    if (PluginServices.Furniture != null && PluginServices.Furniture.CanBuild)
+                        _stationToPlace = HideoutBuildPolicy.Unplaced(PluginServices.Catalog?.Furniture, CurrentProfile).Find(d => string.Equals(d.UpgradeId, upgradeId, StringComparison.OrdinalIgnoreCase))?.TypeId;
                 }
             }
             catch (Exception ex)
@@ -2801,6 +2808,12 @@ namespace DarkwoodExtraction.Plugin.Runtime
             }
             if (Phase != SessionPhase.Hideout && Phase != SessionPhase.InRaid && Phase != SessionPhase.InSiege)
                 return;
+            if (_stationToPlace != null)
+            {
+                var station = _stationToPlace;
+                _stationToPlace = null;
+                Present(p => (p as Presentation.RaidPresentationController)?.ShowBuild(station));
+            }
 
             if (SceneManager.GetActiveScene().name == DarkwoodWorldSession.MainMenuScene)
             {

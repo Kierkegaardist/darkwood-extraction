@@ -70,7 +70,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void BodiesNeverStandOnEachOtherOrTooCloseToADoor()
         {
-            var bodies = HideoutVisualPolicy.Bodies(Config, Maxed());
+            var bodies = Config.Families.SelectMany(f => HideoutVisualPolicy.PiecesAt(Config, f.UpgradeId, HideoutVisualPolicy.LevelOf(Maxed(), f.UpgradeId))).Where(HideoutVisualPolicy.HasBody).ToList();
             var doors = new[] { (X: -96f, Z: 448f), (X: -320f, Z: 224f), (X: 62f, Z: 608f), (X: 224f, Z: 256f) };
             for (var i = 0; i < bodies.Count; i++)
             {

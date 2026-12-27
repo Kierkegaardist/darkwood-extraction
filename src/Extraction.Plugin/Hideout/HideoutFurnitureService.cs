@@ -63,6 +63,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             /// <summary>The body was added here and only moves while it is dragged.</summary>
             public bool OwnsBody;
             public Bounds LastBounds;
+            /// <summary>For the station of an upgrade: the level it looks like.</summary>
+            public int Level;
             /// <summary>Set for furniture the player has built, which this service has spawned.</summary>
             public HideoutBuiltFurnitureRecord Built;
         }
@@ -440,6 +442,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 piece.Built.CropAge = record.CropAge;
                 Guard("dressing " + piece.Id, () => FurnitureDisplay.ShowCrop(piece.Item.gameObject, DefinitionOf(piece), piece.Built));
             }
+            foreach (var piece in _pieces.Where(p => p.Item != null && HideoutBuildPolicy.IsUpgrade(DefinitionOf(p)) && p.Level != FurnitureDisplay.LevelShown(DefinitionOf(p))))
+            {
+                piece.Level = FurnitureDisplay.LevelShown(DefinitionOf(piece));
+                Guard("dressing " + piece.Id, () => FurnitureDisplay.ShowLevel(piece.Item.gameObject, DefinitionOf(piece), piece.Built));
+            }
             foreach (var record in records.Where(r => _pieces.All(p => !string.Equals(p.Id, r.FurnitureId, StringComparison.OrdinalIgnoreCase))).ToList())
             {
                 var piece = SpawnBuilt(record);
@@ -518,7 +525,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                         UObject.DestroyImmediate(random);
                     // Characters look for what they attack on this layer. Shots and looks pass over it.
                     go.layer = LayerMask.NameToLayer("Furniture");
-                    FitBody(go, definition, new Vector2(record.WorldX, record.WorldZ));
+                    FitBody(go, definition, BaseRotation(prefab, definition), new Vector2(record.WorldX, record.WorldZ));
                 }
                 // Low enough to look and shoot over, as a barricade.
                 if (HideoutBuildPolicy.IsDevice(definition) || definition.Outdoors)
@@ -537,12 +544,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     foreach (var light in go.GetComponentsInChildren<Light2D>(true))
                         light.LightRadius *= definition.Shine;
                 }
-                var piece = new Piece { Item = item, Id = record.FurnitureId, Draggable = !definition.Flat && !definition.NeedsWall && !barricade };
+                var piece = new Piece { Item = item, Id = record.FurnitureId, Draggable = !definition.Flat && !definition.NeedsWall && !barricade && !HideoutBuildPolicy.IsUpgrade(definition) };
                 piece.BaseRotation = BaseRotation(prefab, definition);
                 PutAt(piece, record);
-                FitBody(go, definition, new Vector2(record.WorldX, record.WorldZ));
+                FitBody(go, definition, BaseRotation(prefab, definition), new Vector2(record.WorldX, record.WorldZ));
                 Guard("dressing " + record.FurnitureId, () => FurnitureDisplay.Attach(go, definition, new Vector2(record.WorldX, record.WorldZ), record.RotationY,
                     stores ? go.GetComponent<global::Inventory>() : null, false, record));
+                if (HideoutBuildPolicy.IsUpgrade(definition))
+                {
+                    piece.Level = FurnitureDisplay.LevelShown(definition);
+                    MarkStation(go, definition);
+                }
                 if (!stores)
                 {
                     item.destructible = false;
@@ -579,6 +591,22 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
         }
 
+        /// <summary>What a click on the station of an upgrade opens. The bench for packs opens nothing.</summary>
+        private static void MarkStation(GameObject go, FurnitureDefinition definition)
+        {
+            switch (definition.UpgradeId)
+            {
+                case HideoutVisualPolicy.StashUpgradeId: Mark(Domain.Raids.InteractionKind.HideoutStash, "hideout_stash", "OPEN STASH"); break;
+                case "field_radio": Mark(Domain.Raids.InteractionKind.HideoutFieldRadio, "hideout_field_radio", "FIELD RADIO"); break;
+                case "med_station": Mark(Domain.Raids.InteractionKind.HideoutMedStation, "hideout_med_station", "MED STATION"); break;
+                case "secure_case": Mark(Domain.Raids.InteractionKind.HideoutSecureBox, "hideout_secure_box", "SECURE LOCKBOX"); break;
+            }
+            void Mark(Domain.Raids.InteractionKind kind, string targetId, string prompt)
+            {
+                ExtractionInteractable.EnsureSelectableProxy(go, kind, targetId, string.Empty, prompt, 50f);
+            }
+        }
+
         /// <summary>How the art lies at yaw 0.</summary>
         internal static Quaternion BaseRotation(GameObject prefab, FurnitureDefinition definition)
         {
@@ -601,9 +629,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         /// <summary>
         /// Gives a trophy or barricade the body its definition asks for, as its native one belongs to something else or is missing.
-        /// The one of a rug only serves to measure. Their art lies straight: its X and Y are X and Z.
+        /// The one of a rug only serves to measure.
         /// </summary>
-        internal static void FitBody(GameObject go, FurnitureDefinition definition, Vector2 center)
+        internal static void FitBody(GameObject go, FurnitureDefinition definition, Quaternion baseRotation, Vector2 center)
         {
             if (HideoutBuildPolicy.StoresItems(definition))
                 return;
@@ -611,7 +639,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (body == null)
                 body = go.AddComponent<BoxCollider>();
             var scale = go.transform.lossyScale;
-            body.size = new Vector3(definition.Width / Mathf.Abs(scale.x), definition.Depth / Mathf.Abs(scale.y), 50f / Mathf.Abs(scale.z));
+            // Some native art lies on its side at yaw 0: its X then points along Z.
+            var right = baseRotation * Vector3.right;
+            var onSide = Mathf.Abs(right.z) > Mathf.Abs(right.x);
+            float x = onSide ? definition.Depth : definition.Width, y = onSide ? definition.Width : definition.Depth;
+            body.size = new Vector3(x / Mathf.Abs(scale.x), y / Mathf.Abs(scale.y), 50f / Mathf.Abs(scale.z));
             body.center = go.transform.InverseTransformPoint(new Vector3(center.x, go.transform.position.y, center.y));
             body.enabled = !definition.Flat;
         }

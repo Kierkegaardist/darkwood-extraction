@@ -95,7 +95,8 @@ namespace DarkwoodExtraction.Domain.Services
                 return rooms;
             var moves = profile.Hideout.MovedFurniture ?? new List<HideoutFurniturePlacementRecord>();
             var inside = new Dictionary<long, List<HideoutBuiltFurnitureRecord>>();
-            foreach (var record in built)
+            var native = config.Native.ConvertAll(n => new HideoutBuiltFurnitureRecord { FurnitureId = n.Id, TypeId = n.TypeId, WorldX = n.X, WorldZ = n.Z });
+            foreach (var record in built.Concat(native))
             {
                 if (config.Find(record?.TypeId) == null)
                     continue;
@@ -116,7 +117,7 @@ namespace DarkwoodExtraction.Domain.Services
                 if (cells.Count == 0 || !cells.All(c => IsClosed(grid, c[0], c[1])))
                     continue;
                 var pieces = cells.Where(c => inside.ContainsKey(Key(c[0], c[1]))).SelectMany(c => inside[Key(c[0], c[1])]).ToList();
-                var room = new HouseRoom { Cells = cells, Pieces = pieces.ConvertAll(p => p.FurnitureId) };
+                var room = new HouseRoom { Cells = cells, Pieces = pieces.Where(p => !native.Contains(p)).Select(p => p.FurnitureId).ToList() };
                 room.Kind = KindOf(config, pieces.ConvertAll(p => config.Find(p.TypeId)), out var missing);
                 room.Missing = missing;
                 rooms.Add(room);

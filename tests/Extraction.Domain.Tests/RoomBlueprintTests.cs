@@ -96,6 +96,34 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void WhatCameWithTheHouseCountsInRooms()
+        {
+            var house = Make_();
+            house.Do(() => house.Rooms.Build(Room("KITCHEN"), 18, -12, 0, true));
+            var config = Catalog.Furniture;
+            var profile = house.Now;
+            Assert.All(config.Native, n => Assert.NotNull(config.Find(n.TypeId)));
+            var chairs = profile.Hideout.BuiltFurniture.Where(b => b.TypeId == "decor_chair").Take(2).ToList();
+            var spot = chairs[0];
+            profile.Hideout.BuiltFurniture.RemoveAll(chairs.Contains);
+            Assert.DoesNotContain(HideoutRoomPolicy.RoomsOf(config, profile), r => r.Works);
+            var stool = Assert.Single(config.Native, n => n.TypeId == "decor_stool");
+            profile.Hideout.MovedFurniture.Add(new HideoutFurniturePlacementRecord { FurnitureId = stool.Id, WorldX = spot.WorldX, WorldZ = spot.WorldZ });
+            var room = Assert.Single(HideoutRoomPolicy.RoomsOf(config, profile), r => r.Works);
+            Assert.DoesNotContain(stool.Id, room.Pieces);
+        }
+
+        [Fact]
+        public void TheLampsOfTheHouseLightALivingRoom()
+        {
+            var config = Catalog.Furniture;
+            var pieces = config.Native.Where(n => n.Id.Contains("Lamp_")).Select(n => config.Find(n.TypeId))
+                .Concat(new[] { "decor_sofa", "decor_table_lace", "decor_armchair", "decor_armchair" }.Select(config.Find)).ToList();
+            Assert.Equal("living", HideoutRoomPolicy.KindOf(config, pieces, out var missing).Id);
+            Assert.Empty(missing);
+        }
+
+        [Fact]
         public void ARoomNeedsItsFurnitureAndItsWalls()
         {
             var house = Make_();

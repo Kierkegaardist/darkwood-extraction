@@ -65,6 +65,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             var isRack = HideoutBuildPolicy.IsKind(definition, FurnitureDefinition.KindWeapons) && inventory != null;
             var isDevice = HideoutBuildPolicy.IsDevice(definition) && !ghost;
+            if (HideoutBuildPolicy.IsUpgrade(definition))
+            {
+                AttachStation(furniture, definition, center, yaw);
+                return;
+            }
             if (!isRack && !isDevice && definition.Parts.Count == 0)
                 return;
             var holder = new GameObject("DWX_Display");
@@ -94,6 +99,49 @@ namespace DarkwoodExtraction.Plugin.Hideout
             display._inventory = inventory;
             var art = furniture.GetComponentsInChildren<tk2dBaseSprite>().Select(s => s.GetComponent<Renderer>()).FirstOrDefault(r => r != null);
             display._worldMaterial = art != null ? art.sharedMaterial : null;
+        }
+
+        /// <summary>The level whose pictures a station shows. Before it is bought, those of the first.</summary>
+        internal static int LevelShown(FurnitureDefinition definition)
+        {
+            return Mathf.Max(1, HideoutVisualPolicy.LevelOf(PluginServices.CampaignStore?.Current?.Upgrades, definition.UpgradeId));
+        }
+
+        /// <summary>The pictures of an upgrade, laid out around its home and turned with the station. Its own art stays unseen.</summary>
+        private static void AttachStation(GameObject furniture, FurnitureDefinition definition, Vector2 center, float yaw)
+        {
+            foreach (var own in furniture.GetComponentsInChildren<tk2dBaseSprite>(true))
+                own.color = Color.clear;
+            var holder = new GameObject("DWX_Display") { layer = furniture.layer };
+            var order = 0;
+            foreach (var piece in HideoutVisualPolicy.PiecesAt(HideoutProjectionService.Visuals, definition.UpgradeId, LevelShown(definition)))
+            {
+                var prefab = Resources.Load<GameObject>("Prefabs/" + piece.Prefab);
+                if (prefab == null)
+                {
+                    PluginServices.Diagnostics?.LogWarning("[Furniture] Missing prefab " + piece.Prefab);
+                    continue;
+                }
+                var art = HideoutProjectionService.CreateGhost(prefab, "Station_" + piece.Name);
+                foreach (var body in art.GetComponentsInChildren<Collider>(true))
+                    UObject.DestroyImmediate(body);
+                HideoutVisualPolicy.TryGetLayerHeight(piece.Layer, out var height);
+                var spot = new Vector2(piece.X - definition.Home[0], piece.Z - definition.Home[1]);
+                art.transform.rotation = Quaternion.Euler(0f, piece.Yaw, 0f) * prefab.transform.rotation;
+                art.transform.position = new Vector3(spot.x, height + order++ * 0.02f, spot.y);
+                HideoutProjectionService.FitInto(art, spot, piece.Size);
+                art.transform.SetParent(holder.transform, true);
+            }
+            holder.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            holder.transform.position = new Vector3(center.x, 0f, center.y);
+            holder.transform.SetParent(furniture.transform, true);
+            holder.AddComponent<FurnitureDisplay>()._definition = definition;
+        }
+
+        /// <summary>The upgrade has a new level.</summary>
+        internal static void ShowLevel(GameObject furniture, FurnitureDefinition definition, HideoutBuiltFurnitureRecord record)
+        {
+            ShowCrop(furniture, definition, record);
         }
 
         /// <summary>What grows in the bed has changed.</summary>

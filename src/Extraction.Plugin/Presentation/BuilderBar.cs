@@ -133,7 +133,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!visible)
                 return;
             _shownRevision = -1;
-            _tab = Tab.Structure;
+            _tab = _builder.Placing.Length > 0 ? Tab.Furniture : Tab.Structure;
             _page = 0;
             _padIndex = -1;
         }
@@ -278,6 +278,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 : _tab == Tab.Storage ? HideoutBuildPolicy.StoresItems(p)
                 : _tab == Tab.Furniture ? HideoutBuildPolicy.IsDecor(p) && !p.Flat : _tab == Tab.Rugs ? HideoutBuildPolicy.IsDecor(p) && p.Flat
                 : HideoutBuildPolicy.IsBed(p) || HideoutBuildPolicy.IsLamp(p) || HideoutBuildPolicy.IsTraining(p) || FarmPolicy.IsFarm(p))).ToList();
+            if (_tab == Tab.Furniture)
+                pieces.InsertRange(0, HideoutBuildPolicy.Unplaced(config, profile));
             _count.text = _tab == Tab.Storage ? "STORAGE " + HideoutBuildPolicy.CountLimited(config, profile) + "/" + config.MaxPieces
                 : _tab == Tab.Living ? "BEDS " + HideoutBuildPolicy.TeamBeds(config, profile).Count + "/" + config.MaxBeds
                     + "   LAMPS " + HideoutBuildPolicy.CountKind(config, profile, HideoutBuildPolicy.IsLamp) + "/" + config.MaxLamps
@@ -610,7 +612,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             }
             Line(card, Contents(definition, profile), 11, SovietUiStyle.MossBright, 4f, 123f, width - 8f, 16f);
-            if (trophy)
+            if (trophy || HideoutBuildPolicy.IsUpgrade(definition))
                 return;
             DrawPrice(card, HideoutBuildPolicy.Materials(definition).Select(m => new KeyValuePair<string, float>(m.Key, m.Value)).ToList(), profile, width - 52f, 142f);
             Line(card, definition.Credits + " CR", 11, profile.Credits >= definition.Credits ? SovietUiStyle.Ember : SovietUiStyle.BloodBright, width - 60f, 145f, 54f, 24f, TextAnchor.MiddleRight);
@@ -630,6 +632,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return definition.Personal ? string.Empty : definition.Rest > 0 ? "SLEEPS 1, HEALS FASTER" : "SLEEPS 1";
             if (HideoutBuildPolicy.IsLamp(definition))
                 return definition.Outdoors ? "OUTDOORS, NEEDS GENERATOR" : "NEEDS GENERATOR";
+            if (HideoutBuildPolicy.IsUpgrade(definition))
+                return "NOT PLACED";
             if (definition.Comfort > 0)
                 return "+" + HideoutBuildPolicy.ComfortOfNext(PluginServices.Catalog.Furniture, profile, definition) + " COMFORT";
             if (!HideoutBuildPolicy.StoresItems(definition))

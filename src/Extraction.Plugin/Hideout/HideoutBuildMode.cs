@@ -172,6 +172,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 {
                     FurnitureDisplay.Attach(ghost.Object, ghost.Piece.Definition, SpotOf(ghost, spot), _yaw + ghost.Piece.Yaw, null, true);
                     ghost.Sprites = ghost.Object.GetComponentsInChildren<tk2dBaseSprite>();
+                    if (HideoutBuildPolicy.IsUpgrade(ghost.Piece.Definition))
+                        ghost.Sprites = ghost.Sprites.Where(s => s.GetComponentInParent<FurnitureDisplay>() != null).ToArray();
                 }
                 _checkedFrame = 0;
                 Follow();
@@ -200,7 +202,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 ghost.Object.transform.localScale = FurnitureDisplay.Stretch(definition, ghost.Object.transform.localScale);
                 ghost.Object.transform.rotation = ghost.BaseRotation;
                 HideoutProjectionService.CenterOn(ghost.Object, Vector2.zero);
-                HideoutFurnitureService.FitBody(ghost.Object, definition, Vector2.zero);
+                HideoutFurnitureService.FitBody(ghost.Object, definition, ghost.BaseRotation, Vector2.zero);
                 ghost.Body = ghost.Object.GetComponent<BoxCollider>();
                 if (ghost.Body == null)
                     throw new InvalidOperationException(definition.Prefab + " has no body");

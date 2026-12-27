@@ -313,7 +313,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SyncModal();
         }
 
-        public void ShowBuild()
+        /// <param name="first">The furniture to place at once, or null.</param>
+        public void ShowBuild(string first = null)
         {
             if (IsSiegeLocked() || _coordinator.Phase != SessionPhase.Hideout || !Build() || _debrief.IsVisible)
                 return;
@@ -327,7 +328,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             try
             {
                 SovietUiStyle.EnsureEventSystem();
-                _builder.Enter();
+                _builder.Enter(first);
                 _builderBar.Show(_builder.IsActive);
             }
             catch (Exception ex)

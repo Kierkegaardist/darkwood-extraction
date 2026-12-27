@@ -61,6 +61,11 @@ namespace DarkwoodExtraction.Domain.Services
             }
             TryAccessLevel(updated.Upgrades, upgradeId, cost.Level, out _);
 
+            var key = HideoutBuildPolicy.UpgradeKey(upgradeId);
+            if (cost.Level == 1 && (_catalog.Furniture?.Pieces.Exists(p => HideoutBuildPolicy.IsUpgrade(p) && string.Equals(p.UpgradeId, upgradeId, StringComparison.OrdinalIgnoreCase)) ?? false)
+                && !updated.Hideout.StartersGiven.Contains(key))
+                updated.Hideout.StartersGiven.Add(key);
+
             var plan = ResolveCapacityPlan(updated);
             var home = updated.HomeInventory;
             // Only ever grown: shrinking could cut off slots that hold items.

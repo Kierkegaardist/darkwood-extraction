@@ -164,7 +164,9 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Returns why it cannot go back, or an empty string.</summary>
         private string Restore(CampaignProfile profile, CampaignProfile updated, Step step)
         {
-            var refusal = _building.FindScrapRefusal(profile, step.After.Where(a => step.Before.All(b => b.FurnitureId != a.FurnitureId)).Select(a => a.FurnitureId));
+            var refusal = _building.FindScrapRefusal(profile, step.After.Where(a => step.Before.All(b => b.FurnitureId != a.FurnitureId))
+                // It then waits to be placed again.
+                .Where(a => !HideoutBuildPolicy.IsUpgrade(_catalog.Furniture.Find(a.TypeId))).Select(a => a.FurnitureId));
             if (refusal.Length > 0)
                 return refusal;
             // Damage since then stays.

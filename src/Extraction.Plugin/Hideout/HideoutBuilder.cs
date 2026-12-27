@@ -77,7 +77,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         /// <summary>Goes up with everything that the bar has to show again.</summary>
         internal int Revision { get; private set; }
 
-        internal void Enter()
+        /// <param name="first">The furniture to place at once. Without it, a station that stands nowhere yet.</param>
+        internal void Enter(string first = null)
         {
             if (IsActive)
                 return;
@@ -93,6 +94,18 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var middle = PluginServices.StructureView.Bounds(0f).center;
             _camera.Enter(new Vector3(middle.x, 0f, middle.y - 150f));
             Pick(BuilderTool.Select);
+            if (first != null)
+                PickFurniture(first);
+            else
+                PlaceNext();
+        }
+
+        /// <summary>Puts a station that is bought but stands nowhere on the pointer.</summary>
+        private void PlaceNext()
+        {
+            var next = HideoutBuildPolicy.Unplaced(PluginServices.Catalog?.Furniture, Profile).FirstOrDefault();
+            if (next != null)
+                PickFurniture(next.TypeId);
         }
 
         internal void Exit()
@@ -109,6 +122,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _camera.Exit();
             InputGate.EndPlacing();
             HideoutController.Unstick();
+            var waiting = HideoutBuildPolicy.Unplaced(PluginServices.Catalog?.Furniture, Profile);
+            if (waiting.Count > 0)
+                Coordinator?.TellPlayer("NOT PLACED: " + string.Join(", ", waiting.Select(d => d.DisplayName).ToArray()));
         }
 
         // ---- choosing --------------------------------------------------------------------
@@ -333,7 +349,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Label = HideoutBuildPolicy.LabelOf(config, _hovered) + (HideoutBuildPolicy.IsBarricade(definition) ? "  " + _hovered.Health + "/" + max + " HP" : string.Empty) + _reachText;
             var confirming = _confirmId == _hovered.FurnitureId && Time.unscaledTime < _confirmUntil;
             var pad = UiInput.ControllerMode;
-            Hint = (pad ? "[A] MOVE   " : "[LMB] MOVE   [SHIFT+LMB] SELECT   ") + (definition != null && !definition.Personal ? pad ? "[Y] COPY   " : "[C] COPY   " : string.Empty) + "[X] " + (confirming ? "AGAIN TO SCRAP: +" + Amounts(HideoutBuildPolicy.Refund(config, _hovered, Profile)) : "SCRAP")
+            Hint = (pad ? "[A] MOVE   " : "[LMB] MOVE   [SHIFT+LMB] SELECT   ") + (definition != null && !definition.Personal ? pad ? "[Y] COPY   " : "[C] COPY   " : string.Empty) + (definition != null && definition.Personal ? string.Empty : "[X] ") + (definition != null && definition.Personal ? string.Empty : confirming ? "AGAIN TO SCRAP: +" + Amounts(HideoutBuildPolicy.Refund(config, _hovered, Profile)) : "SCRAP")
                 + (damaged ? (pad ? "   [RB] REPAIR: " : "   [F] REPAIR: ") + Amounts(PluginServices.Building.QuoteRepair(Profile, _hovered.FurnitureId)) : string.Empty);
             if (press && definition != null)
             {
@@ -432,7 +448,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private void TickPlace(bool overUi)
         {
-            Hint = UiInput.ControllerMode ? "[A] PLACE   [LB/RB] ROTATE   [B] CANCEL" : "[LMB] PLACE   " + (_furniture.IsMoving ? string.Empty : "[SHIFT] PLACE MORE   ") + "[R] ROTATE 90   [Q/E] ROTATE 15   [ALT] NO SNAP   [RMB] CANCEL";
+            Hint = UiInput.ControllerMode ? "[A] PLACE   [LB/RB] ROTATE   [B] CANCEL" : "[LMB] PLACE   " + (_furniture.IsMoving || HideoutBuildPolicy.IsUpgrade(_furniture.Definition) ? string.Empty : "[SHIFT] PLACE MORE   ") + "[R] ROTATE 90   [Q/E] ROTATE 15   [ALT] NO SNAP   [RMB] CANCEL";
             if (_furniture.IsActive && !_furniture.IsGroup && (_reachShown != _furniture.Definition || _reachAt != _furniture.Spot || _reachYaw != _furniture.Yaw))
                 ShowReach(_furniture.Definition, _furniture.Spot, _furniture.Yaw, _furniture.MovedId);
             Label = _furniture.Title + _reachText;
@@ -449,7 +465,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 HideoutController.Unstick();
                 var again = typeId.Length > 0 && (BuilderInput.GetKey(KeyCode.LeftShift) || BuilderInput.GetKey(KeyCode.RightShift));
                 Pick(BuilderTool.Select);
-                if (again)
+                if (HideoutBuildPolicy.IsUpgrade(PluginServices.Catalog?.Furniture?.Find(typeId)))
+                    PlaceNext();
+                else if (again)
                     PickFurniture(typeId);
             }
             else if (!_furniture.IsActive)

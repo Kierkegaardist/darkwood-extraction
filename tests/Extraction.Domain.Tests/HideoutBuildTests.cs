@@ -437,8 +437,8 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var rug = Catalog.Furniture.Find("trophy_bear");
             var tub = Catalog.Furniture.Find("trophy_swamper");
-            Assert.Equal("MED STATION", HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, tub, 470f, 290f, 0f));
-            Assert.Equal(string.Empty, HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, rug, 470f, 262f, 0f));
+            Assert.Equal("WORKBENCH", HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, tub, -450f, 505f, 0f));
+            Assert.Equal(string.Empty, HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, rug, -420f, 490f, 0f));
             Assert.Equal("OUTSIDE HOUSE", HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, rug, 2000f, 100f, 0f));
         }
 
@@ -447,11 +447,66 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var reserved = Catalog.Furniture.Reserved;
             Assert.All(reserved, r => Assert.True(r.X1 > r.X0 && r.Z1 > r.Z0, r.Label));
-            var bodies = Catalog.HideoutVisuals.Families.SelectMany(f => f.Pieces).Where(HideoutVisualPolicy.HasBody).Select(p => (p.Name, p.X, p.Z));
+            var bodies = Catalog.HideoutVisuals.Families.Where(f => f.UpgradeId == "workbench").SelectMany(f => f.Pieces).Where(HideoutVisualPolicy.HasBody).Select(p => (p.Name, p.X, p.Z));
             reserved = reserved.Concat(HideoutPlan.Default.Openings.Where(o => o.Kind != "window").Select(HideoutStructurePolicy.DoorSpace)).ToList();
             foreach (var door in new[] { (-96f, 448f), (-320f, 224f), (62f, 608f), (224f, 256f) })
                 Assert.Contains(reserved, r => r.Label == "DOOR" && door.Item1 >= r.X0 && door.Item1 <= r.X1 && door.Item2 >= r.Z0 && door.Item2 <= r.Z1);
             Assert.All(bodies, b => Assert.Contains(reserved, r => b.Item2 >= r.X0 && b.Item2 <= r.X1 && b.Item3 >= r.Z0 && b.Item3 <= r.Z1));
+        }
+
+        [Fact]
+        public void EveryUpgradeButTheWorkbenchHasAStationAsLargeAsItsBodies()
+        {
+            var stations = Catalog.Furniture.Pieces.Where(HideoutBuildPolicy.IsUpgrade).ToList();
+            Assert.Equal(Catalog.HideoutVisuals.Families.Select(f => f.UpgradeId).Where(id => id != "workbench").OrderBy(id => id), stations.Select(s => s.UpgradeId).OrderBy(id => id));
+            foreach (var s in stations)
+            {
+                Assert.All(Catalog.HideoutVisuals.Families.Single(f => f.UpgradeId == s.UpgradeId).Pieces.Where(HideoutVisualPolicy.HasBody),
+                    p => Assert.True(Math.Abs(p.X - s.Home[0]) < s.Width / 2f && Math.Abs(p.Z - s.Home[1]) < s.Depth / 2f, s.TypeId + " " + p.Name));
+            }
+        }
+
+        [Fact]
+        public void AStationIsPlacedAfterBuyingAndNeverTakesFloorBefore()
+        {
+            var (store, service) = Rich();
+            Assert.Equal("Upgrade not bought.", service.FindBuildRefusal(store.Current, "upgrade_med"));
+            Assert.Empty(HideoutBuildPolicy.Unplaced(Catalog.Furniture, store.Current));
+            store.Current.Upgrades.MedStationLevel = 0;
+            foreach (var material in Catalog.Upgrades.Upgrades.Single(u => u.UpgradeId == "med_station").Levels[0].Materials)
+                InventoryOperations.AddItem(store.Current.HomeInventory.Stash, Make.Item(material.TypeId, material.Amount), Catalog);
+            var bought = new HideoutUpgradeService(store, Catalog).PurchaseUpgrade("med_station");
+            Assert.True(bought.Success, bought.Message);
+            // Not put anywhere on its own, not even on the next visit.
+            Assert.False(service.PlaceOldUpgrades());
+            Assert.Equal("upgrade_med", Assert.Single(HideoutBuildPolicy.Unplaced(Catalog.Furniture, store.Current)).TypeId);
+            var credits = store.Current.Credits;
+            var built = service.Build("upgrade_med", X, Z, 90f);
+            Assert.True(built.Success, built.Message);
+            Assert.Equal(credits, store.Current.Credits);
+            Assert.Empty(HideoutBuildPolicy.Unplaced(Catalog.Furniture, store.Current));
+            Assert.False(service.Build("upgrade_med", X, Z + 200f, 0f).Success);
+            var record = store.Current.Hideout.BuiltFurniture.Single();
+            Assert.Equal("MED STATION", HideoutBuildPolicy.LabelOf(Catalog.Furniture, record));
+            Assert.False(service.Scrap(record.FurnitureId).Success);
+            Assert.True(service.Move(record.FurnitureId, X, Z + 20f, 0f).Success);
+        }
+
+        [Fact]
+        public void StationsOfOldCampaignsStayWhereTheyStoodOnce()
+        {
+            var (store, service) = Rich();
+            store.Current.Upgrades.PackRigLevel = store.Current.Upgrades.FieldRadioLevel = store.Current.Upgrades.MedStationLevel = 2;
+            store.Current.Upgrades.SecureCaseLevel = store.Current.Upgrades.SmugglerStashLevel = 1;
+            Assert.True(service.PlaceOldUpgrades());
+            Assert.Equal(5, store.Current.Hideout.BuiltFurniture.Count);
+            Assert.All(store.Current.Hideout.BuiltFurniture, b =>
+            {
+                var home = Catalog.Furniture.Find(b.TypeId).Home;
+                Assert.True(Math.Abs(home[0] - b.WorldX) <= 64 && Math.Abs(home[1] - b.WorldZ) <= 64, b.TypeId);
+                Assert.Equal(string.Empty, HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, Catalog.Furniture.Find(b.TypeId), b.WorldX, b.WorldZ, b.RotationY));
+            });
+            Assert.False(service.PlaceOldUpgrades());
         }
 
         [Fact]
@@ -474,9 +529,9 @@ namespace DarkwoodExtraction.Domain.Tests
         [InlineData(400f, 100f, 0f, "")]
         [InlineData(2000f, 100f, 0f, "OUTSIDE HOUSE")]
         [InlineData(224f, 256f, 90f, "DOOR")]
-        [InlineData(470f, 300f, 0f, "MED STATION")]
         [InlineData(440f, 200f, 0f, "")]
-        [InlineData(440f, 200f, 90f, "MED STATION")]
+        [InlineData(-430f, 400f, 0f, "")]
+        [InlineData(-430f, 400f, 90f, "WORKBENCH")]
         [InlineData(float.NaN, 100f, 0f, "INVALID SPOT")]
         [InlineData(400f, 100f, float.PositiveInfinity, "INVALID SPOT")]
         public void FloorRulesRespectTheTurnOfThePiece(float x, float z, float yaw, string expected)

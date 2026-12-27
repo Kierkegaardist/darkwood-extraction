@@ -73,9 +73,10 @@
     {
       "upgradeId": "field_radio",
       "pieces": [
-        { "name": "Table", "prefab": "furnitures/cottage/table_workbench", "x": 50.5, "z": 386.5, "yaw": 0, "size": 0, "layer": "furniture", "role": "station", "minLevel": 1, "maxLevel": 1 },
-        { "name": "Radio", "prefab": "furnitures/cottage/radio", "x": 47.5, "z": 400.1, "yaw": 0, "size": 0, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 1 },
-        { "name": "Stool", "prefab": "furnitures/cottage/stool", "x": -21.1, "z": 374.2, "yaw": 0, "size": 46, "layer": "furniture", "role": "decor", "minLevel": 1, "maxLevel": 1 },
+        { "name": "Table", "prefab": "furnitures/cottage/table_workbench", "x": 65, "z": 386.5, "yaw": 0, "size": 0, "layer": "furniture", "role": "station", "minLevel": 1, "maxLevel": 1 },
+        { "name": "Radio", "prefab": "furnitures/cottage/radio", "x": 62, "z": 400.1, "yaw": 0, "size": 0, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 1 },
+        { "name": "Stool", "prefab": "furnitures/cottage/stool", "x": -4, "z": 374.2, "yaw": 0, "size": 46, "layer": "furniture", "role": "decor", "minLevel": 1, "maxLevel": 1 },
+        { "name": "OldCupboard", "prefab": "furnitures/cottage/wardrobe_small_1", "x": 170, "z": 398, "yaw": 180, "size": 0, "layer": "furniture", "role": "solid", "minLevel": 1, "maxLevel": 1 },
         { "name": "Desk", "prefab": "furnitures/cottage/table_8", "x": 41.0, "z": 388.8, "yaw": 0, "size": 100, "layer": "furniture", "role": "station", "minLevel": 2 },
         { "name": "Cabinet", "prefab": "furnitures/epilog/wardrobe_epilog_01", "x": 145.5, "z": 396.5, "yaw": 180, "size": 130, "layer": "furniture", "role": "solid", "minLevel": 2 },
         { "name": "Transceiver", "prefab": "objects/compressor_01", "x": 34.8, "z": 394.1, "yaw": 90, "size": 86, "layer": "top", "role": "decor", "minLevel": 2 },
@@ -90,6 +91,7 @@
         { "name": "Table", "prefab": "furnitures/cottage/table_8", "x": 504.0, "z": 303.8, "yaw": 0, "size": 100, "layer": "furniture", "role": "station", "minLevel": 1, "maxLevel": 2 },
         { "name": "Bag", "prefab": "objects/medical_bag", "x": 480.1, "z": 318.8, "yaw": -10, "size": 54, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 2 },
         { "name": "Basin", "prefab": "furnitures/cottage/bowl_metal", "x": 526.4, "z": 315.9, "yaw": 0, "size": 42, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 1 },
+        { "name": "OldCrate", "prefab": "furnitures/cottage/appleboxempty", "x": 424, "z": 312, "yaw": 0, "size": 60, "layer": "furniture", "role": "solid", "minLevel": 1, "maxLevel": 1 },
         { "name": "WoodCabinet", "prefab": "furnitures/cottage/wardrobe_small_1", "x": 422.0, "z": 322.5, "yaw": 180, "size": 64, "layer": "furniture", "role": "solid", "minLevel": 2, "maxLevel": 2 },
         { "name": "CabinetBasin", "prefab": "furnitures/cottage/bowl_metal", "x": 430.9, "z": 314.9, "yaw": 0, "size": 42, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },
         { "name": "SortTray", "prefab": "furnitures/wedding/plate_4", "x": 520.8, "z": 318.9, "yaw": -28, "size": 42, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },

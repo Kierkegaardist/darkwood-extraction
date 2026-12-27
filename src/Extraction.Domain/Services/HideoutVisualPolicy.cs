@@ -118,13 +118,6 @@ namespace DarkwoodExtraction.Domain.Services
                 + Math.Max(0, upgrades.WorkbenchLevel - 1) + Math.Max(0, upgrades.SmugglerStashLevel) + Math.Max(0, upgrades.SecureCaseLevel);
         }
 
-        /// <summary>Every piece that blocks the way, for all upgrades.</summary>
-        public static List<HideoutVisualPiece> Bodies(HideoutVisualsConfig config, HideoutUpgradeState upgrades)
-        {
-            return (config?.Families ?? new List<HideoutVisualFamily>()).Where(f => f != null)
-                .SelectMany(f => PiecesAt(config, f.UpgradeId, LevelOf(upgrades, f.UpgradeId))).Where(HasBody).ToList();
-        }
-
         private static bool Is(string a, string b)
         {
             return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
