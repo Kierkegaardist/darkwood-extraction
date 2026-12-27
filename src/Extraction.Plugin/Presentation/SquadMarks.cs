@@ -32,6 +32,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
             internal Text SpotName;
         }
 
+        private sealed class Step
+        {
+            internal RectTransform Spot;
+            internal Image Fill;
+            internal Text Name;
+            internal Image Line;
+        }
+
+        private readonly List<Step> _steps = new List<Step>();
         private const int MaxContacts = 8;
         private const float ContactAbove = 34f;
         private const float HotbarMargin = 135f;
@@ -125,6 +134,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 Show(_marks[i].Tag, shows && PlaceTag(_marks[i], mate, team.Selected == mate, camera));
                 Show(_marks[i].Spot, shows && !mate.Down && PlaceSpot(_marks[i], mate, men, i, camera));
             }
+            PlacePlans(men, team.Selected, camera);
             var used = 0;
             foreach (var enemy in team.Contacts())
             {
@@ -133,6 +143,61 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             for (var i = 0; i < MaxContacts; i++)
                 Show(_contacts[i], i < used);
+        }
+
+        /// <summary>Every step of every plan, with a line from one to the next.</summary>
+        private void PlacePlans(IReadOnlyList<TeamMate> men, TeamMate selected, Camera camera)
+        {
+            var used = 0;
+            foreach (var mate in men)
+            {
+                if (mate == null || !mate.IsUp || mate.Down || mate.Steps.Count == 0)
+                    continue;
+                var going = mate.RunsPlan && mate.Order != MateOrder.Hold;
+                var from = OnCanvas(camera, !going ? mate.transform.position : mate.Order == MateOrder.Attack && mate.Victim != null ? mate.Victim.transform.position : mate.Spot);
+                for (var i = 0; i < mate.Steps.Count; i++)
+                {
+                    if (used == _steps.Count)
+                        _steps.Add(CreateStep());
+                    var step = mate.Steps[i];
+                    var mark = _steps[used++];
+                    var at = OnCanvas(camera, step.At);
+                    var color = step.Kind == StepKind.Attack ? SovietUiStyle.BloodBright : step.Kind == StepKind.Search ? SovietUiStyle.MossBright : SovietUiStyle.Ember;
+                    var strength = selected == null || selected == mate ? 1f : 0.45f;
+                    mark.Spot.anchoredPosition = at;
+                    mark.Fill.color = SovietUiStyle.Alpha(color, strength);
+                    mark.Line.color = SovietUiStyle.Alpha(color, strength * 0.55f);
+                    var way = at - from;
+                    mark.Line.rectTransform.anchoredPosition = from;
+                    mark.Line.rectTransform.sizeDelta = new Vector2(way.magnitude, 2f);
+                    mark.Line.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg);
+                    Set(mark.Name, (i + 1) + "  " + mate.Person.Name);
+                    mark.Name.color = SovietUiStyle.Alpha(SovietUiStyle.Bone, strength);
+                    from = at;
+                }
+            }
+            for (var i = 0; i < _steps.Count; i++)
+            {
+                Show(_steps[i].Spot, i < used);
+                Show(_steps[i].Line.rectTransform, i < used);
+            }
+        }
+
+        private Step CreateStep()
+        {
+            var step = new Step { Line = SovietUiStyle.CreatePanel("Way", _root.transform, SovietUiStyle.Ember, false), Spot = Point("Step", _root.transform) };
+            var line = step.Line.rectTransform;
+            line.anchorMin = line.anchorMax = Vector2.zero;
+            line.pivot = new Vector2(0f, 0.5f);
+            line.SetAsFirstSibling();
+            var rim = SovietUiStyle.CreatePanel("Rim", step.Spot, SovietUiStyle.SurfaceDeep, false);
+            Center(rim.rectTransform, 0f, 0f, 15f, 15f);
+            rim.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            step.Fill = SovietUiStyle.CreatePanel("Fill", step.Spot, SovietUiStyle.Ember, false);
+            Center(step.Fill.rectTransform, 0f, 0f, 9f, 9f);
+            step.Fill.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            step.Name = Label(step.Spot, 10, -17f);
+            return step;
         }
 
         private static void Show(RectTransform rect, bool on)

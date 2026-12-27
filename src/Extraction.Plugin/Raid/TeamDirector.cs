@@ -142,6 +142,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _fallenAtHome.Clear();
             ForgetSights();
             Selected = null;
+            Planning = false;
             Patient = null;
             _aid = 0f;
             _raid = false;
@@ -381,6 +382,13 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Attack whoever is there, else go there and hold.</summary>
         public void OrderTo(Vector3 point)
         {
+            if (Planning)
+            {
+                PlanTo(point);
+                return;
+            }
+
+            DropPlans(Ordered());
             foreach (TeamMate mate in Ordered())
                 mate.NextCoverAt = Time.time + OrderedSeconds;
             Character victim = FindVictim(point);
@@ -429,11 +437,19 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Holds everyone where he is, or calls them back if they already hold. Calling back ends a fight.</summary>
         public void ToggleHold()
         {
+            if (Planning && HasPlan)
+            {
+                StartPlan();
+                return;
+            }
+
+            Planning = false;
             Halt(Ordered().Any(mate => mate.Order == MateOrder.Follow || mate.Order == MateOrder.Home && _siege));
         }
 
         private void Halt(bool hold)
         {
+            DropPlans(Ordered());
             foreach (TeamMate mate in Ordered().ToList())
             {
                 mate.Nurses = false;
@@ -590,6 +606,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.Watches = null;
             mate.CleansNow = false;
             TickWounds(mate, elapsed);
+            TickPlan(mate);
             TickPost(mate);
             if (_home)
                 KeepToDoors(mate);

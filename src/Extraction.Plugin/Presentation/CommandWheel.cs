@@ -132,7 +132,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _root.sizeDelta = Vector2.zero;
             RingPiece hub = NewPiece("Hub", _root, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.9f));
             hub.Shape(0f, HubRadius, 0f, 360f);
-            _ring = new Piece[9];
+            _ring = new Piece[10];
             for (int i = 0; i < _ring.Length; i++)
                 _ring[i] = CreatePiece("Order" + i, 74f);
             for (int i = 0; i < _fan.Length; i++)
@@ -481,6 +481,19 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
 
             all.Add(who);
+            int steps = men.Sum(one => one.RunsPlan ? 0 : one.Steps.Count);
+            Entry plan = new Entry { Label = "PLAN", State = team.Planning ? steps == 0 ? "ON" : "GO " + KeyOf(SquadInput.HoldKey) : "OFF", On = team.Planning, Enabled = men.Count > 0 };
+            plan.Run = () =>
+            {
+                if (team.Planning && team.HasPlan)
+                    team.StartPlan();
+                else
+                    team.SetPlanning(!team.Planning);
+            };
+            plan.Children.Add(new Entry { Label = "GO", State = steps + (steps == 1 ? " STEP" : " STEPS"), Enabled = team.Planning && team.HasPlan, Run = team.StartPlan });
+            plan.Children.Add(new Entry { Label = "CLEAR", Enabled = team.HasPlan, Run = team.ClearPlan });
+            plan.Children.Add(new Entry { Label = "CANCEL", Enabled = team.Planning, Run = () => team.SetPlanning(false) });
+            all.Add(plan);
             all.Add(new Entry { Label = "HOLD", State = KeyOf(SquadInput.HoldKey), Enabled = men.Count > 0, On = men.Count > 0 && men.TrueForAll(one => one.Order == MateOrder.Hold), Run = team.OrderHold });
             all.Add(new Entry { Label = "FOLLOW", State = KeyOf(SquadInput.HoldKey), Enabled = men.Count > 0, On = men.Count > 0 && men.TrueForAll(one => one.Order == MateOrder.Follow), Run = team.OrderFollow });
             return all;

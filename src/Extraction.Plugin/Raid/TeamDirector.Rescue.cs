@@ -54,6 +54,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return mate.Down;
             mate.WasDown = true;
             mate.Down = true;
+            DropPlan(mate);
             mate.DownFor = 0f;
             mate.Hurt = false;
             mate.CleansNow = false;

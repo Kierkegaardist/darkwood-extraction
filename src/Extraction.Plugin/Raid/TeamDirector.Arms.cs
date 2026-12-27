@@ -265,8 +265,15 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             if (victim == null || !victim.alive)
                 return;
+            if (Planning)
+            {
+                PlanAttack(victim, with);
+                return;
+            }
+
             foreach (TeamMate mate in Ordered().ToList())
             {
+                DropPlan(mate);
                 mate.NextCoverAt = Time.time + OrderedSeconds;
                 Attack(mate, victim, with);
             }
@@ -304,8 +311,13 @@ namespace DarkwoodExtraction.Plugin.Raid
         internal void OrderSearch(Vector3 point)
         {
             Inventory container = ContainersNear(point, SweepRadius).FirstOrDefault();
-            if (container != null)
+            if (container != null && Planning)
+                PlanSearch(container);
+            else if (container != null)
+            {
+                DropPlans(Ordered());
                 OrderSearch(container, Ordered().ToList());
+            }
         }
 
         internal void OrderDropBags()

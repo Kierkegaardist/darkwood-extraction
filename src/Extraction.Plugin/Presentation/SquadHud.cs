@@ -111,7 +111,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!held)
             {
                 _downAt = -1f;
-                team.OrderTo(_point);
+                if (SquadInput.Held(KeyCode.LeftAlt))
+                    team.PlanTo(_point);
+                else
+                    team.OrderTo(_point);
             }
             else if (Time.unscaledTime - _downAt >= HoldSeconds)
             {
@@ -201,9 +204,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (used == 0)
                 return;
             bool anyone = men.Any(mate => mate != null && mate.IsUp && !mate.Missing);
-            Set(_keys, !anyone ? string.Empty : UiInput.ControllerMode ? "[" + PadChords.OrdersLabel + "] ALL ORDERS  [" + PadChords.HoldLabel + "] HOLD/FOLLOW" + (used > 1 ? "  [" + PadChords.PickLabel + "] PICK" : string.Empty) : "[" + SquadInput.SendKey + "] " + team.DescribeOrder(SquadInput.Point) + "  HOLD [" + SquadInput.SendKey + "] ALL ORDERS  [" + SquadInput.HoldKey + "] HOLD/FOLLOW" + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty));
+            _keys.color = team.Planning ? SovietUiStyle.Ember : SovietUiStyle.Ash;
+            Set(_keys, !anyone ? string.Empty : team.Planning ? PlanKeys(team) : UiInput.ControllerMode ? "[" + PadChords.OrdersLabel + "] ALL ORDERS  [" + PadChords.HoldLabel + "] HOLD/FOLLOW" + (used > 1 ? "  [" + PadChords.PickLabel + "] PICK" : string.Empty) : "[" + SquadInput.SendKey + "] " + team.DescribeOrder(SquadInput.Point) + "  HOLD [" + SquadInput.SendKey + "] ALL ORDERS  [" + SquadInput.HoldKey + "] HOLD/FOLLOW" + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty) + "  [ALT+" + SquadInput.SendKey + "] PLAN");
             ((RectTransform)_root.transform).anchoredPosition = new Vector2(Left, PluginServices.IsInSiege ? -SiegeTop : -Top);
             _keys.rectTransform.anchoredPosition = new Vector2(2f, -used * (RowHeight + 4f));
+        }
+
+        private static string PlanKeys(TeamDirector team)
+        {
+            string go = UiInput.ControllerMode ? PadChords.HoldLabel : SquadInput.HoldKey.ToString();
+            string add = UiInput.ControllerMode ? PadChords.OrdersLabel : SquadInput.SendKey.ToString();
+            return "PLAN  \u2022  [" + add + "] ADD " + team.DescribeOrder(SquadInput.Point) + (team.HasPlan ? "  [" + go + "] GO" : string.Empty)
+                + (UiInput.ControllerMode ? "  [" + PadChords.PickLabel + "] PICK" : "  [" + SquadInput.SelectKey + "] PICK");
         }
 
         private static void Fill(Row row, TeamMate mate, TeamMate selected)

@@ -62,6 +62,7 @@ It turns Darkwood into a persistent extraction loop built around a safe hideout 
 | `T` | Hideout: open / close **Team** panel. Raid / siege: pick one man or everyone |
 | `G` | Raid / siege: send the picked men to the cursor, or attack the enemy there. Raid: search the container there, or drop the bag of the man there |
 | `G` (hold) | Raid / siege: command wheel. Let go on an order to give it, in the middle to cancel. Click switches targets and picks men |
+| `ALT + G` | Raid / siege: plan. Adds a step (go, attack, search; up to 4 a man) for the picked men; `G` adds more, `H` starts every man at once. Clear or cancel in the wheel under PLAN |
 | `H` | Raid / siege: hold position / follow |
 | `B` | Raid / siege: fire rule (free, return, hold) |
 | `N` | Raid / siege: formation of the men who follow (close, line, ahead, circle) |

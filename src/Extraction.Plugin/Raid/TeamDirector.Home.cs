@@ -390,6 +390,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (!_home)
                 return;
             _siege = true;
+            Planning = false;
             foreach (TeamMate mate in _mates)
             {
                 mate.StopCleaning();

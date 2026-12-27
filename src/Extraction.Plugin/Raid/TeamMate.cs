@@ -111,6 +111,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         public float LeavePostAt;
         /// <summary>The sandbags he fires from in a siege.</summary>
         public string PostId;
+        /// <summary>What the player has planned for him, without the step he is at.</summary>
+        public readonly List<PlannedStep> Steps = new List<PlannedStep>();
+        public bool RunsPlan;
         /// <summary>In a siege he is where the player posted him, or on his way there.</summary>
         public bool AtStation;
         /// <summary>He has not found a way there.</summary>
