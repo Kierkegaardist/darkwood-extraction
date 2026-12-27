@@ -14,6 +14,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal const KeyCode HoldKey = KeyCode.H;
         internal const KeyCode SelectKey = KeyCode.T;
         internal const KeyCode FireKey = KeyCode.B;
+        internal const KeyCode ShapeKey = KeyCode.N;
 
         /// <summary>Where the pointer is in the world.</summary>
         internal static Vector3 Point
@@ -74,7 +75,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _rows[i] = row;
             }
 
-            _keys = Label(root, 10, SovietUiStyle.Ash, TextAnchor.MiddleLeft, 2f, 0f, RowWidth + 130f, 16f);
+            _keys = Label(root, 10, SovietUiStyle.Ash, TextAnchor.MiddleLeft, 2f, 0f, RowWidth + 230f, 16f);
             _root.SetActive(false);
         }
 
@@ -108,7 +109,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             if (used == 0)
                 return;
-            Set(_keys, "[" + SquadInput.SendKey + "] " + team.DescribeOrder(SquadInput.Point) + "  [" + SquadInput.HoldKey + "] HOLD/FOLLOW  [" + SquadInput.FireKey + "] FIRE" + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty));
+            Set(_keys, "[" + SquadInput.SendKey + "] " + team.DescribeOrder(SquadInput.Point) + "  [" + SquadInput.HoldKey + "] HOLD/FOLLOW  [" + SquadInput.FireKey + "] FIRE  [" + SquadInput.ShapeKey + "] " + team.Shape.ToString().ToUpperInvariant() + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty));
             ((RectTransform)_root.transform).anchoredPosition = new Vector2(Left, PluginServices.IsInSiege ? -SiegeTop : -Top);
             _keys.rectTransform.anchoredPosition = new Vector2(2f, -used * (RowHeight + 4f));
         }

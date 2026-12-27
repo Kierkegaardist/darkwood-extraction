@@ -62,6 +62,15 @@ namespace DarkwoodExtraction.Plugin.Raid
         public bool Settled;
         /// <summary>Until then he runs and fights nobody.</summary>
         public float BreakOffUntil;
+        /// <summary>Where he runs to meanwhile, instead of to the player.</summary>
+        public Vector3? EscapeTo;
+        public Vector3 EscapeView;
+        /// <summary>Until then he walks backwards, his gun on the enemy.</summary>
+        public float BackUntil;
+        public Vector3 BackWay;
+        public float NextCoverAt;
+        public float NextStepBackAt;
+        public float LastShotAt = float.NegativeInfinity;
         public float StuckFor;
         public int Detours;
         public Vector3 Detour;
@@ -133,6 +142,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private const float TurnSpeed = 420f;
         private const float CalmTurnSpeed = 200f;
+        private const float BackSpeed = 125f;
         private const float SweepAngle = 16f;
         private const float SweepsPerSecond = 0.65f;
         /// <summary>One blow staggers him, but the next ones in this time do not, or he would never get to strike back.</summary>
@@ -164,6 +174,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                     return "DOWN  " + Mathf.CeilToInt(Mathf.Max(0f, PluginServices.Catalog.Team.DownSeconds - DownFor)) + "s";
                 if (Patient != null)
                     return "HELPING " + Patient.Person.Name;
+                if (EscapeTo.HasValue)
+                    return Settled ? "BANDAGING" : "TAKING COVER";
                 if (Lying || Hurt)
                     return "WOUNDED";
                 if (BreakOffUntil > 0f)
@@ -252,6 +264,15 @@ namespace DarkwoodExtraction.Plugin.Raid
             Everyone.Add(this);
         }
 
+        private void FixedUpdate()
+        {
+            if (Time.time >= BackUntil || Down || !IsUp || Character.attacking || Character.inBearTrap || Character.behaviour != global::Character.Behaviour.chasingTarget)
+                return;
+            Rigidbody body = Character.GetComponent<Rigidbody>();
+            if (body != null)
+                body.velocity = new Vector3(BackWay.x * BackSpeed, body.velocity.y, BackWay.z * BackSpeed);
+        }
+
         // After Darkwood's own turning.
         private void LateUpdate()
         {
@@ -294,6 +315,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (Weapon == null || !Weapon.IsGun)
                 return;
             Shots++;
+            LastShotAt = Time.time;
             Rounds = Mathf.Max(0, Rounds - 1);
             if (_burstInFlight > 0)
             {

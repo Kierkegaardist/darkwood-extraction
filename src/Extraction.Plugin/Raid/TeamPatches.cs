@@ -48,6 +48,31 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
         }
 
+        /// <summary>Darkwood's people stop for every sharp turn. His men run a curve, else they fall behind.</summary>
+        [HarmonyPatch(typeof(Character), "startTurningLeft")]
+        internal static class StartTurningLeftPatch
+        {
+            private static bool Prefix(Character __instance)
+            {
+                return !OnTheMove(__instance);
+            }
+        }
+
+        [HarmonyPatch(typeof(Character), "startTurningRight")]
+        internal static class StartTurningRightPatch
+        {
+            private static bool Prefix(Character __instance)
+            {
+                return !OnTheMove(__instance);
+            }
+        }
+
+        private static bool OnTheMove(Character character)
+        {
+            return (character.behaviour == Character.Behaviour.running || character.behaviour == Character.Behaviour.walking
+                || character.behaviour == Character.Behaviour.chasingTarget) && TeamMate.Of(character) != null;
+        }
+
         /// <summary>His friends in the line of fire do not keep him from shooting: his bullets pass them.</summary>
         [HarmonyPatch(typeof(Character), "canAttackTarget")]
         internal static class CanAttackTargetPatch

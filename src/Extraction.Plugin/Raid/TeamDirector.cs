@@ -38,8 +38,10 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Someone who stands where he should only moves again when his place has moved this far.</summary>
         private const float Slack = 110f;
         private const float RunDistance = 260f;
-        private const float HurryDistance = 520f;
-        private const float HurryFactor = 1.35f;
+        private const float HurryDistance = 260f;
+        /// <summary>The player walks 123 units per second and runs 243, they run about 185.</summary>
+        private const float HurryFactor = 1.7f;
+        private const float RunPace = 80f;
         private const float LeashDistance = 1100f;
         private const float BreakOffSeconds = 5f;
         private const float StuckSeconds = 2.5f;
@@ -360,6 +362,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Attack whoever is there, else go there and hold.</summary>
         public void OrderTo(Vector3 point)
         {
+            foreach (TeamMate mate in Ordered())
+                mate.NextCoverAt = Time.time + OrderedSeconds;
             Character victim = FindVictim(point);
             TeamMate porter = victim == null ? FindBag(point) : null;
             if (porter != null)
@@ -409,6 +413,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 mate.Container = null;
                 mate.Settled = false;
                 EndBreakOff(mate);
+                mate.NextCoverAt = Time.time + OrderedSeconds;
                 if (hold)
                 {
                     mate.Order = MateOrder.Hold;
@@ -479,6 +484,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             Vector3 player;
             if (!RaidWorldUtil.TryGetPlayerPosition(out player))
                 return;
+            Measure(player, elapsed);
             LeaveTrail(player);
             bool relations = _relationTimer >= RelationSeconds;
             if (relations)
@@ -520,10 +526,13 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.Watches = null;
             mate.CleansNow = false;
             TickWounds(mate, elapsed);
-            if (mate.BreakOffUntil > 0f && (Time.time >= mate.BreakOffUntil || RaidWorldUtil.FlatDistance(player, mate.transform.position) < 160f))
+            if (mate.BreakOffUntil > 0f && (Time.time >= mate.BreakOffUntil || !mate.EscapeTo.HasValue && RaidWorldUtil.FlatDistance(player, mate.transform.position) < 160f
+                || mate.EscapeTo.HasValue && !mate.Hurt))
                 EndBreakOff(mate);
             bool runs = mate.BreakOffUntil > 0f;
             bool cornered = (runs || mate.Hurt) && IsCornered(mate);
+            if (mate.Hurt && !cornered && (!runs || !mate.EscapeTo.HasValue || IsFound(mate)) && TryTakeCover(mate))
+                runs = true;
             if (cornered && runs)
             {
                 EndBreakOff(mate);
@@ -572,6 +581,12 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Walk(mate, patientSpot, patientView, true, elapsed, player);
                 return;
             }
+            if (runs && mate.EscapeTo.HasValue)
+            {
+                Walk(mate, mate.EscapeTo.Value, mate.EscapeView, true, elapsed, player);
+                return;
+            }
+
             switch (mate.Order)
             {
                 case MateOrder.Follow:
@@ -681,15 +696,18 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             bool clear = TeamPatches.CanAttackTargetPatch.HasLineOfFire(character, character.target);
-            if (clear && distance < (mate.HasLoadedGun ? mate.Weapon.Range + 60f : 200f))
+            character.dontMoveTemporary = StepsBack(mate, distance, clear)
+                || mate.HasLoadedGun && clear && distance < mate.Weapon.Range * 0.8f && distance > mate.Weapon.MinRange + 60f;
+            // On his way to a better spot he has to look where he goes.
+            if (clear && (character.dontMoveTemporary || (character.attacking && mate.HasLoadedGun) || distance < 200f))
                 mate.Watches = character.target;
-            character.dontMoveTemporary = mate.HasLoadedGun && clear && distance < mate.Weapon.Range * 0.8f && distance > mate.Weapon.MinRange + 60f;
         }
 
         private static void BreakOff(TeamMate mate)
         {
             Character character = mate.Character;
             mate.BreakOffUntil = Time.time + (mate.Order == MateOrder.Home ? HomeBreakOffSeconds : BreakOffSeconds);
+            mate.EscapeTo = null;
             mate.Settled = false;
             // Neutral men see their enemies and leave them alone.
             character.aggressiveness = Aggressiveness.neutral;
@@ -722,6 +740,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (mate.BreakOffUntil <= 0f)
                 return;
             mate.BreakOffUntil = 0f;
+            mate.EscapeTo = null;
+            mate.Settled = false;
             mate.Character.aggressiveness = Aggressiveness.attackOnSight;
         }
 
@@ -757,7 +777,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 best = one;
             }
 
-            if (best != null && mate.Character.target != best.transform)
+            if (best != null && (mate.Character.target != best.transform || !IsFighting(mate.Character)))
                 mate.Character.attackCharacter(best.transform);
         }
 
@@ -814,9 +834,13 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>His place behind the player, or in the player's footsteps where there is no room beside them.</summary>
         private Vector3 FormationSpot(int index, Vector3 player)
         {
-            Vector2 place = Formation[index % Formation.Length];
+            Vector2 place = PlaceOf(index);
             Vector3 right = new Vector3(_heading.z, 0f, -_heading.x);
             Vector3 spot = player + right * place.x + _heading * place.y;
+            // Where the player will be by the time he gets there.
+            Vector3 ahead = spot + _pace * LeadSeconds;
+            if (_pace.sqrMagnitude > 1f && IsOpen(player, ahead))
+                return ahead;
             if (IsOpen(player, spot))
                 return spot;
             int back = _trail.Count - 1 - Mathf.CeilToInt((index + 1) * 75f / TrailStep);
@@ -884,7 +908,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
 
             Squeeze(mate, here);
-            if (distance <= ArriveReach || mate.Settled && distance < Slack)
+            bool exact = mate.EscapeTo.HasValue;
+            if (distance <= (exact ? CoverReach : ArriveReach) || exact && distance < CoverNear && mate.StuckFor > CoverSettleSeconds || mate.Settled && distance < (exact ? ArriveReach : Slack))
             {
                 if (!mate.Settled && character.behaviour != Character.Behaviour.idle)
                     character.setBehaviour(Character.Behaviour.idle);
@@ -954,8 +979,8 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             float speed;
             if (_baseSpeed.TryGetValue(character, out speed))
-                character.chaseSpeed = follows && distance > HurryDistance ? speed * HurryFactor : speed;
-            Character.Behaviour gait = run || follows && distance > RunDistance ? Character.Behaviour.running : Character.Behaviour.walking;
+                character.chaseSpeed = follows ? speed * Mathf.Lerp(1f, HurryFactor, (distance - RunsFrom) / HurryDistance) : speed;
+            Character.Behaviour gait = run || follows && (distance > RunsFrom || _pace.magnitude > RunPace) ? Character.Behaviour.running : Character.Behaviour.walking;
             mate.Waypoint.transform.position = new Vector3(spot.x, mate.Waypoint.transform.position.y, spot.z);
             mate.Waypoint.size = 0f;
             mate.Waypoint.alignToMyPosAndRot = false;

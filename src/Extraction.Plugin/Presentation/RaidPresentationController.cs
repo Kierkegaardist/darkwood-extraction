@@ -792,6 +792,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 PluginServices.Team.OrderTo(SquadInput.Point);
             if (SquadInput.Down(SquadInput.HoldKey))
                 PluginServices.Team.ToggleHold();
+            if (SquadInput.Down(SquadInput.ShapeKey))
+                PluginServices.Team.NextShape();
             if (SquadInput.Down(SquadInput.SelectKey))
                 PluginServices.Team.SelectNext();
         }
