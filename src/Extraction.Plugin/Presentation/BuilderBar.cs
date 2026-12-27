@@ -412,7 +412,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private static string Contents(FurnitureDefinition definition, CampaignProfile profile)
         {
             if (HideoutBuildPolicy.IsBarricade(definition))
-                return HideoutBuildPolicy.MaxHealth(definition, profile) + " HP" + (definition.Thorns > 0 ? "  " + definition.Thorns + " DMG" : string.Empty);
+                return HideoutBuildPolicy.MaxHealth(definition, profile) + " HP" + (HideoutBuildPolicy.IsPost(definition) ? "  COVER " + definition.Cover + "%  AIM +" + definition.Aim + "%" : string.Empty) + (definition.Thorns > 0 ? "  " + definition.Thorns + " DMG" : string.Empty);
             if (HideoutBuildPolicy.IsDevice(definition))
                 return DeviceText(definition) + "  +" + definition.FuelPercent + "% FUEL";
             if (HideoutBuildPolicy.IsTraining(definition))
@@ -420,7 +420,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (HideoutBuildPolicy.IsBed(definition))
                 return definition.Personal ? string.Empty : definition.Rest > 0 ? "SLEEPS 1, HEALS FASTER" : "SLEEPS 1";
             if (HideoutBuildPolicy.IsLamp(definition))
-                return "NEEDS GENERATOR";
+                return definition.Outdoors ? "OUTDOORS, NEEDS GENERATOR" : "NEEDS GENERATOR";
             if (definition.Comfort > 0)
                 return "+" + HideoutBuildPolicy.ComfortOfNext(PluginServices.Catalog.Furniture, profile, definition) + " COMFORT";
             if (!HideoutBuildPolicy.StoresItems(definition))

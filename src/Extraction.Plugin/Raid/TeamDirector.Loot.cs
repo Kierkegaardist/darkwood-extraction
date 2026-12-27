@@ -325,7 +325,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         private static bool TryFindInsideStand(Vector3 center, TeamMate mate, out Vector3 spot)
         {
             Vector3 here = mate.transform.position;
-            List<Vector3> spots = EncounterDirector.WalkableSpotsAround(center).FindAll(one => IsInside(one) && IsFree(one, mate));
+            List<Vector3> spots = EncounterDirector.WalkableSpotsAround(center).FindAll(one => IsFree(one, mate));
+            // What stands in the yard is repaired from the yard.
+            spots = spots.Exists(IsInside) ? spots.FindAll(IsInside) : spots.FindAll(one => Core.canWalkFromTo(here, one));
             spot = spots.Count == 0 ? Vector3.zero : spots.OrderBy(one => RaidWorldUtil.FlatDistance(one, center) * 3f + RaidWorldUtil.FlatDistance(one, here)).First();
             return spots.Count > 0;
         }

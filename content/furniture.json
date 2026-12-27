@@ -2,7 +2,7 @@
   "version": 1,
   "maxPieces": 12,
   "refundPercent": 50,
-  "maxBarricades": 10,
+  "maxBarricades": 14,
   "repairPercent": 60,
   "maxBeds": 6,
   "maxLamps": 12,
@@ -66,6 +66,11 @@
       "typeId": "lamp_square", "kind": "lamp", "displayName": "SQUARE LAMP", "prefab": "furnitures/lamps/lamp_square_orange",
       "width": 52, "depth": 52, "maxCount": 12, "workbenchLevel": 1, "credits": 60,
       "materials": [ { "typeId": "wire", "amount": 1 }, { "typeId": "wood", "amount": 1 } ]
+    },
+    {
+      "typeId": "lamp_yard", "kind": "lamp", "displayName": "YARD LAMP", "prefab": "furnitures/lamps/lamp_old_green_02",
+      "width": 60, "depth": 60, "outdoors": true, "shine": 1.8, "maxCount": 6, "workbenchLevel": 1, "credits": 90,
+      "materials": [ { "typeId": "wire", "amount": 2 }, { "typeId": "wood", "amount": 2 }, { "typeId": "junk", "amount": 1 } ]
     },
     {
       "typeId": "decor_stool", "kind": "decor", "displayName": "STOOL", "prefab": "furnitures/cottage/stool",
@@ -202,6 +207,12 @@
       "wreckPrefab": "objects/baricades_wooden_barbedwire_medium_add_1", "wreckScale": 0.62, "scaleX": 0.62, "scaleZ": 0.62,
       "width": 150, "depth": 64, "health": 280, "thorns": 8, "maxCount": 6, "workbenchLevel": 2, "credits": 120,
       "materials": [ { "typeId": "wood", "amount": 6 }, { "typeId": "nail", "amount": 8 }, { "typeId": "wire", "amount": 2 } ]
+    },
+    {
+      "typeId": "barricade_sandbags", "kind": "barricade", "displayName": "SANDBAGS", "prefab": "furnitures/cottage/sacks_lake",
+      "wreckPrefab": "objects/compressor_01", "wreckImage": "sandbags_burst.png", "scaleX": 0.8, "scaleZ": 0.8,
+      "width": 160, "depth": 66, "health": 240, "cover": 50, "aim": 40, "reach": 600, "angle": 120, "maxCount": 6, "workbenchLevel": 1, "credits": 80,
+      "materials": [ { "typeId": "rag", "amount": 6 }, { "typeId": "junk", "amount": 2 } ]
     },
     {
       "typeId": "device_alarm", "kind": "device", "device": "alarm", "displayName": "ALARM", "prefab": "furnitures/cottage/wardrobe_big_1_burned",

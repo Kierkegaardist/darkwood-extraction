@@ -170,6 +170,18 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 part.Cut.Select(c => uvOrigin + uvRight * c[0] + uvUp * c[1]).ToArray(), PolygonCut.Triangles(part.Cut), whole.material, whole.texelSize, collection.version);
         }
 
+        /// <summary>Shows a picture of the mod itself instead of the native one.</summary>
+        internal static void Repaint(GameObject go, string file)
+        {
+            var sprite = go.GetComponent<tk2dBaseSprite>();
+            var sheet = sprite != null && sprite.Collection != null ? OwnPicture(file, sprite.Collection, sprite.spriteId) : null;
+            if (sheet == null)
+                return;
+            foreach (var part in go.GetComponentsInChildren<Renderer>(true))
+                part.enabled = part.gameObject == go;
+            sprite.SetSprite(sheet, 0);
+        }
+
         /// <summary>A sheet with one picture from content/art, lit like the given native one. Null if the file is missing.</summary>
         private static tk2dSpriteCollectionData OwnPicture(string file, tk2dSpriteCollectionData collection, int spriteId)
         {

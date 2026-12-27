@@ -252,6 +252,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 TeamMate struck = TeamMate.Of(__instance);
                 if (struck != null && (byPlayer || TeamMate.IsOwnSide(attackerTransform) || struck.Down))
                     return false;
+                if (struck != null)
+                    Damage = Hideout.HideoutBarricades.Reduce(Damage, __instance.transform, attackerTransform);
                 if (struck != null && Damage >= __instance.health && PluginServices.Team != null && PluginServices.Team.TryGoDown(struck))
                     return false;
                 if (!PluginServices.IsInExtractionRun)

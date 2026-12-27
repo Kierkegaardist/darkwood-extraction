@@ -110,6 +110,16 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>On guard: the next post on his round.</summary>
         public int Post = -1;
         public float LeavePostAt;
+        /// <summary>The sandbags he fires from in a siege.</summary>
+        public string PostId;
+        /// <summary>When he set out for them, or last stood there.</summary>
+        public float PostSince;
+        /// <summary>Sandbags he could not get to.</summary>
+        public readonly HashSet<string> LostPosts = new HashSet<string>();
+        public Seeker Seeker;
+        /// <summary>How much steadier he holds his gun right now, in percent.</summary>
+        public int Steadied;
+        private float _spread;
         /// <summary>The dummy he trains at.</summary>
         public string DummyId;
         public float NextBlowAt;
@@ -186,6 +196,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 {
                     case MateOrder.Follow: return "FOLLOWING";
                     case MateOrder.Go: return "MOVING";
+                    case MateOrder.Hold when PostId != null: return "AT SANDBAGS";
+                    case MateOrder.Home when PostId != null: return Settled ? "AT SANDBAGS" : "TO SANDBAGS";
                     case MateOrder.Hold: return "HOLDING";
                     case MateOrder.Loot: return "SEARCHING";
                     case MateOrder.Home when RepairId != null: return "REPAIRING";
@@ -212,6 +224,17 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             Bandages--;
             BandagesUsed++;
+        }
+
+        /// <summary>His gun rests on something, or no longer does.</summary>
+        public void Steady(int percent)
+        {
+            if (percent == Steadied)
+                return;
+            if (Steadied == 0)
+                _spread = Character.accuracy;
+            Steadied = percent;
+            Character.accuracy = _spread * (100 - percent) / 100f;
         }
 
         public void StopRepairing()

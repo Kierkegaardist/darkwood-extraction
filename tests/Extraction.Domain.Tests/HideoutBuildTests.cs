@@ -172,7 +172,9 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.False(service.Build("barricade_logs", 62f, 700f, 0f).Success);
             Assert.True(service.Build("barricade_wire", 62f, 700f, 0f).Success);
             Assert.True(service.Build("barricade_wire", 62f, 700f, 0f).Success);
-            Assert.Equal("Barricade limit reached: 10/10.", service.Build("barricade_wire", 62f, 700f, 0f).Message);
+            for (var i = 0; i < 4; i++)
+                Assert.True(service.Build("barricade_sandbags", 62f, 700f, 0f).Success);
+            Assert.Equal("Barricade limit reached: 14/14.", service.Build("barricade_wire", 62f, 700f, 0f).Message);
             Assert.Equal(0, HideoutBuildPolicy.CountLimited(Catalog.Furniture, store.Current));
             Assert.True(service.Build("crate_wood", X, Z, 0f).Success);
             Assert.Equal(180, store.Current.Hideout.BuiltFurniture[0].Health);
@@ -221,6 +223,41 @@ namespace DarkwoodExtraction.Domain.Tests
         public void CamerasLookAwayFromTheirWall(float yaw, float x, float z, bool sees)
         {
             Assert.Equal(sees, HideoutBuildPolicy.IsInView(Catalog.Furniture.Find("device_camera"), 0f, 0f, yaw, x, z));
+        }
+
+        [Theory]
+        [InlineData(0f, 0f, 65f, 0f, -500f, true)]
+        [InlineData(0f, 0f, 65f, 0f, 500f, false)]
+        [InlineData(0f, 0f, -65f, 0f, 500f, true)]
+        [InlineData(0f, 0f, 65f, 400f, -300f, true)]
+        [InlineData(0f, 0f, 65f, 500f, -60f, false)]
+        [InlineData(0f, 0f, 65f, 500f, 60f, false)]
+        [InlineData(0f, 0f, 200f, 0f, -500f, false)]
+        [InlineData(0f, 120f, 65f, 120f, -500f, false)]
+        [InlineData(90f, 65f, 0f, -500f, 0f, true)]
+        [InlineData(90f, 65f, 0f, 500f, 0f, false)]
+        [InlineData(90f, 0f, 65f, 0f, -500f, false)]
+        public void SandbagsCoverWhoeverStandsBehindThem(float yaw, float manX, float manZ, float fromX, float fromZ, bool covered)
+        {
+            var bags = Catalog.Furniture.Find("barricade_sandbags");
+            Assert.True(HideoutBuildPolicy.IsPost(bags) && !HideoutBuildPolicy.IsPost(Catalog.Furniture.Find("barricade_logs")));
+            Assert.Equal(covered, HideoutBuildPolicy.IsBehind(bags, 300f, 700f, yaw, 300f + manX, 700f + manZ, 300f + fromX, 700f + fromZ));
+        }
+
+        [Fact]
+        public void MenStandBehindTheirPostAndYardLampsNeedNoFloor()
+        {
+            var bags = Catalog.Furniture.Find("barricade_sandbags");
+            foreach (var yaw in new[] { 0f, 45f, 90f, 180f, 270f })
+            {
+                var at = HideoutBuildPolicy.StandAt(bags, 300f, 700f, yaw);
+                // Away from what the post faces, just as the back of a camera.
+                Assert.False(HideoutBuildPolicy.IsInView(bags, 300f, 700f, yaw, at[0], at[1]));
+                Assert.True(HideoutBuildPolicy.IsBehind(bags, 300f, 700f, yaw, at[0], at[1], 600f - at[0], 1400f - at[1]));
+            }
+            Assert.Equal(string.Empty, Floor("lamp_yard", 300f, 800f));
+            Assert.Equal("OUTSIDE HOUSE", Floor("lamp_floor", 300f, 800f));
+            Assert.Equal("OUTSIDE YARD", Floor("lamp_yard", 62f, 1200f));
         }
 
         private static void SetHealth(MemoryStore store, params int[] healths)

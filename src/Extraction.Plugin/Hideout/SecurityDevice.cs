@@ -200,9 +200,15 @@ namespace DarkwoodExtraction.Plugin.Hideout
         internal static DeviceReach Of(FurnitureDefinition definition, Vector3 at, float yaw)
         {
             at.y = 0f;
-            var camera = HideoutBuildPolicy.IsDevice(definition, FurnitureDefinition.DeviceCamera);
-            var reach = new DeviceReach { Center = at, IsRound = !camera };
-            if (camera)
+            var post = HideoutBuildPolicy.IsPost(definition);
+            var arc = post || HideoutBuildPolicy.IsDevice(definition, FurnitureDefinition.DeviceCamera);
+            var reach = new DeviceReach { Center = at, IsRound = !arc };
+            if (post)
+            {
+                var stand = HideoutBuildPolicy.StandAt(definition, at.x, at.z, yaw);
+                reach.Targets.Add(new Vector3(stand[0], 0f, stand[1]));
+            }
+            if (arc)
             {
                 // Two degrees apart, so that a corner of the house leaves a straight shadow.
                 var steps = Mathf.Max(8, Mathf.RoundToInt(definition.Angle / 2f));

@@ -108,6 +108,10 @@ namespace DarkwoodExtraction.Domain.Services
         public int Health { get; set; }
         /// <summary>Damage to whoever hits the barricade with a melee attack.</summary>
         public int Thorns { get; set; }
+        /// <summary>By how much less a hit across the barricade hurts whoever stands behind it, in percent.</summary>
+        public int Cover { get; set; }
+        /// <summary>By how much less the shots of a man behind it stray, in percent.</summary>
+        public int Aim { get; set; }
         /// <summary>What a device does, or empty for everything else.</summary>
         public string Device { get; set; } = string.Empty;
         /// <summary>How far a device works.</summary>
@@ -122,11 +126,15 @@ namespace DarkwoodExtraction.Domain.Services
         public int FuelPercent { get; set; }
         /// <summary>May also stand in the yard, like every barricade.</summary>
         public bool Outdoors { get; set; }
+        /// <summary>How much farther a lamp shines than the native one.</summary>
+        public float Shine { get; set; } = 1f;
         /// <summary>Where the lamp of a device is, as [x, z] from its center.</summary>
         public float[] Lamp { get; set; }
         /// <summary>The art of a barricade that has gone down. It blocks nobody.</summary>
         public string WreckPrefab { get; set; } = string.Empty;
         public float WreckScale { get; set; } = 1f;
+        /// <summary>A picture of the mod itself for the wreck, whose prefab then only lends its material.</summary>
+        public string WreckImage { get; set; } = string.Empty;
         public string TypeId { get; set; } = string.Empty;
         public string DisplayName { get; set; } = string.Empty;
         public string Prefab { get; set; } = string.Empty;
@@ -244,6 +252,36 @@ namespace DarkwoodExtraction.Domain.Services
         {
             return IsDevice(definition) && string.Equals(definition.Device, device, StringComparison.OrdinalIgnoreCase);
         }
+
+        /// <summary>A barricade that gunmen fire from.</summary>
+        public static bool IsPost(FurnitureDefinition definition)
+        {
+            return IsBarricade(definition) && definition.Cover > 0;
+        }
+
+        /// <summary>Where a man stands behind a post, as [x, z]. The post faces -Z at yaw 0.</summary>
+        public static float[] StandAt(FurnitureDefinition post, float x, float z, float yaw)
+        {
+            double turn = yaw * Math.PI / 180.0, back = post.Depth * 0.5 + PostStand;
+            return new[] { (float)(x + Math.Sin(turn) * back), (float)(z + Math.Cos(turn) * back) };
+        }
+
+        /// <summary>Whether the post is between a man close to it and whoever hits him. Its two sides are alike.</summary>
+        public static bool IsBehind(FurnitureDefinition post, float x, float z, float yaw, float manX, float manZ, float fromX, float fromZ)
+        {
+            if (post == null)
+                return false;
+            double turn = yaw * Math.PI / 180.0, sin = Math.Sin(turn), cos = Math.Cos(turn);
+            double manAcross = (manX - x) * cos - (manZ - z) * sin, manBack = (manX - x) * sin + (manZ - z) * cos;
+            double fromAcross = (fromX - x) * cos - (fromZ - z) * sin, fromBack = (fromX - x) * sin + (fromZ - z) * cos;
+            if (Math.Abs(manBack) < post.Depth * 0.25 || Math.Abs(manBack) > post.Depth * 0.5 + PostStand * 2.0 || manBack * fromBack >= 0.0)
+                return false;
+            var share = manBack / (manBack - fromBack);
+            return Math.Abs(manAcross + (fromAcross - manAcross) * share) <= post.Width * 0.5 + PostEdge;
+        }
+
+        private const double PostStand = 34.0;
+        private const double PostEdge = 8.0;
 
         /// <summary>Needs no floor below it.</summary>
         public static bool StandsOutdoors(FurnitureDefinition definition)

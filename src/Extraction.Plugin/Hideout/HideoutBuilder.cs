@@ -278,7 +278,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var definition = config.Find(_hovered.TypeId);
             var max = HideoutBuildPolicy.MaxHealth(definition, Profile);
             var damaged = HideoutBuildPolicy.IsBarricade(definition) && _hovered.Health < max;
-            Label = HideoutBuildPolicy.LabelOf(config, _hovered) + (HideoutBuildPolicy.IsBarricade(definition) ? "  " + _hovered.Health + "/" + max + " HP" : _reachText);
+            Label = HideoutBuildPolicy.LabelOf(config, _hovered) + (HideoutBuildPolicy.IsBarricade(definition) ? "  " + _hovered.Health + "/" + max + " HP" : string.Empty) + _reachText;
             var confirming = _confirmId == _hovered.FurnitureId && Time.unscaledTime < _confirmUntil;
             Hint = "[LMB] MOVE   " + (definition != null && !definition.Personal ? "[C] COPY   " : string.Empty) + "[X] " + (confirming ? "AGAIN TO SCRAP: +" + Amounts(HideoutBuildPolicy.Refund(config, _hovered, Profile)) : "SCRAP")
                 + (damaged ? "   [F] REPAIR: " + Amounts(PluginServices.Building.QuoteRepair(Profile, _hovered.FurnitureId)) : string.Empty);
@@ -345,7 +345,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var devices = new List<DeviceReach>();
             _reachText = string.Empty;
             var at = new Vector3(spot.x, 0f, spot.y);
-            if (HideoutBuildPolicy.IsDevice(definition) && definition.Reach > 0f)
+            if (HideoutBuildPolicy.IsPost(definition))
+            {
+                devices.Add(DeviceReach.Of(definition, at, yaw));
+                _reachText = Core.isPointWalkable(devices[0].Targets[0]) ? string.Empty : "   NO ROOM FOR A MAN";
+            }
+            else if (HideoutBuildPolicy.IsDevice(definition) && definition.Reach > 0f)
             {
                 devices.Add(DeviceReach.Of(definition, at, yaw));
                 _reachText = HideoutBuildPolicy.IsDevice(definition, FurnitureDefinition.DeviceWinder) ? "   TRAPS " + devices[0].Targets.Count

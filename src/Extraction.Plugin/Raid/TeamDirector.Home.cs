@@ -216,6 +216,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private void TickHome(TeamMate mate, out Vector3 spot, out Vector3 view, out bool run)
         {
             run = _siege;
+            if (!_siege)
+                mate.PostId = null;
             if (!_siege && TryClean(mate))
             {
                 spot = mate.Spot;
@@ -382,6 +384,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 mate.StopRepairing();
                 mate.DummyId = null;
                 mate.Post = -1;
+                mate.PostId = null;
+                mate.LostPosts.Clear();
                 mate.OwnBandage = true;
                 mate.Bandages = mate.Person.Bandages;
                 mate.BandagesUsed = 0;
@@ -396,6 +400,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.NextErrandAt = Time.time + DefendTickSeconds;
             Vector3 here = mate.transform.position;
             IReadOnlyList<Character> hostiles = (PluginServices.SiegeDirector as HideoutSiegeDirector)?.GetActiveHostileCharacters();
+            if (TryTakePost(mate, hostiles))
+                return;
             Character closest = hostiles?.OrderBy(one => RaidWorldUtil.FlatDistance(one.transform.position, here)).FirstOrDefault();
             if (closest == null || House == null)
                 return;
@@ -429,6 +435,10 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             if (PluginServices.StructureView == null || !PluginServices.StructureView.IsActive)
                 return false;
+            if (_siege && mate.PostId != null)
+                // From his sandbags he shoots at whoever is in range, but he does not run after anyone.
+                return toTarget > 150f && (RaidWorldUtil.FlatDistance(here, mate.Spot) > PostLeash || !mate.HasLoadedGun || toTarget > mate.Weapon.Range
+                    || Physics.Linecast(here, target, EncounterDirector.WallLayerMask, QueryTriggerInteraction.Ignore));
             if (toTarget > 150f && !PluginServices.StructureView.Bounds(_siege ? SiegeLeash : HomeLeash).Contains(new Vector2(here.x, here.z)))
                 return true;
             if (!_siege || !IsInside(here) || IsInside(target))

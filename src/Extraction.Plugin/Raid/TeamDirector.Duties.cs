@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Hideout;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 
@@ -44,12 +45,14 @@ namespace DarkwoodExtraction.Plugin.Raid
             for (int i = 0; i < Posts; i++)
             {
                 int post = (from + i) % Posts;
-                Vector3 spot = PostAt(house, post);
+                FiringPost bags;
+                bool rests = TryFindPostNear(house, post, out bags);
+                Vector3 spot = rests ? bags.Stand : PostAt(house, post);
                 if (!Core.isPointWalkable(spot) || IsInside(spot) || !Core.canWalkFromTo(mate.transform.position, spot))
                     continue;
                 mate.Post = post;
                 mate.Spot = spot;
-                mate.View = spot - new Vector3(house.center.x, spot.y, house.center.y);
+                mate.View = rests ? bags.Front : spot - new Vector3(house.center.x, spot.y, house.center.y);
                 mate.Settled = false;
                 mate.LeavePostAt = -1f;
                 mate.ApproachFor = 0f;

@@ -375,6 +375,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Barricades.Show(piece.Item, DefinitionOf(piece), piece.Built, HideoutBuildPolicy.LabelOf(PluginServices.Catalog?.Furniture, piece.Built));
         }
 
+        /// <summary>Stands in the yard and is low enough to shoot over.</summary>
+        internal bool IsLow(Transform transform)
+        {
+            var piece = _pieces.Find(p => p.Item != null && p.Item.transform == transform);
+            return piece != null && HideoutBuildPolicy.StandsOutdoors(DefinitionOf(piece));
+        }
+
         private static bool SameSpot(HideoutBuiltFurnitureRecord a, HideoutBuiltFurnitureRecord b)
         {
             return a.WorldX.Equals(b.WorldX) && a.WorldZ.Equals(b.WorldZ) && a.RotationY.Equals(b.RotationY);
@@ -426,7 +433,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     FitBody(go, definition, new Vector2(record.WorldX, record.WorldZ));
                 }
                 // Low enough to look and shoot over, as a barricade.
-                if (HideoutBuildPolicy.IsDevice(definition))
+                if (HideoutBuildPolicy.IsDevice(definition) || definition.Outdoors)
                     go.layer = LayerMask.NameToLayer("Furniture");
                 if (go.GetComponent<Item>() == null)
                     AddItem(go, "dwx_" + definition.TypeId);
@@ -437,6 +444,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     throw new InvalidOperationException(definition.Prefab + (stores ? " cannot store items" : " still stores items"));
                 // A later Start would apply the native body preset to the body added below.
                 item.init();
+                if (HideoutBuildPolicy.IsLamp(definition) && definition.Shine > 0f && definition.Shine != 1f)
+                {
+                    foreach (var light in go.GetComponentsInChildren<Light2D>(true))
+                        light.LightRadius *= definition.Shine;
+                }
                 var piece = new Piece { Item = item, Id = record.FurnitureId, Draggable = !definition.Flat && !definition.NeedsWall && !barricade };
                 piece.BaseRotation = BaseRotation(prefab, definition);
                 PutAt(piece, record);

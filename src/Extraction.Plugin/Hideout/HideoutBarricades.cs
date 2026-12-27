@@ -135,6 +135,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return;
             }
             var wreck = HideoutProjectionService.CreateGhost(prefab, "Wreck");
+            if (barricade.Definition.WreckImage.Length > 0)
+                FurnitureDisplay.Repaint(wreck, barricade.Definition.WreckImage);
             var scale = barricade.Definition.WreckScale;
             wreck.transform.localScale = Vector3.Scale(wreck.transform.localScale, new Vector3(scale, scale, 1f));
             wreck.transform.rotation = Quaternion.Euler(0f, barricade.Yaw, 0f) * prefab.transform.rotation;
@@ -227,15 +229,16 @@ namespace DarkwoodExtraction.Plugin.Hideout
             barricade.Health = Mathf.Max(0, barricade.Health - damage);
             barricade.HitAt = Time.time;
             var position = barricade.Area.center;
+            var bags = HideoutBuildPolicy.IsPost(barricade.Definition);
             if (normalHit && barricade.Health > 0)
             {
                 AudioController.Play("woodenObject_hit", item.transform);
-                Core.AddPrefab("particles/door_hit_melee", position, Quaternion.Euler(90f, 0f, 0f), null);
+                Core.AddPrefab(bags ? "particles/dust" : "particles/door_hit_melee", position, Quaternion.Euler(90f, 0f, 0f), null);
             }
             if (barricade.Health <= 0)
             {
                 AudioController.Play("woodenObject_destroy", item.transform);
-                Core.AddPrefab("particles/door_destroy", position, Quaternion.Euler(90f, 0f, 0f), null);
+                Core.AddPrefab(bags ? "particles/dust" : "particles/door_destroy", position, Quaternion.Euler(90f, 0f, 0f), null);
                 Dress(barricade);
                 RestoreTags();
                 TagPaths();
@@ -264,6 +267,37 @@ namespace DarkwoodExtraction.Plugin.Hideout
         internal List<Vector3> Wires()
         {
             return _all.Where(b => b.Item != null && b.Health > 0 && b.Definition.Thorns > 0).Select(b => b.Area.center).ToList();
+        }
+
+        /// <summary>Every standing post with room for a man behind it.</summary>
+        internal List<FiringPost> Posts()
+        {
+            var posts = new List<FiringPost>();
+            foreach (var barricade in _all.Where(b => b.Item != null && b.Health > 0 && HideoutBuildPolicy.IsPost(b.Definition)))
+            {
+                var center = barricade.Area.center;
+                var at = HideoutBuildPolicy.StandAt(barricade.Definition, center.x, center.z, barricade.Yaw);
+                var stand = new Vector3(at[0], Core.getYpos(PosType.character, false), at[1]);
+                if (Core.isPointWalkable(stand))
+                    posts.Add(new FiringPost { Id = barricade.Id, Definition = barricade.Definition, Center = center, Yaw = barricade.Yaw, Stand = stand });
+            }
+            return posts;
+        }
+
+        /// <summary>The standing post between someone and whoever hits him, or null.</summary>
+        internal FurnitureDefinition CoverBetween(Vector3 man, Vector3 from)
+        {
+            return _all.Find(b => b.Item != null && b.Health > 0 && HideoutBuildPolicy.IsPost(b.Definition)
+                && HideoutBuildPolicy.IsBehind(b.Definition, b.Area.center.x, b.Area.center.z, b.Yaw, man.x, man.z, from.x, from.z))?.Definition;
+        }
+
+        /// <summary>What is left of a hit on the player or one of his men.</summary>
+        internal static float Reduce(float damage, Transform victim, Transform attacker)
+        {
+            if (!PluginServices.IsInSiege || attacker == null || victim == null)
+                return damage;
+            var cover = PluginServices.Furniture?.Barricades.CoverBetween(victim.position, attacker.position);
+            return cover == null ? damage : damage * (100 - Mathf.Clamp(cover.Cover, 0, 100)) / 100f;
         }
 
         /// <summary>The standing barricade closest to the spot, or null.</summary>
@@ -319,6 +353,26 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (severity == SiegeAlertSeverity.UnderAttack)
                 hit.NextDamageAlertAt = Time.unscaledTime + DamageAlertCooldownSeconds;
             return severity > 0;
+        }
+    }
+
+    /// <summary>A barricade that gunmen fire from.</summary>
+    internal sealed class FiringPost
+    {
+        internal string Id;
+        internal FurnitureDefinition Definition;
+        internal Vector3 Center;
+        internal float Yaw;
+        internal Vector3 Stand;
+
+        internal Vector3 Front
+        {
+            get { return Quaternion.Euler(0f, Yaw + 180f, 0f) * Vector3.forward; }
+        }
+
+        internal bool Faces(Vector3 point)
+        {
+            return HideoutBuildPolicy.IsInView(Definition, Center.x, Center.z, Yaw, point.x, point.z);
         }
     }
 

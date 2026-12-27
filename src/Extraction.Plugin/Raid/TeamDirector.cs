@@ -381,6 +381,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             int number = 0;
             Player player = Player.Instance;
+            TeamMate gunner = victim == null ? OrderToPost(point) : null;
             foreach (TeamMate mate in Ordered().ToList())
             {
                 EndBreakOff(mate);
@@ -394,7 +395,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                     continue;
                 }
 
+                if (mate == gunner)
+                    continue;
                 mate.Container = null;
+                mate.PostId = null;
                 mate.Order = MateOrder.Go;
                 mate.Spot = SpreadOut(point, number++);
                 mate.View = mate.Spot - (player != null ? player.transform.position : mate.transform.position);
@@ -411,6 +415,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 mate.Victim = null;
                 mate.Container = null;
+                mate.PostId = null;
                 mate.Settled = false;
                 EndBreakOff(mate);
                 mate.NextCoverAt = Time.time + OrderedSeconds;
@@ -526,6 +531,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.Watches = null;
             mate.CleansNow = false;
             TickWounds(mate, elapsed);
+            TickPost(mate);
+            if (_home)
+                KeepToDoors(mate);
             if (mate.BreakOffUntil > 0f && (Time.time >= mate.BreakOffUntil || !mate.EscapeTo.HasValue && RaidWorldUtil.FlatDistance(player, mate.transform.position) < 160f
                 || mate.EscapeTo.HasValue && !mate.Hurt))
                 EndBreakOff(mate);
@@ -696,7 +704,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             bool clear = TeamPatches.CanAttackTargetPatch.HasLineOfFire(character, character.target);
-            character.dontMoveTemporary = StepsBack(mate, distance, clear)
+            // He does not leave his cover until someone is upon him.
+            character.dontMoveTemporary = mate.HasLoadedGun && IsAtPost(mate) && distance > (clear ? mate.Weapon.MinRange : PostHoldDistance)
+                || StepsBack(mate, distance, clear)
                 || mate.HasLoadedGun && clear && distance < mate.Weapon.Range * 0.8f && distance > mate.Weapon.MinRange + 60f;
             // On his way to a better spot he has to look where he goes.
             if (clear && (character.dontMoveTemporary || (character.attacking && mate.HasLoadedGun) || distance < 200f))

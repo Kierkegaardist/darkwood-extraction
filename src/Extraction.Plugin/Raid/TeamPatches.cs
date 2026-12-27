@@ -1,4 +1,5 @@
 using System;
+using DarkwoodExtraction.Plugin.Runtime;
 using HarmonyLib;
 using UnityEngine;
 
@@ -73,7 +74,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 || character.behaviour == Character.Behaviour.chasingTarget) && TeamMate.Of(character) != null;
         }
 
-        /// <summary>His friends in the line of fire do not keep him from shooting: his bullets pass them.</summary>
+        /// <summary>
+        /// His friends in the line of fire do not keep him from shooting: his bullets pass them. In a siege everyone
+        /// with a gun shoots over sandbags and the like.
+        /// </summary>
         [HarmonyPatch(typeof(Character), "canAttackTarget")]
         internal static class CanAttackTargetPatch
         {
@@ -82,27 +86,29 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             private static void Postfix(Character __instance, ref bool __result)
             {
-                if (__result || TeamMate.All.Count == 0 || !__instance.hasRangedAttack || __instance.target == null)
+                if (__result || TeamMate.All.Count == 0 && !PluginServices.IsInSiege || !__instance.hasRangedAttack || __instance.target == null)
                     return;
                 TeamMate mate = TeamMate.Of(__instance);
-                if (mate == null || !mate.HasLoadedGun)
+                if (mate == null ? !PluginServices.IsInSiege : !mate.HasLoadedGun)
                     return;
                 Vector3 way = __instance.target.position - __instance.transform.position;
                 if (way.magnitude < __instance.wantToRangedAttackDistance && Vector3.Angle(way, __instance.transform.up) < __instance.fieldOfViewRange)
                     __result = HasLineOfFire(__instance, __instance.target);
             }
 
-            /// <summary>What Darkwood asks before every attack, but friends do not count.</summary>
+            /// <summary>What Darkwood asks before every attack, but neither friends nor low barricades count.</summary>
             internal static bool HasLineOfFire(Character shooter, Transform target)
             {
                 Vector3 here = shooter.transform.position;
                 Vector3 way = target.position - here;
                 int count = Physics.RaycastNonAlloc(here, way, Hits, way.magnitude + 60f, SightMask);
                 Transform first = null;
+                bool isMate = TeamMate.Of(shooter) != null;
                 float closest = float.PositiveInfinity;
                 for (int i = 0; i < count; i++)
                 {
-                    if (Hits[i].distance >= closest || TeamMate.IsOwnSide(Hits[i].transform))
+                    if (Hits[i].distance >= closest || isMate && TeamMate.IsOwnSide(Hits[i].transform)
+                        || PluginServices.Furniture != null && PluginServices.Furniture.IsLow(Hits[i].transform))
                         continue;
                     closest = Hits[i].distance;
                     first = Hits[i].transform;

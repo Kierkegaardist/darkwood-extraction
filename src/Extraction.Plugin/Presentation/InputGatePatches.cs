@@ -106,8 +106,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
     })]
     internal static class PlayerGetHitPatch
     {
-        private static void Prefix(Player __instance, out PlayerDamageWatch __state)
+        private static void Prefix(Player __instance, ref float damage, Transform attackerTransform, out PlayerDamageWatch __state)
         {
+            damage = Hideout.HideoutBarricades.Reduce(damage, __instance.transform, attackerTransform);
             __state = PlayerDamageWatch.Before(__instance);
         }
 
