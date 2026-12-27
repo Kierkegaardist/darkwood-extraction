@@ -94,6 +94,23 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Instead of the chance above, for a man without a weapon.</summary>
         public double ScavengeUnarmedWoundChance { get; set; }
         public List<TeamFind> Finds { get; set; } = new List<TeamFind>();
+        /// <summary>Stacks a man can carry home from a raid.</summary>
+        public int BagStacks { get; set; } = 5;
+        /// <summary>For the Carrier trait.</summary>
+        public int CarrierBagStacks { get; set; } = 3;
+        public float SearchSeconds { get; set; } = 5f;
+        /// <summary>That he can be given.</summary>
+        public int MaxBandages { get; set; } = 3;
+        public string BandageTypeId { get; set; } = "bandages";
+        /// <summary>Barricades that one man repairs during a raid. One more per rank.</summary>
+        public int AwayRepairs { get; set; } = 1;
+        /// <summary>For one barricade, while the player is at home.</summary>
+        public float RepairSeconds { get; set; } = 8f;
+
+        public int BagOf(Person person)
+        {
+            return Math.Max(0, BagStacks) + (person != null && person.Has(PeopleRoster.Carrier) ? Math.Max(0, CarrierBagStacks) : 0);
+        }
 
         public TeamWeapon Find(string typeId)
         {
@@ -107,8 +124,9 @@ namespace DarkwoodExtraction.Domain.Services
         public const string TeamId = "team";
         public const string DutyClean = "clean";
         public const string DutyScavenge = "scavenge";
+        public const string DutyRepair = "repair";
         /// <summary>In the order in which the panel goes through them. The first is none.</summary>
-        public static readonly IReadOnlyList<string> Duties = new[] { string.Empty, DutyClean, DutyScavenge };
+        public static readonly IReadOnlyList<string> Duties = new[] { string.Empty, DutyClean, DutyScavenge, DutyRepair };
 
         public static string NextDuty(string duty)
         {
@@ -122,7 +140,7 @@ namespace DarkwoodExtraction.Domain.Services
 
         public static string LabelOf(string duty)
         {
-            return duty == DutyClean ? "CLEANING" : duty == DutyScavenge ? "SCAVENGING" : "OFF DUTY";
+            return duty == DutyClean ? "CLEANING" : duty == DutyScavenge ? "SCAVENGING" : duty == DutyRepair ? "REPAIRS" : "OFF DUTY";
         }
 
         public static int ExperienceOf(TeamConfig config, Person person)
@@ -173,6 +191,35 @@ namespace DarkwoodExtraction.Domain.Services
                     man.WoundedFor = PeopleRoster.WoundedRaids;
                 lines.Add(man.Name + ": " + string.Join(", ", found.Select(f => "+" + f.Value + " " + (catalog.FindItem(f.Key)?.DisplayName ?? f.Key).ToUpperInvariant()))
                     + (hurt ? "  \u2022  WOUNDED" : string.Empty));
+            }
+            return lines;
+        }
+
+        /// <summary>
+        /// The men with that duty repair the worst barricades first, as far as the materials at home go. One line per man.
+        /// </summary>
+        internal static List<string> RepairWhileAway(ContentCatalog catalog, CampaignProfile profile)
+        {
+            var lines = new List<string>();
+            foreach (var man in Members(profile).Where(p => p.Duty == DutyRepair && !p.InSquad && p.WoundedFor == 0))
+            {
+                var done = 0;
+                foreach (var barricade in HideoutBuildPolicy.Damaged(catalog.Furniture, profile))
+                {
+                    if (done >= catalog.Team.AwayRepairs + RankOf(catalog.Team, man))
+                        break;
+                    var definition = catalog.Furniture.Find(barricade.TypeId);
+                    var health = HideoutBuildPolicy.MaxHealth(definition, profile);
+                    var cost = HideoutBuildPolicy.RepairCost(catalog.Furniture, definition, barricade.Health, health);
+                    if (cost.Exists(m => ProfileTransaction.CountOwned(profile.HomeInventory, m.Key, catalog) < m.Value))
+                        continue;
+                    foreach (var material in cost)
+                        ProfileTransaction.TakeOwned(profile.HomeInventory, material.Key, material.Value, catalog);
+                    barricade.Health = health;
+                    done++;
+                }
+                if (done > 0)
+                    lines.Add(man.Name + ": " + done + " REPAIRED");
             }
             return lines;
         }
@@ -258,6 +305,7 @@ namespace DarkwoodExtraction.Domain.Services
             person.InSquad = false;
             person.Weapon = null;
             person.Rounds = 0;
+            person.Bandages = 0;
             person.Raids = 0;
             person.Kills = 0;
             return true;
@@ -361,6 +409,29 @@ namespace DarkwoodExtraction.Domain.Services
             }, person => person.Name + ": +" + given + " " + ItemName(_catalog.Team.Find(person.Weapon.TypeId).AmmoTypeId) + ".");
         }
 
+        /// <summary>One bandage more for him, or one back into the stash.</summary>
+        public TradeResult GiveBandage(string personId, bool take)
+        {
+            var typeId = _catalog.Team.BandageTypeId;
+            return Change(personId, (updated, person) =>
+            {
+                if (take)
+                {
+                    if (person.Bandages <= 0)
+                        return "He has none to give back.";
+                    person.Bandages--;
+                    Store(updated, new SerializedItem { TypeId = typeId, Amount = 1, Durability = -1f }, _catalog);
+                    return string.Empty;
+                }
+                if (person.Bandages >= _catalog.Team.MaxBandages)
+                    return "He carries all he can.";
+                if (!ProfileTransaction.TakeOwned(updated.HomeInventory, typeId, 1, _catalog))
+                    return "No " + ItemName(typeId) + " at home.";
+                person.Bandages++;
+                return string.Empty;
+            }, person => person.Name + ": " + person.Bandages + "/" + _catalog.Team.MaxBandages + " " + ItemName(typeId) + ".");
+        }
+
         public string FindSquadRefusal(CampaignProfile profile, Person person)
         {
             if (person == null)
@@ -401,6 +472,7 @@ namespace DarkwoodExtraction.Domain.Services
             return Change(personId, (updated, person) =>
             {
                 Disarm(updated, person);
+                ReturnBandages(updated, person, _catalog);
                 person.FactionId = string.Empty;
                 person.InSquad = false;
                 person.Grateful = true;
@@ -453,6 +525,15 @@ namespace DarkwoodExtraction.Domain.Services
                     Store(profile, new SerializedItem { TypeId = weapon.AmmoTypeId, Amount = Math.Min(stack, items), Durability = -1f }, catalog);
             }
             Store(profile, item, catalog);
+        }
+
+        internal static void ReturnBandages(CampaignProfile profile, Person person, ContentCatalog catalog)
+        {
+            var amount = Math.Max(0, person.Bandages);
+            person.Bandages = 0;
+            var stack = Math.Max(1, catalog.FindItem(catalog.Team.BandageTypeId)?.MaxStack ?? 1);
+            for (; amount > 0; amount -= stack)
+                Store(profile, new SerializedItem { TypeId = catalog.Team.BandageTypeId, Amount = Math.Min(stack, amount), Durability = -1f }, catalog);
         }
 
         internal static void Store(CampaignProfile profile, SerializedItem item, ContentCatalog catalog)

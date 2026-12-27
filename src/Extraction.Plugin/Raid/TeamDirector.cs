@@ -15,6 +15,7 @@ namespace DarkwoodExtraction.Plugin.Raid
     using Character = global::Character;
     using CharBase = global::CharBase;
     using Core = global::Core;
+    using Inventory = global::Inventory;
     using Player = global::Player;
     using PosType = global::PosType;
 
@@ -61,6 +62,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float CorneredDistance = 130f;
         private const float BandageSeconds = 8f;
         private const float OrderReach = 80f;
+        private const float ChoiceSeconds = 1f;
+        /// <summary>Another enemy has to be this much more urgent before he turns away from the one he fights.</summary>
+        private const float SwitchShare = 0.6f;
         private const int CharacterMask = 2099200;
 
         private static readonly Collider[] Nearby = new Collider[64];
@@ -168,6 +172,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.Person = person;
             mate.Weapon = weapon;
             mate.Rounds = person.Rounds;
+            mate.Bandages = person.Bandages;
             RaidPeople.Enlist(character, identity, person);
             return mate;
         }
@@ -272,6 +277,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private static List<SerializedItem> GearOf(TeamMate mate)
         {
             List<SerializedItem> gear = new List<SerializedItem>(mate.Identity.Carried);
+            if (mate.Bandages > 0)
+                gear.Add(new SerializedItem { TypeId = Config.BandageTypeId, Amount = mate.Bandages, Durability = -1f });
             if (mate.Recruited || mate.Person.Weapon == null)
                 return gear;
             SerializedItem weapon = mate.Person.Weapon.Clone();
@@ -295,6 +302,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             fate.Dead |= dead;
             fate.Shots = mate.Shots;
             fate.Kills = mate.Kills;
+            fate.FoundRounds = mate.FoundRounds;
+            fate.BandagesUsed = mate.BandagesUsed;
+            fate.Carried = dead ? new List<SerializedItem>() : mate.Identity.Carried.ConvertAll(item => item.Clone());
             fate.Recruited = mate.Recruited;
             fate.RecruitPrice = mate.RecruitPrice;
             fate.Wounded = !dead && GroupReactions.FallsBack(mate.Character.health, mate.Character.maxHealth);
@@ -347,6 +357,20 @@ namespace DarkwoodExtraction.Plugin.Raid
         public void OrderTo(Vector3 point)
         {
             Character victim = FindVictim(point);
+            TeamMate porter = victim == null ? FindBag(point) : null;
+            if (porter != null)
+            {
+                DropBag(porter);
+                return;
+            }
+
+            Inventory container = victim == null ? FindContainer(point) : null;
+            if (container != null)
+            {
+                OrderSearch(container, Ordered().ToList());
+                return;
+            }
+
             int number = 0;
             Player player = Player.Instance;
             foreach (TeamMate mate in Ordered().ToList())
@@ -362,6 +386,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     continue;
                 }
 
+                mate.Container = null;
                 mate.Order = MateOrder.Go;
                 mate.Spot = SpreadOut(point, number++);
                 mate.View = mate.Spot - (player != null ? player.transform.position : mate.transform.position);
@@ -377,6 +402,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             foreach (TeamMate mate in men)
             {
                 mate.Victim = null;
+                mate.Container = null;
                 mate.Settled = false;
                 EndBreakOff(mate);
                 if (hold)
@@ -488,6 +514,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             Character character = mate.Character;
             character.stamina = character.maxStamina;
             mate.Watches = null;
+            mate.CleansNow = false;
             TickWounds(mate, elapsed);
             if (mate.BreakOffUntil > 0f && (Time.time >= mate.BreakOffUntil || RaidWorldUtil.FlatDistance(player, mate.transform.position) < 160f))
                 EndBreakOff(mate);
@@ -545,12 +572,26 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 case MateOrder.Follow:
                     spot = FormationSpot(index, player);
-                    view = mate.transform.position - player;
+                    view = LookAbout(mate, mate.transform.position - player);
                     break;
                 case MateOrder.Go:
                     run = true;
                     if (RaidWorldUtil.FlatDistance(mate.transform.position, spot) <= ArriveReach)
                         mate.Order = MateOrder.Hold;
+                    break;
+                case MateOrder.Hold:
+                    view = LookAbout(mate, view);
+                    break;
+                case MateOrder.Loot:
+                    if (!TickLoot(mate, elapsed))
+                    {
+                        EndLoot(mate);
+                        return;
+                    }
+
+                    run = RaidWorldUtil.FlatDistance(mate.transform.position, mate.Spot) > RunDistance;
+                    spot = mate.Spot;
+                    view = mate.View;
                     break;
                 case MateOrder.Home:
                     TickHome(mate, out spot, out view, out run);
@@ -577,9 +618,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             mate.QuietFor = IsFighting(character) ? 0f : mate.QuietFor + elapsed;
-            if (mate.HasUsedBandage || mate.QuietFor < BandageSeconds * RaidPeople.BandageTime(mate.Identity))
+            if (!mate.HasBandage || mate.QuietFor < BandageSeconds * RaidPeople.BandageTime(mate.Identity))
                 return;
-            mate.HasUsedBandage = true;
+            mate.UseBandage();
             mate.Hurt = false;
             character.health = Mathf.Max(character.health, character.maxHealth * GroupReactions.BandagedShare);
         }
@@ -601,6 +642,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (character.target == null)
             {
                 character.dontMoveTemporary = false;
+                // Darkwood lets him stare at the dead for a while.
+                if (!character.attacking && character.behaviour == Character.Behaviour.chasingTarget)
+                    character.setBehaviour(Character.Behaviour.idle);
                 return;
             }
 
@@ -620,6 +664,16 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 BreakOff(mate);
                 return;
+            }
+
+            if (mate.Order != MateOrder.Attack && !character.attacking && Time.time >= mate.NextChoiceAt)
+            {
+                mate.NextChoiceAt = Time.time + ChoiceSeconds;
+                Character now = character.target.GetComponent<Character>();
+                Help(mate, now == null ? float.PositiveInfinity : Priority(mate, now, distance) * SwitchShare);
+                if (character.target == null)
+                    return;
+                distance = RaidWorldUtil.FlatDistance(here, character.target.position);
             }
 
             bool clear = TeamPatches.CanAttackTargetPatch.HasLineOfFire(character, character.target);
@@ -671,11 +725,11 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// Whoever is after the player or one of his men is everyone's enemy, whatever side he is on. An enemy nearby is
         /// noticed from any side.
         /// </summary>
-        private void Help(TeamMate mate)
+        private void Help(TeamMate mate, float mostUrgent = HelpDistance)
         {
             Vector3 here = mate.transform.position;
             Character best = null;
-            float bestDistance = HelpDistance;
+            float bestDistance = mostUrgent;
             int count = Physics.OverlapSphereNonAlloc(here, HelpDistance, Nearby, CharacterMask);
             for (int i = 0; i < count; i++)
             {
@@ -690,15 +744,16 @@ namespace DarkwoodExtraction.Plugin.Raid
                     continue;
                 if (!attacksUs && (distance > (mate.HasLoadedGun ? Mathf.Max(NoticeDistance, mate.Weapon.Range) : NoticeDistance) || !mate.Character.attacksFaction(one.faction)))
                     continue;
-                if (distance >= bestDistance || (!attacksUs || distance > HelpBlindDistance)
+                float priority = Priority(mate, one, distance);
+                if (priority >= bestDistance || (!attacksUs || distance > HelpBlindDistance)
                     && Physics.Linecast(here, one.transform.position, EncounterDirector.WallLayerMask, QueryTriggerInteraction.Ignore)
                     || mate.Order == MateOrder.Home && StraysFromHome(mate, here, one.transform.position, distance))
                     continue;
-                bestDistance = distance;
+                bestDistance = priority;
                 best = one;
             }
 
-            if (best != null)
+            if (best != null && mate.Character.target != best.transform)
                 mate.Character.attackCharacter(best.transform);
         }
 
@@ -761,7 +816,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (IsOpen(player, spot))
                 return spot;
             int back = _trail.Count - 1 - Mathf.CeilToInt((index + 1) * 75f / TrailStep);
-            return back >= 0 ? _trail[back] : _trail.Count > 0 ? _trail[0] : player;
+            Vector3 step = back >= 0 ? _trail[back] : _trail.Count > 0 ? _trail[0] : player;
+            // Footsteps from before the player was moved lead away from him.
+            return RaidWorldUtil.FlatDistance(step, player) > (index + 3) * 75f + TrailStep ? player : step;
         }
 
         private static bool IsOpen(Vector3 from, Vector3 to)

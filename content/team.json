@@ -12,6 +12,13 @@
     { "label": "VETERAN", "experience": 16, "health": 1.2, "spread": 0.7, "interval": 0.85 },
     { "label": "ELITE", "experience": 32, "health": 1.35, "spread": 0.55, "interval": 0.78 }
   ],
+  "bagStacks": 5,
+  "carrierBagStacks": 3,
+  "searchSeconds": 5,
+  "maxBandages": 3,
+  "bandageTypeId": "bandages",
+  "awayRepairs": 1,
+  "repairSeconds": 8,
   "scavengeFinds": 2,
   "scavengeWoundChance": 0.08,
   "scavengeUnarmedWoundChance": 0.2,

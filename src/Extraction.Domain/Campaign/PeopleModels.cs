@@ -24,6 +24,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         /// <summary>Null for bare hands.</summary>
         public SerializedItem Weapon { get; set; }
         public int Rounds { get; set; }
+        /// <summary>On top of the one he always has.</summary>
+        public int Bandages { get; set; }
         /// <summary>Comes along on the next raid.</summary>
         public bool InSquad { get; set; }
         public int JoinedNumber { get; set; }
@@ -79,10 +81,17 @@ namespace DarkwoodExtraction.Domain.Campaign
         /// <summary>Rounds he has used up.</summary>
         public int Shots { get; set; }
         public int Kills { get; set; }
+        /// <summary>Rounds he has found and loaded.</summary>
+        public int FoundRounds { get; set; }
+        public int BandagesUsed { get; set; }
+        /// <summary>What he has in his bag. It comes home with him.</summary>
+        public List<SerializedItem> Carried { get; set; } = new List<SerializedItem>();
 
         public PersonFate Clone()
         {
-            return (PersonFate)MemberwiseClone();
+            var copy = (PersonFate)MemberwiseClone();
+            copy.Carried = (Carried ?? new List<SerializedItem>()).FindAll(item => item != null).ConvertAll(item => item.Clone());
+            return copy;
         }
     }
 }

@@ -107,6 +107,7 @@ namespace DarkwoodExtraction.Domain.Services
                     // survivors was taken out of the pouch, so it must not come back twice.
                     var brought = run.CapturedSecurePouch ?? Without(run.SecurePouchFloor, run.CapturedInventory);
                     ReturnPouch(updated, brought, true, catalog, report);
+                    BringBags(updated, facts, catalog, report);
                     updated.TotalExtractions++;
                     HideoutTrophyPolicy.RecordExtraction(updated, run.SectorId, facts);
                     standing = catalog.Trader.StandingPerExtraction
@@ -618,6 +619,25 @@ namespace DarkwoodExtraction.Domain.Services
         }
 
         /// <summary>A free stash slot, or else the overflow. Stacks stay whole.</summary>
+        /// <summary>What the men have found for the player.</summary>
+        private static void BringBags(CampaignProfile profile, CapturedRaidFacts facts, ContentCatalog catalog, RaidSummaryReport report)
+        {
+            foreach (var fate in (facts?.People ?? new List<PersonFate>()).Where(f => f != null && !f.Dead))
+            {
+                var bag = (fate.Carried ?? new List<SerializedItem>()).Where(i => !InventoryOperations.IsEmpty(i) && !InventoryOperations.IsIssued(i)).Select(i => i.Clone()).ToList();
+                var lines = Lines(bag, catalog);
+                report.RecoveredItems.AddRange(lines);
+                report.EstimatedHaulValue += lines.Sum(l => l.EstimatedValue);
+                foreach (var item in bag)
+                {
+                    if (item.Origin == ItemOrigin.FoundInRaid)
+                        item.Origin = ItemOrigin.Standard;
+                    RequireOwnId(profile, item);
+                    TeamService.Store(profile, item, catalog);
+                }
+            }
+        }
+
         private static void StoreAtHome(CampaignProfile profile, SerializedItem item)
         {
             var index = InventoryOperations.FindFreeSlot(profile.HomeInventory.Stash);

@@ -109,6 +109,8 @@ namespace DarkwoodExtraction.Domain.Services
                     person.GrudgeFor = Math.Max(0, person.GrudgeFor - 1);
                 }
                 if (catalog != null)
+                    lines.AddRange(TeamPolicy.RepairWhileAway(catalog, profile));
+                if (catalog != null)
                     lines.AddRange(TeamPolicy.Scavenge(catalog, profile, scavengers, new Random(Hash((runId ?? string.Empty) + "/scavenge"))));
             }
 
@@ -204,6 +206,7 @@ namespace DarkwoodExtraction.Domain.Services
                 if (!fate.Dead)
                     continue;
                 TeamService.ReturnGear(profile, person, catalog);
+                TeamService.ReturnBandages(profile, person, catalog);
                 profile.Population.People.Remove(person);
                 lines.Add("KILLED: " + person.Name);
             }
@@ -219,7 +222,8 @@ namespace DarkwoodExtraction.Domain.Services
 
         private static void CameThrough(Person person, PersonFate fate, List<string> lines)
         {
-            person.Rounds = Math.Max(0, person.Rounds - Math.Max(0, fate.Shots));
+            person.Rounds = Math.Max(0, person.Rounds + Math.Max(0, fate.FoundRounds) - Math.Max(0, fate.Shots));
+            person.Bandages = Math.Max(0, person.Bandages - Math.Max(0, fate.BandagesUsed));
             person.Kills += Math.Max(0, fate.Kills);
             if (!fate.Wounded)
                 return;

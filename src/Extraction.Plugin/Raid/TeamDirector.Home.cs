@@ -69,6 +69,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     mate.Person = person;
                     mate.Identity.Person = person;
                     mate.Rounds = person.Rounds;
+                    mate.Bandages = person.Bandages;
                     continue;
                 }
 
@@ -221,6 +222,15 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             }
             mate.StopCleaning();
+            if (!_siege && TryRepair(mate))
+            {
+                Repair(mate, TickSeconds);
+                spot = mate.Spot;
+                view = mate.View;
+                return;
+            }
+            if (mate.RepairId != null)
+                mate.StopRepairing();
             if (Time.time >= mate.NextErrandAt)
             {
                 if (_siege)
@@ -254,6 +264,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 mate.Settled = false;
             }
 
+            mate.WorkAt = mate.Mess.Position;
             mate.CleansNow = mate.Settled && RaidWorldUtil.FlatDistance(mate.transform.position, mate.Mess.Position) < CleanReach * 1.8f;
             return true;
         }
@@ -355,7 +366,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 mate.NextErrandAt = 0f;
                 mate.Fire = FireRule.Free;
                 mate.WasDown = false;
-                mate.HasUsedBandage = false;
+                mate.StopRepairing();
+                mate.OwnBandage = true;
+                mate.Bandages = mate.Person.Bandages;
+                mate.BandagesUsed = 0;
                 mate.Shots = 0;
                 mate.Kills = 0;
             }

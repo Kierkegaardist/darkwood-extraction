@@ -253,6 +253,13 @@ namespace DarkwoodExtraction.Domain.Services
                 .Where(b => b != null && IsBarricade(config?.Find(b.TypeId))).ToList();
         }
 
+        /// <summary>The worst first.</summary>
+        public static List<HideoutBuiltFurnitureRecord> Damaged(FurnitureCatalogConfig config, CampaignProfile profile)
+        {
+            return Barricades(config, profile).Where(b => b.Health < MaxHealth(config.Find(b.TypeId), profile))
+                .OrderBy(b => (double)b.Health / MaxHealth(config.Find(b.TypeId), profile)).ToList();
+        }
+
         /// <summary>With the perk for tougher barricades. One that is already built gets it with its next repair.</summary>
         public static int MaxHealth(FurnitureDefinition definition, CampaignProfile profile)
         {
@@ -594,8 +601,7 @@ namespace DarkwoodExtraction.Domain.Services
 
         private List<HideoutBuiltFurnitureRecord> Damaged(CampaignProfile profile, string furnitureId)
         {
-            return HideoutBuildPolicy.Barricades(_catalog.Furniture, profile).Where(b => (furnitureId == null || Same(b.FurnitureId, furnitureId))
-                && b.Health < HideoutBuildPolicy.MaxHealth(_catalog.Furniture.Find(b.TypeId), profile)).ToList();
+            return HideoutBuildPolicy.Damaged(_catalog.Furniture, profile).Where(b => furnitureId == null || Same(b.FurnitureId, furnitureId)).ToList();
         }
 
         public int CountOf(CampaignProfile profile, string typeId)

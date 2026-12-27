@@ -29,6 +29,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             internal Text SpotName;
         }
 
+        private const int MaxContacts = 4;
+        /// <summary>Below the clock and the compass.</summary>
+        private const float ClockMargin = 100f;
+
+        private readonly RectTransform[] _contacts = new RectTransform[MaxContacts];
         private readonly RectTransform _canvas;
         private readonly GameObject _root;
         private readonly Mark[] _marks = new Mark[MaxMen];
@@ -56,6 +61,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 mark.SpotFill.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
                 mark.SpotName = Label(mark.Spot, 10, -17f);
                 _marks[i] = mark;
+            }
+            for (var i = 0; i < MaxContacts; i++)
+            {
+                _contacts[i] = Point("Contact", root);
+                var rim = SovietUiStyle.CreatePanel("Rim", _contacts[i], SovietUiStyle.SurfaceDeep, false);
+                Center(rim.rectTransform, 0f, 0f, 15f, 15f);
+                rim.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                var fill = SovietUiStyle.CreatePanel("Fill", _contacts[i], SovietUiStyle.BloodBright, false);
+                Center(fill.rectTransform, 0f, 0f, 9f, 9f);
+                fill.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                Label(_contacts[i], 10, -17f).text = "CONTACT";
             }
             _root.SetActive(false);
         }
@@ -101,6 +117,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 Show(_marks[i].Tag, shows && PlaceTag(_marks[i], mate, team.Selected == mate, camera));
                 Show(_marks[i].Spot, shows && !mate.Down && PlaceSpot(_marks[i], mate, men, i, camera));
             }
+            var used = 0;
+            foreach (var enemy in team.Contacts())
+            {
+                if (used < MaxContacts && PlaceContact(_contacts[used], enemy.transform.position, camera))
+                    used++;
+            }
+            for (var i = 0; i < MaxContacts; i++)
+                Show(_contacts[i], i < used);
         }
 
         private static void Show(RectTransform rect, bool on)
@@ -113,6 +137,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             Vector2 screen = camera.WorldToScreenPoint(at);
             return screen / (_canvas.localScale.x > 0f ? _canvas.localScale.x : 1f);
+        }
+
+        /// <summary>Only for an enemy off the screen: the men shout where he is.</summary>
+        private bool PlaceContact(RectTransform mark, Vector3 enemy, Camera camera)
+        {
+            var at = OnCanvas(camera, enemy);
+            var size = _canvas.rect.size;
+            if (at.x > 0f && at.x < size.x && at.y > 0f && at.y < size.y)
+                return false;
+            mark.anchoredPosition = new Vector2(Mathf.Clamp(at.x, EdgeMargin, size.x - EdgeMargin), Mathf.Clamp(at.y, EdgeMargin, size.y - ClockMargin));
+            return true;
         }
 
         private bool PlaceTag(Mark mark, TeamMate mate, bool selected, Camera camera)
@@ -140,7 +175,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private bool PlaceSpot(Mark mark, TeamMate mate, IReadOnlyList<TeamMate> men, int index, Camera camera)
         {
             var attacks = mate.Order == MateOrder.Attack && mate.Victim != null;
-            if (!attacks && (mate.Order != MateOrder.Go && mate.Order != MateOrder.Hold || mate.Settled && mate.Order == MateOrder.Hold
+            var searches = mate.Order == MateOrder.Loot && mate.Container != null;
+            if (!attacks && !searches && (mate.Order != MateOrder.Go && mate.Order != MateOrder.Hold || mate.Settled && mate.Order == MateOrder.Hold
                 || RaidWorldUtil.FlatDistance(mate.transform.position, mate.Spot) < SpotDistance))
                 return false;
             if (attacks)
@@ -152,9 +188,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
                         return false;
                 }
             }
-            mark.Spot.anchoredPosition = OnCanvas(camera, attacks ? mate.Victim.transform.position : mate.Spot);
-            mark.SpotFill.color = attacks ? SovietUiStyle.BloodBright : SovietUiStyle.Ember;
-            Set(mark.SpotName, attacks ? "ATTACK" : mate.Person.Name);
+            mark.Spot.anchoredPosition = OnCanvas(camera, attacks ? mate.Victim.transform.position : searches ? mate.Container.transform.position : mate.Spot);
+            mark.SpotFill.color = attacks ? SovietUiStyle.BloodBright : searches ? SovietUiStyle.MossBright : SovietUiStyle.Ember;
+            Set(mark.SpotName, attacks ? "ATTACK" : searches && mate.WorkedFor > 0f ? "SEARCH " + Mathf.RoundToInt(100f * Mathf.Clamp01(mate.WorkedFor / PluginServices.Catalog.Team.SearchSeconds)) + "%" : mate.Person.Name);
             return true;
         }
 

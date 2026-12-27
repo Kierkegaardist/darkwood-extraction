@@ -41,6 +41,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly UButton _ammoOne;
         private readonly UButton _ammoFill;
         private readonly UButton _unarm;
+        private readonly Text _bandages;
+        private readonly UButton _bandageGive;
+        private readonly UButton _bandageTake;
         private readonly Text _storage;
         private readonly RectTransform _weapons;
         private readonly UButton _squad;
@@ -80,7 +83,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.TopLeft((RectTransform)_duty.transform, RightWidth - 290f, 44f, 290f, 34f);
 
             Image plate = SovietUiStyle.CreatePanel("Gear", detail, SovietUiStyle.SurfaceInset, false);
-            SovietUiStyle.TopLeft(plate.rectTransform, 0f, 90f, RightWidth, 132f);
+            SovietUiStyle.TopLeft(plate.rectTransform, 0f, 90f, RightWidth, 176f);
             SovietUiStyle.CreateFrame("Rule", plate.transform, SovietUiStyle.BorderMid);
             _weaponIcon = SovietUiStyle.NewRect("Icon", plate.transform);
             SovietUiStyle.TopLeft(_weaponIcon, 12f, 12f, 64f, 64f);
@@ -99,8 +102,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _ammoFill = SovietUiStyle.CreateButton("AmmoFill", plate.transform, "FILL", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => GiveAmmo(int.MaxValue));
             SovietUiStyle.TopLeft((RectTransform)_ammoFill.transform, RightWidth - 186f, 84f, 174f, 38f);
 
-            _storage = Line(detail, "Storage", 12, SovietUiStyle.Ember, 0f, 230f, RightWidth, 22f);
-            _weapons = SovietUiStyle.CreateScrollArea("Weapons", detail, 0f, 254f, RightWidth, Height - 64f - 78f - 254f, 3f);
+            _bandages = Line(plate.transform, "Bandages", 13, SovietUiStyle.Bone, 12f, 130f, RightWidth - 24f - 272f, 38f);
+            _bandageGive = SovietUiStyle.CreateButton("BandageGive", plate.transform, "+1", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone,
+                () => Change("hand over a bandage", s => s.GiveBandage(_chosen, false)));
+            SovietUiStyle.TopLeft((RectTransform)_bandageGive.transform, RightWidth - 274f, 130f, 80f, 38f);
+            _bandageTake = SovietUiStyle.CreateButton("BandageTake", plate.transform, "TAKE BACK", 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone,
+                () => Change("take back a bandage", s => s.GiveBandage(_chosen, true)));
+            SovietUiStyle.TopLeft((RectTransform)_bandageTake.transform, RightWidth - 186f, 130f, 174f, 38f);
+
+            _storage = Line(detail, "Storage", 12, SovietUiStyle.Ember, 0f, 274f, RightWidth, 22f);
+            _weapons = SovietUiStyle.CreateScrollArea("Weapons", detail, 0f, 298f, RightWidth, Height - 64f - 78f - 298f, 3f);
 
             _feedback = new HideoutFeedback(card, "Team", 24f, Height - 66f, Width - 48f, 42f);
             _root.SetActive(false);
@@ -229,6 +240,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.SetButtonLabel(_duty, "HOME: " + TeamPolicy.LabelOf(man.Duty) + "  \u2022  " + (man.Duty == TeamPolicy.DutyScavenge
                 ? (config.ScavengeFinds + TeamPolicy.RankOf(config, man) + (man.Has(PeopleRoster.Carrier) ? 1 : 0)) + " FINDS  \u2022  "
                     + Mathf.RoundToInt((float)(man.Weapon == null ? config.ScavengeUnarmedWoundChance : config.ScavengeWoundChance) * 100f) + "% WOUND"
+                : man.Duty == TeamPolicy.DutyRepair ? HideoutBuildPolicy.Damaged(furniture, profile).Count + " DAMAGED"
                 : "HOUSE " + HideoutMessPolicy.PercentClean(mess, profile) + "% CLEAN"));
             SovietUiStyle.SetButtonChosen(_duty, !string.IsNullOrEmpty(man.Duty));
             SovietUiStyle.SetButtonLabel(_dismiss, _dismissArmed ? "CONFIRM" : "DISMISS");
@@ -255,6 +267,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 SovietUiStyle.SetButtonLabel(_ammoFill, "FILL (+" + fill * weapon.RoundsPerItem + ")");
                 _ammoOne.interactable = _ammoFill.interactable = fill > 0;
             }
+
+            int bandages = InventoryOperations.CountItems(InventoryOperations.EnumerateItems(profile.HomeInventory).Where(i => !InventoryOperations.IsIssued(i)), config.BandageTypeId);
+            _bandages.text = "BANDAGES " + man.Bandages + "/" + config.MaxBandages + "  \u2022  STORAGE " + bandages + "  \u2022  BAG " + config.BagOf(man);
+            _bandageGive.interactable = bandages > 0 && man.Bandages < config.MaxBandages;
+            _bandageTake.interactable = man.Bandages > 0;
 
             List<SerializedItem> weapons = PluginServices.TeamGear.Weapons(profile);
             _storage.text = weapons.Count > 0 ? "WEAPONS IN STORAGE" : "NO WEAPONS IN STORAGE";

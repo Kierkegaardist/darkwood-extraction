@@ -217,6 +217,28 @@ namespace DarkwoodExtraction.Plugin.Raid
             return result;
         }
 
+        internal void AddSearchable(List<Inventory> into, Vector3 point, float radius)
+        {
+            foreach (Inventory inventory in _filled)
+            {
+                if (inventory != null && RaidWorldUtil.FlatDistance(inventory.transform.position, point) <= radius && inventory.invType == Inventory.InvType.itemInv
+                    && !inventory.open && IsOpenToAnyone(inventory) && inventory.getAllItems().Count > 0)
+                    into.Add(inventory);
+            }
+        }
+
+        internal static List<KeyValuePair<InvSlot, SerializedItem>> Contents(Inventory inventory)
+        {
+            List<KeyValuePair<InvSlot, SerializedItem>> contents = new List<KeyValuePair<InvSlot, SerializedItem>>();
+            foreach (InvSlot slot in inventory.slots)
+            {
+                if (slot != null && !InvItemClass.isNull(slot.invItem) && slot.invItem.baseClass != null && !slot.invItem.isRecipe)
+                    contents.Add(new KeyValuePair<InvSlot, SerializedItem>(slot, DarkwoodInventoryBridge.SerializeLiveItem(slot.invItem)));
+            }
+
+            return contents;
+        }
+
         private static bool IsOpenToAnyone(Inventory inventory)
         {
             Locked locked = inventory.GetComponent<Locked>();

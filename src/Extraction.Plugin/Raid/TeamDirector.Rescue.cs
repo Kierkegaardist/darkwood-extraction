@@ -57,6 +57,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.Down = true;
             mate.DownFor = 0f;
             mate.Hurt = false;
+            mate.CleansNow = false;
             mate.Watches = null;
             mate.StopHelping();
             EndBreakOff(mate);
@@ -157,7 +158,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.StuckFor = 0f;
             mate.LeftBehindFor = 0f;
             // He has been bandaged just now and does not fall back again at once.
-            mate.HasUsedBandage = true;
+            mate.OwnBandage = false;
             mate.Hurt = true;
             PluginServices.Coordinator?.NotifyContractToast(mate.Person.Name + ": " + how);
             _diagnostics?.LogInfo(LogTag + mate.Person.Name + " is up again: " + how);
@@ -208,7 +209,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private bool TryHelpUp(TeamMate mate, float elapsed, out Vector3 spot, out Vector3 view)
         {
             spot = view = Vector3.zero;
-            if (mate.HasUsedBandage || mate.Order == MateOrder.Attack || mate.Order == MateOrder.Go)
+            if (!mate.HasBandage || mate.Order == MateOrder.Attack || mate.Order == MateOrder.Go)
             {
                 mate.StopHelping();
                 return false;
@@ -243,7 +244,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (mate.HelpFor < MateAidSeconds * RaidPeople.BandageTime(mate.Identity))
                 return true;
             TeamMate saved = mate.Patient;
-            mate.HasUsedBandage = true;
+            mate.UseBandage();
             mate.StopHelping();
             GetUp(saved, "UP  \u2022  " + mate.Person.Name);
             return false;

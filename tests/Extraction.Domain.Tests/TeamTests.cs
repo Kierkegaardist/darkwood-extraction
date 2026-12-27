@@ -312,6 +312,101 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void WhatTheMenCarryComesHomeWithThePlayerButNotFromTheDeadOrWithoutHim()
+        {
+            foreach (var outcome in new[] { RunOutcomeKind.Extracted, RunOutcomeKind.KilledInAction, RunOutcomeKind.Abandoned })
+            {
+                var profile = Campaign(2, 2);
+                var men = TeamPolicy.Members(profile);
+                men.ForEach(m => m.InSquad = true);
+                var before = InventoryOperations.CountItems(InventoryOperations.EnumerateItems(profile.HomeInventory), "nail");
+                profile = Make.WithRun(profile, outcome, new LoadoutSnapshot());
+                profile.ActiveRun.CapturedFacts = Facts(
+                    new PersonFate { PersonId = men[0].Id, Carried = { Make.Item("nail", 4, ItemOrigin.FoundInRaid), Make.Item("nail", 3, ItemOrigin.FoundInRaid) } },
+                    new PersonFate { PersonId = men[1].Id, Dead = true, Carried = { Make.Item("nail", 9, ItemOrigin.FoundInRaid) } });
+                var after = RaidSettlementCalculator.Settle(profile, profile.ActiveRun.RunId, Catalog, out var report);
+                var gained = outcome == RunOutcomeKind.Extracted ? 7 : 0;
+                Assert.Equal(before + gained, InventoryOperations.CountItems(InventoryOperations.EnumerateItems(after.HomeInventory), "nail"));
+                Assert.Equal(gained, report.RecoveredItems.Where(l => l.TypeId == "nail").Sum(l => l.Amount));
+                Assert.DoesNotContain(InventoryOperations.EnumerateItems(after.HomeInventory), i => i.Origin == ItemOrigin.FoundInRaid);
+                var ids = InventoryOperations.EnumerateOwned(after).Select(i => i.InstanceId).ToList();
+                Assert.Equal(ids.Count, ids.Distinct().Count());
+            }
+        }
+
+        [Fact]
+        public void AFateIsCopiedWithItsBag()
+        {
+            var fate = new PersonFate { Carried = { Make.Item("nail", 4) } };
+            var copy = fate.Clone();
+            copy.Carried[0].Amount = 1;
+            Assert.Equal(4, fate.Carried[0].Amount);
+        }
+
+        [Fact]
+        public void BandagesAreGivenUsedAndReturned()
+        {
+            var profile = Campaign(1, 1);
+            var id = TeamPolicy.Members(profile)[0].Id;
+            Stash(profile, "bandages", 4);
+            var store = new MemoryStore(profile);
+            var service = new TeamService(store, Catalog);
+            var owned = Home(store, "bandages");
+            Assert.False(service.GiveBandage(id, true).Success);
+            for (var i = 0; i < Catalog.Team.MaxBandages; i++)
+                Assert.True(service.GiveBandage(id, false).Success);
+            Assert.False(service.GiveBandage(id, false).Success);
+            Assert.Equal(owned - Catalog.Team.MaxBandages, Home(store, "bandages"));
+            Assert.True(service.GiveBandage(id, true).Success);
+            var after = store.Current.Clone();
+            PeopleRoster.AfterRaid(after, Facts(new PersonFate { PersonId = id, BandagesUsed = 1 }), "run", true, Catalog, true);
+            Assert.Equal(Catalog.Team.MaxBandages - 2, TeamPolicy.Find(after, id).Bandages);
+            Assert.True(service.Dismiss(id).Success);
+            Assert.Equal(owned, Home(store, "bandages"));
+        }
+
+        [Fact]
+        public void FoundRoundsAreKept()
+        {
+            var profile = Campaign(1, 1);
+            var man = TeamPolicy.Members(profile)[0];
+            man.Rounds = 5;
+            PeopleRoster.AfterRaid(profile, Facts(new PersonFate { PersonId = man.Id, Shots = 7, FoundRounds = 4 }), "run", true, Catalog, true);
+            Assert.Equal(2, man.Rounds);
+        }
+
+        [Fact]
+        public void WhoeverHasTheDutyRepairsTheWorstBarricadeWithMaterialsFromHome()
+        {
+            var type = Catalog.Furniture.Pieces.First(HideoutBuildPolicy.IsBarricade);
+            var full = HideoutBuildPolicy.MaxHealth(type, null);
+            foreach (var supplied in new[] { true, false })
+            {
+                var profile = Campaign(1, 1);
+                var man = TeamPolicy.Members(profile)[0];
+                man.Duty = TeamPolicy.DutyRepair;
+                foreach (var health in new[] { full / 2, 0 })
+                    profile.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = "built/b" + health, TypeId = type.TypeId, Health = health });
+                foreach (var material in HideoutBuildPolicy.Materials(type))
+                {
+                    ProfileTransactionDrain(profile, material.Key);
+                    if (supplied)
+                        Stash(profile, material.Key, material.Value);
+                }
+                var lines = PeopleRoster.AfterRaid(profile, Facts(), "run", true, Catalog, true);
+                Assert.Equal(supplied, lines.Contains(man.Name + ": 1 REPAIRED"));
+                Assert.Equal(supplied ? full : 0, profile.Hideout.BuiltFurniture.Find(b => b.FurnitureId == "built/b0").Health);
+                Assert.Equal(full / 2, profile.Hideout.BuiltFurniture.Find(b => b.FurnitureId == "built/b" + full / 2).Health);
+            }
+        }
+
+        private static void ProfileTransactionDrain(CampaignProfile profile, string typeId)
+        {
+            foreach (var inventory in InventoryOperations.EnumerateAllInventories(profile.HomeInventory))
+                inventory?.Slots.RemoveAll(s => s.Item?.TypeId == typeId);
+        }
+
+        [Fact]
         public void TheDutiesFollowEachOther()
         {
             var duty = string.Empty;

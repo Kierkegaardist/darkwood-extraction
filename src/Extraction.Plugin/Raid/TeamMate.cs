@@ -8,6 +8,7 @@ using UnityEngine;
 namespace DarkwoodExtraction.Plugin.Raid
 {
     using Character = global::Character;
+    using Inventory = global::Inventory;
     using Player = global::Player;
     using Waypoint = global::Waypoint;
 
@@ -17,6 +18,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         Hold,
         Go,
         Attack,
+        /// <summary>Searches containers, and then goes on with what he did before.</summary>
+        Loot,
         /// <summary>At home: he minds his own business, and in a siege he defends the house.</summary>
         Home
     }
@@ -70,7 +73,25 @@ namespace DarkwoodExtraction.Plugin.Raid
         public Vector3 View;
         /// <summary>At home: the spot he is on his way to or cleans.</summary>
         public HideoutMessView.Pile Mess;
+        /// <summary>He is bent over what is at WorkAt.</summary>
         public bool CleansNow;
+        public Vector3 WorkAt;
+        public float WorkedFor;
+        // Searching.
+        public Inventory Container;
+        public Vector3 LootCenter;
+        public float ApproachFor;
+        public readonly List<Inventory> PassedBy = new List<Inventory>();
+        public MateOrder LootBefore;
+        public Vector3 SpotBefore;
+        public int FoundRounds;
+        // Repairing.
+        public string RepairId;
+        public float NextRepairAt;
+        public float NextHammerAt;
+        public float NextGlanceAt;
+        public float Glance;
+        public float NextChoiceAt;
         public float NextSweepAt;
         public bool Lying;
         /// <summary>Too badly hurt to go on: he stays behind the player until he has seen to it.</summary>
@@ -86,8 +107,11 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>The one he is getting back on his feet.</summary>
         public TeamMate Patient;
         public float HelpFor;
-        /// <summary>He has only one bandage of his own.</summary>
-        public bool HasUsedBandage;
+        /// <summary>The one he always has.</summary>
+        public bool OwnBandage = true;
+        /// <summary>Those he was given.</summary>
+        public int Bandages;
+        public int BandagesUsed;
         /// <summary>What he turns to while he stands. Darkwood only turns a man in the direction he walks.</summary>
         public Transform Watches;
 
@@ -134,10 +158,36 @@ namespace DarkwoodExtraction.Plugin.Raid
                     case MateOrder.Follow: return "FOLLOWING";
                     case MateOrder.Go: return "MOVING";
                     case MateOrder.Hold: return "HOLDING";
+                    case MateOrder.Loot: return "SEARCHING";
+                    case MateOrder.Home when RepairId != null: return "REPAIRING";
                     case MateOrder.Home when Mess != null: return "CLEANING";
                     default: return "DEFENDING";
                 }
             }
+        }
+
+        public bool HasBandage
+        {
+            get { return OwnBandage || Bandages > 0; }
+        }
+
+        public void UseBandage()
+        {
+            if (OwnBandage)
+            {
+                OwnBandage = false;
+                return;
+            }
+
+            Bandages--;
+            BandagesUsed++;
+        }
+
+        public void StopRepairing()
+        {
+            RepairId = null;
+            WorkedFor = 0f;
+            CleansNow = false;
         }
 
         public void StopCleaning()
@@ -191,7 +241,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (CleansNow && IsUp && Time.timeScale > 0f)
             {
                 // Bent over the spot, he works from side to side.
-                Vector3 toMess = Mess.Position - transform.position;
+                Vector3 toMess = WorkAt - transform.position;
                 float yaw = Mathf.Atan2(toMess.x, toMess.z) * Mathf.Rad2Deg + Mathf.Sin(Time.time * SweepsPerSecond * Mathf.PI * 2f) * SweepAngle;
                 transform.rotation = Quaternion.Euler(90f, yaw, 0f);
                 return;

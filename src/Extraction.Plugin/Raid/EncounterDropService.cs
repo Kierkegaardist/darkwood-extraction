@@ -130,6 +130,16 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
         }
 
+        internal void AddPouches(List<Inventory> into, Vector3 point, float radius)
+        {
+            foreach (GameObject pouch in _spawnedPouches)
+            {
+                Inventory inventory = pouch != null ? pouch.GetComponent<Inventory>() : null;
+                if (inventory != null && !inventory.open && RaidWorldUtil.FlatDistance(pouch.transform.position, point) <= radius && inventory.getAllItems().Count > 0)
+                    into.Add(inventory);
+            }
+        }
+
         /// <summary>What this enemy dropped. Null when it dropped nothing or the pouch is gone.</summary>
         internal Inventory FindPouch(string spawnId)
         {

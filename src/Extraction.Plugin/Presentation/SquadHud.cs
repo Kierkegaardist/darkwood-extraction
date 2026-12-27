@@ -108,7 +108,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             if (used == 0)
                 return;
-            Set(_keys, "[" + SquadInput.SendKey + "] SEND  [" + SquadInput.HoldKey + "] HOLD/FOLLOW  [" + SquadInput.FireKey + "] FIRE" + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty));
+            Set(_keys, "[" + SquadInput.SendKey + "] " + team.DescribeOrder(SquadInput.Point) + "  [" + SquadInput.HoldKey + "] HOLD/FOLLOW  [" + SquadInput.FireKey + "] FIRE" + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty));
             ((RectTransform)_root.transform).anchoredPosition = new Vector2(Left, PluginServices.IsInSiege ? -SiegeTop : -Top);
             _keys.rectTransform.anchoredPosition = new Vector2(2f, -used * (RowHeight + 4f));
         }
@@ -123,7 +123,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Set(row.Ammo, gun ? mate.Rounds + " RDS" : string.Empty);
             row.Ammo.color = mate.Rounds > 0 ? SovietUiStyle.Bone : SovietUiStyle.BloodBright;
             bool restrained = !mate.Down && mate.Fire != FireRule.Free;
-            Set(row.Order, mate.StateText + (restrained ? "  \u2022  " + (mate.Fire == FireRule.Hold ? "HOLD FIRE" : "RETURN FIRE") : string.Empty));
+            Set(row.Order, mate.StateText + (restrained ? "  \u2022  " + (mate.Fire == FireRule.Hold ? "HOLD FIRE" : "RETURN FIRE") : string.Empty)
+                + (mate.Identity.Carried.Count > 0 ? "  \u2022  " + TeamDirector.BagText(mate) : string.Empty));
             row.Order.color = mate.Down ? SovietUiStyle.BloodBright : restrained ? SovietUiStyle.Ember : SovietUiStyle.Ash;
             SovietUiStyle.SetProgress(row.Health, mate.Character.health / Mathf.Max(1f, mate.Character.maxHealth));
         }
