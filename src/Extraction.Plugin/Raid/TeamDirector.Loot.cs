@@ -383,7 +383,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             IEnumerable<Character> fought = _mates.Where(mate => mate != null && mate.IsUp && !mate.Down && mate.Character.target != null && IsFighting(mate.Character))
                 .Select(mate => mate.Character.target.GetComponent<Character>());
-            return fought.Concat(Spotted()).Concat(Security?.Seen ?? Enumerable.Empty<Character>()).Where(one => one != null && one.alive).Distinct();
+            return fought.Concat(Spotted()).Concat(_sighted.Keys.Where(IsSighted)).Concat(Security?.Seen ?? Enumerable.Empty<Character>()).Where(one => one != null && one.alive).Distinct();
         }
 
         /// <summary>Whoever stands guard looks about.</summary>

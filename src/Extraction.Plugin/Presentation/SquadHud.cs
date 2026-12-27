@@ -126,9 +126,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Set(row.Ammo, gun ? mate.Rounds + " RDS" : string.Empty);
             row.Ammo.color = mate.Rounds > 0 ? SovietUiStyle.Bone : SovietUiStyle.BloodBright;
             bool restrained = !mate.Down && mate.Fire != FireRule.Free;
-            Set(row.Order, mate.StateText + (restrained ? "  \u2022  " + (mate.Fire == FireRule.Hold ? "HOLD FIRE" : "RETURN FIRE") : string.Empty)
+            bool speaks = mate.Speech.Length > 0;
+            Set(row.Order, (speaks ? mate.Speech : mate.StateText) + (restrained ? "  \u2022  " + (mate.Fire == FireRule.Hold ? "HOLD FIRE" : "RETURN FIRE") : string.Empty)
                 + (mate.Identity.Carried.Count > 0 ? "  \u2022  " + TeamDirector.BagText(mate) : string.Empty));
-            row.Order.color = mate.Down ? SovietUiStyle.BloodBright : restrained ? SovietUiStyle.Ember : SovietUiStyle.Ash;
+            row.Order.color = mate.Down ? SovietUiStyle.BloodBright : restrained || speaks ? SovietUiStyle.Ember : SovietUiStyle.Ash;
             SovietUiStyle.SetProgress(row.Health, mate.Character.health / Mathf.Max(1f, mate.Character.maxHealth));
         }
 

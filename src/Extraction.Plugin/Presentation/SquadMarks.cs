@@ -13,6 +13,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const int MaxMen = 6;
         private const float TagBelow = 34f;
         private const float TagWidth = 96f;
+        /// <summary>Over his head, not under his feet.</summary>
+        private const float SpeechAbove = 72f;
         private const float EdgeMargin = 46f;
         private const float BarWidth = 44f;
         private const float LineHeight = 15f;
@@ -23,6 +25,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             internal RectTransform Tag;
             internal Text Name;
+            internal Text Speech;
             internal RectTransform Bar;
             internal RectTransform Spot;
             internal Image SpotFill;
@@ -53,6 +56,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 var mark = new Mark { Tag = Point("Tag", root), Spot = Point("Spot", root) };
                 mark.Name = Label(mark.Tag, 11, 0f);
+                mark.Speech = Label(mark.Tag, 13, SpeechAbove);
+                mark.Speech.color = SovietUiStyle.Ember;
                 mark.Bar = SovietUiStyle.CreateProgressBar("Health", mark.Tag, SovietUiStyle.SurfaceInset, SovietUiStyle.BloodBright);
                 Center(mark.Bar, 0f, -10f, BarWidth, 3f);
                 var rim = SovietUiStyle.CreatePanel("Rim", mark.Spot, SovietUiStyle.SurfaceDeep, false);
@@ -123,7 +128,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var used = 0;
             foreach (var enemy in team.Contacts())
             {
-                if (used < MaxContacts && PlaceContact(_contacts[used], enemy.transform.position, camera, security != null && security.Sees(enemy)))
+                if (used < MaxContacts && PlaceContact(_contacts[used], enemy.transform.position, camera, security != null && security.Sees(enemy) || TeamDirector.IsHiddenFromPlayer(enemy)))
                     used++;
             }
             for (var i = 0; i < MaxContacts; i++)
@@ -180,6 +185,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _taken.Add(at);
             mark.Tag.anchoredPosition = at;
             Set(mark.Name, mate.Down ? mate.Person.Name + "  " + mate.StateText : mate.Person.Name);
+            Set(mark.Speech, mate.Speech);
             mark.Name.color = mate.Down ? SovietUiStyle.BloodBright : selected ? SovietUiStyle.Ember : SovietUiStyle.Alpha(SovietUiStyle.Bone, 0.7f);
             var health = mate.Character.health / Mathf.Max(1f, mate.Character.maxHealth);
             Show(mark.Bar, !mate.Down && health < 0.99f);

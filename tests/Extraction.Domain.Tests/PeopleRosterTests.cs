@@ -37,6 +37,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.All(people, p => Assert.InRange(p.Traits.Count, 1, 2));
             Assert.All(people, p => Assert.False(p.Has(PeopleRoster.GoodShot) && !PeopleRoster.IsGunman(p.Model)));
             Assert.All(FactionStandingPolicy.All, f => Assert.Contains(Men(Campaign(), f.FactionId), p => PeopleRoster.IsGunman(p.Model)));
+            Assert.Contains(people, p => p.Has(PeopleRoster.Scout));
         }
 
         [Fact]

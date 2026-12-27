@@ -125,6 +125,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (!hit.ByPlayer && !hit.HasAttacker)
                 return;
 
+            if (hit.ByPlayer)
+                PluginServices.Team?.OnPlayerHit(victim);
             RaidEncounterIdentity identity = Find(victim);
             if (identity != null)
             {

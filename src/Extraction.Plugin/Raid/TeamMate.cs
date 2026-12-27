@@ -129,6 +129,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         public float NextChoiceAt;
         public float NextSweepAt;
         public bool Lying;
+        private string _speech = string.Empty;
+        private float _speechUntil;
         /// <summary>Too badly hurt to go on: he stays behind the player until he has seen to it.</summary>
         public bool Hurt;
         public float QuietFor;
@@ -154,6 +156,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>What he turns to while he stands. Darkwood only turns a man in the direction he walks.</summary>
         public Transform Watches;
 
+        private const int LowRounds = 5;
+        private const float SpeechSeconds = 3f;
         private const float TurnSpeed = 420f;
         private const float CalmTurnSpeed = 200f;
         private const float BackSpeed = 125f;
@@ -213,6 +217,18 @@ namespace DarkwoodExtraction.Plugin.Raid
                     default: return "DEFENDING";
                 }
             }
+        }
+
+        /// <summary>What he calls out right now, or nothing.</summary>
+        public string Speech
+        {
+            get { return Time.time < _speechUntil && !Down ? _speech : string.Empty; }
+        }
+
+        public void Say(string text, float seconds)
+        {
+            _speech = text;
+            _speechUntil = Time.time + seconds;
         }
 
         public bool HasBandage
@@ -356,8 +372,11 @@ namespace DarkwoodExtraction.Plugin.Raid
                 _nextBurstShot = Time.time + BurstSeconds;
             }
 
+            if (Rounds == LowRounds)
+                Say(LowRounds + " RDS LEFT", SpeechSeconds);
             if (Rounds > 0)
                 return;
+            Say("NO AMMO", SpeechSeconds);
             _burstLeft = 0;
             ArmedScavConfigurator.PutGunAway(Character);
             PluginServices.Coordinator?.NotifyContractToast(Person.Name + ": NO AMMO");

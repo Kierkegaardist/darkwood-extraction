@@ -139,6 +139,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _trail.Clear();
             _calm.Clear();
             _fallenAtHome.Clear();
+            ForgetSights();
             Selected = null;
             Patient = null;
             _aid = 0f;
@@ -493,6 +494,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             Measure(player, elapsed);
             LeaveTrail(player);
+            LookOut(player);
             bool relations = _relationTimer >= RelationSeconds;
             if (relations)
                 _relationTimer = 0f;
@@ -601,7 +603,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 case MateOrder.Follow:
                     spot = FormationSpot(index, player);
-                    view = LookAbout(mate, mate.transform.position - player);
+                    view = Watch(mate, mate.transform.position - player);
                     break;
                 case MateOrder.Go:
                     run = true;
@@ -609,7 +611,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                         mate.Order = MateOrder.Hold;
                     break;
                 case MateOrder.Hold:
-                    view = LookAbout(mate, view);
+                    view = Watch(mate, view);
                     break;
                 case MateOrder.Loot:
                     if (!TickLoot(mate, elapsed))
@@ -775,7 +777,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 if (LeaveAlone(one) && one != mate.Victim)
                     continue;
                 float distance = RaidWorldUtil.FlatDistance(here, one.transform.position);
-                bool attacksUs = one.target != null && one.behaviour == Character.Behaviour.chasingTarget && TeamMate.IsOwnSide(one.target);
+                bool attacksUs = one.target != null && one.behaviour == Character.Behaviour.chasingTarget && TeamMate.IsOwnSide(one.target) || IsOpened(one);
                 if (Restrained(mate) && (!attacksUs || mate.Fire == FireRule.Hold && distance > CorneredDistance))
                     continue;
                 if (!attacksUs && (!(_siege && Security?.Sees(one) == true) && distance > (mate.HasLoadedGun ? Mathf.Max(NoticeDistance, mate.Weapon.Range) : NoticeDistance) || !mate.Character.attacksFaction(one.faction)))

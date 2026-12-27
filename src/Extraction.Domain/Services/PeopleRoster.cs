@@ -33,6 +33,8 @@ namespace DarkwoodExtraction.Domain.Services
         public const string Brawler = "BRAWLER";
         public const string Carrier = "CARRIES +4";
         public const string Medic = "MEDIC";
+        /// <summary>Sees enemies from further away.</summary>
+        public const string Scout = "SCOUT";
 
         private const double KnownManChance = 0.35;
         private const double SecondTraitChance = 0.25;
@@ -306,7 +308,7 @@ namespace DarkwoodExtraction.Domain.Services
                 FactionId = factionId,
                 Model = rng.NextDouble() < GunShare(factionId) ? GunmanModel : MeleeModel(factionId, rng)
             };
-            var traits = new List<string> { Tough, Carrier, Medic, IsGunman(person.Model) ? GoodShot : Brawler };
+            var traits = new List<string> { Tough, Carrier, Medic, Scout, IsGunman(person.Model) ? GoodShot : Brawler };
             var count = rng.NextDouble() < SecondTraitChance ? 2 : 1;
             for (var i = 0; i < count; i++)
             {
