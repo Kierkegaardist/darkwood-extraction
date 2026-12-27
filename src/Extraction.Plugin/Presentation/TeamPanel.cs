@@ -324,11 +324,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _squad.interactable = refusal.Length == 0;
             MessConfig mess = PluginServices.Catalog.Mess;
             SovietUiStyle.SetButtonLabel(_duty, "HOME: " + TeamPolicy.LabelOf(man.Duty) + "  \u2022  " + (man.Duty == TeamPolicy.DutyScavenge
-                ? (config.ScavengeFinds + TeamPolicy.RankOf(config, man) + (man.Has(PeopleRoster.Carrier) ? 1 : 0)) + " FINDS  \u2022  "
+                ? (config.ScavengeFinds + HideoutRoomPolicy.ExtraFinds(furniture, profile) + TeamPolicy.RankOf(config, man) + (man.Has(PeopleRoster.Carrier) ? 1 : 0)) + " FINDS  \u2022  "
                     + Mathf.RoundToInt((float)(TeamPolicy.IsUnarmed(man) ? config.ScavengeUnarmedWoundChance : config.ScavengeWoundChance) * 100f) + "% WOUND"
                 : man.Duty == TeamPolicy.DutyGuard ? "-" + config.GuardHeat + " HEAT / RAID  \u2022  MAX " + config.MaxGuards
                 : man.Duty == TeamPolicy.DutyTrain ? HideoutBuildPolicy.CountKind(furniture, profile, HideoutBuildPolicy.IsTraining) == 0 ? "NEEDS DUMMY"
-                    : TeamPolicy.TrainingLeft(config, man) == 0 ? "MAX" : "+" + config.ExperiencePerTraining + " XP / RAID"
+                    : TeamPolicy.TrainingLeft(config, man) == 0 ? "MAX" : "+" + TeamPolicy.TrainingGain(PluginServices.Catalog, profile) + " XP / RAID"
                 : man.Duty == TeamPolicy.DutyRepair ? HideoutBuildPolicy.Damaged(furniture, profile).Count + " DAMAGED"
                 : "HOUSE " + HideoutMessPolicy.PercentClean(mess, profile) + "% CLEAN"));
             SovietUiStyle.SetButtonChosen(_duty, !string.IsNullOrEmpty(man.Duty));

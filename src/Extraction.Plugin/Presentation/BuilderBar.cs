@@ -39,6 +39,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly RectTransform _canvas;
         private readonly RectTransform _cards;
         private readonly RectTransform _supplies;
+        private readonly RoomTags _rooms;
         private readonly Text _hint;
         private readonly Text _count;
         private readonly UButton _undo;
@@ -66,6 +67,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var root = SovietUiStyle.NewRect("Builder", canvas);
             SovietUiStyle.Stretch(root, 0f, 0f, 0f, 0f);
             _root = root.gameObject;
+            _rooms = new RoomTags(_canvas, root);
 
             var bar = SovietUiStyle.CreatePanel("Bar", root, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.93f), true);
             SovietUiStyle.Anchor(bar.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(Width, Height));
@@ -82,6 +84,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var counts = SovietUiStyle.CreatePanel("Counts", bar.transform, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.93f), false);
             SovietUiStyle.TopLeft(counts.rectTransform, x + 2f, -44f, 322f, 42f);
             _count = SovietUiStyle.CreateHeading("Count", counts.transform, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
+            SovietUiStyle.FitText(_count, 9);
             SovietUiStyle.AddOutline(_count);
             SovietUiStyle.TopLeft(_count.rectTransform, 10f, 2f, 308f, 38f);
             var exit = SovietUiStyle.CreateButton("Exit", bar.transform, "EXIT  [B]", 15, SovietUiStyle.Blood, SovietUiStyle.Bone, onExit);
@@ -147,6 +150,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             if (_hint.text != _builder.Hint)
                 _hint.text = _builder.Hint;
+            _rooms.Tick();
             TickTag();
         }
 
@@ -216,6 +220,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.SetButtonLabel(_repair, "REPAIR ALL: " + HideoutBuilder.Amounts(repairs));
 
             DrawSupplies(profile, config);
+            _rooms.Set(config, profile);
             _pages = 1;
             if (_tab == Tab.Structure)
             {
@@ -232,7 +237,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (_tab == Tab.Rooms)
             {
                 _count.text = "FLOOR " + PluginServices.StructureView.Grid.FloorCount + "/" + config.Structure.MaxFloor
-                    + "   BEDS " + HideoutBuildPolicy.TeamBeds(config, profile).Count + "/" + config.MaxBeds;
+                    + "   BEDS " + HideoutBuildPolicy.TeamBeds(config, profile).Count + "/" + config.MaxBeds + "\n" + HideoutRoomPolicy.Effects(HideoutRoomPolicy.BonusOf(config, profile));
                 DrawRooms(profile, config);
                 return;
             }
@@ -311,6 +316,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.Stretch(sketch.rectTransform, 5f, 5f, 5f, 5f);
             sketch.raycastTarget = false;
             sketch.Set(room, config);
+            var kind = HideoutRoomPolicy.KindOf(config, room.Pieces.ConvertAll(p => config.Find(p.TypeId)), out var missing);
+            if (_builder.Furnished && kind != null && missing.Count == 0)
+            {
+                var strip = SovietUiStyle.CreatePanel("Effect", back.transform, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.85f), false);
+                strip.raycastTarget = false;
+                SovietUiStyle.TopLeft(strip.rectTransform, 0f, 71f, width - 12f, 17f);
+                Line(strip.transform, HideoutRoomPolicy.Effects(kind), 11, SovietUiStyle.MossBright, 2f, 0f, width - 16f, 17f);
+            }
             Line(card, room.DisplayName, 13, SovietUiStyle.Bone, 4f, 95f, width - 8f, 19f);
             Line(card, room.Width + "x" + room.Depth + (_builder.Furnished && room.Pieces.Count > 0 ? "   " + allowed + "/" + room.Pieces.Count + " PIECES" : string.Empty), 11,
                 allowed < room.Pieces.Count && _builder.Furnished ? SovietUiStyle.Ember : SovietUiStyle.MossBright, 4f, 112f, width - 8f, 15f);

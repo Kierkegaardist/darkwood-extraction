@@ -13,6 +13,34 @@
     { "points": 25, "health": 1.1, "rest": 1 },
     { "points": 45, "health": 1.15, "rest": 1, "finds": 1 }
   ],
+  "roomKinds": [
+    { "id": "kitchen", "displayName": "KITCHEN", "health": 5, "needs": [
+      { "label": "STOVE", "types": [ "decor_stove", "decor_oven" ] },
+      { "label": "TABLE", "types": [ "decor_table", "decor_table_lace", "decor_table_oval", "decor_table_dining" ] },
+      { "label": "SEAT", "types": [ "decor_stool", "decor_chair", "decor_armchair", "decor_bench" ], "count": 3 } ] },
+    { "id": "armory", "displayName": "ARMORY", "aim": 10, "needs": [
+      { "label": "WEAPON RACK", "kinds": [ "weapons" ], "count": 2 },
+      { "label": "STORAGE", "kinds": [ "storage" ] } ] },
+    { "id": "training", "displayName": "TRAINING ROOM", "training": 1, "needs": [
+      { "label": "DUMMY", "kinds": [ "training" ], "count": 2 },
+      { "label": "BENCH", "types": [ "decor_bench" ] } ] },
+    { "id": "control", "displayName": "CONTROL ROOM", "deviceFuel": 50, "needs": [
+      { "label": "DEVICE", "kinds": [ "device" ], "count": 2 },
+      { "label": "DESK", "types": [ "decor_desk" ] },
+      { "label": "SEAT", "types": [ "decor_stool", "decor_chair", "decor_armchair" ] } ] },
+    { "id": "living", "displayName": "LIVING ROOM", "healing": 25, "needs": [
+      { "label": "SOFA", "types": [ "decor_sofa", "decor_sofa_blanket" ] },
+      { "label": "TABLE", "types": [ "decor_table", "decor_table_lace", "decor_table_oval", "decor_table_dining" ] },
+      { "label": "SEAT", "types": [ "decor_stool", "decor_chair", "decor_armchair", "decor_bench" ], "count": 2 },
+      { "label": "LAMP", "kinds": [ "lamp" ] } ] },
+    { "id": "bedroom", "displayName": "BEDROOM", "rest": 1, "needs": [
+      { "label": "BED", "kinds": [ "bed" ] },
+      { "label": "SEAT", "types": [ "decor_stool", "decor_chair", "decor_armchair", "decor_bench" ] },
+      { "label": "LAMP", "kinds": [ "lamp" ] } ] },
+    { "id": "store", "displayName": "STORE ROOM", "finds": 1, "needs": [
+      { "label": "STORAGE", "kinds": [ "storage" ], "count": 4 },
+      { "label": "LAMP", "kinds": [ "lamp" ] } ] }
+  ],
   "starters": [
     { "key": "bed_own", "typeId": "bed_own", "spots": [ [ 1010, 530, 0 ], [ 1010, 40, 0 ], [ -880, 60, 0 ] ] },
     { "key": "lamp_east", "typeId": "lamp_floor", "spots": [ [ 1080, 310, 0 ], [ 650, -60, 0 ] ] },

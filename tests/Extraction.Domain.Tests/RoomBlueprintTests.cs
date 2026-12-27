@@ -70,6 +70,79 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(5, chairs);
         }
 
+        [Fact]
+        public void EveryReadyMadeRoomWorksOnceItIsBuiltAndFurnished()
+        {
+            var ids = Catalog.Furniture.RoomKinds.Select(k => k.Id).ToList();
+            Assert.Equal(ids.Count, ids.Distinct().Count());
+            foreach (var need in Catalog.Furniture.RoomKinds.SelectMany(k => k.Needs))
+            {
+                var takes = Catalog.Furniture.Pieces.Where(need.Takes).ToList();
+                Assert.True(need.Label.Length > 0 && takes.Sum(p => p.MaxCount) >= need.Count, need.Label);
+                Assert.All(need.Types, t => Assert.NotNull(Catalog.Furniture.Find(t)));
+            }
+            foreach (var room in Catalog.Furniture.Rooms)
+            {
+                var kind = HideoutRoomPolicy.KindOf(Catalog.Furniture, room.Pieces.ConvertAll(p => Catalog.Furniture.Find(p.TypeId)), out var missing);
+                Assert.True(kind != null && missing.Count == 0, room.DisplayName);
+                Assert.True(HideoutRoomPolicy.Effects(kind).Length > 0);
+                var house = Make_();
+                Assert.DoesNotContain(HideoutRoomPolicy.RoomsOf(Catalog.Furniture, house.Now), r => r.Works);
+                house.Do(() => house.Rooms.Build(room, 18, -12, 1, true));
+                var works = Assert.Single(HideoutRoomPolicy.RoomsOf(Catalog.Furniture, house.Now), r => r.Works);
+                Assert.Equal(kind.Id, works.Kind.Id);
+                Assert.Equal(room.Pieces.Count, works.Pieces.Count);
+            }
+        }
+
+        [Fact]
+        public void ARoomNeedsItsFurnitureAndItsWalls()
+        {
+            var house = Make_();
+            house.Do(() => house.Rooms.Build(Room("KITCHEN"), 18, -12, 0, true));
+            var config = Catalog.Furniture;
+            var profile = house.Now;
+            Assert.Equal(5, HideoutRoomPolicy.BonusOf(config, profile).Health);
+            Assert.Equal(HideoutBuildPolicy.ComfortNow(config, profile).Health + 0.05f, HideoutRoomPolicy.TeamHealth(config, profile), 3);
+
+            // Two chairs elsewhere: the room is still known, but does nothing.
+            var chairs = profile.Hideout.BuiltFurniture.Where(b => b.TypeId == "decor_chair").Take(2).ToList();
+            foreach (var chair in chairs)
+                profile.Hideout.MovedFurniture.Add(new HideoutFurniturePlacementRecord { FurnitureId = chair.FurnitureId, WorldX = 0, WorldZ = 300 });
+            var room = Assert.Single(HideoutRoomPolicy.RoomsOf(config, profile), r => r.Kind?.Id == "kitchen");
+            Assert.False(room.Works);
+            Assert.Equal("NEEDS 1 SEAT", HideoutRoomPolicy.MissingText(room));
+            Assert.Equal(0, HideoutRoomPolicy.BonusOf(config, profile).Health);
+            profile.Hideout.MovedFurniture.RemoveAll(m => chairs.Any(c => c.FurnitureId == m.FurnitureId));
+            Assert.Equal(5, HideoutRoomPolicy.BonusOf(config, profile).Health);
+
+            // A gap in the wall.
+            var grid = new HideoutPlanGrid(profile.Hideout.Plan);
+            var edge = room.Cells.OrderByDescending(c => c[0]).ThenBy(c => c[1]).First();
+            grid.RemoveWall(true, edge[0] + 1, edge[1]);
+            profile.Hideout.Plan = grid.ToPlan();
+            Assert.DoesNotContain(HideoutRoomPolicy.RoomsOf(config, profile), r => r.Works);
+        }
+
+        [Fact]
+        public void RoomsHelpTheMenWhoUseThem()
+        {
+            var house = Make_();
+            var man = new Person { Id = "x" };
+            var before = TeamPolicy.TrainingGain(Catalog, house.Now);
+            house.Do(() => house.Rooms.Build(Room("TRAINING ROOM"), 18, -12, 0, true));
+            Assert.Equal(before + 1, TeamPolicy.TrainingGain(Catalog, house.Now));
+            Assert.Equal(1.25f * TeamPolicy.Healing(Catalog.Team, 100, 10, true, false), TeamPolicy.Healing(Catalog.Team, 100, 10, true, false, 25), 3);
+            Assert.Equal(TeamPolicy.Healing(Catalog.Team, 100, 10, true, true), TeamPolicy.Healing(Catalog.Team, 100, 10, true, true, 25), 3);
+            Assert.Equal(0, TeamPolicy.RestOf(Catalog.Furniture, house.Now, man));
+
+            var bunk = Make_();
+            bunk.Do(() => bunk.Rooms.Build(Room("BUNK ROOM"), 18, -12, 0, true));
+            var bed = HideoutBuildPolicy.TeamBeds(Catalog.Furniture, bunk.Now)[0];
+            Assert.Equal(1, HideoutRoomPolicy.RestAt(Catalog.Furniture, bunk.Now, bed.FurnitureId));
+            Assert.Equal(0, HideoutRoomPolicy.RestAt(Catalog.Furniture, bunk.Now, "other"));
+        }
+
         private static House Make_(int each = 200, int workbench = 3)
         {
             var profile = Make.NewCampaign(20000);

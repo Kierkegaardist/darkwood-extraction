@@ -197,6 +197,8 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>How many pieces of the same type add to the comfort.</summary>
         public int ComfortCopies { get; set; } = 2;
         public List<ComfortLevel> ComfortLevels { get; set; } = new List<ComfortLevel>();
+        /// <summary>What rooms are good for, the ones that take precedence first.</summary>
+        public List<RoomKind> RoomKinds { get; set; } = new List<RoomKind>();
         public List<StarterFurniture> Starters { get; set; } = new List<StarterFurniture>();
         /// <summary>The share of the materials that it takes to repair a wreck. Less damage costs less.</summary>
         public int RepairPercent { get; set; }
@@ -298,7 +300,8 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>By how much the devices of the house raise what a siege burns, in percent.</summary>
         public static int DeviceFuelPercent(FurnitureCatalogConfig config, CampaignProfile profile)
         {
-            return (profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>()).Select(b => config?.Find(b?.TypeId)).Where(IsDevice).Sum(d => Math.Max(0, d.FuelPercent));
+            var percent = (profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>()).Select(b => config?.Find(b?.TypeId)).Where(IsDevice).Sum(d => Math.Max(0, d.FuelPercent));
+            return percent == 0 ? 0 : percent * (100 - HideoutRoomPolicy.BonusOf(config, profile).DeviceFuel) / 100;
         }
 
         /// <summary>

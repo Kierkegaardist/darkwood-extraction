@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Hideout;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
@@ -32,6 +33,24 @@ namespace DarkwoodExtraction.Plugin.Raid
             return PluginServices.Furniture?.Barricades.Posts() ?? new List<FiringPost>();
         }
 
+        private const float BonusSeconds = 3f;
+        private static RoomKind _houseBonus = new RoomKind();
+        private static float _nextBonusAt = float.NegativeInfinity;
+
+        /// <summary>What the rooms at home give the men, looked up every few seconds.</summary>
+        private static RoomKind HouseBonus
+        {
+            get
+            {
+                if (Time.time >= _nextBonusAt || Time.time < _nextBonusAt - BonusSeconds)
+                {
+                    _nextBonusAt = Time.time + BonusSeconds;
+                    _houseBonus = HideoutRoomPolicy.BonusOf(PluginServices.Catalog.Furniture, PluginServices.Coordinator?.CurrentProfile);
+                }
+                return _houseBonus;
+            }
+        }
+
         private static bool IsTaken(FiringPost post, TeamMate except)
         {
             return TeamMate.All.Any(one => one != null && one != except && one.IsUp && !one.Down && one.PostId == post.Id);
@@ -53,7 +72,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             bool rests = post != null && IsAtPost(mate);
-            mate.Steady(rests ? post.Definition.Aim : 0);
+            mate.Steady(100 - (100 - (rests ? post.Definition.Aim : 0)) * (100 - HouseBonus.Aim) / 100);
             if (rests)
                 mate.PostSince = Time.time;
         }

@@ -207,10 +207,17 @@ namespace DarkwoodExtraction.Domain.Services
             return rank == null ? 0 : Math.Max(0, rank.Experience - ExperienceOf(config, person));
         }
 
+        /// <summary>The experience a man gets at a dummy during one raid.</summary>
+        public static int TrainingGain(ContentCatalog catalog, CampaignProfile profile)
+        {
+            return Math.Max(0, catalog.Team.ExperiencePerTraining) + HideoutRoomPolicy.BonusOf(catalog.Furniture, profile).Training;
+        }
+
         internal static void Train(ContentCatalog catalog, CampaignProfile profile)
         {
+            var gain = TrainingGain(catalog, profile);
             foreach (var man in Trainees(catalog, profile))
-                man.Training += Math.Min(TrainingLeft(catalog.Team, man), Math.Max(0, catalog.Team.ExperiencePerTraining));
+                man.Training += Math.Min(TrainingLeft(catalog.Team, man), gain);
         }
 
         /// <summary>His place in the list of ranks, from 0.</summary>
@@ -234,10 +241,11 @@ namespace DarkwoodExtraction.Domain.Services
             var lines = new List<string>();
             var config = catalog.Team;
             var finds = config.Finds.FindAll(f => f != null && f.Weight > 0);
+            var extra = HideoutRoomPolicy.ExtraFinds(catalog.Furniture, profile);
             foreach (var man in men)
             {
                 var found = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                var count = finds.Count == 0 ? 0 : config.ScavengeFinds + HideoutBuildPolicy.ComfortNow(catalog.Furniture, profile).Finds + RankOf(config, man) + (man.Has(PeopleRoster.Carrier) ? 1 : 0);
+                var count = finds.Count == 0 ? 0 : config.ScavengeFinds + extra + RankOf(config, man) + (man.Has(PeopleRoster.Carrier) ? 1 : 0);
                 for (var i = 0; i < count; i++)
                 {
                     var roll = rng.Next(finds.Sum(f => f.Weight));
@@ -333,10 +341,10 @@ namespace DarkwoodExtraction.Domain.Services
             return assigned;
         }
 
-        /// <summary>Raids by which his bed and the comfort of the house speed up the healing.</summary>
+        /// <summary>Raids by which his bed, its room and the comfort of the house speed up the healing.</summary>
         public static int RestOf(FurnitureCatalogConfig config, CampaignProfile profile, Person person)
         {
-            return (AssignBeds(config, profile).TryGetValue(person.Id, out var bed) ? Math.Max(0, config.Find(bed.TypeId).Rest) : 0)
+            return (AssignBeds(config, profile).TryGetValue(person.Id, out var bed) ? Math.Max(0, config.Find(bed.TypeId).Rest) + HideoutRoomPolicy.RestAt(config, profile, bed.FurnitureId) : 0)
                 + Math.Max(0, HideoutBuildPolicy.ComfortNow(config, profile).Rest);
         }
 
@@ -371,13 +379,14 @@ namespace DarkwoodExtraction.Domain.Services
 
         /// <summary>The health he gains in this time.</summary>
         /// <param name="mending">A bandage is at work.</param>
-        public static float Healing(TeamConfig config, float maxHealth, float seconds, bool fights, bool mending)
+        /// <param name="bonus">By how much faster he heals without one, in percent.</param>
+        public static float Healing(TeamConfig config, float maxHealth, float seconds, bool fights, bool mending, int bonus = 0)
         {
             if (config == null || maxHealth <= 0f || seconds <= 0f)
                 return 0f;
             if (mending && config.BandageSeconds > 0f)
                 return maxHealth * Math.Max(0f, 1f - config.BandagedHealth) * seconds / config.BandageSeconds;
-            return config.HealSeconds <= 0f ? 0f : maxHealth * seconds / config.HealSeconds * (fights ? config.FightHealing : 1f);
+            return config.HealSeconds <= 0f ? 0f : maxHealth * seconds / config.HealSeconds * (fights ? config.FightHealing : 1f) * (100 + bonus) / 100f;
         }
 
         public static int PriceOf(TeamConfig config, Person person, bool helped)

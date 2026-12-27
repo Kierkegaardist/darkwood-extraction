@@ -168,7 +168,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             Character character = mate.Character;
             if (character.health < character.maxHealth)
-                character.health = Mathf.Min(character.maxHealth, character.health + TeamPolicy.Healing(Config, character.maxHealth, elapsed, fights, mate.MendFor > 0f));
+                character.health = Mathf.Min(character.maxHealth, character.health + TeamPolicy.Healing(Config, character.maxHealth, elapsed, fights, mate.MendFor > 0f, HouseBonus.Healing));
             mate.MendFor = Mathf.Max(0f, mate.MendFor - elapsed);
         }
 
