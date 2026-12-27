@@ -224,8 +224,36 @@ namespace DarkwoodExtraction.Plugin.Hideout
         /// <summary>A piece that came with the house and can be moved, or null.</summary>
         internal Item NativeAt(Vector2 spot)
         {
-            return CanBuild ? _pieces.Find(p => p.Built == null && p.Draggable && p.Item != null && !p.Item.destroyed && ExtractionInteractable.Resolve(p.Item) == null
+            return CanBuild ? _pieces.Find(p => p.Built == null && CanMoveNative(p)
                 && Contains(BoundsOf(p.Item), spot))?.Item : null;
+        }
+
+        /// <summary>Everything that build mode can move and that has its middle in the box.</summary>
+        internal List<string> Inside(Rect box)
+        {
+            return CanBuild ? _pieces.Where(p => p.Item != null && (p.Built != null || CanMoveNative(p)) && box.Contains(PickArea(p).center)).Select(p => p.Id).ToList() : new List<string>();
+        }
+
+        /// <summary>The furniture that came with the house, or null for built pieces and unknown ids.</summary>
+        internal Item NativeOf(string id)
+        {
+            return _pieces.Find(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase) && p.Built == null && CanMoveNative(p))?.Item;
+        }
+
+        internal Rect PickArea(string id)
+        {
+            var piece = _pieces.Find(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
+            return piece?.Item != null ? PickArea(piece) : new Rect();
+        }
+
+        private static Rect PickArea(Piece piece)
+        {
+            return piece.Built != null ? AreaOf(piece) : AreaOf(piece.Item);
+        }
+
+        private static bool CanMoveNative(Piece piece)
+        {
+            return piece.Draggable && piece.Item != null && !piece.Item.destroyed && ExtractionInteractable.Resolve(piece.Item) == null;
         }
 
         private static bool Contains(Bounds area, Vector2 spot)
@@ -288,10 +316,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
         }
 
-        /// <summary>Boxes around everything that stands on the floor, except for one piece.</summary>
-        internal List<ReservedFloor> Boxes(string exceptId)
+        /// <summary>Boxes around everything that stands on the floor, except for some pieces.</summary>
+        internal List<ReservedFloor> Boxes(List<string> exceptIds)
         {
-            return _pieces.Where(p => p.Item != null && !string.Equals(p.Id, exceptId, StringComparison.OrdinalIgnoreCase) && DefinitionOf(p)?.Flat != true && DefinitionOf(p)?.NeedsWall != true)
+            return _pieces.Where(p => p.Item != null && !exceptIds.Contains(p.Id, StringComparer.OrdinalIgnoreCase) && DefinitionOf(p)?.Flat != true && DefinitionOf(p)?.NeedsWall != true)
                 .Select(p => p.Built != null ? AreaOf(p) : AreaOf(p.Item))
                 .Select(r => new ReservedFloor { X0 = r.xMin, X1 = r.xMax, Z0 = r.yMin, Z1 = r.yMax }).ToList();
         }

@@ -12,8 +12,22 @@ using UObject = UnityEngine.Object;
 
 namespace DarkwoodExtraction.Plugin.Hideout
 {
+    /// <summary>A piece to be put down, alone or as part of a group.</summary>
+    internal sealed class BuilderPiece
+    {
+        internal FurnitureDefinition Definition;
+        /// <summary>Null for a new piece.</summary>
+        internal string MovedId;
+        /// <summary>Only for furniture that came with the house.</summary>
+        internal Item Native;
+        /// <summary>From the middle of the group.</summary>
+        internal Vector2 Offset;
+        /// <summary>How it stands in the group. A single piece is turned by the placement alone.</summary>
+        internal float Yaw;
+    }
+
     /// <summary>
-    /// Placing a piece of furniture: a see-through copy follows the pointer, green where it may stand and red where it
+    /// Placing a piece of furniture: see-through copies follow the pointer, green where it may stand and red where it
     /// may not. The player can walk meanwhile, while clicks and every other action stay with the placement.
     /// </summary>
     internal sealed class HideoutBuildMode
@@ -33,6 +47,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const float WallUneven = 3f;
         // How close to a wall or neighbour a piece jumps to it.
         private const float Magnet = 13f;
+        private const int CheckFrames = 15;
         private static readonly float[] StepsBack = { 0f, 25f, 50f };
         private static readonly RaycastHit[] RayHits = new RaycastHit[32];
 
@@ -40,15 +55,25 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private static readonly Color Blocked = new Color(1f, 0.3f, 0.3f, 0.62f);
         private static readonly Collider[] Hits = new Collider[64];
 
-        private GameObject _ghost;
-        private BoxCollider _body;
-        private tk2dBaseSprite[] _sprites = new tk2dBaseSprite[0];
-        private Quaternion _baseRotation;
+        /// <summary>One see-through piece. Its place and yaw are those within the group; a single piece has none.</summary>
+        private sealed class Ghost
+        {
+            internal GameObject Object;
+            internal BoxCollider Body;
+            internal tk2dBaseSprite[] Sprites = new tk2dBaseSprite[0];
+            internal Quaternion BaseRotation;
+            internal BuilderPiece Piece;
+        }
+
+        private readonly List<Ghost> _ghosts = new List<Ghost>();
         private FurnitureDefinition _definition;
-        private string _movedId;
         private float _yaw;
         private float _lastYaw;
-        private bool _isNative;
+        private bool _isGroup;
+        private Vector2 _grab;
+        private Vector2 _checkedSpot;
+        private float _checkedYaw;
+        private int _checkedFrame;
         private List<ReservedFloor> _neighbours = new List<ReservedFloor>();
         private int _startFrame;
         private List<Vector2> _stations = new List<Vector2>();
@@ -59,6 +84,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         internal string Title { get; private set; } = string.Empty;
         internal string Problem { get; private set; } = string.Empty;
 
+        /// <summary>Of a single piece, or null.</summary>
         internal FurnitureDefinition Definition
         {
             get { return _definition; }
@@ -66,7 +92,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         internal string MovedId
         {
-            get { return _movedId; }
+            get { return _isGroup || _ghosts.Count == 0 ? null : _ghosts[0].Piece.MovedId; }
         }
 
         internal Vector2 Spot { get; private set; }
@@ -76,21 +102,40 @@ namespace DarkwoodExtraction.Plugin.Hideout
             get { return _yaw; }
         }
 
+        /// <summary>Something that already stands in the house.</summary>
+        internal bool IsMoving
+        {
+            get { return _ghosts.Count > 0 && _ghosts[0].Piece.MovedId != null; }
+        }
+
+        internal bool IsGroup
+        {
+            get { return _isGroup; }
+        }
+
         internal void BeginBuild(FurnitureDefinition definition)
         {
-            Begin(definition, null, definition.DisplayName, _lastYaw, null);
+            Begin(new[] { new BuilderPiece { Definition = definition } }, definition.DisplayName, _lastYaw, null);
         }
 
         internal void BeginMove(FurnitureDefinition definition, HideoutBuiltFurnitureRecord record, string label)
         {
-            Begin(definition, record.FurnitureId, label, record.RotationY, null);
+            Begin(new[] { new BuilderPiece { Definition = definition, MovedId = record.FurnitureId } }, label, record.RotationY, null);
         }
 
         /// <summary>A piece that came with the house.</summary>
         internal void BeginMove(Item item)
         {
             var definition = HideoutFurnitureService.Describe(item);
-            Begin(definition, PluginServices.Furniture.IdOf(item), definition.DisplayName, HideoutFurnitureService.HeadingOf(item), item);
+            Begin(new[] { new BuilderPiece { Definition = definition, MovedId = PluginServices.Furniture.IdOf(item), Native = item } },
+                definition.DisplayName, HideoutFurnitureService.HeadingOf(item), null);
+        }
+
+        /// <summary>Several pieces that keep their places to each other.</summary>
+        /// <param name="grab">From the pointer to the middle of the group.</param>
+        internal void BeginGroup(List<BuilderPiece> pieces, string label, Vector2 grab, float turn)
+        {
+            Begin(pieces, label, turn, grab);
         }
 
         /// <summary>The next new piece starts out turned like this.</summary>
@@ -99,43 +144,36 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _lastYaw = yaw;
         }
 
-        private void Begin(FurnitureDefinition definition, string movedId, string title, float yaw, Item native)
+        private void Begin(IEnumerable<BuilderPiece> pieces, string title, float yaw, Vector2? grab)
         {
             Cancel();
             try
             {
-                var prefab = native != null ? native.gameObject : Resources.Load<GameObject>("Prefabs/" + definition.Prefab);
-                if (prefab == null)
-                    throw new InvalidOperationException("missing prefab " + definition.Prefab);
-                _baseRotation = native != null ? Quaternion.AngleAxis(-yaw, Vector3.up) * prefab.transform.rotation : HideoutFurnitureService.BaseRotation(prefab, definition);
-                _isNative = native != null;
-                _ghost = HideoutProjectionService.CreateGhost(prefab, "BuildGhost");
-                _ghost.transform.localScale = FurnitureDisplay.Stretch(definition, _ghost.transform.localScale);
-                _ghost.transform.rotation = _baseRotation;
-                HideoutProjectionService.CenterOn(_ghost, Vector2.zero);
-                HideoutFurnitureService.FitBody(_ghost, definition, Vector2.zero);
-                _body = _ghost.GetComponent<BoxCollider>();
-                if (_body != null)
-                    _body.enabled = false;
-                else
-                    throw new InvalidOperationException(definition.Prefab + " has no body");
-                _definition = definition;
-                _movedId = movedId;
+                foreach (var piece in pieces)
+                    _ghosts.Add(MakeGhost(piece, piece.Native != null && grab == null ? yaw : piece.Yaw));
+                _isGroup = grab.HasValue;
+                _grab = grab ?? Vector2.zero;
+                _definition = _isGroup ? null : _ghosts[0].Piece.Definition;
                 _yaw = yaw;
                 _startFrame = Time.frameCount;
+                _checkedFrame = 0;
                 Title = title;
-                _stations = UObject.FindObjectsOfType<ExtractionInteractable>()
-                    .Where(marker => movedId == null || PluginServices.Furniture == null || !PluginServices.Furniture.IsPartOf(marker.transform, movedId))
+                var furniture = PluginServices.Furniture;
+                _stations = UObject.FindObjectsOfType<ExtractionInteractable>().Where(marker => !IsMoved(marker.transform))
                     .Select(marker => new Vector2(marker.transform.position.x, marker.transform.position.z)).ToList();
-                _neighbours = PluginServices.Furniture != null ? PluginServices.Furniture.Boxes(movedId) : new List<ReservedFloor>();
+                _neighbours = furniture != null ? furniture.Boxes(_ghosts.Select(g => g.Piece.MovedId).Where(id => id != null).ToList()) : new List<ReservedFloor>();
                 var player = Player.Instance;
                 if (player != null)
                     player.deselectObject(true);
                 IsActive = true;
                 InputGate.Placing = true;
                 var spot = Follow();
-                FurnitureDisplay.Attach(_ghost, definition, spot, _yaw, null, true);
-                _sprites = _ghost.GetComponentsInChildren<tk2dBaseSprite>();
+                foreach (var ghost in _ghosts)
+                {
+                    FurnitureDisplay.Attach(ghost.Object, ghost.Piece.Definition, SpotOf(ghost, spot), _yaw + ghost.Piece.Yaw, null, true);
+                    ghost.Sprites = ghost.Object.GetComponentsInChildren<tk2dBaseSprite>();
+                }
+                _checkedFrame = 0;
                 Follow();
             }
             catch
@@ -145,15 +183,47 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
         }
 
+        private static Ghost MakeGhost(BuilderPiece piece, float yaw)
+        {
+            var definition = piece.Definition;
+            var prefab = piece.Native != null ? piece.Native.gameObject : Resources.Load<GameObject>("Prefabs/" + definition.Prefab);
+            if (prefab == null)
+                throw new InvalidOperationException("missing prefab " + definition.Prefab);
+            var ghost = new Ghost
+            {
+                Piece = piece,
+                BaseRotation = piece.Native != null ? Quaternion.AngleAxis(-yaw, Vector3.up) * prefab.transform.rotation : HideoutFurnitureService.BaseRotation(prefab, definition),
+                Object = HideoutProjectionService.CreateGhost(prefab, "BuildGhost")
+            };
+            try
+            {
+                ghost.Object.transform.localScale = FurnitureDisplay.Stretch(definition, ghost.Object.transform.localScale);
+                ghost.Object.transform.rotation = ghost.BaseRotation;
+                HideoutProjectionService.CenterOn(ghost.Object, Vector2.zero);
+                HideoutFurnitureService.FitBody(ghost.Object, definition, Vector2.zero);
+                ghost.Body = ghost.Object.GetComponent<BoxCollider>();
+                if (ghost.Body == null)
+                    throw new InvalidOperationException(definition.Prefab + " has no body");
+                ghost.Body.enabled = false;
+                return ghost;
+            }
+            catch
+            {
+                UObject.Destroy(ghost.Object);
+                throw;
+            }
+        }
+
         internal void Cancel()
         {
-            if (_ghost != null)
-                UObject.Destroy(_ghost);
-            _ghost = null;
-            _body = null;
-            _sprites = new tk2dBaseSprite[0];
+            foreach (var ghost in _ghosts)
+            {
+                if (ghost.Object != null)
+                    UObject.Destroy(ghost.Object);
+            }
+            _ghosts.Clear();
             _definition = null;
-            _movedId = null;
+            _isGroup = false;
             Title = string.Empty;
             Problem = string.Empty;
             if (IsActive)
@@ -161,12 +231,24 @@ namespace DarkwoodExtraction.Plugin.Hideout
             IsActive = false;
         }
 
+        private bool IsMoved(Transform part)
+        {
+            var furniture = PluginServices.Furniture;
+            return furniture != null && _ghosts.Any(g => g.Piece.MovedId != null && furniture.IsPartOf(part, g.Piece.MovedId));
+        }
+
+        private Vector2 SpotOf(Ghost ghost, Vector2 spot)
+        {
+            var offset = HideoutBuildPolicy.Turn(ghost.Piece.Offset.x, ghost.Piece.Offset.y, _yaw);
+            return spot + new Vector2(offset[0], offset[1]);
+        }
+
         /// <summary>Runs once per frame while placing. Returns true when the piece has been put down.</summary>
         internal bool Tick(bool overUi)
         {
             if (!IsActive)
                 return false;
-            if (_ghost == null)
+            if (_ghosts.Any(g => g.Object == null))
             {
                 Cancel();
                 return false;
@@ -187,66 +269,140 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (!fresh || overUi || Problem.Length > 0 || !(BuilderInput.GetMouseButtonDown(0) || UiInput.PadDown("A")))
                 return false;
 
-            var typeId = _definition.TypeId;
-            var movedId = _movedId;
-            var yaw = _yaw;
-            var definition = _definition;
-            var native = _isNative;
-            var at = _ghost.transform.position;
-            if (movedId == null)
-                _lastYaw = yaw;
+            if (_isGroup)
+            {
+                // Someone may have walked in since the last look.
+                _checkedFrame = 0;
+                Follow();
+                if (Problem.Length > 0)
+                    return false;
+            }
+            else if (MovedId == null)
+                _lastYaw = _yaw;
+            var isGroup = _isGroup;
+            var isCopy = _ghosts[0].Piece.MovedId == null;
+            var isNative = _ghosts[0].Piece.Native != null;
+            var spots = _ghosts.Select(g =>
+            {
+                var at = SpotOf(g, spot);
+                return new GroupSpot
+                {
+                    FurnitureId = g.Piece.MovedId, TypeId = g.Piece.Definition.TypeId, Body = g.Piece.Native != null ? g.Piece.Definition : null,
+                    X = at.x, Z = at.y, Yaw = Mathf.Repeat(_yaw + g.Piece.Yaw, 360f), ObjectX = g.Object.transform.position.x, ObjectZ = g.Object.transform.position.z
+                };
+            }).ToList();
             // Gone before the real piece appears in its place.
-            _ghost.SetActive(false);
+            foreach (var ghost in _ghosts)
+                ghost.Object.SetActive(false);
             Cancel();
             var coordinator = PluginServices.Coordinator as RaidCoordinator;
-            if (native)
-                coordinator?.RequestMoveNativeFurniture(movedId, definition, new Vector2(at.x, at.z), yaw, spot);
-            else if (movedId != null)
-                coordinator?.RequestMoveFurniture(movedId, spot.x, spot.y, yaw);
+            var one = spots[0];
+            if (isGroup)
+                coordinator?.RequestPlaceGroup(spots, isCopy);
+            else if (isNative)
+                coordinator?.RequestMoveNativeFurniture(one.FurnitureId, one.Body, new Vector2(one.ObjectX, one.ObjectZ), one.Yaw, new Vector2(one.X, one.Z));
+            else if (!isCopy)
+                coordinator?.RequestMoveFurniture(one.FurnitureId, one.X, one.Z, one.Yaw);
             else
-                coordinator?.RequestBuildFurniture(typeId, spot.x, spot.y, yaw);
+                coordinator?.RequestBuildFurniture(one.TypeId, one.X, one.Z, one.Yaw);
             return true;
         }
 
         private Vector2 Follow()
         {
-            var spot = Pointer();
+            var spot = Pointer() + _grab;
             spot = new Vector2(Mathf.Round(spot.x), Mathf.Round(spot.y));
-            if (_definition.NeedsWall)
-                SnapToWall(ref spot);
-            else if (!_definition.Flat && !UiInput.ControllerMode && !BuilderInput.GetKey(KeyCode.LeftAlt))
+            var free = UiInput.ControllerMode || BuilderInput.GetKey(KeyCode.LeftAlt);
+            if (_isGroup)
+            {
+                if (!free)
+                    SnapGroup(ref spot);
+            }
+            else if (_definition.NeedsWall)
+                SnapToWall(_definition, ref spot, ref _yaw, false);
+            else if (!_definition.Flat && !free)
             {
                 var near = HideoutBuildPolicy.Snap(HideoutStructurePolicy.PlanOf(PluginServices.Coordinator?.CurrentProfile), _definition, spot.x, spot.y, _yaw, _neighbours, Magnet);
                 spot = new Vector2(near[0], near[1]);
             }
-            _ghost.transform.rotation = Quaternion.Euler(0f, _yaw, 0f) * _baseRotation;
-            _ghost.transform.position = new Vector3(spot.x, GhostY, spot.y);
-            HideoutProjectionService.CenterOn(_ghost, spot);
-            Spot = spot;
-            Problem = FindProblem(spot);
-            var color = Problem.Length == 0 ? Free : Blocked;
-            foreach (var sprite in _sprites)
+            foreach (var ghost in _ghosts)
             {
-                if (sprite != null)
-                    sprite.color = color;
+                var at = SpotOf(ghost, spot);
+                ghost.Object.transform.rotation = Quaternion.Euler(0f, _yaw + ghost.Piece.Yaw, 0f) * ghost.BaseRotation;
+                ghost.Object.transform.position = new Vector3(at.x, GhostY, at.y);
+                HideoutProjectionService.CenterOn(ghost.Object, at);
+            }
+            Spot = spot;
+            // Many pieces are only looked at again when they have moved, or now and then for people walking about.
+            if (_isGroup && _checkedFrame > 0 && _checkedSpot == spot && _checkedYaw == _yaw && Time.frameCount < _checkedFrame + CheckFrames)
+                return spot;
+            _checkedFrame = Time.frameCount;
+            _checkedSpot = spot;
+            _checkedYaw = _yaw;
+            Problem = string.Empty;
+            var plan = HideoutStructurePolicy.PlanOf(PluginServices.Coordinator?.CurrentProfile);
+            foreach (var ghost in _ghosts)
+            {
+                var problem = FindProblem(ghost, SpotOf(ghost, spot), _yaw + ghost.Piece.Yaw, plan);
+                if (Problem.Length == 0)
+                    Problem = problem;
+                var color = problem.Length == 0 ? Free : Blocked;
+                foreach (var sprite in ghost.Sprites)
+                {
+                    if (sprite != null)
+                        sprite.color = color;
+                }
             }
             return spot;
+        }
+
+        /// <summary>
+        /// What hangs on a wall takes the others along to it. Without that the outer edge of all pieces together goes to walls
+        /// and neighbours, as that of a single one does.
+        /// </summary>
+        private void SnapGroup(ref Vector2 spot)
+        {
+            var hung = _ghosts.Find(g => g.Piece.Definition.NeedsWall);
+            if (hung != null)
+            {
+                Vector2 from = SpotOf(hung, spot), to = from;
+                var yaw = _yaw + hung.Piece.Yaw;
+                if (SnapToWall(hung.Piece.Definition, ref to, ref yaw, true))
+                {
+                    spot += to - from;
+                    return;
+                }
+            }
+            var middle = spot;
+            var boxes = _ghosts.Select(g =>
+            {
+                var at = SpotOf(g, middle);
+                return HideoutBuildPolicy.Around(g.Piece.Definition, at.x, at.y, _yaw + g.Piece.Yaw);
+            }).ToList();
+            float x0 = boxes.Min(b => b.X0), x1 = boxes.Max(b => b.X1), z0 = boxes.Min(b => b.Z0), z1 = boxes.Max(b => b.Z1);
+            var box = new FurnitureDefinition { Width = x1 - x0, Depth = z1 - z0 };
+            float x = (x0 + x1) / 2f, z = (z0 + z1) / 2f;
+            var near = HideoutBuildPolicy.Snap(HideoutStructurePolicy.PlanOf(PluginServices.Coordinator?.CurrentProfile), box, x, z, 0f, _neighbours, Magnet);
+            spot += new Vector2(near[0] - x, near[1] - z);
         }
 
         /// <summary>
         /// Puts the back of the piece flat on the nearest wall, facing the room. The pointer may also be on the wall itself.
         /// Without a wall nearby the piece stays at the pointer.
         /// </summary>
-        private void SnapToWall(ref Vector2 spot)
+        /// <param name="keepsYaw">Only the wall that is already behind it will do.</param>
+        private static bool SnapToWall(FurnitureDefinition definition, ref Vector2 spot, ref float pieceYaw, bool keepsYaw)
         {
             var best = SnapReach;
             var found = spot;
             for (var quarter = 0; quarter < 4; quarter++)
             {
                 var yaw = quarter * QuarterTurn;
+                if (keepsYaw && Mathf.Abs(Mathf.DeltaAngle(yaw, pieceYaw)) > 0.1f)
+                    continue;
                 var turn = Quaternion.Euler(0f, yaw, 0f);
                 var back = turn * Vector3.forward;
-                var side = turn * Vector3.right * (_definition.Width * 0.45f);
+                var side = turn * Vector3.right * (definition.Width * 0.45f);
                 foreach (var step in StepsBack)
                 {
                     var from = new Vector3(spot.x, 0f, spot.y) - back * step;
@@ -264,14 +420,15 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     if (away < best)
                     {
                         best = away;
-                        var at = from + back * (near - WallFace - _definition.Depth * 0.5f);
+                        var at = from + back * (near - WallFace - definition.Depth * 0.5f);
                         found = new Vector2(at.x, at.z);
-                        _yaw = yaw;
+                        pieceYaw = yaw;
                     }
                     break;
                 }
             }
             spot = found;
+            return best < SnapReach;
         }
 
         private static bool InsideWall(Vector3 point)
@@ -309,33 +466,33 @@ namespace DarkwoodExtraction.Plugin.Hideout
             return new Vector2(world.x, world.z);
         }
 
-        private string FindProblem(Vector2 spot)
+        private string FindProblem(Ghost ghost, Vector2 spot, float yaw, HideoutPlan plan)
         {
-            var catalog = PluginServices.Catalog;
-            var error = HideoutBuildPolicy.FindFloorError(catalog?.Furniture, HideoutStructurePolicy.PlanOf(PluginServices.Coordinator?.CurrentProfile), _definition, spot.x, spot.y, _yaw,
+            var definition = ghost.Piece.Definition;
+            var body = ghost.Body;
+            var error = HideoutBuildPolicy.FindFloorError(PluginServices.Catalog?.Furniture, plan, definition, spot.x, spot.y, yaw,
                 HideoutMessPolicy.Reserved(PluginServices.Coordinator?.CurrentProfile));
             if (error.Length > 0)
                 return error;
 
             // The body lies flat with the art: its local Z is the height.
-            var scale = _body.transform.lossyScale;
-            var half = Vector3.Scale(_body.size, new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z))) * 0.5f;
+            var scale = body.transform.lossyScale;
+            var half = Vector3.Scale(body.size, new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z))) * 0.5f;
             half = new Vector3(Mathf.Max(1f, half.x - Tolerance), Mathf.Max(1f, half.y - Tolerance), 20f);
-            var rotation = _body.transform.rotation;
-            var center = _body.transform.TransformPoint(_body.center);
+            var rotation = body.transform.rotation;
+            var center = body.transform.TransformPoint(body.center);
             center.y = 0f;
 
-            var furniture = PluginServices.Furniture;
             var count = Physics.OverlapBoxNonAlloc(center, half, Hits, rotation, HideoutProjectionService.SolidMask(), QueryTriggerInteraction.Ignore);
             for (var i = 0; i < count; i++)
             {
                 // Only walls are in the way of a rug.
-                if (_definition.Flat && !IsWall(Hits[i]))
+                if (definition.Flat && !IsWall(Hits[i]))
                     continue;
-                if (Hits[i].GetComponentInParent<Player>() == null && (_movedId == null || furniture == null || !furniture.IsPartOf(Hits[i].transform, _movedId)))
+                if (Hits[i].GetComponentInParent<Player>() == null && !IsMoved(Hits[i].transform))
                     return "NO ROOM";
             }
-            if (_definition.NeedsWall)
+            if (definition.NeedsWall)
             {
                 var behind = center + rotation * new Vector3(0f, half.y + WallReach * 0.5f, 0f);
                 behind.y = 0f;
@@ -345,7 +502,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     return "NEEDS WALL";
             }
 
-            if (!_definition.Flat && _stations.Any(s => Gap(center, half, rotation, s.x, s.y) < StationClearance))
+            if (!definition.Flat && _stations.Any(s => Gap(center, half, rotation, s.x, s.y) < StationClearance))
                 return "STATION";
             var traps = PluginServices.Coordinator?.CurrentProfile?.Hideout?.PlacedTraps;
             if (traps != null && traps.Any(t => t != null && Gap(center, half, rotation, t.WorldX, t.WorldZ) < TrapClearance))

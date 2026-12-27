@@ -159,6 +159,24 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _stroke = End("DWX_BuildStroke", StrokeY);
         }
 
+        /// <summary>The selected pieces, the one under the pointer, and the box that is being drawn. Empty boxes are left out.</summary>
+        internal void ShowPicked(IEnumerable<Rect> picked, Rect hovered, Rect box)
+        {
+            ClearStroke();
+            Begin();
+            foreach (var area in picked)
+            {
+                Quad(area.xMin, area.yMin, area.xMax, area.yMax, Good);
+                Frame(area, 2.5f, GoodLine);
+            }
+            if (hovered.width > 0f)
+                Frame(hovered, 2.5f, IdleLine);
+            if (box.width > 0f && box.height > 0f)
+                Frame(box, 2.5f, IdleLine);
+            if (_vertices.Count > 0)
+                _stroke = End("DWX_BuildStroke", StrokeY);
+        }
+
         private void Compare(HideoutPlanGrid before, HideoutPlanGrid after, bool isPossible)
         {
             foreach (var c in after.Cells().Where(c => !before.HasFloor(c[0], c[1]) || before.StyleAt(c[0], c[1]) != c[2]))

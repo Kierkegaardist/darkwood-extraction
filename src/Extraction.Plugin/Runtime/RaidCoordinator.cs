@@ -628,6 +628,20 @@ namespace DarkwoodExtraction.Plugin.Runtime
             RunBuildAction("move furniture", () => PluginServices.Building.MoveNative(furnitureId, body, position.x, position.y, yaw, middle.x, middle.y));
         }
 
+        /// <summary>Several pieces in one step, which also is one to undo.</summary>
+        internal void RequestPlaceGroup(List<GroupSpot> spots, bool isCopy)
+        {
+            if (isCopy)
+                RunBuildAction("build", () => PluginServices.Building.CopyGroup(spots));
+            else
+                RunBuildAction("move furniture", () => PluginServices.Building.MoveGroup(spots));
+        }
+
+        internal void RequestScrapGroup(List<string> furnitureIds)
+        {
+            RunBuildAction("scrap furniture", () => PluginServices.Building.ScrapGroup(furnitureIds));
+        }
+
         internal void RequestScrapFurniture(string furnitureId)
         {
             RunBuildAction("scrap furniture", () => PluginServices.Building.Scrap(furnitureId));

@@ -105,12 +105,9 @@ namespace DarkwoodExtraction.Domain.Services
 
         private TradeResult Restore(CampaignProfile profile, Step step)
         {
-            foreach (var added in step.After.Where(a => step.Before.All(b => b.FurnitureId != a.FurnitureId)))
-            {
-                var refusal = _building.FindScrapRefusal(profile, added.FurnitureId);
-                if (refusal.Length > 0)
-                    return ProfileTransaction.Fail(profile, refusal);
-            }
+            var refusal = _building.FindScrapRefusal(profile, step.After.Where(a => step.Before.All(b => b.FurnitureId != a.FurnitureId)).Select(a => a.FurnitureId));
+            if (refusal.Length > 0)
+                return ProfileTransaction.Fail(profile, refusal);
             var updated = profile.Clone();
             // Damage since then stays.
             foreach (var record in step.Before)

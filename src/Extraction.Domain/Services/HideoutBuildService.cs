@@ -568,6 +568,20 @@ namespace DarkwoodExtraction.Domain.Services
             public float Z;
         }
 
+        /// <summary>Where a point next to the origin ends up when everything is turned around that. Quarter turns are exact.</summary>
+        public static float[] Turn(float x, float z, float yaw)
+        {
+            var quarters = yaw / 90.0;
+            var angle = yaw * Math.PI / 180.0;
+            double cos = Math.Cos(angle), sin = Math.Sin(angle);
+            if (Math.Abs(quarters - Math.Round(quarters)) < 0.0001)
+            {
+                cos = Math.Round(cos);
+                sin = Math.Round(sin);
+            }
+            return new[] { (float)(x * cos + z * sin), (float)(z * cos - x * sin) };
+        }
+
         /// <summary>Yaw turns clockwise seen from above, as in Unity.</summary>
         private static IEnumerable<Point> Corners(FurnitureDefinition definition, float x, float z, float yaw)
         {
@@ -608,7 +622,7 @@ namespace DarkwoodExtraction.Domain.Services
     }
 
     /// <summary>Builds, moves and scraps hideout furniture. Each action is one atomic write.</summary>
-    public sealed class HideoutBuildService
+    public sealed partial class HideoutBuildService
     {
         private const string BusyMessage = "Building is closed while a raid or siege is unresolved.";
 
@@ -763,13 +777,21 @@ namespace DarkwoodExtraction.Domain.Services
                 return ProfileTransaction.Fail(profile, blocked);
 
             var updated = profile.Clone();
+            var record = Add(updated, definition, x, z, yaw);
+            return record == null ? ProfileTransaction.Fail(profile, "The materials are no longer there.")
+                : ProfileTransaction.Commit(_store, profile, updated, HideoutBuildPolicy.LabelOf(_catalog.Furniture, record) + " built.");
+        }
+
+        /// <summary>Pays for a piece and puts it up. Null if the materials are short.</summary>
+        private HideoutBuiltFurnitureRecord Add(CampaignProfile updated, FurnitureDefinition definition, float x, float z, float yaw)
+        {
             updated.Credits -= Math.Max(0, definition.Credits);
             foreach (var material in HideoutBuildPolicy.Materials(definition))
             {
                 if (!ProfileTransaction.TakeOwned(updated.HomeInventory, material.Key, material.Value, _catalog))
-                    return ProfileTransaction.Fail(profile, "The materials are no longer there.");
+                    return null;
             }
-            var number = HideoutBuildPolicy.NextNumber(profile, definition.TypeId);
+            var number = HideoutBuildPolicy.NextNumber(updated, definition.TypeId);
             var record = new HideoutBuiltFurnitureRecord
             {
                 FurnitureId = HideoutBuildPolicy.MakeId(definition.TypeId, number),
@@ -778,11 +800,11 @@ namespace DarkwoodExtraction.Domain.Services
                 WorldX = x,
                 WorldZ = z,
                 RotationY = yaw,
-                Health = HideoutBuildPolicy.MaxHealth(definition, profile)
+                Health = HideoutBuildPolicy.MaxHealth(definition, updated)
             };
             updated.Hideout.MovedFurniture.RemoveAll(m => m == null || Same(m.FurnitureId, record.FurnitureId));
             updated.Hideout.BuiltFurniture.Add(record);
-            return ProfileTransaction.Commit(_store, profile, updated, HideoutBuildPolicy.LabelOf(_catalog.Furniture, record) + " built.");
+            return record;
         }
 
         /// <summary>
@@ -872,12 +894,25 @@ namespace DarkwoodExtraction.Domain.Services
 
             var updated = profile.Clone();
             var record = Built(updated).First(b => Same(b.FurnitureId, furnitureId));
+            var waiting = Remove(updated, record);
+            return ProfileTransaction.Commit(_store, profile, updated, HideoutBuildPolicy.LabelOf(_catalog.Furniture, record) + " scrapped." + WaitingText(waiting));
+        }
+
+        private static string WaitingText(int waiting)
+        {
+            return waiting > 0 ? $" {waiting} items waiting to be claimed." : string.Empty;
+        }
+
+        /// <summary>Takes a piece down and pays the refund. Returns how much of that found no room.</summary>
+        private int Remove(CampaignProfile updated, HideoutBuiltFurnitureRecord record)
+        {
+            var furnitureId = record.FurnitureId;
             updated.Hideout.BuiltFurniture.Remove(record);
             updated.Hideout.MovedFurniture.RemoveAll(m => m == null || Same(m.FurnitureId, furnitureId));
             updated.HomeInventory.FurnitureContainers.RemoveAll(c => c == null || Same(c.ContainerId, furnitureId));
 
             var waiting = 0;
-            foreach (var refund in HideoutBuildPolicy.Refund(_catalog.Furniture, record, profile))
+            foreach (var refund in HideoutBuildPolicy.Refund(_catalog.Furniture, record, updated))
             {
                 var item = new SerializedItem { TypeId = refund.Key, Amount = refund.Value, Durability = -1f };
                 if (ProfileTransaction.Place(item, _catalog, updated.HomeInventory.Stash, updated.HomeInventory.PlayerInventory) <= 0)
@@ -885,8 +920,7 @@ namespace DarkwoodExtraction.Domain.Services
                 waiting += item.Amount;
                 updated.OverflowItems.Add(item);
             }
-            return ProfileTransaction.Commit(_store, profile, updated, HideoutBuildPolicy.LabelOf(_catalog.Furniture, record) + " scrapped."
-                + (waiting > 0 ? $" {waiting} items waiting to be claimed." : string.Empty));
+            return waiting;
         }
 
         /// <summary>

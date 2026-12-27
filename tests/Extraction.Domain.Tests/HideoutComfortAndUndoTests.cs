@@ -92,6 +92,88 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void AGroupMovesIsCopiedAndScrappedInOneStepEach()
+        {
+            var house = Rich();
+            var a = Spot(house, "decor_stool");
+            house.Do(() => house.Building.Build("decor_stool", a[0], a[1], 0f));
+            var b = Spot(house, "decor_chair", 1);
+            house.Do(() => house.Building.Build("decor_chair", b[0], b[1], 90f));
+            var ids = house.Store.Current.Hideout.BuiltFurniture.Skip(house.Store.Current.Hideout.BuiltFurniture.Count - 2).Select(f => f.FurnitureId).ToArray();
+            var start = (house.Store.Current.Credits, house.Count("wood"), house.Count("nail"), house.Store.Current.Hideout.BuiltFurniture.Count);
+
+            var c = Spot(house, "decor_stool", 4);
+            var d = Spot(house, "decor_chair", 7);
+            var body = new FurnitureDefinition { Kind = FurnitureDefinition.KindDecor, DisplayName = "WARDROBE", Width = 40, Depth = 40 };
+            var moves = new[]
+            {
+                new GroupSpot { FurnitureId = ids[0], X = c[0], Z = c[1], Yaw = 90f }, new GroupSpot { FurnitureId = ids[1], X = d[0], Z = d[1], Yaw = 180f },
+                new GroupSpot { FurnitureId = "wardrobe", Body = body, X = a[0], Z = a[1], ObjectX = a[0] + 3f, ObjectZ = a[1] }
+            };
+            house.Do(() => house.Building.MoveGroup(moves));
+            Assert.Equal((c[0], c[1]), At(house, ids[0]));
+            Assert.Equal((d[0], d[1]), At(house, ids[1]));
+            Assert.Equal(a[0] + 3f, house.Store.Current.Hideout.MovedFurniture.Single(m => m.FurnitureId == "wardrobe").WorldX);
+            Assert.True(house.Undo.Undo().Success);
+            Assert.Equal((a[0], a[1]), At(house, ids[0]));
+            Assert.Equal((b[0], b[1]), At(house, ids[1]));
+            Assert.DoesNotContain(house.Store.Current.Hideout.MovedFurniture, m => m.FurnitureId == "wardrobe");
+
+            moves[1].X = 90000f;
+            Assert.False(house.Building.MoveGroup(moves).Success);
+            Assert.Equal((a[0], a[1]), At(house, ids[0]));
+
+            var copies = new[] { new GroupSpot { TypeId = "decor_stool", X = c[0], Z = c[1] }, new GroupSpot { TypeId = "decor_chair", X = d[0], Z = d[1] } };
+            house.Do(() => house.Building.CopyGroup(copies));
+            Assert.Equal(start.Count + 2, house.Store.Current.Hideout.BuiltFurniture.Count);
+            Assert.Equal(house.Store.Current.Hideout.BuiltFurniture.Count, house.Store.Current.Hideout.BuiltFurniture.Select(f => f.FurnitureId).Distinct().Count());
+            Assert.True(house.Undo.Undo().Success);
+            house.Do(() => house.Building.ScrapGroup(ids));
+            Assert.Equal(start.Count - 2, house.Store.Current.Hideout.BuiltFurniture.Count);
+            Assert.True(house.Undo.Undo().Success);
+            Assert.Equal(start, (house.Store.Current.Credits, house.Count("wood"), house.Count("nail"), house.Store.Current.Hideout.BuiltFurniture.Count));
+        }
+
+        [Fact]
+        public void AGroupIsRefusedForWhatItCostsAndHoldsTogether()
+        {
+            var house = Rich();
+            var type = "decor_chair";
+            var max = Catalog.Furniture.Find(type).MaxCount;
+            Assert.Equal(string.Empty, house.Building.FindBuildRefusal(house.Store.Current, Enumerable.Repeat(type, max), out var price));
+            Assert.Equal(HideoutBuildPolicy.Materials(Catalog.Furniture.Find(type)).Sum(m => m.Value) * max, price.Sum(m => m.Value));
+            Assert.Contains("Limit", house.Building.FindBuildRefusal(house.Store.Current, Enumerable.Repeat(type, max + 1), out _));
+            var poor = house.Store.Current.Clone();
+            poor.HomeInventory.Stash = SerializedInventory.Empty(20);
+            Assert.Contains("/" + price[0].Value, house.Building.FindBuildRefusal(poor, Enumerable.Repeat(type, max), out _));
+
+            // One bed is free and two are not, once a man needs one.
+            var bed = Catalog.Furniture.Pieces.First(f => HideoutBuildPolicy.IsBed(f) && !f.Personal).TypeId;
+            var profile = house.Store.Current.Clone();
+            profile.Population = new PeopleState();
+            var had = TeamPolicy.FreeBeds(Catalog.Furniture, profile);
+            for (var i = 0; i < 2; i++)
+                profile.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = HideoutBuildPolicy.MakeId(bed, 50 + i), TypeId = bed, Number = 50 + i });
+            Assert.Equal(had + 2, TeamPolicy.FreeBeds(Catalog.Furniture, profile));
+            var beds = new[] { HideoutBuildPolicy.MakeId(bed, 50), HideoutBuildPolicy.MakeId(bed, 51) };
+            Assert.Equal(string.Empty, house.Building.FindScrapRefusal(profile, beds));
+            for (var i = 0; i < had + 1; i++)
+                profile.Population.People.Add(new Person { Id = "b" + i, FactionId = TeamPolicy.TeamId });
+            Assert.Equal(string.Empty, house.Building.FindScrapRefusal(profile, beds.Take(1)));
+            Assert.Contains("Bed in use", house.Building.FindScrapRefusal(profile, beds));
+        }
+
+        [Theory]
+        [InlineData(90f, 20f, -10f)]
+        [InlineData(180f, -10f, -20f)]
+        [InlineData(270f, -20f, 10f)]
+        [InlineData(360f, 10f, 20f)]
+        public void QuarterTurnsAreExact(float yaw, float x, float z)
+        {
+            Assert.Equal(new[] { x, z }, HideoutBuildPolicy.Turn(10f, 20f, yaw));
+        }
+
+        [Fact]
         public void UndoForgetsEverythingOnceTheHouseHasChangedOtherwise()
         {
             var house = Rich();
