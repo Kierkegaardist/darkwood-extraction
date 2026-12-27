@@ -21,6 +21,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private static readonly Color OpeningInk = new Color(1f, 0.85f, 0.35f, 0.95f);
         private static readonly Color DirtFill = new Color(0.85f, 0.5f, 0.15f, 0.20f);
         private static readonly Color DirtLine = new Color(0.95f, 0.6f, 0.2f, 0.75f);
+        private static readonly Color IdleLine = new Color(1f, 1f, 1f, 0.55f);
         private const float GridY = 0.5f;
         private const float StrokeY = 24f;
 
@@ -92,12 +93,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
         }
 
         /// <param name="outline">World rectangle that is being drawn, or an empty one.</param>
-        internal void ShowStroke(HideoutPlanChange change, bool isPossible, Rect outline)
+        internal void ShowStroke(HideoutPlanChange change, bool isPossible, Rect outline, bool isIdle = false)
         {
             ClearStroke();
             Begin();
             if (outline.width > 0f && outline.height > 0f)
-                Frame(outline, 2.5f, isPossible ? GoodLine : BadLine);
+                Frame(outline, 2.5f, isIdle ? IdleLine : isPossible ? GoodLine : BadLine);
             if (change?.Before != null && change.After != null)
                 Compare(new HideoutPlanGrid(change.Before), new HideoutPlanGrid(change.After), isPossible);
             if (_vertices.Count > 0)

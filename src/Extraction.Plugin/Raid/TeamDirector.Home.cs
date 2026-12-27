@@ -23,6 +23,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float ChatDistance = 70f;
         private const float PillowOffset = 43f;
         private const float BedChance = 0.25f;
+        private const float FurnitureChance = 0.6f;
+        private const float FurnitureGap = 30f;
         private const float HomeLeash = 160f;
         private const float CleanReach = 44f;
         /// <summary>In a siege they fight from the house and do not run out after anyone.</summary>
@@ -294,6 +296,15 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             Vector3 spot;
+            Vector3 view;
+            if (Random.value < FurnitureChance && TryFindFurniture(mate, out spot, out view))
+            {
+                mate.Spot = spot;
+                mate.View = view;
+                mate.Settled = false;
+                return;
+            }
+
             if (!TryFindRoom(mate, out spot))
                 return;
             HideoutBuiltFurnitureRecord bed;
@@ -302,6 +313,30 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.Spot = spot;
             mate.View = Quaternion.Euler(0f, Random.Range(0, 4) * 90f, 0f) * Vector3.forward;
             mate.Settled = false;
+        }
+
+        /// <summary>In front of a table, a stove or whatever else there is to use.</summary>
+        private static bool TryFindFurniture(TeamMate mate, out Vector3 spot, out Vector3 view)
+        {
+            spot = view = Vector3.zero;
+            FurnitureCatalogConfig config = PluginServices.Catalog.Furniture;
+            List<HideoutBuiltFurnitureRecord> pieces = (PluginServices.Coordinator?.CurrentProfile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>())
+                .FindAll(b => b != null && config.Find(b.TypeId)?.Used == true);
+            for (int i = 0; i < 6 && pieces.Count > 0; i++)
+            {
+                Rect area = PluginServices.Furniture.AreaOf(pieces[Random.Range(0, pieces.Count)].FurnitureId);
+                if (area.width <= 0f)
+                    continue;
+                Vector2 side = new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right }[Random.Range(0, 4)];
+                Vector2 along = new Vector2(side.y, side.x) * Random.Range(-0.3f, 0.3f);
+                Vector2 at = area.center + new Vector2(side.x * (area.width * 0.5f + FurnitureGap) + along.x * area.width, side.y * (area.height * 0.5f + FurnitureGap) + along.y * area.height);
+                spot = new Vector3(at.x, Core.getYpos(PosType.character, false), at.y);
+                view = new Vector3(-side.x, 0f, -side.y);
+                if (IsInside(spot) && IsFree(spot, mate))
+                    return true;
+            }
+
+            return false;
         }
 
         // ---- siege ----

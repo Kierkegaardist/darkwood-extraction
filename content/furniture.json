@@ -6,6 +6,12 @@
   "repairPercent": 60,
   "maxBeds": 6,
   "maxLamps": 12,
+  "comfortCopies": 2,
+  "comfortLevels": [
+    { "points": 10, "health": 1.05 },
+    { "points": 25, "health": 1.1, "rest": 1 },
+    { "points": 45, "health": 1.15, "rest": 1, "finds": 1 }
+  ],
   "starters": [
     { "key": "bed_own", "typeId": "bed_own", "spots": [ [ 1010, 530, 0 ], [ 1010, 40, 0 ], [ -880, 60, 0 ] ] },
     { "key": "lamp_east", "typeId": "lamp_floor", "spots": [ [ 1080, 310, 0 ], [ 650, -60, 0 ] ] },
@@ -61,6 +67,121 @@
       "materials": [ { "typeId": "wire", "amount": 1 }, { "typeId": "wood", "amount": 1 } ]
     },
     {
+      "typeId": "decor_stool", "kind": "decor", "displayName": "STOOL", "prefab": "furnitures/cottage/stool",
+      "width": 42, "depth": 42, "maxCount": 12, "workbenchLevel": 1, "credits": 10, "comfort": 1, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 2 } ]
+    },
+    {
+      "typeId": "decor_chair", "kind": "decor", "displayName": "CHAIR", "prefab": "furnitures/cottage/chair_1",
+      "width": 52, "depth": 46, "maxCount": 12, "workbenchLevel": 1, "credits": 15, "comfort": 1, "used": true, "straight": true,
+      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 2 } ]
+    },
+    {
+      "typeId": "decor_armchair", "kind": "decor", "displayName": "ARMCHAIR", "prefab": "furnitures/cottage/chair_2",
+      "width": 72, "depth": 66, "maxCount": 6, "workbenchLevel": 1, "credits": 60, "comfort": 3, "used": true, "straight": true,
+      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "rag", "amount": 2 } ]
+    },
+    {
+      "typeId": "decor_bench", "kind": "decor", "displayName": "BENCH", "prefab": "furnitures/church/bench_church_a_01",
+      "width": 262, "depth": 54, "maxCount": 4, "workbenchLevel": 1, "credits": 40, "comfort": 2, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 5 }, { "typeId": "nail", "amount": 6 } ]
+    },
+    {
+      "typeId": "decor_sofa", "kind": "decor", "displayName": "SOFA", "prefab": "furnitures/cottage/sofa_1",
+      "width": 156, "depth": 60, "maxCount": 4, "workbenchLevel": 1, "credits": 120, "comfort": 4, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 4 }, { "typeId": "rag", "amount": 3 } ]
+    },
+    {
+      "typeId": "decor_sofa_blanket", "kind": "decor", "displayName": "BLANKET SOFA", "prefab": "furnitures/epilog/sofa_epilog_01",
+      "width": 156, "depth": 60, "maxCount": 4, "workbenchLevel": 2, "credits": 180, "comfort": 5, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 4 }, { "typeId": "rag", "amount": 4 } ]
+    },
+    {
+      "typeId": "decor_table", "kind": "decor", "displayName": "TABLE", "prefab": "furnitures/cottage/table_3",
+      "width": 112, "depth": 78, "maxCount": 8, "workbenchLevel": 1, "credits": 30, "comfort": 1, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 3 }, { "typeId": "nail", "amount": 4 } ]
+    },
+    {
+      "typeId": "decor_table_lace", "kind": "decor", "displayName": "LACE TABLE", "prefab": "furnitures/cottage/table_2",
+      "width": 82, "depth": 138, "maxCount": 4, "workbenchLevel": 1, "credits": 60, "comfort": 2, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 3 }, { "typeId": "rag", "amount": 1 } ]
+    },
+    {
+      "typeId": "decor_table_oval", "kind": "decor", "displayName": "OVAL TABLE", "prefab": "furnitures/cottage/table_5b",
+      "width": 96, "depth": 176, "maxCount": 2, "workbenchLevel": 2, "credits": 120, "comfort": 4, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 5 }, { "typeId": "rag", "amount": 1 } ]
+    },
+    {
+      "typeId": "decor_table_dining", "kind": "decor", "displayName": "DINING TABLE", "prefab": "furnitures/epilog/table_epilog_01",
+      "width": 112, "depth": 72, "maxCount": 4, "workbenchLevel": 2, "credits": 100, "comfort": 3, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 3 }, { "typeId": "rag", "amount": 1 } ]
+    },
+    {
+      "typeId": "decor_desk", "kind": "decor", "displayName": "DESK", "prefab": "furnitures/epilog/desk_epilog_01",
+      "width": 136, "depth": 68, "maxCount": 4, "workbenchLevel": 1, "credits": 70, "comfort": 2, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 4 }, { "typeId": "nail", "amount": 4 } ]
+    },
+    {
+      "typeId": "decor_dresser", "kind": "decor", "displayName": "DRESSER", "prefab": "furnitures/cottage/wardrobe_low_01",
+      "width": 134, "depth": 60, "maxCount": 4, "workbenchLevel": 1, "credits": 80, "comfort": 2,
+      "materials": [ { "typeId": "wood", "amount": 4 }, { "typeId": "nail", "amount": 4 } ]
+    },
+    {
+      "typeId": "decor_stove", "kind": "decor", "displayName": "STOVE", "prefab": "furnitures/epilog/stove_epilog_01",
+      "width": 66, "depth": 64, "maxCount": 2, "workbenchLevel": 2, "credits": 140, "comfort": 3, "used": true,
+      "materials": [ { "typeId": "junk", "amount": 4 }, { "typeId": "wood", "amount": 1 } ]
+    },
+    {
+      "typeId": "decor_oven", "kind": "decor", "displayName": "KITCHEN STOVE", "prefab": "furnitures/cottage/oven",
+      "width": 128, "depth": 56, "maxCount": 2, "workbenchLevel": 2, "credits": 200, "comfort": 4, "used": true,
+      "materials": [ { "typeId": "junk", "amount": 6 }, { "typeId": "wood", "amount": 2 } ]
+    },
+    {
+      "typeId": "decor_tv", "kind": "decor", "displayName": "TV SET", "prefab": "furnitures/epilog/tv_epilog_01",
+      "width": 72, "depth": 62, "maxCount": 2, "workbenchLevel": 3, "credits": 300, "comfort": 5, "used": true,
+      "materials": [ { "typeId": "junk", "amount": 3 }, { "typeId": "wire", "amount": 2 } ]
+    },
+    {
+      "typeId": "decor_piano", "kind": "decor", "displayName": "PIANO", "prefab": "furnitures/cottage/piano",
+      "width": 138, "depth": 52, "maxCount": 1, "workbenchLevel": 3, "credits": 400, "comfort": 7, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 6 }, { "typeId": "wire", "amount": 2 } ]
+    },
+    {
+      "typeId": "rug_mat", "kind": "decor", "displayName": "MAT", "prefab": "furnitures/cottage/mat_1",
+      "width": 112, "depth": 74, "maxCount": 8, "workbenchLevel": 1, "credits": 20, "comfort": 1, "flat": true,
+      "materials": [ { "typeId": "rag", "amount": 1 } ]
+    },
+    {
+      "typeId": "rug_striped", "kind": "decor", "displayName": "STRIPED RUG", "prefab": "furnitures/cottage/rug_3b",
+      "width": 94, "depth": 198, "maxCount": 6, "workbenchLevel": 1, "credits": 40, "comfort": 2, "flat": true,
+      "materials": [ { "typeId": "rag", "amount": 2 } ]
+    },
+    {
+      "typeId": "rug_oval", "kind": "decor", "displayName": "OVAL RUG", "prefab": "furnitures/cottage/rug_1",
+      "width": 214, "depth": 266, "maxCount": 3, "workbenchLevel": 2, "credits": 120, "comfort": 4, "flat": true,
+      "materials": [ { "typeId": "rag", "amount": 4 } ]
+    },
+    {
+      "typeId": "rug_green", "kind": "decor", "displayName": "GREEN RUG", "prefab": "furnitures/cottage/rug_6",
+      "width": 246, "depth": 212, "scaleX": 0.77, "scaleZ": 0.77, "maxCount": 3, "workbenchLevel": 1, "credits": 80, "comfort": 3, "flat": true,
+      "materials": [ { "typeId": "rag", "amount": 4 } ]
+    },
+    {
+      "typeId": "rug_gold", "kind": "decor", "displayName": "GOLD RUG", "prefab": "furnitures/cottage/rug_5",
+      "width": 257, "depth": 186, "scaleX": 0.77, "scaleZ": 0.77, "maxCount": 3, "workbenchLevel": 2, "credits": 120, "comfort": 4, "flat": true,
+      "materials": [ { "typeId": "rag", "amount": 4 } ]
+    },
+    {
+      "typeId": "rug_modern", "kind": "decor", "displayName": "PATTERN RUG", "prefab": "furnitures/epilog/rug_epilog_02",
+      "width": 228, "depth": 196, "maxCount": 3, "workbenchLevel": 2, "credits": 100, "comfort": 3, "flat": true,
+      "materials": [ { "typeId": "rag", "amount": 3 } ]
+    },
+    {
+      "typeId": "rug_red", "kind": "decor", "displayName": "RED RUG", "prefab": "furnitures/epilog/rug_epilog_01",
+      "width": 268, "depth": 230, "maxCount": 3, "workbenchLevel": 3, "credits": 200, "comfort": 5, "flat": true,
+      "materials": [ { "typeId": "rag", "amount": 5 } ]
+    },
+    {
       "typeId": "barricade_logs", "kind": "barricade", "displayName": "LOG BARRICADE", "prefab": "objects/woodlogs/wood_logs_1",
       "wreckPrefab": "objects/woodlogs/wood_logs_5", "wreckScale": 0.8,
       "width": 150, "depth": 42, "health": 180, "maxCount": 8, "workbenchLevel": 1, "credits": 40,
@@ -110,22 +231,22 @@
       "display": [ { "x": -62.5, "z": -3 }, { "x": -37.5, "z": -3 }, { "x": -12.5, "z": -3 }, { "x": 12.5, "z": -3 }, { "x": 37.5, "z": -3 }, { "x": 62.5, "z": -3 } ]
     },
     {
-      "typeId": "trophy_dog", "kind": "trophy", "bossId": "dry_meadow", "displayName": "STUFFED DOG", "prefab": "furnitures/cottage/wolf_fake_01",
+      "typeId": "trophy_dog", "kind": "trophy", "comfort": 3, "bossId": "dry_meadow", "displayName": "STUFFED DOG", "prefab": "furnitures/cottage/wolf_fake_01",
       "width": 40, "depth": 88, "maxCount": 1
     },
     {
-      "typeId": "trophy_deer", "kind": "trophy", "bossId": "silent_forest", "displayName": "DEER HEAD", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
+      "typeId": "trophy_deer", "kind": "trophy", "comfort": 3, "bossId": "silent_forest", "displayName": "DEER HEAD", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
       "width": 90, "depth": 14, "maxCount": 1, "needsWall": true, "scaleX": 0.1, "scaleZ": 0.06,
       "parts": [
         { "prefab": "furnitures/cottage/trophy_deer", "x": 0, "z": -12.8, "yaw": 90, "scaleX": 0.68, "scaleZ": 0.68 }
       ]
     },
     {
-      "typeId": "trophy_bear", "kind": "trophy", "bossId": "old_woods", "displayName": "BEAR RUG", "prefab": "furnitures/cottage/rug_2_bear",
+      "typeId": "trophy_bear", "kind": "trophy", "comfort": 3, "bossId": "old_woods", "displayName": "BEAR RUG", "prefab": "furnitures/cottage/rug_2_bear",
       "width": 196, "depth": 150, "maxCount": 1, "flat": true
     },
     {
-      "typeId": "trophy_swamper", "kind": "trophy", "bossId": "swamp", "displayName": "SWAMPER TUB", "prefab": "furnitures/bath",
+      "typeId": "trophy_swamper", "kind": "trophy", "comfort": 3, "bossId": "swamp", "displayName": "SWAMPER TUB", "prefab": "furnitures/bath",
       "width": 66, "depth": 130, "maxCount": 1,
       "parts": [
         { "prefab": "furnitures/bath", "x": 0, "z": 1, "scaleX": 0.8, "scaleZ": 0.86, "color": [0.20, 0.33, 0.22, 0.93] },
@@ -134,7 +255,7 @@
       ]
     },
     {
-      "typeId": "trophy_sow", "kind": "trophy", "bossId": "sow", "displayName": "SOW'S HEAD", "prefab": "furnitures/cottage/table_2",
+      "typeId": "trophy_sow", "kind": "trophy", "comfort": 3, "bossId": "sow", "displayName": "SOW'S HEAD", "prefab": "furnitures/cottage/table_2",
       "width": 72, "depth": 136, "maxCount": 1,
       "parts": [
         { "prefab": "characters/fakechars/pig_big_mutant", "x": 5, "z": 4, "yaw": 90, "scaleX": 0.96, "scaleZ": 0.96, "frames": [ "pig_big_mutant_idle_00000" ],
@@ -143,14 +264,14 @@
       ]
     },
     {
-      "typeId": "trophy_wolfman", "kind": "trophy", "bossId": "wolfman", "displayName": "WOLFMAN HEAD", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
+      "typeId": "trophy_wolfman", "kind": "trophy", "comfort": 3, "bossId": "wolfman", "displayName": "WOLFMAN HEAD", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
       "width": 52, "depth": 14, "maxCount": 1, "needsWall": true, "scaleX": 0.1, "scaleZ": 0.06,
       "parts": [
         { "prefab": "furnitures/cottage/trophy_deer", "image": "trophy_wolfman.png", "x": -6, "z": -18.3, "scaleX": 0.62, "scaleZ": 0.62 }
       ]
     },
     {
-      "typeId": "trophy_spider", "kind": "trophy", "bossId": "human_spider", "displayName": "SPIDER ON A SLAB", "prefab": "furnitures/cottage/table_8",
+      "typeId": "trophy_spider", "kind": "trophy", "comfort": 3, "bossId": "human_spider", "displayName": "SPIDER ON A SLAB", "prefab": "furnitures/cottage/table_8",
       "width": 150, "depth": 126, "maxCount": 1, "scaleX": 1.5, "scaleZ": 1.7,
       "parts": [
         { "prefab": "furnitures/cottage/table_4", "x": -4, "z": 5, "scaleX": 1.13, "scaleZ": 1.92, "frames": [ "table_4" ],

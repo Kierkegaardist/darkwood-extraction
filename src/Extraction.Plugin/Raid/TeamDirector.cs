@@ -158,7 +158,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return null;
             // Darkwood's gunman would otherwise count his own health, and it only fills up when he wakes up.
             ArmedScavConfigurator.Equip(character, weapon, person.Rounds > 0, _diagnostics);
-            character.maxHealth = Config.Health * rank.Health;
+            character.maxHealth = Config.Health * rank.Health
+                * HideoutBuildPolicy.ComfortNow(PluginServices.Catalog.Furniture, PluginServices.Coordinator?.CurrentProfile).Health;
             character.health = character.maxHealth;
             RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
                 character, _sessionId, EncounterId, "team/" + person.Id + "/" + _nextSpawnNumber++, EncounterOrigin.DaytimePatrol,

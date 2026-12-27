@@ -120,6 +120,7 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
             PluginServices.Upgrades = new HideoutUpgradeService(PluginServices.CampaignStore, catalog);
             PluginServices.Building = new HideoutBuildService(PluginServices.CampaignStore, catalog);
             PluginServices.Structure = new HideoutStructureService(PluginServices.CampaignStore, catalog);
+            PluginServices.Undo = new HideoutUndoService(PluginServices.CampaignStore, catalog, PluginServices.Structure, PluginServices.Building);
             PluginServices.Mess = new HideoutMessService(PluginServices.CampaignStore, catalog);
             PluginServices.TeamGear = new TeamService(PluginServices.CampaignStore, catalog);
             PluginServices.Contracts = new ContractService(PluginServices.CampaignStore, catalog);

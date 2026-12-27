@@ -385,6 +385,34 @@ namespace DarkwoodExtraction.Domain.Campaign
             return areas;
         }
 
+        /// <summary>The floor that can be reached from this cell without passing a wall, a door or a window.</summary>
+        public List<int[]> RoomAt(int x, int z)
+        {
+            var cells = new List<int[]>();
+            var seen = new HashSet<int>();
+            var open = new Queue<int[]>();
+            void Visit(int cx, int cz)
+            {
+                if (HasFloor(cx, cz) && seen.Add(Key(cx, cz)))
+                    open.Enqueue(new[] { cx, cz });
+            }
+            Visit(x, z);
+            while (open.Count > 0)
+            {
+                var c = open.Dequeue();
+                cells.Add(c);
+                if (!HasWall(true, c[0], c[1]))
+                    Visit(c[0] - 1, c[1]);
+                if (!HasWall(true, c[0] + 1, c[1]))
+                    Visit(c[0] + 1, c[1]);
+                if (!HasWall(false, c[1], c[0]))
+                    Visit(c[0], c[1] - 1);
+                if (!HasWall(false, c[1] + 1, c[0]))
+                    Visit(c[0], c[1] + 1);
+            }
+            return cells;
+        }
+
         public bool HasSealedArea
         {
             get { return SealedAreas().Count > 0; }

@@ -28,6 +28,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
         public static DarkwoodExtraction.Plugin.Hideout.HideoutFurnitureService Furniture { get; set; }
         public static HideoutBuildService Building { get; set; }
         public static HideoutStructureService Structure { get; set; }
+        public static HideoutUndoService Undo { get; set; }
         public static TeamService TeamGear { get; set; }
         internal static DarkwoodExtraction.Plugin.Raid.TeamDirector Team { get; set; }
         internal static DarkwoodExtraction.Plugin.Hideout.HideoutStructureView StructureView { get; set; }

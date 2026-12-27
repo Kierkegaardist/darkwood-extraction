@@ -154,7 +154,7 @@ namespace DarkwoodExtraction.Domain.Services
             foreach (var man in men)
             {
                 var found = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                var count = finds.Count == 0 ? 0 : config.ScavengeFinds + RankOf(config, man) + (man.Has(PeopleRoster.Carrier) ? 1 : 0);
+                var count = finds.Count == 0 ? 0 : config.ScavengeFinds + HideoutBuildPolicy.ComfortNow(catalog.Furniture, profile).Finds + RankOf(config, man) + (man.Has(PeopleRoster.Carrier) ? 1 : 0);
                 for (var i = 0; i < count; i++)
                 {
                     var roll = rng.Next(finds.Sum(f => f.Weight));
@@ -215,10 +215,11 @@ namespace DarkwoodExtraction.Domain.Services
             return assigned;
         }
 
-        /// <summary>Raids by which his bed speeds up the healing.</summary>
+        /// <summary>Raids by which his bed and the comfort of the house speed up the healing.</summary>
         public static int RestOf(FurnitureCatalogConfig config, CampaignProfile profile, Person person)
         {
-            return AssignBeds(config, profile).TryGetValue(person.Id, out var bed) ? Math.Max(0, config.Find(bed.TypeId).Rest) : 0;
+            return (AssignBeds(config, profile).TryGetValue(person.Id, out var bed) ? Math.Max(0, config.Find(bed.TypeId).Rest) : 0)
+                + Math.Max(0, HideoutBuildPolicy.ComfortNow(config, profile).Rest);
         }
 
         /// <summary>The model he goes out with. Without a weapon he has his fists.</summary>

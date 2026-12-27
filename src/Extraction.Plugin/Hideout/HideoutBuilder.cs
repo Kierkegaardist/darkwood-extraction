@@ -42,6 +42,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private HideoutPlanTool _demolish;
         private HideoutPlanEdit _shown;
         private HideoutBuiltFurnitureRecord _hovered;
+        private Item _hoveredNative;
         private string _confirmId;
         private float _confirmUntil;
         private int _startFrame;
@@ -130,16 +131,22 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 Problem = refusal.TrimEnd('.').ToUpperInvariant();
                 return;
             }
+            var yaw = _copiedYaw;
             Pick(BuilderTool.Place);
+            if (yaw.HasValue)
+                _furniture.TurnTo(yaw.Value);
+            _copiedYaw = null;
             Placing = typeId;
             _furniture.BeginBuild(definition);
             Revision++;
         }
 
+        private float? _copiedYaw;
+
         internal void Undo()
         {
             StopStroke();
-            Coordinator?.RequestUndoStructure();
+            Coordinator?.RequestUndoBuilding();
             HideoutController.Unstick();
             Revision++;
         }
@@ -231,16 +238,31 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private void TickSelect(Vector2 at, bool press, bool overUi)
         {
             var found = overUi ? null : PluginServices.Furniture?.BuiltAt(at);
-            if (found?.FurnitureId != _hovered?.FurnitureId)
+            var native = overUi || found != null ? null : PluginServices.Furniture?.NativeAt(at);
+            if (found?.FurnitureId != _hovered?.FurnitureId || native != _hoveredNative)
             {
+                _hoveredNative = native;
                 _hovered = found;
                 _confirmId = null;
                 if (found != null)
                     _overlay.ShowMark(PluginServices.Furniture.AreaOf(found.FurnitureId), true);
+                else if (native != null)
+                    _overlay.ShowMark(HideoutFurnitureService.AreaOf(native), true);
                 else
                     _overlay.ClearStroke();
             }
             Problem = string.Empty;
+            if (_hoveredNative != null)
+            {
+                Label = HideoutFurnitureService.NameOf(_hoveredNative);
+                Hint = UiInput.ControllerMode ? "[A] MOVE   [B] EXIT" : "[LMB] MOVE   [CTRL+Z] UNDO   [RMB] EXIT";
+                if (!press)
+                    return;
+                var item = _hoveredNative;
+                Pick(BuilderTool.Place);
+                _furniture.BeginMove(item);
+                return;
+            }
             if (_hovered == null)
             {
                 Label = string.Empty;
@@ -254,13 +276,24 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var damaged = HideoutBuildPolicy.IsBarricade(definition) && _hovered.Health < max;
             Label = HideoutBuildPolicy.LabelOf(config, _hovered) + (HideoutBuildPolicy.IsBarricade(definition) ? "  " + _hovered.Health + "/" + max + " HP" : string.Empty);
             var confirming = _confirmId == _hovered.FurnitureId && Time.unscaledTime < _confirmUntil;
-            Hint = "[LMB] MOVE   [X] " + (confirming ? "AGAIN TO SCRAP: +" + Amounts(HideoutBuildPolicy.Refund(config, _hovered, Profile)) : "SCRAP")
+            Hint = "[LMB] MOVE   " + (definition != null && !definition.Personal ? "[C] COPY   " : string.Empty) + "[X] " + (confirming ? "AGAIN TO SCRAP: +" + Amounts(HideoutBuildPolicy.Refund(config, _hovered, Profile)) : "SCRAP")
                 + (damaged ? "   [F] REPAIR: " + Amounts(PluginServices.Building.QuoteRepair(Profile, _hovered.FurnitureId)) : string.Empty);
             if (press && definition != null)
             {
                 var record = _hovered;
                 Pick(BuilderTool.Place);
                 _furniture.BeginMove(definition, record, HideoutBuildPolicy.LabelOf(config, record));
+            }
+            else if (BuilderInput.GetKeyDown(KeyCode.C) && definition != null && !definition.Personal)
+            {
+                var refusal = PluginServices.Building.FindBuildRefusal(Profile, definition.TypeId);
+                if (refusal.Length > 0)
+                {
+                    Coordinator?.TellPlayer(refusal);
+                    return;
+                }
+                _copiedYaw = _hovered.RotationY;
+                PickFurniture(definition.TypeId);
             }
             else if (BuilderInput.GetKeyDown(KeyCode.X) || BuilderInput.GetKeyDown(KeyCode.Delete))
             {
@@ -298,7 +331,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private void TickPlace(bool overUi)
         {
-            Hint = UiInput.ControllerMode ? "[A] PLACE   [LB/RB] ROTATE   [B] CANCEL" : "[LMB] PLACE   [SHIFT] PLACE MORE   [R] ROTATE 90   [Q/E] ROTATE 15   [RMB] CANCEL";
+            Hint = UiInput.ControllerMode ? "[A] PLACE   [LB/RB] ROTATE   [B] CANCEL" : "[LMB] PLACE   [SHIFT] PLACE MORE   [R] ROTATE 90   [Q/E] ROTATE 15   [ALT] NO SNAP   [RMB] CANCEL";
             Label = _furniture.Title;
             Problem = _furniture.Problem;
             if (_furniture.IsActive && _furniture.Tick(overUi))
@@ -383,7 +416,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             Hint = Tool == BuilderTool.Demolish
                 ? "[LMB] DEMOLISH   [DRAG] AREA OR WALL   REFUND " + (PluginServices.Catalog.Furniture.Structure.RefundPercent) + "%   [RMB] CANCEL"
-                : "[DRAG] DRAW " + Tool.ToString().ToUpperInvariant() + "   [CTRL+Z] UNDO   [RMB] CANCEL";
+                : "[DRAG] DRAW " + Tool.ToString().ToUpperInvariant() + (Tool == BuilderTool.Floor ? "   [SHIFT] WHOLE ROOM" : string.Empty) + "   [CTRL+Z] UNDO   [RMB] CANCEL";
             if (press)
             {
                 _drawing = true;
@@ -462,6 +495,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 var opening = PluginServices.StructureView.Grid.OpeningAt(vertical, line, cell);
                 Label = opening == null ? "WALL  " + edit.Length : opening.Kind == HideoutPlanOpening.KindWindow ? "WINDOW" : "DOOR";
             }
+            else if (Tool == BuilderTool.Floor && (BuilderInput.GetKey(KeyCode.LeftShift) || BuilderInput.GetKey(KeyCode.RightShift)))
+            {
+                edit = new HideoutPlanEdit { Tool = HideoutPlanTool.FloorRoom, X0 = x1, X1 = x1, Z0 = z1, Z1 = z1, Style = FloorStyle };
+                Label = "ROOM  " + PluginServices.StructureView.Grid.RoomAt(x1, z1).Count + " TILES";
+            }
             else
             {
                 var isArea = Tool != BuilderTool.Demolish || PluginServices.StructureView.Grid.HasFloor(x0, z0) || _drawing;
@@ -499,7 +537,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 if (Problem.Length == 0 && PluginServices.Structure.FindMissing(Profile, Change).Length > 0)
                     Problem = "MISSING MATERIALS";
             }
-            _overlay.ShowStroke(Change, Problem.Length == 0, outline);
+            _overlay.ShowStroke(Change, Problem.Length == 0, outline, Problem == "NOTHING TO CHANGE");
         }
 
         private static bool Same(HideoutPlanEdit a, HideoutPlanEdit b)
@@ -530,6 +568,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _shown = null;
             _outline = new Rect(-1f, -1f, 0f, 0f);
             _hovered = null;
+            _hoveredNative = null;
             _confirmId = null;
             Change = null;
             Problem = string.Empty;

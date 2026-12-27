@@ -62,6 +62,8 @@ namespace DarkwoodExtraction.Domain.Services
         public const string KindBarricade = "barricade";
         public const string KindBed = "bed";
         public const string KindLamp = "lamp";
+        /// <summary>Furniture and rugs that only make the house a home.</summary>
+        public const string KindDecor = "decor";
 
         /// <summary>Storage takes anything, a weapon rack weapons only. The other kinds hold no items.</summary>
         public string Kind { get; set; } = KindStorage;
@@ -81,6 +83,12 @@ namespace DarkwoodExtraction.Domain.Services
         public bool Personal { get; set; }
         /// <summary>Raids by which a wound heals faster for whoever sleeps in it.</summary>
         public int Rest { get; set; }
+        /// <summary>What it adds to the comfort of the house.</summary>
+        public int Comfort { get; set; }
+        /// <summary>Where people stand to use it.</summary>
+        public bool Used { get; set; }
+        /// <summary>Ignores by how much the native piece is turned, so that yaw 0 is straight.</summary>
+        public bool Straight { get; set; }
         /// <summary>What a barricade can take before it is a wreck, without perks.</summary>
         public int Health { get; set; }
         /// <summary>Damage to whoever hits the barricade with a melee attack.</summary>
@@ -119,6 +127,18 @@ namespace DarkwoodExtraction.Domain.Services
         public List<float[]> Spots { get; set; } = new List<float[]>();
     }
 
+    /// <summary>What a comfortable house does for the men who live there. The last level reached counts, not their sum.</summary>
+    public sealed class ComfortLevel
+    {
+        public int Points { get; set; }
+        /// <summary>Factor on their health.</summary>
+        public float Health { get; set; } = 1f;
+        /// <summary>Raids by which wounds heal faster, on top of the bed.</summary>
+        public int Rest { get; set; }
+        /// <summary>Additional finds of a man who scavenges.</summary>
+        public int Finds { get; set; }
+    }
+
     public sealed class FurnitureCatalogConfig
     {
         public int Version { get; set; } = 1;
@@ -130,6 +150,9 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Beds for the team, without the player's own.</summary>
         public int MaxBeds { get; set; }
         public int MaxLamps { get; set; }
+        /// <summary>How many pieces of the same type add to the comfort.</summary>
+        public int ComfortCopies { get; set; } = 2;
+        public List<ComfortLevel> ComfortLevels { get; set; } = new List<ComfortLevel>();
         public List<StarterFurniture> Starters { get; set; } = new List<StarterFurniture>();
         /// <summary>The share of the materials that it takes to repair a wreck. Less damage costs less.</summary>
         public int RepairPercent { get; set; }
@@ -173,6 +196,37 @@ namespace DarkwoodExtraction.Domain.Services
         public static bool IsLamp(FurnitureDefinition definition)
         {
             return IsKind(definition, FurnitureDefinition.KindLamp);
+        }
+
+        public static bool IsDecor(FurnitureDefinition definition)
+        {
+            return IsKind(definition, FurnitureDefinition.KindDecor);
+        }
+
+        /// <summary>What another one of this type would add.</summary>
+        public static int ComfortOfNext(FurnitureCatalogConfig config, CampaignProfile profile, FurnitureDefinition definition)
+        {
+            return definition != null && CountKind(config, profile, d => d == definition) < config.ComfortCopies ? Math.Max(0, definition.Comfort) : 0;
+        }
+
+        /// <summary>The comfort of the house. Of each type only the first few count.</summary>
+        public static int Comfort(FurnitureCatalogConfig config, CampaignProfile profile)
+        {
+            return (profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>()).Select(b => config?.Find(b?.TypeId)).Where(d => d != null && d.Comfort > 0)
+                .GroupBy(d => d.TypeId, StringComparer.OrdinalIgnoreCase).Sum(g => Math.Min(g.Count(), Math.Max(0, config.ComfortCopies)) * g.First().Comfort);
+        }
+
+        /// <summary>From 0, for less than the first level asks for.</summary>
+        public static int ComfortLevelOf(FurnitureCatalogConfig config, CampaignProfile profile)
+        {
+            var comfort = Comfort(config, profile);
+            return (config?.ComfortLevels ?? new List<ComfortLevel>()).Count(l => l != null && l.Points <= comfort);
+        }
+
+        public static ComfortLevel ComfortNow(FurnitureCatalogConfig config, CampaignProfile profile)
+        {
+            var level = ComfortLevelOf(config, profile);
+            return level == 0 ? new ComfortLevel() : config.ComfortLevels[level - 1];
         }
 
         /// <summary>The pieces that count towards the furniture limit: the ones that hold items.</summary>
@@ -227,7 +281,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Can be pushed around by hand. The rest moves through build mode.</summary>
         public static bool IsDraggable(FurnitureDefinition definition)
         {
-            return StoresItems(definition) || IsLamp(definition);
+            return StoresItems(definition) || IsLamp(definition) || IsDecor(definition) && !definition.Flat;
         }
 
         public static bool IsWeapon(ItemCatalogEntry item)
@@ -324,6 +378,63 @@ namespace DarkwoodExtraction.Domain.Services
                 return "OUTSIDE HOUSE";
             var reach = (definition.Width + definition.Depth) / 2f;
             return HideoutStructurePolicy.WallsNear(grid, x, z, reach).Any(w => Overlaps(definition, x, z, yaw, w)) ? "WALL" : string.Empty;
+        }
+
+        /// <summary>
+        /// Moves a spot so that the piece touches a wall or another piece, or stands in line with it, if that is close.
+        /// Only for pieces that stand square to the walls.
+        /// </summary>
+        public static float[] Snap(HideoutPlan plan, FurnitureDefinition definition, float x, float z, float yaw, IEnumerable<ReservedFloor> pieces, float reach)
+        {
+            var spot = new[] { x, z };
+            if (definition == null || Math.Abs(Math.IEEERemainder(yaw, 90.0)) > 0.1)
+                return spot;
+            var body = Around(definition, x, z, yaw);
+            var walls = HideoutStructurePolicy.WallsNear(new HideoutPlanGrid(plan), x, z, (definition.Width + definition.Depth) / 2f + reach)
+                .Select(w => new ReservedFloor { X0 = w.X0 - HideoutStructurePolicy.Tolerance, X1 = w.X1 + HideoutStructurePolicy.Tolerance,
+                    Z0 = w.Z0 - HideoutStructurePolicy.Tolerance, Z1 = w.Z1 + HideoutStructurePolicy.Tolerance }).ToList();
+            var others = (pieces ?? new List<ReservedFloor>()).Where(p => p != null).ToList();
+            float bestX = reach, bestZ = reach;
+            void Try(ref float best, int axis, float from, float to)
+            {
+                if (Math.Abs(to - from) >= best)
+                    return;
+                best = Math.Abs(to - from);
+                spot[axis] = (axis == 0 ? x : z) + to - from;
+            }
+            foreach (var box in walls.Concat(others))
+            {
+                var isWall = walls.Contains(box);
+                var besideX = body.Z0 < box.Z1 && body.Z1 > box.Z0;
+                var besideZ = body.X0 < box.X1 && body.X1 > box.X0;
+                if (besideX)
+                {
+                    Try(ref bestX, 0, body.X0, box.X1);
+                    Try(ref bestX, 0, body.X1, box.X0);
+                }
+                if (besideZ)
+                {
+                    Try(ref bestZ, 1, body.Z0, box.Z1);
+                    Try(ref bestZ, 1, body.Z1, box.Z0);
+                }
+                if (isWall)
+                    continue;
+                // In line with a neighbour, by the edge or the middle.
+                const float near = 140f;
+                if (body.X0 < box.X1 + near && body.X1 > box.X0 - near && !besideZ || besideX)
+                {
+                    Try(ref bestZ, 1, body.Z0, box.Z0);
+                    Try(ref bestZ, 1, body.Z1, box.Z1);
+                    Try(ref bestZ, 1, z, (box.Z0 + box.Z1) / 2f);
+                }
+                if (body.Z0 < box.Z1 + near && body.Z1 > box.Z0 - near && !besideX || besideZ)
+                {
+                    Try(ref bestX, 0, body.X0, box.X0);
+                    Try(ref bestX, 0, body.X1, box.X1);
+                    Try(ref bestX, 0, x, (box.X0 + box.X1) / 2f);
+                }
+            }
+            return spot;
         }
 
         /// <summary>The box around a piece that stands here.</summary>
@@ -656,6 +767,24 @@ namespace DarkwoodExtraction.Domain.Services
             }
             return ProfileTransaction.Commit(_store, profile, updated, HideoutBuildPolicy.LabelOf(_catalog.Furniture, record) + " scrapped."
                 + (waiting > 0 ? $" {waiting} items waiting to be claimed." : string.Empty));
+        }
+
+        /// <summary>
+        /// Puts a piece of the native furniture somewhere else. Its body comes from the scene, as the catalog does not know it.
+        /// </summary>
+        public TradeResult MoveNative(string furnitureId, FurnitureDefinition body, float x, float z, float yaw, float floorX, float floorZ)
+        {
+            var profile = _store.Current;
+            if (profile == null || profile.ActiveRun != null || profile.ActiveSiege != null)
+                return ProfileTransaction.Fail(profile, profile == null ? "No campaign is loaded." : BusyMessage);
+            if (string.IsNullOrEmpty(furnitureId) || HideoutBuildPolicy.IsBuiltId(furnitureId))
+                return ProfileTransaction.Fail(profile, "That furniture is no longer there.");
+            if (!IsFloorFree(body, floorX, floorZ, yaw, out var blocked))
+                return ProfileTransaction.Fail(profile, blocked);
+            var updated = profile.Clone();
+            updated.Hideout.MovedFurniture.RemoveAll(m => m == null || Same(m.FurnitureId, furnitureId));
+            updated.Hideout.MovedFurniture.Add(new HideoutFurniturePlacementRecord { FurnitureId = furnitureId, WorldX = x, WorldZ = z, RotationY = yaw });
+            return ProfileTransaction.Commit(_store, profile, updated, body.DisplayName + " moved.");
         }
 
         private bool IsFloorFree(FurnitureDefinition definition, float x, float z, float yaw, out string reason)

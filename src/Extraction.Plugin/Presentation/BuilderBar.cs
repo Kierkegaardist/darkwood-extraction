@@ -20,13 +20,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Structure,
             Storage,
             Living,
+            Furniture,
+            Rugs,
             Defense,
             Trophies
         }
 
         private const float Width = 1560f;
-        private const float Height = 208f;
-        private const float CardHeight = 150f;
+        private const float Height = 236f;
+        private const float CardHeight = 178f;
+        private const float MinCard = 150f;
+        private const float ArrowWidth = 34f;
 
         private readonly HideoutBuilder _builder;
         private readonly GameObject _root;
@@ -44,6 +48,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Dictionary<Tab, UButton> _tabs = new Dictionary<Tab, UButton>();
         private readonly List<Action> _choices = new List<Action>();
         private Tab _tab;
+        private int _page;
+        private int _pages = 1;
         private int _shownRevision = -1;
         private HideoutPlanChange _shownChange;
         private string _shownProblem;
@@ -66,20 +72,22 @@ namespace DarkwoodExtraction.Plugin.Presentation
             foreach (Tab tab in Enum.GetValues(typeof(Tab)))
             {
                 var chosen = tab;
-                var button = SovietUiStyle.CreateButton("Tab" + tab, bar.transform, tab.ToString().ToUpperInvariant(), 15, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => Open(chosen));
-                SovietUiStyle.TopLeft((RectTransform)button.transform, x, -44f, 146f, 42f);
+                var button = SovietUiStyle.CreateButton("Tab" + tab, bar.transform, tab.ToString().ToUpperInvariant(), 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => Open(chosen));
+                SovietUiStyle.TopLeft((RectTransform)button.transform, x, -44f, 126f, 42f);
                 _tabs[tab] = button;
-                x += 150f;
+                x += 130f;
             }
-            _count = SovietUiStyle.CreateHeading("Count", bar.transform, string.Empty, 14, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
+            var counts = SovietUiStyle.CreatePanel("Counts", bar.transform, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.93f), false);
+            SovietUiStyle.TopLeft(counts.rectTransform, x + 4f, -44f, 336f, 42f);
+            _count = SovietUiStyle.CreateHeading("Count", counts.transform, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
             SovietUiStyle.AddOutline(_count);
-            SovietUiStyle.TopLeft(_count.rectTransform, x + 12f, -44f, 340f, 42f);
+            SovietUiStyle.TopLeft(_count.rectTransform, 10f, 2f, 322f, 38f);
             var exit = SovietUiStyle.CreateButton("Exit", bar.transform, "EXIT  [B]", 15, SovietUiStyle.Blood, SovietUiStyle.Bone, onExit);
             SovietUiStyle.TopLeft((RectTransform)exit.transform, Width - 150f, -44f, 150f, 42f);
             _undo = SovietUiStyle.CreateButton("Undo", bar.transform, "UNDO", 15, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => _builder.Undo());
             SovietUiStyle.TopLeft((RectTransform)_undo.transform, Width - 304f, -44f, 150f, 42f);
             _repair = SovietUiStyle.CreateButton("Repair", bar.transform, "REPAIR ALL", 13, SovietUiStyle.Moss, SovietUiStyle.Bone, () => _builder.RepairAll());
-            SovietUiStyle.TopLeft((RectTransform)_repair.transform, Width - 564f, -44f, 256f, 42f);
+            SovietUiStyle.TopLeft((RectTransform)_repair.transform, Width - 564f, -88f, 256f, 40f);
             _cards = SovietUiStyle.NewRect("Cards", bar.transform);
             SovietUiStyle.TopLeft(_cards, 14f, 14f, Width - 28f, CardHeight);
             _hint = SovietUiStyle.CreateText("Hint", bar.transform, string.Empty, 14, SovietUiStyle.Ash, TextAnchor.MiddleCenter, FontStyle.Bold);
@@ -113,6 +121,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             _shownRevision = -1;
             _tab = Tab.Structure;
+            _page = 0;
             _padIndex = -1;
         }
 
@@ -126,6 +135,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!_root.activeSelf)
                 return;
             TickPad();
+            var wheel = BuilderInput.OverUi ? BuilderInput.Wheel : 0f;
+            if (Mathf.Abs(wheel) > 0.01f)
+                Turn(wheel < 0f ? 1 : -1);
             if (_shownRevision != _builder.Revision)
             {
                 _shownRevision = _builder.Revision;
@@ -139,6 +151,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void Open(Tab tab)
         {
             _tab = tab;
+            _page = 0;
+            _padIndex = -1;
+            _shownRevision = -1;
+        }
+
+        private void Turn(int pages)
+        {
+            var page = Mathf.Clamp(_page + pages, 0, _pages - 1);
+            if (page == _page)
+                return;
+            _page = page;
             _padIndex = -1;
             _shownRevision = -1;
         }
@@ -155,9 +178,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (held == before)
                 return;
             if (Mathf.Abs(held.y) > 0.5f)
-                Open((Tab)(((int)_tab + (held.y < 0f ? 1 : 4)) % 5));
+                Open((Tab)(((int)_tab + (held.y < 0f ? 1 : _tabs.Count - 1)) % _tabs.Count));
             else if (Mathf.Abs(held.x) > 0.5f && _choices.Count > 0)
             {
+                var next = _padIndex + (held.x > 0f ? 1 : -1);
+                if (_pages > 1 && _padIndex >= 0 && (next < 0 || next >= _choices.Count))
+                {
+                    Turn(next < 0 ? -1 : 1);
+                    return;
+                }
                 _padIndex = ((_padIndex < 0 && held.x < 0f ? 0 : _padIndex) + (held.x > 0f ? 1 : -1) + _choices.Count) % _choices.Count;
                 _choices[_padIndex]();
             }
@@ -175,7 +204,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             foreach (var tab in _tabs)
                 SovietUiStyle.SetButtonChosen(tab.Value, tab.Key == _tab);
-            var undo = PluginServices.Structure.CountUndo(profile);
+            var undo = PluginServices.Undo.Count(profile);
             _undo.interactable = undo > 0;
             SovietUiStyle.SetButtonLabel(_undo, undo > 0 ? "UNDO (" + undo + ")" : "UNDO");
             var repairs = PluginServices.Building.QuoteRepair(profile, null);
@@ -184,6 +213,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.SetButtonLabel(_repair, "REPAIR ALL: " + HideoutBuilder.Amounts(repairs));
 
             DrawSupplies(profile, config);
+            _pages = 1;
             if (_tab == Tab.Structure)
             {
                 _count.text = "FLOOR " + PluginServices.StructureView.Grid.FloorCount + "/" + config.Structure.MaxFloor;
@@ -192,15 +222,52 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             var pieces = config.Pieces.Where(p => !p.Personal && (_tab == Tab.Trophies ? HideoutBuildPolicy.IsTrophy(p)
                 : _tab == Tab.Defense ? HideoutBuildPolicy.IsBarricade(p) : _tab == Tab.Storage ? HideoutBuildPolicy.StoresItems(p)
+                : _tab == Tab.Furniture ? HideoutBuildPolicy.IsDecor(p) && !p.Flat : _tab == Tab.Rugs ? HideoutBuildPolicy.IsDecor(p) && p.Flat
                 : HideoutBuildPolicy.IsBed(p) || HideoutBuildPolicy.IsLamp(p))).ToList();
             _count.text = _tab == Tab.Storage ? "STORAGE " + HideoutBuildPolicy.CountLimited(config, profile) + "/" + config.MaxPieces
                 : _tab == Tab.Living ? "BEDS " + HideoutBuildPolicy.TeamBeds(config, profile).Count + "/" + config.MaxBeds
                     + "   LAMPS " + HideoutBuildPolicy.CountKind(config, profile, HideoutBuildPolicy.IsLamp) + "/" + config.MaxLamps
-                : _tab == Tab.Defense ? "BARRICADES " + HideoutBuildPolicy.Barricades(config, profile).Count + "/" + config.MaxBarricades : string.Empty;
+                : _tab == Tab.Defense ? "BARRICADES " + HideoutBuildPolicy.Barricades(config, profile).Count + "/" + config.MaxBarricades : ComfortText(config, profile);
             const float gap = 8f;
-            var width = Mathf.Min(176f, (Width - 28f - gap * (pieces.Count - 1)) / Mathf.Max(1, pieces.Count));
-            for (var i = 0; i < pieces.Count; i++)
-                DrawPiece(pieces[i], profile, i * (width + gap), width);
+            var left = 0f;
+            var room = Width - 28f;
+            var perPage = Mathf.FloorToInt((room + gap) / (MinCard + gap));
+            if (pieces.Count > perPage)
+            {
+                left = ArrowWidth + gap;
+                room -= 2f * left;
+                perPage = Mathf.FloorToInt((room + gap) / (MinCard + gap));
+                _pages = (pieces.Count + perPage - 1) / perPage;
+                _page = Mathf.Clamp(_page, 0, _pages - 1);
+                Arrow("<", 0f, _page > 0, -1);
+                Arrow(">", Width - 28f - ArrowWidth, _page < _pages - 1, 1);
+            }
+            var width = Mathf.Min(190f, (room - gap * (perPage - 1)) / perPage);
+            if (_pages == 1)
+                width = Mathf.Min(190f, (room - gap * (pieces.Count - 1)) / Mathf.Max(1, pieces.Count));
+            var shown = _pages > 1 ? pieces.Skip(_page * perPage).Take(perPage).ToList() : pieces;
+            for (var i = 0; i < shown.Count; i++)
+                DrawPiece(shown[i], profile, left + i * (width + gap), width);
+        }
+
+        private void Arrow(string label, float x, bool enabled, int pages)
+        {
+            var button = SovietUiStyle.CreateButton("Page", _cards, label, 22, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => Turn(pages));
+            button.interactable = enabled;
+            SovietUiStyle.TopLeft((RectTransform)button.transform, x, 0f, ArrowWidth, CardHeight);
+        }
+
+        private static string ComfortText(FurnitureCatalogConfig config, CampaignProfile profile)
+        {
+            var level = HideoutBuildPolicy.ComfortLevelOf(config, profile);
+            var now = HideoutBuildPolicy.ComfortNow(config, profile);
+            var text = "COMFORT " + HideoutBuildPolicy.Comfort(config, profile) + (level < config.ComfortLevels.Count ? "/" + config.ComfortLevels[level].Points : string.Empty);
+            return text + (level > 0 ? "   TEAM: " + Effects(now) : string.Empty) + (level < config.ComfortLevels.Count ? "\nNEXT: " + Effects(config.ComfortLevels[level]) : string.Empty);
+        }
+
+        private static string Effects(ComfortLevel level)
+        {
+            return "+" + Mathf.RoundToInt((level.Health - 1f) * 100f) + "% HP" + (level.Rest > 0 ? ", HEAL +" + level.Rest : string.Empty) + (level.Finds > 0 ? ", FINDS +" + level.Finds : string.Empty);
         }
 
         private RectTransform Card(float x, float width, bool chosen, bool enabled, Action choose)
@@ -254,14 +321,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 var refusal = HideoutStructurePolicy.FindStyleRefusal(PluginServices.Catalog.Furniture, profile, i);
                 var card = Card(x + i * (width + gap), width, active && _builder.Tool == BuilderTool.Floor, refusal.Length == 0, () => _builder.PickFloor(style));
                 var art = SovietUiStyle.CreatePanel("Frame", card, SovietUiStyle.SurfaceDeep, false);
-                SovietUiStyle.TopLeft(art.rectTransform, 9f, 9f, width - 18f, 76f);
+                SovietUiStyle.TopLeft(art.rectTransform, 9f, 9f, width - 18f, 98f);
                 BuilderArt.AddFloor(art.transform, styles[i]);
                 SovietUiStyle.CreateFrame("Rule", art.transform, active ? SovietUiStyle.Ember : SovietUiStyle.BorderDim);
-                Line(card, styles[i].DisplayName, 12, SovietUiStyle.Bone, 5f, 88f, width - 10f, 22f);
+                Line(card, styles[i].DisplayName, 12, SovietUiStyle.Bone, 5f, 112f, width - 10f, 22f);
                 if (refusal.Length > 0)
-                    Line(card, refusal, 12, SovietUiStyle.BloodBright, 4f, 110f, width - 8f, 28f);
+                    Line(card, refusal, 12, SovietUiStyle.BloodBright, 4f, 138f, width - 8f, 28f);
                 else
-                    DrawPrice(card, Sum(rules.Floor, styles[i].Price), profile, width, 112f);
+                    DrawPrice(card, Sum(rules.Floor, styles[i].Price), profile, width, 138f);
             }
         }
 
@@ -276,13 +343,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var chosen = _builder.Tool == tool;
             var card = Card(x, width, chosen, true, () => _builder.Pick(tool));
             var glyph = SovietUiStyle.NewRect("Glyph", card).gameObject.AddComponent<LineGlyph>();
-            SovietUiStyle.TopLeft(glyph.rectTransform, width / 2f - 34f, 14f, 68f, 68f);
+            SovietUiStyle.TopLeft(glyph.rectTransform, width / 2f - 38f, 18f, 76f, 76f);
             glyph.raycastTarget = false;
             glyph.color = chosen ? SovietUiStyle.Bone : SovietUiStyle.Ash;
             glyph.Set(lines);
-            Line(card, label, 13, SovietUiStyle.Bone, 4f, 88f, width - 8f, 22f);
+            Line(card, label, 13, SovietUiStyle.Bone, 4f, 108f, width - 8f, 22f);
             if (price != null)
-                DrawPrice(card, Sum(price), PluginServices.Coordinator.CurrentProfile, width, 112f);
+                DrawPrice(card, Sum(price), PluginServices.Coordinator.CurrentProfile, width, 138f);
         }
 
         /// <summary>Icons with amounts, for one tile or one piece.</summary>
@@ -319,22 +386,25 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var locked = trophy ? HideoutTrophyPolicy.KillsFor(profile, definition) == 0 : (profile.Upgrades?.WorkbenchLevel ?? 1) < definition.WorkbenchLevel;
             var count = PluginServices.Building.CountOf(profile, definition.TypeId);
             var card = Card(x, width, _builder.Placing == definition.TypeId, refusal.Length == 0, () => _builder.PickFurniture(definition.TypeId));
-            var art = SovietUiStyle.NewRect("Art", card);
-            SovietUiStyle.TopLeft(art, 10f, 8f, width - 20f, 66f);
+            // Dark art needs something lighter behind it.
+            var back = SovietUiStyle.CreatePanel("Back", card, refusal.Length == 0 ? new Color(0.36f, 0.31f, 0.25f, 1f) : new Color(0.2f, 0.18f, 0.15f, 1f), false);
+            SovietUiStyle.TopLeft(back.rectTransform, 6f, 6f, width - 12f, 98f);
+            var art = SovietUiStyle.NewRect("Art", back.transform);
+            SovietUiStyle.Stretch(art, 5f, 5f, 5f, 5f);
             BuilderArt.AddFurniture(art, definition, locked ? new Color(0.22f, 0.22f, 0.22f, 1f) : refusal.Length > 0 ? new Color(0.62f, 0.62f, 0.62f, 1f) : Color.white);
-            Line(card, definition.DisplayName, 12, SovietUiStyle.Bone, 4f, 76f, width - 8f, 20f);
-            Line(card, count + "/" + definition.MaxCount, 11, count >= definition.MaxCount ? SovietUiStyle.BloodBright : SovietUiStyle.Ash, width - 40f, 4f, 34f, 18f, TextAnchor.MiddleRight);
+            Line(card, definition.DisplayName, 13, SovietUiStyle.Bone, 4f, 105f, width - 8f, 20f);
+            Line(card, count + "/" + definition.MaxCount, 11, count >= definition.MaxCount ? SovietUiStyle.BloodBright : SovietUiStyle.Bone, width - 46f, 8f, 36f, 18f, TextAnchor.MiddleRight);
             if (locked)
             {
                 Line(card, trophy ? "KILL " + HideoutTrophyPolicy.BossName(PluginServices.Catalog, definition).ToUpperInvariant() : "WORKBENCH " + definition.WorkbenchLevel, 12,
-                    SovietUiStyle.BloodBright, 4f, 104f, width - 8f, 34f);
+                    SovietUiStyle.BloodBright, 4f, 130f, width - 8f, 34f);
                 return;
             }
-            Line(card, Contents(definition, profile), 11, SovietUiStyle.MossBright, 4f, 94f, width - 8f, 18f);
+            Line(card, Contents(definition, profile), 11, SovietUiStyle.MossBright, 4f, 123f, width - 8f, 16f);
             if (trophy)
                 return;
-            DrawPrice(card, HideoutBuildPolicy.Materials(definition).Select(m => new KeyValuePair<string, float>(m.Key, m.Value)).ToList(), profile, width, 109f);
-            Line(card, definition.Credits + " CR", 11, profile.Credits >= definition.Credits ? SovietUiStyle.Ember : SovietUiStyle.BloodBright, 4f, 132f, width - 8f, 16f);
+            DrawPrice(card, HideoutBuildPolicy.Materials(definition).Select(m => new KeyValuePair<string, float>(m.Key, m.Value)).ToList(), profile, width - 52f, 142f);
+            Line(card, definition.Credits + " CR", 11, profile.Credits >= definition.Credits ? SovietUiStyle.Ember : SovietUiStyle.BloodBright, width - 60f, 145f, 54f, 24f, TextAnchor.MiddleRight);
         }
 
         private static string Contents(FurnitureDefinition definition, CampaignProfile profile)
@@ -345,6 +415,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return definition.Personal ? string.Empty : definition.Rest > 0 ? "SLEEPS 1, HEALS FASTER" : "SLEEPS 1";
             if (HideoutBuildPolicy.IsLamp(definition))
                 return "NEEDS GENERATOR";
+            if (definition.Comfort > 0)
+                return "+" + HideoutBuildPolicy.ComfortOfNext(PluginServices.Catalog.Furniture, profile, definition) + " COMFORT";
             if (!HideoutBuildPolicy.StoresItems(definition))
                 return string.Empty;
             return definition.Slots + (HideoutBuildPolicy.IsKind(definition, FurnitureDefinition.KindWeapons) ? " WEAPONS" : " SLOTS");
@@ -444,6 +516,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             [MethodImpl(MethodImplOptions.NoInlining)]
             get { return Input.mousePosition; }
+        }
+
+        internal static float Wheel
+        {
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            get { return Input.mouseScrollDelta.y; }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

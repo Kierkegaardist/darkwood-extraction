@@ -622,6 +622,12 @@ namespace DarkwoodExtraction.Plugin.Runtime
             RunBuildAction("move furniture", () => PluginServices.Building.Move(furnitureId, x, z, yaw));
         }
 
+        /// <param name="position">Of the object itself, which is not always in the middle of its body.</param>
+        internal void RequestMoveNativeFurniture(string furnitureId, FurnitureDefinition body, UnityEngine.Vector2 position, float yaw, UnityEngine.Vector2 middle)
+        {
+            RunBuildAction("move furniture", () => PluginServices.Building.MoveNative(furnitureId, body, position.x, position.y, yaw, middle.x, middle.y));
+        }
+
         internal void RequestScrapFurniture(string furnitureId)
         {
             RunBuildAction("scrap furniture", () => PluginServices.Building.Scrap(furnitureId));
@@ -638,9 +644,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
             RunBuildAction("build", () => PluginServices.Structure.Apply(edit, Hideout.HideoutBuildMode.Scenery()), ShowStructure);
         }
 
-        internal void RequestUndoStructure()
+        internal void RequestUndoBuilding()
         {
-            RunBuildAction("undo", () => PluginServices.Structure.Undo(Hideout.HideoutBuildMode.Scenery()), ShowStructure);
+            var structure = PluginServices.Undo.IsStructureNext(CurrentProfile);
+            RunBuildAction("undo", () => PluginServices.Undo.Undo(Hideout.HideoutBuildMode.Scenery()), structure ? ShowStructure : (Action)null, false);
         }
 
         /// <summary>
@@ -708,7 +715,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
         }
 
         /// <summary>Saves the live hideout, changes the campaign, then the scene, and last shows the inventories again.</summary>
-        private void RunBuildAction(string actionName, Func<Domain.Economy.TradeResult> execute, Action show = null)
+        private void RunBuildAction(string actionName, Func<Domain.Economy.TradeResult> execute, Action show = null, bool canUndo = true)
         {
             if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive || PluginServices.IsInSiege)
             {
@@ -732,6 +739,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             }
             try
             {
+                var before = CurrentProfile;
                 var result = execute();
                 if (result == null || !result.Success)
                 {
@@ -741,8 +749,11 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 else
                 {
                     LastError = string.Empty;
+                    if (canUndo)
+                        PluginServices.Undo?.Note(before, CurrentProfile);
                     show?.Invoke();
                     Guarded("furniture.built", () => PluginServices.Furniture.SyncBuilt(CurrentProfile));
+                    Guarded("furniture.moved", () => PluginServices.Furniture.ShowMoved(CurrentProfile));
                     Guarded("team.home", () => PluginServices.Team?.ShowHome(CurrentProfile));
                     if (ReapplyHomeAfterMutation(false))
                         TellPlayer(result.Message);
@@ -3131,7 +3142,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Core.showGameCursor();
         }
 
-        private void TellPlayer(string text)
+        internal void TellPlayer(string text)
         {
             Guarded("message", () =>
             {

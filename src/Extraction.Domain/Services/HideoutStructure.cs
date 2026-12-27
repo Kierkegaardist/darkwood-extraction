@@ -59,6 +59,8 @@ namespace DarkwoodExtraction.Domain.Services
         Room,
         /// <summary>Floor without walls. Over existing floor it only changes the style.</summary>
         Floor,
+        /// <summary>The style of a whole room, up to its walls and doors, from the cell X0, Z0.</summary>
+        FloorRoom,
         /// <summary>Along Line, from From, Length edges.</summary>
         Wall,
         SmallDoor,
@@ -127,7 +129,7 @@ namespace DarkwoodExtraction.Domain.Services
     /// <summary>Pure rules for rooms, walls, doors and windows.</summary>
     public static class HideoutStructurePolicy
     {
-        private const float Tolerance = 2f;
+        internal const float Tolerance = 2f;
         private const float InnerHalf = 8f;
         private const float OuterHalf = 16f;
 
@@ -221,7 +223,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (scenery != null)
                 obstacles.AddRange(scenery.Where(o => o != null));
 
-            var problem = edit.Tool == HideoutPlanTool.Room || edit.Tool == HideoutPlanTool.Floor ? FindStyleRefusal(config, profile, edit.Style) : string.Empty;
+            var problem = edit.Tool == HideoutPlanTool.Room || edit.Tool == HideoutPlanTool.Floor || edit.Tool == HideoutPlanTool.FloorRoom ? FindStyleRefusal(config, profile, edit.Style) : string.Empty;
             if (problem.Length == 0)
                 problem = Draw(rules, grid, edit, obstacles);
             if (problem.Length == 0 && HideoutMessPolicy.Of(profile).SelectMany(m => HideoutMessPolicy.CellsUnder(m.X, m.Z))
@@ -263,7 +265,7 @@ namespace DarkwoodExtraction.Domain.Services
         {
             int x0 = Math.Min(edit.X0, edit.X1), x1 = Math.Max(edit.X0, edit.X1), z0 = Math.Min(edit.Z0, edit.Z1), z1 = Math.Max(edit.Z0, edit.Z1);
             var limit = Math.Min(rules.MaxLine, HideoutPlanGrid.HardLimit);
-            var area = edit.Tool == HideoutPlanTool.Room || edit.Tool == HideoutPlanTool.Floor || edit.Tool == HideoutPlanTool.DemolishArea;
+            var area = edit.Tool == HideoutPlanTool.Room || edit.Tool == HideoutPlanTool.Floor || edit.Tool == HideoutPlanTool.FloorRoom || edit.Tool == HideoutPlanTool.DemolishArea;
             if (area ? x0 < -limit || x1 >= limit || z0 < -limit || z1 >= limit
                 : Math.Abs(edit.Line) > limit || edit.From < -limit || edit.Length < 1 || edit.Length > 2 * limit || edit.From + edit.Length > limit)
                 return "TOO FAR OUT";
@@ -281,6 +283,12 @@ namespace DarkwoodExtraction.Domain.Services
                         for (var z = z0; z <= z1; z++)
                             grid.SetFloor(x, z, StyleIn(rules, edit.Style));
                     }
+                    break;
+                case HideoutPlanTool.FloorRoom:
+                    if (!grid.HasFloor(edit.X0, edit.Z0))
+                        return "NO ROOM HERE";
+                    foreach (var cell in grid.RoomAt(edit.X0, edit.Z0))
+                        grid.SetFloor(cell[0], cell[1], StyleIn(rules, edit.Style));
                     break;
                 case HideoutPlanTool.Wall:
                     grid.AddWall(edit.Vertical, edit.Line, edit.From, edit.Length);
@@ -618,7 +626,7 @@ namespace DarkwoodExtraction.Domain.Services
             return ProfileTransaction.Commit(_store, profile, updated, message + (waiting > 0 ? $" {waiting} items waiting to be claimed." : string.Empty));
         }
 
-        private static bool SamePlan(HideoutPlan a, HideoutPlan b)
+        internal static bool SamePlan(HideoutPlan a, HideoutPlan b)
         {
             if (ReferenceEquals(a, b))
                 return true;

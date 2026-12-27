@@ -219,6 +219,83 @@ namespace DarkwoodExtraction.Plugin.Hideout
             return new Rect(piece.Built.WorldX - size.x / 2f, piece.Built.WorldZ - size.y / 2f, size.x, size.y);
         }
 
+        // ---- native furniture in build mode ----------------------------------------------
+
+        /// <summary>A piece that came with the house and can be moved, or null.</summary>
+        internal Item NativeAt(Vector2 spot)
+        {
+            return CanBuild ? _pieces.Find(p => p.Built == null && p.Draggable && p.Item != null && !p.Item.destroyed && ExtractionInteractable.Resolve(p.Item) == null
+                && Contains(BoundsOf(p.Item), spot))?.Item : null;
+        }
+
+        private static bool Contains(Bounds area, Vector2 spot)
+        {
+            return spot.x >= area.min.x && spot.x <= area.max.x && spot.y >= area.min.z && spot.y <= area.max.z;
+        }
+
+        internal string IdOf(Item item)
+        {
+            return Find(item)?.Id;
+        }
+
+        internal static Rect AreaOf(Item item)
+        {
+            var bounds = BoundsOf(item);
+            return Rect.MinMaxRect(bounds.min.x, bounds.min.z, bounds.max.x, bounds.max.z);
+        }
+
+        internal static float HeadingOf(Item item)
+        {
+            return Mathf.Repeat(YawOf(item.transform.rotation), 360f);
+        }
+
+        internal static string NameOf(Item item)
+        {
+            var name = DisplayName(item);
+            return (name == "CONTAINER" && item.isLight ? "LAMP" : name).ToUpperInvariant();
+        }
+
+        /// <summary>Its body as if it were a piece from the catalog.</summary>
+        internal static FurnitureDefinition Describe(Item item)
+        {
+            var turned = item.transform.rotation;
+            item.transform.rotation = Quaternion.AngleAxis(-YawOf(turned), Vector3.up) * turned;
+            Physics.SyncTransforms();
+            var size = BoundsOf(item).size;
+            item.transform.rotation = turned;
+            Physics.SyncTransforms();
+            return new FurnitureDefinition { Kind = FurnitureDefinition.KindDecor, DisplayName = NameOf(item), Width = Mathf.Max(8f, size.x), Depth = Mathf.Max(8f, size.z) };
+        }
+
+        /// <summary>Puts everything that can be dragged where the campaign says it is.</summary>
+        internal void ShowMoved(CampaignProfile profile)
+        {
+            if (!CanBuild)
+                return;
+            foreach (var piece in _pieces.Where(p => p.Draggable && p.Item != null))
+            {
+                var record = profile?.Hideout?.MovedFurniture?.Find(m => m != null && string.Equals(m.FurnitureId, piece.Id, StringComparison.OrdinalIgnoreCase));
+                var origin = piece.Origin.Position;
+                float x = record?.WorldX ?? origin.x, z = record?.WorldZ ?? origin.z, yaw = record?.RotationY ?? YawOf(piece.Origin.Rotation);
+                var at = piece.Item.transform.position;
+                if (!HideoutFurniturePolicy.HasMoved(x, z, yaw, at.x, at.z, YawOf(piece.Item.transform.rotation)))
+                    continue;
+                var before = BoundsOf(piece.Item);
+                Place(piece, x, z, yaw);
+                Physics.SyncTransforms();
+                RefreshPaths(piece, before);
+                piece.LastBounds = BoundsOf(piece.Item);
+            }
+        }
+
+        /// <summary>Boxes around everything that stands on the floor, except for one piece.</summary>
+        internal List<ReservedFloor> Boxes(string exceptId)
+        {
+            return _pieces.Where(p => p.Item != null && !string.Equals(p.Id, exceptId, StringComparison.OrdinalIgnoreCase) && DefinitionOf(p)?.Flat != true && DefinitionOf(p)?.NeedsWall != true)
+                .Select(p => p.Built != null ? AreaOf(p) : AreaOf(p.Item))
+                .Select(r => new ReservedFloor { X0 = r.xMin, X1 = r.xMax, Z0 = r.yMin, Z1 = r.yMax }).ToList();
+        }
+
         /// <summary>True if the object belongs to anything the player has built.</summary>
         internal bool IsBuilt(Transform part)
         {
@@ -331,6 +408,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 {
                     foreach (var inventory in go.GetComponentsInChildren<global::Inventory>(true))
                         UObject.DestroyImmediate(inventory);
+                    foreach (var text in go.GetComponentsInChildren<Examinable>(true))
+                        UObject.DestroyImmediate(text);
                 }
                 // PrepareBody adds one that only moves while it is dragged.
                 foreach (var body in go.GetComponentsInChildren<Rigidbody>(true))
@@ -356,7 +435,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 // A later Start would apply the native body preset to the body added below.
                 item.init();
                 var piece = new Piece { Item = item, Id = record.FurnitureId, Draggable = !definition.Flat && !definition.NeedsWall && !barricade };
-                piece.BaseRotation = prefab.transform.rotation;
+                piece.BaseRotation = BaseRotation(prefab, definition);
                 PutAt(piece, record);
                 FitBody(go, definition, new Vector2(record.WorldX, record.WorldZ));
                 Guard("dressing " + record.FurnitureId, () => FurnitureDisplay.Attach(go, definition, new Vector2(record.WorldX, record.WorldZ), record.RotationY,
@@ -373,7 +452,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     }
                     else if (HideoutBuildPolicy.IsBed(definition))
                         ExtractionInteractable.EnsureSelectableProxy(go, Domain.Raids.InteractionKind.Bed, record.FurnitureId, string.Empty, definition.DisplayName, 50f);
-                    else if (!definition.Flat && !HideoutBuildPolicy.IsLamp(definition))
+                    else if (HideoutBuildPolicy.IsTrophy(definition) && !definition.Flat)
                         ExtractionInteractable.EnsureSelectableProxy(go, Domain.Raids.InteractionKind.Trophy, definition.TypeId, string.Empty, definition.DisplayName, 50f);
                 }
                 _pieces.Add(piece);
@@ -393,6 +472,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
             {
                 UObject.Destroy(nursery);
             }
+        }
+
+        /// <summary>How the art lies at yaw 0.</summary>
+        internal static Quaternion BaseRotation(GameObject prefab, FurnitureDefinition definition)
+        {
+            return definition.Straight ? Quaternion.Euler(90f, 0f, 0f) : prefab.transform.rotation;
         }
 
         /// <summary>For art without one. It must not be awake yet.</summary>

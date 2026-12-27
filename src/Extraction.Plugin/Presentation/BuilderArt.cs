@@ -50,15 +50,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private Vector2[] _uvs = new Vector2[0];
         private Color32[] _tints = new Color32[0];
         private int[] _triangles = new int[0];
+        private Vector2 _extent = Vector2.one;
 
         public override Texture mainTexture
         {
             get { return _texture != null ? _texture : s_WhiteTexture; }
         }
 
-        /// <param name="points">Relative to the middle, 1 being half the size of the rect.</param>
-        internal void Set(Texture texture, Vector2[] points, Vector2[] uvs, Color32[] tints, int[] triangles)
+        /// <param name="points">Relative to the middle.</param>
+        /// <param name="extent">Half the size of the whole picture, which is fitted into the rect.</param>
+        internal void Set(Texture texture, Vector2[] points, Vector2[] uvs, Color32[] tints, int[] triangles, Vector2 extent)
         {
+            _extent = extent;
             _texture = texture;
             _points = points;
             _uvs = uvs;
@@ -71,7 +74,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             vh.Clear();
             var rect = GetPixelAdjustedRect();
-            var half = Mathf.Min(rect.width, rect.height) / 2f;
+            var half = Mathf.Min(rect.width / _extent.x, rect.height / _extent.y) / 2f;
             for (var i = 0; i < _points.Length; i++)
                 vh.AddVert(rect.center + _points[i] * half, (Color)_tints[i] * color, _uvs[i]);
             for (var i = 0; i + 2 < _triangles.Length; i += 3)
@@ -90,6 +93,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             internal Color32[] Tints;
             internal int[] Triangles;
             internal float Height;
+            internal Vector2 Extent;
         }
 
         private static readonly Dictionary<string, List<Layer>> Known = new Dictionary<string, List<Layer>>(StringComparer.OrdinalIgnoreCase);
@@ -116,7 +120,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 SovietUiStyle.Stretch(piece.rectTransform, 0f, 0f, 0f, 0f);
                 piece.raycastTarget = false;
                 piece.color = tint;
-                piece.Set(layer.Texture, layer.Points, layer.Uvs, layer.Tints, layer.Triangles);
+                piece.Set(layer.Texture, layer.Points, layer.Uvs, layer.Tints, layer.Triangles, layer.Extent);
             }
         }
 
@@ -129,6 +133,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             try
             {
                 ghost.transform.localScale = FurnitureDisplay.Stretch(definition, ghost.transform.localScale);
+                ghost.transform.rotation = HideoutFurnitureService.BaseRotation(prefab, definition);
                 HideoutProjectionService.CenterOn(ghost, Vector2.zero);
                 FurnitureDisplay.Attach(ghost, definition, Vector2.zero, 0f, null, true);
                 var layers = new List<Layer>();
@@ -158,7 +163,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 var middle = (min + max) / 2f;
                 var half = Mathf.Max(1f, Mathf.Max(max.x - min.x, max.y - min.y) / 2f);
                 foreach (var layer in layers)
+                {
                     layer.Points = layer.Points.Select(p => (p - middle) / half).ToArray();
+                    // Small things stay smaller than big ones.
+                    layer.Extent = (max - min) / 2f / half * Mathf.Clamp(38f / half, 1f, 1.8f);
+                }
                 return layers.OrderBy(l => l.Height).ToList();
             }
             finally
@@ -196,7 +205,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             piece.raycastTarget = false;
             piece.color = tint;
             piece.Set(definition.material.mainTexture, new[] { new Vector2(-1f, -1f), new Vector2(1f, -1f), new Vector2(-1f, 1f), new Vector2(1f, 1f) },
-                new[] { At(0.4f, 0.4f), At(0.62f, 0.4f), At(0.4f, 0.62f), At(0.62f, 0.62f) }, Enumerable.Repeat(new Color32(255, 255, 255, 255), 4).ToArray(), new[] { 0, 2, 1, 1, 2, 3 });
+                new[] { At(0.4f, 0.4f), At(0.62f, 0.4f), At(0.4f, 0.62f), At(0.62f, 0.62f) }, Enumerable.Repeat(new Color32(255, 255, 255, 255), 4).ToArray(), new[] { 0, 2, 1, 1, 2, 3 }, Vector2.one);
         }
 
         private const float HideoutPlanCells = 3f;
