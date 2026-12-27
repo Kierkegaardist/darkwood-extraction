@@ -37,6 +37,38 @@ namespace DarkwoodExtraction.Domain.Services
         {
             get { return !string.IsNullOrEmpty(AmmoTypeId); }
         }
+
+        /// <summary>The same weapon in more practised hands.</summary>
+        public TeamWeapon InHandsOf(TeamRank rank)
+        {
+            var copy = (TeamWeapon)MemberwiseClone();
+            if (rank == null)
+                return copy;
+            copy.Spread *= rank.Spread;
+            copy.Recover *= rank.Interval;
+            copy.Interval *= rank.Interval;
+            return copy;
+        }
+    }
+
+    /// <summary>What experience is worth. All factors are relative to a newcomer.</summary>
+    public sealed class TeamRank
+    {
+        public string Label { get; set; } = string.Empty;
+        /// <summary>Experience it takes: 1 per kill, more per raid.</summary>
+        public int Experience { get; set; }
+        public float Health { get; set; } = 1f;
+        public float Spread { get; set; } = 1f;
+        public float Interval { get; set; } = 1f;
+    }
+
+    /// <summary>Something a man on his own may bring home.</summary>
+    public sealed class TeamFind
+    {
+        public string TypeId { get; set; } = string.Empty;
+        public int Amount { get; set; } = 1;
+        /// <summary>How often, compared with the others.</summary>
+        public int Weight { get; set; } = 1;
     }
 
     public sealed class TeamConfig
@@ -49,6 +81,19 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Without traits.</summary>
         public int Health { get; set; } = 100;
         public List<TeamWeapon> Weapons { get; set; } = new List<TeamWeapon>();
+        /// <summary>How long someone who has gone down can be saved.</summary>
+        public float DownSeconds { get; set; } = 45f;
+        /// <summary>Share of his health he gets up with.</summary>
+        public float RevivedHealth { get; set; } = 0.4f;
+        public int ExperiencePerRaid { get; set; } = 2;
+        /// <summary>From the lowest up.</summary>
+        public List<TeamRank> Ranks { get; set; } = new List<TeamRank>();
+        /// <summary>Finds of a man who scavenges during one raid. One more per rank.</summary>
+        public int ScavengeFinds { get; set; }
+        public double ScavengeWoundChance { get; set; }
+        /// <summary>Instead of the chance above, for a man without a weapon.</summary>
+        public double ScavengeUnarmedWoundChance { get; set; }
+        public List<TeamFind> Finds { get; set; } = new List<TeamFind>();
 
         public TeamWeapon Find(string typeId)
         {
@@ -61,6 +106,76 @@ namespace DarkwoodExtraction.Domain.Services
     {
         public const string TeamId = "team";
         public const string DutyClean = "clean";
+        public const string DutyScavenge = "scavenge";
+        /// <summary>In the order in which the panel goes through them. The first is none.</summary>
+        public static readonly IReadOnlyList<string> Duties = new[] { string.Empty, DutyClean, DutyScavenge };
+
+        public static string NextDuty(string duty)
+        {
+            for (var i = 0; i < Duties.Count; i++)
+            {
+                if (Duties[i] == (duty ?? string.Empty))
+                    return Duties[(i + 1) % Duties.Count];
+            }
+            return string.Empty;
+        }
+
+        public static string LabelOf(string duty)
+        {
+            return duty == DutyClean ? "CLEANING" : duty == DutyScavenge ? "SCAVENGING" : "OFF DUTY";
+        }
+
+        public static int ExperienceOf(TeamConfig config, Person person)
+        {
+            return person == null ? 0 : Math.Max(0, person.Raids) * Math.Max(0, config?.ExperiencePerRaid ?? 0) + Math.Max(0, person.Kills);
+        }
+
+        /// <summary>His place in the list of ranks, from 0.</summary>
+        public static int RankOf(TeamConfig config, Person person)
+        {
+            var experience = ExperienceOf(config, person);
+            return Math.Max(0, (config?.Ranks ?? new List<TeamRank>()).FindLastIndex(r => r != null && r.Experience <= experience));
+        }
+
+        public static TeamRank Rank(TeamConfig config, Person person)
+        {
+            return config?.Ranks?.ElementAtOrDefault(RankOf(config, person)) ?? new TeamRank();
+        }
+
+        /// <summary>
+        /// What the men with that duty bring home from the time of one raid. Whoever is hurt on the way is added to
+        /// the wounded. One line per man.
+        /// </summary>
+        internal static List<string> Scavenge(ContentCatalog catalog, CampaignProfile profile, IEnumerable<Person> men, Random rng)
+        {
+            var lines = new List<string>();
+            var config = catalog.Team;
+            var finds = config.Finds.FindAll(f => f != null && f.Weight > 0);
+            foreach (var man in men)
+            {
+                var found = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                var count = finds.Count == 0 ? 0 : config.ScavengeFinds + RankOf(config, man) + (man.Has(PeopleRoster.Carrier) ? 1 : 0);
+                for (var i = 0; i < count; i++)
+                {
+                    var roll = rng.Next(finds.Sum(f => f.Weight));
+                    var find = finds.First(f => (roll -= f.Weight) < 0);
+                    found.TryGetValue(find.TypeId, out var before);
+                    found[find.TypeId] = before + find.Amount;
+                }
+                foreach (var pair in found)
+                {
+                    var stack = Math.Max(1, catalog.FindItem(pair.Key)?.MaxStack ?? 1);
+                    for (var left = pair.Value; left > 0; left -= stack)
+                        TeamService.Store(profile, new SerializedItem { TypeId = pair.Key, Amount = Math.Min(stack, left), Durability = -1f }, catalog);
+                }
+                var hurt = rng.NextDouble() < (man.Weapon == null ? config.ScavengeUnarmedWoundChance : config.ScavengeWoundChance);
+                if (hurt)
+                    man.WoundedFor = PeopleRoster.WoundedRaids;
+                lines.Add(man.Name + ": " + string.Join(", ", found.Select(f => "+" + f.Value + " " + (catalog.FindItem(f.Key)?.DisplayName ?? f.Key).ToUpperInvariant()))
+                    + (hurt ? "  \u2022  WOUNDED" : string.Empty));
+            }
+            return lines;
+        }
 
         public static bool IsMember(Person person)
         {
@@ -272,11 +387,11 @@ namespace DarkwoodExtraction.Domain.Services
             duty = duty ?? string.Empty;
             return Change(personId, (updated, person) =>
             {
-                if (duty.Length > 0 && duty != TeamPolicy.DutyClean)
+                if (!TeamPolicy.Duties.Contains(duty))
                     return "Unknown duty.";
                 person.Duty = duty;
                 return string.Empty;
-            }, person => person.Name + (duty.Length > 0 ? ": CLEANING." : ": OFF DUTY."));
+            }, person => person.Name + ": " + TeamPolicy.LabelOf(duty) + ".");
         }
 
         /// <summary>Sends him back into the woods. His gear stays here, and he bears no grudge.</summary>
@@ -339,7 +454,7 @@ namespace DarkwoodExtraction.Domain.Services
             Store(profile, item, catalog);
         }
 
-        private static void Store(CampaignProfile profile, SerializedItem item, ContentCatalog catalog)
+        internal static void Store(CampaignProfile profile, SerializedItem item, ContentCatalog catalog)
         {
             if (ProfileTransaction.Place(item, catalog, profile.HomeInventory.Stash) > 0)
                 profile.OverflowItems.Add(item);

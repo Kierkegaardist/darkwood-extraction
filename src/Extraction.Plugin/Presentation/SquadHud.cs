@@ -13,6 +13,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal const KeyCode SendKey = KeyCode.G;
         internal const KeyCode HoldKey = KeyCode.H;
         internal const KeyCode SelectKey = KeyCode.T;
+        internal const KeyCode FireKey = KeyCode.B;
 
         /// <summary>Where the pointer is in the world.</summary>
         internal static Vector3 Point
@@ -36,6 +37,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float RowHeight = 38f;
         private const float Left = 68f;
         private const float Top = 112f;
+        /// <summary>Below the box with the clock of the siege.</summary>
+        private const float SiegeTop = 158f;
 
         private sealed class Row
         {
@@ -71,7 +74,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _rows[i] = row;
             }
 
-            _keys = Label(root, 10, SovietUiStyle.Ash, TextAnchor.MiddleLeft, 2f, 0f, RowWidth + 60f, 16f);
+            _keys = Label(root, 10, SovietUiStyle.Ash, TextAnchor.MiddleLeft, 2f, 0f, RowWidth + 130f, 16f);
             _root.SetActive(false);
         }
 
@@ -105,20 +108,23 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             if (used == 0)
                 return;
-            Set(_keys, "[" + SquadInput.SendKey + "] SEND  [" + SquadInput.HoldKey + "] HOLD/FOLLOW" + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty));
+            Set(_keys, "[" + SquadInput.SendKey + "] SEND  [" + SquadInput.HoldKey + "] HOLD/FOLLOW  [" + SquadInput.FireKey + "] FIRE" + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty));
+            ((RectTransform)_root.transform).anchoredPosition = new Vector2(Left, PluginServices.IsInSiege ? -SiegeTop : -Top);
             _keys.rectTransform.anchoredPosition = new Vector2(2f, -used * (RowHeight + 4f));
         }
 
         private static void Fill(Row row, TeamMate mate, TeamMate selected)
         {
-            bool takesOrders = !mate.Lying && (selected == null || selected == mate);
+            bool takesOrders = !mate.Lying && !mate.Down && (selected == null || selected == mate);
             row.Accent.color = !takesOrders ? SovietUiStyle.BorderMid : selected != null ? SovietUiStyle.Ember : SovietUiStyle.MossBright;
             row.Name.color = takesOrders ? SovietUiStyle.Bone : SovietUiStyle.Ash;
             Set(row.Name, mate.Person.Name);
             bool gun = mate.Weapon != null && mate.Weapon.IsGun;
             Set(row.Ammo, gun ? mate.Rounds + " RDS" : string.Empty);
             row.Ammo.color = mate.Rounds > 0 ? SovietUiStyle.Bone : SovietUiStyle.BloodBright;
-            Set(row.Order, mate.StateText);
+            bool restrained = !mate.Down && mate.Fire != FireRule.Free;
+            Set(row.Order, mate.StateText + (restrained ? "  \u2022  " + (mate.Fire == FireRule.Hold ? "HOLD FIRE" : "RETURN FIRE") : string.Empty));
+            row.Order.color = mate.Down ? SovietUiStyle.BloodBright : restrained ? SovietUiStyle.Ember : SovietUiStyle.Ash;
             SovietUiStyle.SetProgress(row.Health, mate.Character.health / Mathf.Max(1f, mate.Character.maxHealth));
         }
 

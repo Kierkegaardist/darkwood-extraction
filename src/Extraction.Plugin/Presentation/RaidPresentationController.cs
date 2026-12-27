@@ -50,6 +50,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private TeamPanel _team;
         private SquadHud _squad;
         private CleanHud _clean;
+        private SquadMarks _marks;
         private readonly HideoutBuilder _builder = new HideoutBuilder(new HideoutBuildMode());
         private BuilderBar _builderBar;
         private RaidDebriefPanel _debrief;
@@ -570,6 +571,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
                 var hudCanvas = SovietUiStyle.CreateCanvas("Hud", root.transform, 4800, false);
                 _hud = new RaidHudOverlay(hudCanvas.transform);
+                _marks = new SquadMarks(hudCanvas.transform);
                 _squad = new SquadHud(hudCanvas.transform);
                 _clean = new CleanHud(hudCanvas.transform);
                 var chromeCanvas = SovietUiStyle.CreateCanvas("HideoutChrome", root.transform, 4850, true);
@@ -777,10 +779,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             bool fights = (phase == SessionPhase.InRaid || phase == SessionPhase.InSiege) && _coordinator.PlayerPhase == PlayerPhase.Alive && !Core.mainMenu;
             _squad.Tick(fights && (!AnyModalVisible || PouchOpenInRaid));
+            _marks.Tick(fights && !AnyModalVisible);
             var player = Player.Instance;
-            if (!fights || AnyModalVisible || _inputGate.IsModalActive || Core.loadingGame || Core.ForbidInputs || PluginServices.Team == null
-                || player == null || !player.alive || player.dying || player.inMenu() || (player.Inventory != null && player.Inventory.open))
+            var refused = !fights || AnyModalVisible || _inputGate.IsModalActive || Core.loadingGame || Core.ForbidInputs || PluginServices.Team == null
+                || player == null || !player.alive || player.dying || player.inMenu() || (player.Inventory != null && player.Inventory.open);
+            PluginServices.Team?.TickAid(!refused, !refused && CleanInput.Held);
+            if (refused)
                 return;
+            if (SquadInput.Down(SquadInput.FireKey))
+                PluginServices.Team.NextFireRule();
             if (SquadInput.Down(SquadInput.SendKey))
                 PluginServices.Team.OrderTo(SquadInput.Point);
             if (SquadInput.Down(SquadInput.HoldKey))

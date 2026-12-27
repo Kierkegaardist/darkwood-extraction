@@ -62,7 +62,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 HideoutBuiltFurnitureRecord bed;
                 beds.TryGetValue(person.Id, out bed);
                 bool lies = person.WoundedFor > 0 && bed != null;
-                if (mate != null && mate.Lying == lies && (!lies || IsOnBed(mate, bed)) && mate.Person.Weapon?.TypeId == person.Weapon?.TypeId && mate.HasLoadedGun == HasLoadedGun(person))
+                if (mate != null && !mate.Down && mate.Lying == lies && (!lies || IsOnBed(mate, bed)) && mate.Person.Weapon?.TypeId == person.Weapon?.TypeId && mate.HasLoadedGun == HasLoadedGun(person))
                 {
                     mate.Person = person;
                     mate.Identity.Person = person;
@@ -318,6 +318,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 mate.Order = MateOrder.Home;
                 mate.NextErrandAt = 0f;
+                mate.Fire = FireRule.Free;
+                mate.WasDown = false;
+                mate.HasUsedBandage = false;
                 mate.Shots = 0;
                 mate.Kills = 0;
             }

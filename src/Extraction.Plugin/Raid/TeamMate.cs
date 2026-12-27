@@ -21,6 +21,15 @@ namespace DarkwoodExtraction.Plugin.Raid
         Home
     }
 
+    internal enum FireRule
+    {
+        Free,
+        /// <summary>Only at whoever attacks the player or one of his men.</summary>
+        Return,
+        /// <summary>Only when an attacker is right in front of him.</summary>
+        Hold
+    }
+
     /// <summary>One of the player's men in the scene, with the weapon and the rounds he carries.</summary>
     internal sealed class TeamMate : MonoBehaviour
     {
@@ -41,6 +50,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         public int RecruitPrice;
 
         public MateOrder Order;
+        public FireRule Fire;
         /// <summary>What he returns to after an attack.</summary>
         public MateOrder OrderBefore;
         public Vector3 Spot;
@@ -66,6 +76,16 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Too badly hurt to go on: he stays behind the player until he has seen to it.</summary>
         public bool Hurt;
         public float QuietFor;
+        /// <summary>On the ground, and dead when his time is up.</summary>
+        public bool Down;
+        public bool WasDown;
+        /// <summary>Darkwood takes a man apart for good when he has fallen. Kept here until he gets up.</summary>
+        public System.Action<tk2dSpriteAnimator, tk2dSpriteAnimationClip> OnClipDone;
+        public System.Action<tk2dSpriteAnimator, tk2dSpriteAnimationClip, int> OnClipEvent;
+        public float DownFor;
+        /// <summary>The one he is getting back on his feet.</summary>
+        public TeamMate Patient;
+        public float HelpFor;
         /// <summary>He has only one bandage of his own.</summary>
         public bool HasUsedBandage;
         /// <summary>What he turns to while he stands. Darkwood only turns a man in the direction he walks.</summary>
@@ -99,6 +119,10 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             get
             {
+                if (Down)
+                    return "DOWN  " + Mathf.CeilToInt(Mathf.Max(0f, PluginServices.Catalog.Team.DownSeconds - DownFor)) + "s";
+                if (Patient != null)
+                    return "HELPING " + Patient.Person.Name;
                 if (Lying || Hurt)
                     return "WOUNDED";
                 if (BreakOffUntil > 0f)
@@ -122,6 +146,12 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Mess.Cleaner = null;
             Mess = null;
             CleansNow = false;
+        }
+
+        public void StopHelping()
+        {
+            Patient = null;
+            HelpFor = 0f;
         }
 
         public bool HasLoadedGun
@@ -156,6 +186,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         // After Darkwood's own turning.
         private void LateUpdate()
         {
+            if (Down)
+                return;
             if (CleansNow && IsUp && Time.timeScale > 0f)
             {
                 // Bent over the spot, he works from side to side.
@@ -226,6 +258,11 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private void Update()
         {
+            if (Down)
+            {
+                _burstLeft = 0;
+                return;
+            }
             Stagger();
             if (_burstLeft <= 0 || Time.time < _nextBurstShot)
                 return;

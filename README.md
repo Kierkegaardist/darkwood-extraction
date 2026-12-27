@@ -21,7 +21,7 @@ It turns Darkwood into a persistent extraction loop built around a safe hideout 
 - **Living Hideout:** On-demand generator (`2:1` gasoline fueling, zero idle drain), Essence Oven & 3×3 perk tree (with active Rank III perks), 21-recipe workbench crafting, powered melee weapon upgrades, hideout-only discounted repairs, Emergency Treatment, one-click **Stash Auto-Sort**, 3 **Loadout Presets**, rotating merchants, hideout upgrades, persistent door/window barricades, placeable log and wire barricades with repair, traps, Heat gauge, live siege breach alerts/bonuses, and crash-safe base sieges.
 - **Base Building:** Larger hideout without fences; full-screen build mode with a free camera for walls, doors, windows, floors, rooms, furniture, beds and lamps; the walkable grass and the siege spawn ring grow with the house. Lamps run whenever the generator runs and can be switched off one by one. Installed upgrades unlock floor styles.
 - **Dirt:** 34 dirty spots at the start, cleaned one by one by holding `E`; some give scraps. Men with the cleaning duty do the same at home, and up to 3 spots each during a raid. New floors and furniture need clean ground. A siege leaves up to 8 new spots of blood and mud.
-- **Team:** Outsiders can be recruited in a raid (150 CR, one free bed each) and join on extraction. They keep the weapon they are given without wear and use up the ammo they are given. Up to 3 men come along on a raid and take orders (send, attack, hold, follow, single or all); the others stay home and defend it in a siege. Wounded men stay in bed for 2 raids; dead men stay dead and drop their gear.
+- **Team:** Outsiders can be recruited in a raid (150 CR, one free bed each) and join on extraction. They keep the weapon they are given without wear and use up the ammo they are given. Up to 3 men come along on a raid and take orders (send, attack, hold, follow, single or all); the others stay home and defend it in a siege. A man whose health runs out goes down for 45 s and can be saved once per raid or siege with a bandage, by the player or by another man. Fire rules: free, return, hold. Kills and raids raise the rank (Rookie, Regular, Veteran, Elite): more health, steadier and faster shots. Duties for the men at home: cleaning or scavenging. Wounded men stay in bed for 2 raids; dead men stay dead and drop their gear.
 - **Secure Case:** Combat-vulnerable mid-raid secure pouch persisted through crash-safe checkpoints.
 
 ---
@@ -57,8 +57,9 @@ It turns Darkwood into a persistent extraction loop built around a safe hideout 
 | `T` | Hideout: open / close **Team** panel. Raid / siege: pick one man or everyone |
 | `G` | Raid / siege: send the picked men to the cursor, or attack the enemy there |
 | `H` | Raid / siege: hold position / follow |
-| `E` (hold) | Hideout: clean the spot in front of you |
-| Left click | Raid: recruit an outsider, bandage a wounded one |
+| `B` | Raid / siege: fire rule (free, return, hold) |
+| `E` (hold) | Hideout: clean the spot in front of you. Raid / siege: bandage a man of yours |
+| Left click | Raid: recruit an outsider, bandage a wounded outsider |
 | `F9` | Toggle Extraction diagnostics overlay |
 | `ESC` / `B` | Close open mod panels |
 

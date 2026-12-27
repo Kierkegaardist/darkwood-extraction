@@ -3,6 +3,28 @@
   "squadSize": 3,
   "recruitCredits": 150,
   "health": 110,
+  "downSeconds": 45,
+  "revivedHealth": 0.4,
+  "experiencePerRaid": 2,
+  "ranks": [
+    { "label": "ROOKIE", "experience": 0, "health": 1, "spread": 1, "interval": 1 },
+    { "label": "REGULAR", "experience": 6, "health": 1.1, "spread": 0.85, "interval": 0.92 },
+    { "label": "VETERAN", "experience": 16, "health": 1.2, "spread": 0.7, "interval": 0.85 },
+    { "label": "ELITE", "experience": 32, "health": 1.35, "spread": 0.55, "interval": 0.78 }
+  ],
+  "scavengeFinds": 2,
+  "scavengeWoundChance": 0.08,
+  "scavengeUnarmedWoundChance": 0.2,
+  "finds": [
+    { "typeId": "wood", "amount": 2, "weight": 6 },
+    { "typeId": "nail", "amount": 3, "weight": 5 },
+    { "typeId": "rag", "amount": 1, "weight": 4 },
+    { "typeId": "junk", "amount": 1, "weight": 4 },
+    { "typeId": "stone", "amount": 2, "weight": 2 },
+    { "typeId": "wire", "amount": 1, "weight": 2 },
+    { "typeId": "bandages", "amount": 1, "weight": 1 },
+    { "typeId": "gasoline", "amount": 1, "weight": 1 }
+  ],
   "weapons": [
     { "typeId": "stick", "model": "Villager3_plank", "damage": 12 },
     { "typeId": "plank_nails", "model": "Villager3_plank", "damage": 18 },

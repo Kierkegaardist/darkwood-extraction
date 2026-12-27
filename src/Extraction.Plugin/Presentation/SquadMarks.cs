@@ -1,0 +1,167 @@
+using System.Collections.Generic;
+using System.Linq;
+using DarkwoodExtraction.Plugin.Raid;
+using DarkwoodExtraction.Plugin.Runtime;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace DarkwoodExtraction.Plugin.Presentation
+{
+    /// <summary>In the world: who is who, where they have been sent, whom they attack, and where someone is down.</summary>
+    internal sealed class SquadMarks
+    {
+        private const int MaxMen = 6;
+        private const float TagBelow = 34f;
+        private const float TagWidth = 96f;
+        private const float EdgeMargin = 46f;
+        private const float BarWidth = 44f;
+        private const float LineHeight = 15f;
+        /// <summary>Someone who is almost there needs no mark.</summary>
+        private const float SpotDistance = 70f;
+
+        private sealed class Mark
+        {
+            internal RectTransform Tag;
+            internal Text Name;
+            internal RectTransform Bar;
+            internal RectTransform Spot;
+            internal Image SpotFill;
+            internal Text SpotName;
+        }
+
+        private readonly RectTransform _canvas;
+        private readonly GameObject _root;
+        private readonly Mark[] _marks = new Mark[MaxMen];
+        private readonly List<Vector2> _taken = new List<Vector2>();
+
+        internal SquadMarks(Transform canvas)
+        {
+            _canvas = (RectTransform)canvas;
+            var root = SovietUiStyle.NewRect("SquadMarks", canvas);
+            root.anchorMin = root.anchorMax = root.pivot = Vector2.zero;
+            root.anchoredPosition = Vector2.zero;
+            root.sizeDelta = Vector2.zero;
+            _root = root.gameObject;
+            for (var i = 0; i < MaxMen; i++)
+            {
+                var mark = new Mark { Tag = Point("Tag", root), Spot = Point("Spot", root) };
+                mark.Name = Label(mark.Tag, 11, 0f);
+                mark.Bar = SovietUiStyle.CreateProgressBar("Health", mark.Tag, SovietUiStyle.SurfaceInset, SovietUiStyle.BloodBright);
+                Center(mark.Bar, 0f, -10f, BarWidth, 3f);
+                var rim = SovietUiStyle.CreatePanel("Rim", mark.Spot, SovietUiStyle.SurfaceDeep, false);
+                Center(rim.rectTransform, 0f, 0f, 15f, 15f);
+                rim.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                mark.SpotFill = SovietUiStyle.CreatePanel("Fill", mark.Spot, SovietUiStyle.Ember, false);
+                Center(mark.SpotFill.rectTransform, 0f, 0f, 9f, 9f);
+                mark.SpotFill.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                mark.SpotName = Label(mark.Spot, 10, -17f);
+                _marks[i] = mark;
+            }
+            _root.SetActive(false);
+        }
+
+        private static RectTransform Point(string name, Transform parent)
+        {
+            var rect = SovietUiStyle.NewRect(name, parent);
+            rect.anchorMin = rect.anchorMax = Vector2.zero;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = Vector2.zero;
+            return rect;
+        }
+
+        private static void Center(RectTransform rect, float x, float y, float width, float height)
+        {
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = new Vector2(x, y);
+            rect.sizeDelta = new Vector2(width, height);
+        }
+
+        private static Text Label(Transform parent, int size, float y)
+        {
+            var text = SovietUiStyle.CreateText("Text", parent, string.Empty, size, SovietUiStyle.Bone, TextAnchor.MiddleCenter, FontStyle.Bold);
+            SovietUiStyle.AddOutline(text);
+            Center(text.rectTransform, 0f, y, TagWidth * 2f, 16f);
+            return text;
+        }
+
+        internal void Tick(bool visible)
+        {
+            var team = PluginServices.Team;
+            var men = team?.Mates;
+            var camera = visible && men != null && men.Count > 0 && CamMain.Instance != null ? CamMain.Instance.GetComponent<Camera>() : null;
+            if (_root.activeSelf != (camera != null))
+                _root.SetActive(camera != null);
+            if (camera == null)
+                return;
+            _taken.Clear();
+            for (var i = 0; i < MaxMen; i++)
+            {
+                var mate = i < men.Count ? men[i] : null;
+                var shows = mate != null && mate.IsUp && !mate.Lying;
+                Show(_marks[i].Tag, shows && PlaceTag(_marks[i], mate, team.Selected == mate, camera));
+                Show(_marks[i].Spot, shows && !mate.Down && PlaceSpot(_marks[i], mate, men, i, camera));
+            }
+        }
+
+        private static void Show(RectTransform rect, bool on)
+        {
+            if (rect.gameObject.activeSelf != on)
+                rect.gameObject.SetActive(on);
+        }
+
+        private Vector2 OnCanvas(Camera camera, Vector3 at)
+        {
+            Vector2 screen = camera.WorldToScreenPoint(at);
+            return screen / (_canvas.localScale.x > 0f ? _canvas.localScale.x : 1f);
+        }
+
+        private bool PlaceTag(Mark mark, TeamMate mate, bool selected, Camera camera)
+        {
+            var at = OnCanvas(camera, mate.transform.position) - new Vector2(0f, TagBelow);
+            var size = _canvas.rect.size;
+            var inside = at.x > 0f && at.x < size.x && at.y > 0f && at.y < size.y;
+            // Someone who bleeds to death is shown at the edge of the screen too.
+            if (!inside && !mate.Down)
+                return false;
+            at = new Vector2(Mathf.Clamp(at.x, EdgeMargin, size.x - EdgeMargin), Mathf.Clamp(at.y, EdgeMargin, size.y - EdgeMargin));
+            // One below the other where men stand close together.
+            for (var tries = 0; tries < MaxMen && _taken.Exists(t => Mathf.Abs(t.x - at.x) < TagWidth && Mathf.Abs(t.y - at.y) < LineHeight); tries++)
+                at.y = _taken.FindAll(t => Mathf.Abs(t.x - at.x) < TagWidth && Mathf.Abs(t.y - at.y) < LineHeight).ConvertAll(t => t.y).ToArray().Min() - LineHeight;
+            _taken.Add(at);
+            mark.Tag.anchoredPosition = at;
+            Set(mark.Name, mate.Down ? mate.Person.Name + "  " + mate.StateText : mate.Person.Name);
+            mark.Name.color = mate.Down ? SovietUiStyle.BloodBright : selected ? SovietUiStyle.Ember : SovietUiStyle.Alpha(SovietUiStyle.Bone, 0.7f);
+            var health = mate.Character.health / Mathf.Max(1f, mate.Character.maxHealth);
+            Show(mark.Bar, !mate.Down && health < 0.99f);
+            SovietUiStyle.SetProgress(mark.Bar, health);
+            return true;
+        }
+
+        private bool PlaceSpot(Mark mark, TeamMate mate, IReadOnlyList<TeamMate> men, int index, Camera camera)
+        {
+            var attacks = mate.Order == MateOrder.Attack && mate.Victim != null;
+            if (!attacks && (mate.Order != MateOrder.Go && mate.Order != MateOrder.Hold || mate.Settled && mate.Order == MateOrder.Hold
+                || RaidWorldUtil.FlatDistance(mate.transform.position, mate.Spot) < SpotDistance))
+                return false;
+            if (attacks)
+            {
+                // One mark is enough for everyone who goes after the same enemy.
+                for (var i = 0; i < index; i++)
+                {
+                    if (men[i] != null && men[i].IsUp && men[i].Order == MateOrder.Attack && men[i].Victim == mate.Victim)
+                        return false;
+                }
+            }
+            mark.Spot.anchoredPosition = OnCanvas(camera, attacks ? mate.Victim.transform.position : mate.Spot);
+            mark.SpotFill.color = attacks ? SovietUiStyle.BloodBright : SovietUiStyle.Ember;
+            Set(mark.SpotName, attacks ? "ATTACK" : mate.Person.Name);
+            return true;
+        }
+
+        private static void Set(Text text, string value)
+        {
+            if (text.text != value)
+                text.text = value;
+        }
+    }
+}

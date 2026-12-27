@@ -94,8 +94,10 @@ namespace DarkwoodExtraction.Domain.Services
             state.People.RemoveAll(p => p == null);
             var lines = new List<string>();
             var squad = TeamPolicy.Squad(profile);
+            var ranks = TeamPolicy.Members(profile).ToDictionary(p => p.Id, p => TeamPolicy.RankOf(catalog?.Team, p));
             if (timePasses)
             {
+                var scavengers = TeamPolicy.Members(profile).FindAll(p => p.Duty == TeamPolicy.DutyScavenge && !p.InSquad && p.WoundedFor == 0);
                 if (catalog != null)
                     lines.AddRange(HideoutMessPolicy.CleanWhileAway(catalog.Mess, profile));
                 var rest = TeamPolicy.Members(profile).Where(p => p.WoundedFor > 0 && catalog != null)
@@ -106,6 +108,8 @@ namespace DarkwoodExtraction.Domain.Services
                     person.WoundedFor = Math.Max(0, person.WoundedFor - 1 - faster);
                     person.GrudgeFor = Math.Max(0, person.GrudgeFor - 1);
                 }
+                if (catalog != null)
+                    lines.AddRange(TeamPolicy.Scavenge(catalog, profile, scavengers, new Random(Hash((runId ?? string.Empty) + "/scavenge"))));
             }
 
             foreach (var person in timePasses ? squad : new List<Person>())
@@ -151,6 +155,8 @@ namespace DarkwoodExtraction.Domain.Services
                 }
             }
 
+            lines.AddRange(Promotions(catalog, profile, ranks));
+
             foreach (var fate in recruits)
             {
                 var person = state.People.Find(p => p.Id == fate.PersonId);
@@ -188,6 +194,7 @@ namespace DarkwoodExtraction.Domain.Services
         public static List<string> AfterSiege(CampaignProfile profile, List<PersonFate> fates, ContentCatalog catalog)
         {
             var lines = new List<string>();
+            var ranks = TeamPolicy.Members(profile).ToDictionary(p => p.Id, p => TeamPolicy.RankOf(catalog?.Team, p));
             foreach (var fate in fates ?? new List<PersonFate>())
             {
                 var person = fate == null ? null : TeamPolicy.Find(profile, fate.PersonId);
@@ -200,7 +207,14 @@ namespace DarkwoodExtraction.Domain.Services
                 profile.Population.People.Remove(person);
                 lines.Add("KILLED: " + person.Name);
             }
+            lines.AddRange(Promotions(catalog, profile, ranks));
             return lines;
+        }
+
+        private static IEnumerable<string> Promotions(ContentCatalog catalog, CampaignProfile profile, Dictionary<string, int> before)
+        {
+            return TeamPolicy.Members(profile).Where(p => before.TryGetValue(p.Id, out var rank) && TeamPolicy.RankOf(catalog?.Team, p) > rank)
+                .Select(p => p.Name + ": " + TeamPolicy.Rank(catalog.Team, p).Label).ToList();
         }
 
         private static void CameThrough(Person person, PersonFate fate, List<string> lines)

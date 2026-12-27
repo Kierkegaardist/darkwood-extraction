@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 namespace DarkwoodExtraction.Plugin.Presentation
 {
-    /// <summary>The key that cleans.</summary>
+    /// <summary>The key that cleans and bandages.</summary>
     internal static class CleanInput
     {
         internal const KeyCode Key = KeyCode.E;
@@ -18,7 +18,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         }
     }
 
-    /// <summary>Above the spot that the player can clean: what it is, the key, and how far he is.</summary>
+    /// <summary>Above the spot that the player can clean or the man he can bandage: what it is, the key, and how far he is.</summary>
     internal sealed class CleanHud
     {
         private const float Width = 150f;
@@ -50,18 +50,21 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal void Tick()
         {
             var pile = PluginServices.MessView?.InReach;
-            var camera = pile != null && CamMain.Instance != null ? CamMain.Instance.GetComponent<Camera>() : null;
+            var team = PluginServices.Team;
+            var patient = team?.Patient;
+            var camera = (pile != null || patient != null) && CamMain.Instance != null ? CamMain.Instance.GetComponent<Camera>() : null;
             if (_card.gameObject.activeSelf != (camera != null))
                 _card.gameObject.SetActive(camera != null);
             if (camera == null)
                 return;
             var scale = _canvas.localScale.x > 0f ? _canvas.localScale.x : 1f;
-            Vector2 screen = camera.WorldToScreenPoint(pile.Position + new Vector3(0f, 0f, Above));
+            Vector2 screen = camera.WorldToScreenPoint((patient != null ? patient.transform.position : pile.Position) + new Vector3(0f, 0f, Above));
             _card.anchoredPosition = screen / scale;
-            var text = pile.Kind.Label + "  [HOLD " + CleanInput.Key + "]";
+            var text = patient == null ? pile.Kind.Label + "  [HOLD " + CleanInput.Key + "]"
+                : team.PlayerHasBandage ? "BANDAGE  [HOLD " + CleanInput.Key + "]" : "NEEDS 1 BANDAGE";
             if (_label.text != text)
                 _label.text = text;
-            SovietUiStyle.SetProgress(_bar, pile.Done);
+            SovietUiStyle.SetProgress(_bar, patient != null ? team.AidDone : pile.Done);
         }
     }
 }

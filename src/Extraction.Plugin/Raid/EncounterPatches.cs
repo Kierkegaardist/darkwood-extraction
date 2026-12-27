@@ -249,7 +249,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 if (__instance == null || !__instance.alive || __instance.invulnerable)
                     return true;
                 TeamMate mate = TeamMate.Of(attackerTransform);
-                if (TeamMate.Of(__instance) != null && (byPlayer || TeamMate.IsOwnSide(attackerTransform)))
+                TeamMate struck = TeamMate.Of(__instance);
+                if (struck != null && (byPlayer || TeamMate.IsOwnSide(attackerTransform) || struck.Down))
+                    return false;
+                if (struck != null && Damage >= __instance.health && PluginServices.Team != null && PluginServices.Team.TryGoDown(struck))
                     return false;
                 if (!PluginServices.IsInExtractionRun)
                 {

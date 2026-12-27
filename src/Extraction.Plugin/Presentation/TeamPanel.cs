@@ -76,7 +76,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.TopLeft((RectTransform)_dismiss.transform, RightWidth - 112f, 0f, 112f, 38f);
             _state = Line(detail, "State", 13, SovietUiStyle.Ember, 0f, 40f, RightWidth - 300f, 22f);
             _record = Line(detail, "Record", 12, SovietUiStyle.Ash, 0f, 62f, RightWidth - 300f, 20f);
-            _duty = SovietUiStyle.CreateButton("Duty", detail, string.Empty, 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, ToggleDuty);
+            _duty = SovietUiStyle.CreateButton("Duty", detail, string.Empty, 11, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, ToggleDuty);
             SovietUiStyle.TopLeft((RectTransform)_duty.transform, RightWidth - 290f, 44f, 290f, 34f);
 
             Image plate = SovietUiStyle.CreatePanel("Gear", detail, SovietUiStyle.SurfaceInset, false);
@@ -193,7 +193,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private static string StateOf(Person man)
         {
-            return man.WoundedFor > 0 ? "WOUNDED: " + man.WoundedFor + (man.WoundedFor == 1 ? " RAID" : " RAIDS") : man.InSquad ? "SQUAD" : man.Duty == TeamPolicy.DutyClean ? "CLEANING" : "HOME";
+            return man.WoundedFor > 0 ? "WOUNDED: " + man.WoundedFor + (man.WoundedFor == 1 ? " RAID" : " RAIDS") : man.InSquad ? "SQUAD" : string.IsNullOrEmpty(man.Duty) ? "HOME" : TeamPolicy.LabelOf(man.Duty);
+        }
+
+        private static string RankOf(TeamConfig config, Person man)
+        {
+            int rank = TeamPolicy.RankOf(config, man);
+            string next = rank + 1 < config.Ranks.Count ? " " + TeamPolicy.ExperienceOf(config, man) + "/" + config.Ranks[rank + 1].Experience : string.Empty;
+            return TeamPolicy.Rank(config, man).Label + next;
         }
 
         private static string GearOf(Person man)
@@ -214,14 +221,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             _name.text = man.Name;
             _state.text = StateOf(man) + (man.Traits.Count > 0 ? "  \u2022  " + string.Join("  \u2022  ", man.Traits.ToArray()) : string.Empty);
-            _record.text = "RAIDS " + man.Raids + "  \u2022  KILLS " + man.Kills;
+            _record.text = RankOf(config, man) + "  \u2022  RAIDS " + man.Raids + "  \u2022  KILLS " + man.Kills;
             string refusal = man.InSquad ? string.Empty : PluginServices.TeamGear.FindSquadRefusal(profile, man);
             SovietUiStyle.SetButtonLabel(_squad, man.InSquad ? "SEND HOME" : man.WoundedFor > 0 ? "WOUNDED" : refusal.Length > 0 ? "SQUAD FULL" : "ADD TO SQUAD");
             _squad.interactable = refusal.Length == 0;
-            bool cleans = man.Duty == TeamPolicy.DutyClean;
             MessConfig mess = PluginServices.Catalog.Mess;
-            SovietUiStyle.SetButtonLabel(_duty, (cleans ? "AT HOME: CLEANING" : "AT HOME: OFF DUTY") + "  \u2022  HOUSE " + HideoutMessPolicy.PercentClean(mess, profile) + "% CLEAN");
-            SovietUiStyle.SetButtonChosen(_duty, cleans);
+            SovietUiStyle.SetButtonLabel(_duty, "HOME: " + TeamPolicy.LabelOf(man.Duty) + "  \u2022  " + (man.Duty == TeamPolicy.DutyScavenge
+                ? (config.ScavengeFinds + TeamPolicy.RankOf(config, man) + (man.Has(PeopleRoster.Carrier) ? 1 : 0)) + " FINDS  \u2022  "
+                    + Mathf.RoundToInt((float)(man.Weapon == null ? config.ScavengeUnarmedWoundChance : config.ScavengeWoundChance) * 100f) + "% WOUND"
+                : "HOUSE " + HideoutMessPolicy.PercentClean(mess, profile) + "% CLEAN"));
+            SovietUiStyle.SetButtonChosen(_duty, !string.IsNullOrEmpty(man.Duty));
             SovietUiStyle.SetButtonLabel(_dismiss, _dismissArmed ? "CONFIRM" : "DISMISS");
 
             TeamWeapon weapon = config.Find(man.Weapon?.TypeId);
@@ -289,7 +298,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             Person man = TeamPolicy.Find(Profile, _chosen);
             if (man != null)
-                Change("give him a duty", s => s.SetDuty(_chosen, man.Duty == TeamPolicy.DutyClean ? string.Empty : TeamPolicy.DutyClean));
+                Change("give him a duty", s => s.SetDuty(_chosen, TeamPolicy.NextDuty(man.Duty)));
         }
 
         private void GiveAmmo(int items)

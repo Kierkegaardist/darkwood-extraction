@@ -129,6 +129,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             _calm.Clear();
             _fallenAtHome.Clear();
             Selected = null;
+            Patient = null;
+            _aid = 0f;
             _raid = false;
             _home = false;
             _siege = false;
@@ -149,13 +151,14 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private TeamMate Spawn(Person person, Vector3 at)
         {
-            TeamWeapon weapon = Config.Find(person.Weapon?.TypeId);
+            TeamRank rank = TeamPolicy.Rank(Config, person);
+            TeamWeapon weapon = Config.Find(person.Weapon?.TypeId)?.InHandsOf(rank);
             Character character = EncounterDirector.SpawnStationed(Player.Instance.gameObject, at, TeamPolicy.ModelFor(Config, person), _diagnostics);
             if (character == null)
                 return null;
             // Darkwood's gunman would otherwise count his own health, and it only fills up when he wakes up.
             ArmedScavConfigurator.Equip(character, weapon, person.Rounds > 0, _diagnostics);
-            character.maxHealth = Config.Health;
+            character.maxHealth = Config.Health * rank.Health;
             character.health = character.maxHealth;
             RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
                 character, _sessionId, EncounterId, "team/" + person.Id + "/" + _nextSpawnNumber++, EncounterOrigin.DaytimePatrol,
@@ -328,13 +331,13 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private IEnumerable<TeamMate> Ordered()
         {
-            return _mates.Where(mate => mate != null && mate.IsUp && !mate.Lying && (Selected == null || Selected == mate));
+            return _mates.Where(mate => mate != null && mate.IsUp && !mate.Lying && !mate.Down && (Selected == null || Selected == mate));
         }
 
         /// <summary>One man after the other, then everyone again.</summary>
         public void SelectNext()
         {
-            List<TeamMate> men = _mates.FindAll(mate => mate != null && mate.IsUp && !mate.Lying);
+            List<TeamMate> men = _mates.FindAll(mate => mate != null && mate.IsUp && !mate.Lying && !mate.Down);
             int at = Selected == null ? 0 : men.IndexOf(Selected) + 1;
             Selected = men.Count > 1 && at < men.Count ? men[at] : null;
         }
@@ -463,6 +466,11 @@ namespace DarkwoodExtraction.Plugin.Raid
                     continue;
                 try
                 {
+                    if (mate.Down)
+                    {
+                        TickDown(mate, elapsed);
+                        continue;
+                    }
                     if (relations)
                         UpdateRelations(mate);
                     TickMate(mate, i, elapsed, player);
@@ -517,6 +525,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Help(mate);
             if (!runs && IsFighting(character))
             {
+                mate.StopHelping();
                 Fight(mate, player);
                 return;
             }
@@ -525,6 +534,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             Vector3 spot = mate.Spot;
             Vector3 view = mate.View;
             bool run = runs;
+            Vector3 patientSpot, patientView;
+            if (!runs && !mate.Hurt && TryHelpUp(mate, elapsed, out patientSpot, out patientView))
+            {
+                Walk(mate, patientSpot, patientView, true, elapsed, player);
+                return;
+            }
             switch (mate.Order)
             {
                 case MateOrder.Follow:
@@ -591,6 +606,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             Vector3 here = mate.transform.position;
             float distance = RaidWorldUtil.FlatDistance(here, character.target.position);
             // While he is told to stay close he does not chase anyone across the woods.
+            bool letsGo = mate.Fire == FireRule.Hold && mate.Order != MateOrder.Attack && distance > CorneredDistance * 1.5f;
+            if (letsGo && !character.attacking)
+            {
+                CeaseFire(mate);
+                return;
+            }
             bool strays = mate.Order == MateOrder.Follow && RaidWorldUtil.FlatDistance(here, player) > LeashDistance
                 || mate.Order == MateOrder.Hold && RaidWorldUtil.FlatDistance(here, mate.Spot) > LeashDistance * 0.6f
                 || mate.Order == MateOrder.Home && StraysFromHome(mate, here, character.target.position, distance);
@@ -664,6 +685,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                     continue;
                 float distance = RaidWorldUtil.FlatDistance(here, one.transform.position);
                 bool attacksUs = one.target != null && one.behaviour == Character.Behaviour.chasingTarget && TeamMate.IsOwnSide(one.target);
+                if (Restrained(mate) && (!attacksUs || mate.Fire == FireRule.Hold && distance > CorneredDistance))
+                    continue;
                 if (!attacksUs && (distance > (mate.HasLoadedGun ? Mathf.Max(NoticeDistance, mate.Weapon.Range) : NoticeDistance) || !mate.Character.attacksFaction(one.faction)))
                     continue;
                 if (distance >= bestDistance || (!attacksUs || distance > HelpBlindDistance)
@@ -707,8 +730,10 @@ namespace DarkwoodExtraction.Plugin.Raid
             EncounterDirector encounters = _raid ? PluginServices.Encounters as EncounterDirector : null;
             FactionCombatAdapter.ConfigureTeammate(mate.Character, faction => encounters == null || encounters.IsHostileFaction(faction),
                 encounters != null && encounters.HasHostileOutsiders());
-            if (mate.BreakOffUntil > 0f)
+            if (mate.BreakOffUntil > 0f || Restrained(mate) && !IsFighting(mate.Character))
                 mate.Character.aggressiveness = Aggressiveness.neutral;
+            else if (mate.Character.aggressiveness == Aggressiveness.neutral)
+                mate.Character.aggressiveness = Aggressiveness.attackOnSight;
         }
 
         // ---- walking ----
@@ -780,7 +805,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             bool stands = RaidWorldUtil.FlatDistance(here, mate.LastPosition) < 4f;
             mate.StuckFor = stands ? mate.StuckFor + elapsed : 0f;
             mate.LastPosition = here;
-            bool follows = mate.Order == MateOrder.Follow;
+            bool follows = mate.Order == MateOrder.Follow && mate.Patient == null;
             float toPlayer = RaidWorldUtil.FlatDistance(here, player);
             // Far off and not getting any closer: there may be no way to where the player is.
             if (!follows || toPlayer < RunDistance || toPlayer < mate.ClosestToPlayer - TrailStep)
@@ -897,7 +922,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 if (mate == null || mate.Character == null)
                     continue;
-                text.Append("Team ").Append(mate.Person.Name).Append("   ").Append(mate.Order).Append("   ").Append(mate.Character.behaviour)
+                text.Append("Team ").Append(mate.Person.Name).Append("   ").Append(mate.Order).Append("   ").Append(mate.Fire).Append(mate.Down ? "   DOWN" : string.Empty).Append("   ").Append(mate.Character.behaviour)
                     .Append("   HP ").Append(Mathf.RoundToInt(mate.Character.health)).Append('/').Append(Mathf.RoundToInt(mate.Character.maxHealth))
                     .Append("   ROUNDS ").Append(mate.Rounds).Append("   SHOTS ").Append(mate.Shots).Append("   KILLS ").Append(mate.Kills)
                     .Append("   ").Append(Mathf.RoundToInt(RaidWorldUtil.FlatDistance(mate.transform.position, Player.Instance.transform.position) / 20f)).Append("m\n");

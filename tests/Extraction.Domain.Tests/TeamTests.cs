@@ -266,6 +266,63 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void ScavengersBringThingsHomeAndMayGetHurt()
+        {
+            Assert.True(Catalog.Team.Finds.Count > 0 && Catalog.Team.Finds.All(f => Catalog.FindItem(f.TypeId) != null && f.Amount > 0 && f.Weight > 0));
+            int wounded = 0, armedWounded = 0;
+            for (var run = 0; run < 200; run++)
+            {
+                var profile = Campaign(4, 4);
+                var men = TeamPolicy.Members(profile);
+                foreach (var man in men)
+                    man.Duty = TeamPolicy.DutyScavenge;
+                men[1].InSquad = true;
+                men[2].WoundedFor = 2;
+                men[3].Weapon = Make.Item("axe");
+                var before = InventoryOperations.EnumerateItems(profile.HomeInventory).Sum(i => i.Amount) + profile.OverflowItems.Sum(i => i.Amount);
+                var lines = PeopleRoster.AfterRaid(profile, Facts(), "run" + run, true, Catalog);
+                Assert.Equal(new[] { men[0].Name, men[3].Name }, lines.Where(l => l.Contains(": +")).Select(l => l.Split(':')[0]));
+                Assert.True(InventoryOperations.EnumerateItems(profile.HomeInventory).Sum(i => i.Amount) + profile.OverflowItems.Sum(i => i.Amount) >= before + 4);
+                Assert.Equal(1, men[2].WoundedFor);
+                wounded += men[0].WoundedFor > 0 ? 1 : 0;
+                armedWounded += men[3].WoundedFor > 0 ? 1 : 0;
+            }
+            Assert.InRange(wounded, armedWounded + 1, 80);
+            Assert.True(armedWounded > 0);
+        }
+
+        [Fact]
+        public void ExperienceRaisesHisRankAndSteadiesHisHand()
+        {
+            var ranks = Catalog.Team.Ranks;
+            Assert.Equal(0, ranks[0].Experience);
+            for (var i = 1; i < ranks.Count; i++)
+                Assert.True(ranks[i].Experience > ranks[i - 1].Experience && ranks[i].Health > ranks[i - 1].Health && ranks[i].Spread < ranks[i - 1].Spread && ranks[i].Interval < ranks[i - 1].Interval);
+            var profile = Campaign(1, 1);
+            var man = TeamPolicy.Members(profile)[0];
+            man.InSquad = true;
+            man.Kills = ranks[1].Experience - Catalog.Team.ExperiencePerRaid - 1;
+            Assert.Equal(0, TeamPolicy.RankOf(Catalog.Team, man));
+            var lines = PeopleRoster.AfterRaid(profile, Facts(new PersonFate { PersonId = man.Id, Kills = 1 }), "run", true, Catalog, true);
+            Assert.Contains(man.Name + ": " + ranks[1].Label, lines);
+            var plain = Catalog.Team.Find(Shotgun);
+            var steady = plain.InHandsOf(TeamPolicy.Rank(Catalog.Team, man));
+            Assert.True(steady.Spread < plain.Spread && steady.Interval < plain.Interval);
+            Assert.Equal((plain.Damage, plain.MaxRounds, plain.AmmoTypeId), (steady.Damage, steady.MaxRounds, steady.AmmoTypeId));
+        }
+
+        [Fact]
+        public void TheDutiesFollowEachOther()
+        {
+            var duty = string.Empty;
+            var seen = new List<string>();
+            do
+                seen.Add(duty = TeamPolicy.NextDuty(duty));
+            while (duty.Length > 0);
+            Assert.Equal(TeamPolicy.Duties.Count, seen.Distinct().Count());
+        }
+
+        [Fact]
         public void ABetterBedHealsFaster()
         {
             var plain = Campaign(1, 1);
