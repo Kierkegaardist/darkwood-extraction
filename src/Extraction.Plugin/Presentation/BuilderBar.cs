@@ -251,13 +251,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 var style = i;
                 var active = _builder.FloorStyle == i;
-                var card = Card(x + i * (width + gap), width, active && _builder.Tool == BuilderTool.Floor, true, () => _builder.PickFloor(style));
+                var refusal = HideoutStructurePolicy.FindStyleRefusal(PluginServices.Catalog.Furniture, profile, i);
+                var card = Card(x + i * (width + gap), width, active && _builder.Tool == BuilderTool.Floor, refusal.Length == 0, () => _builder.PickFloor(style));
                 var art = SovietUiStyle.CreatePanel("Frame", card, SovietUiStyle.SurfaceDeep, false);
                 SovietUiStyle.TopLeft(art.rectTransform, 9f, 9f, width - 18f, 76f);
                 BuilderArt.AddFloor(art.transform, styles[i]);
                 SovietUiStyle.CreateFrame("Rule", art.transform, active ? SovietUiStyle.Ember : SovietUiStyle.BorderDim);
                 Line(card, styles[i].DisplayName, 12, SovietUiStyle.Bone, 5f, 88f, width - 10f, 22f);
-                DrawPrice(card, Sum(rules.Floor, styles[i].Price), profile, width, 112f);
+                if (refusal.Length > 0)
+                    Line(card, refusal, 12, SovietUiStyle.BloodBright, 4f, 110f, width - 8f, 28f);
+                else
+                    DrawPrice(card, Sum(rules.Floor, styles[i].Price), profile, width, 112f);
             }
         }
 

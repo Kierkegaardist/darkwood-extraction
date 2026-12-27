@@ -49,6 +49,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private SawPanel _saw;
         private TeamPanel _team;
         private SquadHud _squad;
+        private CleanHud _clean;
         private readonly HideoutBuilder _builder = new HideoutBuilder(new HideoutBuildMode());
         private BuilderBar _builderBar;
         private RaidDebriefPanel _debrief;
@@ -570,6 +571,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 var hudCanvas = SovietUiStyle.CreateCanvas("Hud", root.transform, 4800, false);
                 _hud = new RaidHudOverlay(hudCanvas.transform);
                 _squad = new SquadHud(hudCanvas.transform);
+                _clean = new CleanHud(hudCanvas.transform);
                 var chromeCanvas = SovietUiStyle.CreateCanvas("HideoutChrome", root.transform, 4850, true);
                 _hideoutChrome = chromeCanvas.gameObject;
                 _deployButton = SovietUiStyle.CreateButton("HideoutDeploy", chromeCanvas.transform, "DEPLOY  [M]", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OpenDeployBriefingFromHud);
@@ -763,6 +765,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             // The clock and warnings keep counting while the case is open in a raid.
             _hud.Tick(Core.mainMenu || (AnyModalVisible && !PouchOpenInRaid));
             TickSquad(phase);
+            var hands = Player.Instance;
+            PluginServices.MessView?.Tick(phase == SessionPhase.Hideout && !placing && !AnyModalVisible && !IsSiegeLocked() && !_inputGate.IsModalActive && !Core.mainMenu
+                && !Core.loadingGame && !Core.ForbidInputs && hands != null && hands.alive && !hands.inMenu() && (hands.Inventory == null || !hands.Inventory.open));
+            _clean.Tick();
             UpdateHideoutChrome(phase);
             InputGate.Current?.Tick();
         }

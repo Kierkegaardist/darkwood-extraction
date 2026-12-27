@@ -3,11 +3,11 @@
   "floorPrefab": "locations/outside_bunker_underground_03/outside_bunker_underground_02/dream/ground_dream_underground_floor",
   "floorTint": [1.0, 0.93, 0.78],
   "rooms": [
-    { "room": "workshop", "totalLevels": 2, "clearBranches": false, "rects": [{ "x0": -524, "z0": 232, "x1": -104, "z1": 590 }, { "x0": -106, "z0": 386, "x1": -84, "z1": 512 }, { "x0": -384, "z0": 212, "x1": -256, "z1": 236 }] },
-    { "room": "hall", "totalLevels": 4, "clearBranches": false, "rects": [{ "x0": -86, "z0": 360, "x1": 214, "z1": 590 }, { "x0": 2, "z0": 588, "x1": 128, "z1": 632 }] },
-    { "room": "east", "totalLevels": 6, "clearBranches": false, "rects": [{ "x0": 234, "z0": -76, "x1": 588, "z1": 590 }, { "x0": 212, "z0": 192, "x1": 236, "z1": 322 }] },
-    { "room": "kitchen", "totalLevels": 9, "clearBranches": false, "rects": [{ "x0": -86, "z0": -76, "x1": 214, "z1": 344 }] },
-    { "room": "ruin", "totalLevels": 12, "clearBranches": true, "rects": [{ "x0": -524, "z0": -76, "x1": -84, "z1": 216 }, { "x0": -106, "z0": -76, "x1": -84, "z1": 92 }] }
+    { "room": "workshop", "clearBranches": false, "rects": [{ "x0": -524, "z0": 232, "x1": -104, "z1": 590 }, { "x0": -106, "z0": 386, "x1": -84, "z1": 512 }, { "x0": -384, "z0": 212, "x1": -256, "z1": 236 }] },
+    { "room": "hall", "clearBranches": false, "rects": [{ "x0": -86, "z0": 360, "x1": 214, "z1": 590 }, { "x0": 2, "z0": 588, "x1": 128, "z1": 632 }] },
+    { "room": "east", "clearBranches": false, "rects": [{ "x0": 234, "z0": -76, "x1": 588, "z1": 590 }, { "x0": 212, "z0": 192, "x1": 236, "z1": 322 }] },
+    { "room": "kitchen", "clearBranches": false, "rects": [{ "x0": -86, "z0": -76, "x1": 214, "z1": 344 }] },
+    { "room": "ruin", "clearBranches": true, "rects": [{ "x0": -524, "z0": -76, "x1": -84, "z1": 216 }, { "x0": -106, "z0": -76, "x1": -84, "z1": 92 }] }
   ],
   "families": [
     {

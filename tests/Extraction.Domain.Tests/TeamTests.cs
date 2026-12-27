@@ -244,6 +244,28 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void WhoeverHasTheDutyCleansWhileTheOthersAreAway()
+        {
+            var profile = Campaign(4, 4);
+            var store = new MemoryStore(profile);
+            var service = new TeamService(store, Catalog);
+            var ids = TeamPolicy.Members(profile).Select(p => p.Id).ToList();
+            Assert.False(service.SetDuty(ids[0], "sing").Success);
+            foreach (var id in ids.Take(3))
+                Assert.True(service.SetDuty(id, TeamPolicy.DutyClean).Success);
+            profile = store.Current;
+            var men = TeamPolicy.Members(profile);
+            men[1].InSquad = true;
+            men[2].WoundedFor = 1;
+            profile.Hideout.Mess = Enumerable.Range(1, 5).Select(i => new HideoutMessRecord { Id = i == 5 ? "siege/1" : "hall/" + i, Kind = "mud" }).ToList();
+            Assert.Empty(PeopleRoster.AfterRaid(profile.Clone(), Facts(), "run", false, Catalog).Where(l => l.Contains("CLEANED")));
+            Assert.Contains(men[0].Name + ": 3 CLEANED", PeopleRoster.AfterRaid(profile, Facts(), "run", true, Catalog));
+            Assert.Equal(new[] { "hall/3", "hall/4" }, profile.Hideout.Mess.Select(m => m.Id));
+            Assert.Contains(men[0].Name + ": 2 CLEANED", PeopleRoster.AfterRaid(profile, Facts(), "run", true, Catalog));
+            Assert.Empty(profile.Hideout.Mess);
+        }
+
+        [Fact]
         public void ABetterBedHealsFaster()
         {
             var plain = Campaign(1, 1);

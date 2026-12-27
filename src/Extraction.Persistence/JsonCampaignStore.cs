@@ -1499,7 +1499,7 @@ namespace DarkwoodExtraction.Persistence
             var raw = JObject.Parse(JsonConvert.SerializeObject(new
             {
                 HomeInventory = new { profile.HomeInventory?.FurnitureContainers },
-                Hideout = new { profile.Hideout?.MovedFurniture, profile.Hideout?.BuiltFurniture, profile.Hideout?.Plan }
+                Hideout = new { profile.Hideout?.MovedFurniture, profile.Hideout?.BuiltFurniture, profile.Hideout?.Plan, profile.Hideout?.Mess }
             }, Json));
             return FindMilestone8Error(raw, profile);
         }
@@ -1518,7 +1518,29 @@ namespace DarkwoodExtraction.Persistence
             error = FindMovedFurnitureError((raw["Hideout"] as JObject)?["MovedFurniture"]);
             if (error.Length == 0)
                 error = FindBuiltFurnitureError((raw["Hideout"] as JObject)?["BuiltFurniture"]);
+            if (error.Length == 0)
+                error = FindMessError((raw["Hideout"] as JObject)?["Mess"], "the hideout");
             return error.Length > 0 ? error : FindPlanError((raw["Hideout"] as JObject)?["Plan"], profile);
+        }
+
+        /// <summary>Missing in campaigns from before cleaning.</summary>
+        private static string FindMessError(JToken token, string name)
+        {
+            if (token == null || token.Type == JTokenType.Null)
+                return string.Empty;
+            if (!(token is JArray mess))
+                return $"the dirt of {name} is not a list";
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var entry in mess)
+            {
+                if (!(entry is JObject record) || !IsText(record["Id"]) || !IsText(record["Kind"]) || string.IsNullOrWhiteSpace((string)record["Kind"]))
+                    return $"the dirt of {name} has an entry without a kind";
+                if (!ids.Add((string)record["Id"]))
+                    return $"the dirt '{(string)record["Id"]}' of {name} is listed twice";
+                if (!IsFinite(record["X"]) || !IsFinite(record["Z"]) || !IsFinite(record["Yaw"]) || !IsInteger(record["Look"], 0, out _))
+                    return $"the dirt '{(string)record["Id"]}' of {name} has no valid position";
+            }
+            return string.Empty;
         }
 
         /// <summary>Missing in campaigns from before the floor plan, which show the house as it was found.</summary>
@@ -1881,6 +1903,8 @@ namespace DarkwoodExtraction.Persistence
             if (error.Length == 0 && barricades != null && barricades.Type != JTokenType.Null
                 && !(barricades is JObject healths && healths.Properties().All(p => HideoutBuildPolicy.IsBuiltId(p.Name) && IsInteger(p.Value, 0, out _))))
                 error = "active siege has no valid captured barricades";
+            if (error.Length == 0)
+                error = FindMessError(siege["CapturedMess"], "the active siege");
             if (error.Length > 0)
                 return error;
             return siege["RewardManifest"] is JArray rewards && rewards.All(IsItem) ? string.Empty : "active siege has no valid rewards";
@@ -2258,7 +2282,7 @@ namespace DarkwoodExtraction.Persistence
         /// Records the damage so far, in both files, so that quitting cannot repair it. A null list means that it was
         /// not captured, which keeps the one from the previous checkpoint; an empty list means that none are left.
         /// </summary>
-        public CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision, Dictionary<string, int> barricades = null, List<PersonFate> people = null)
+        public CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision, Dictionary<string, int> barricades = null, List<PersonFate> people = null, List<HideoutMessRecord> mess = null)
         {
             lock (_gate)
             {
@@ -2268,7 +2292,7 @@ namespace DarkwoodExtraction.Persistence
                     if (siege.Status != SiegeLedgerStatus.Active)
                         throw new InvalidRunTransitionException($"Siege '{siegeId}' is {siege.Status}; its progress cannot change.");
                     siege.DamageRevision++;
-                    RecordProgress(siege, fortifications, traps, barricades, people, fuelConsumed, survivalSeconds, enemiesDefeated);
+                    RecordProgress(siege, fortifications, traps, barricades, people, mess, fuelConsumed, survivalSeconds, enemiesDefeated);
                     return profile;
                 });
                 _mirrorPending = true;
@@ -2309,7 +2333,7 @@ namespace DarkwoodExtraction.Persistence
                     }
                     siege.Status = SiegeLedgerStatus.OutcomeCaptured;
                     siege.CapturedOutcome = capture.Outcome;
-                    RecordProgress(siege, capture.Fortifications, capture.Traps, capture.Barricades, capture.People, capture.FuelConsumed, capture.SurvivalSeconds, capture.EnemiesDefeated);
+                    RecordProgress(siege, capture.Fortifications, capture.Traps, capture.Barricades, capture.People, capture.Mess, capture.FuelConsumed, capture.SurvivalSeconds, capture.EnemiesDefeated);
                     siege.FailureReason = capture.FailureReason ?? string.Empty;
                     return profile;
                 });
@@ -2379,7 +2403,7 @@ namespace DarkwoodExtraction.Persistence
         }
 
         private static void RecordProgress(ActiveSiegeLedger siege, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps,
-            Dictionary<string, int> barricades, List<PersonFate> people, int fuelConsumed, float survivalSeconds, int enemiesDefeated)
+            Dictionary<string, int> barricades, List<PersonFate> people, List<HideoutMessRecord> mess, int fuelConsumed, float survivalSeconds, int enemiesDefeated)
         {
             // Null entries are kept for the validation to reject.
             if (fortifications != null)
@@ -2390,6 +2414,8 @@ namespace DarkwoodExtraction.Persistence
                 siege.CapturedBarricades = new Dictionary<string, int>(barricades);
             if (people != null)
                 siege.CapturedPeople = people.Where(p => p != null).Select(p => p.Clone()).ToList();
+            if (mess != null)
+                siege.CapturedMess = mess.Where(m => m != null).Select(m => m.Clone()).ToList();
             siege.FuelConsumed = Math.Max(0, Math.Min(siege.FuelReserved, fuelConsumed));
             siege.SurvivalSeconds = survivalSeconds;
             siege.EnemiesDefeated = enemiesDefeated;

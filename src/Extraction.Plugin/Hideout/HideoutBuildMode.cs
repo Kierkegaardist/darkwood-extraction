@@ -261,7 +261,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private string FindProblem(Vector2 spot)
         {
             var catalog = PluginServices.Catalog;
-            var error = HideoutBuildPolicy.FindFloorError(catalog?.Furniture, HideoutStructurePolicy.PlanOf(PluginServices.Coordinator?.CurrentProfile), _definition, spot.x, spot.y, _yaw);
+            var error = HideoutBuildPolicy.FindFloorError(catalog?.Furniture, HideoutStructurePolicy.PlanOf(PluginServices.Coordinator?.CurrentProfile), _definition, spot.x, spot.y, _yaw,
+                HideoutMessPolicy.Reserved(PluginServices.Coordinator?.CurrentProfile));
             if (error.Length > 0)
                 return error;
 

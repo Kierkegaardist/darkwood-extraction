@@ -44,6 +44,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Text _storage;
         private readonly RectTransform _weapons;
         private readonly UButton _squad;
+        private readonly UButton _duty;
         private readonly UButton _dismiss;
         private readonly HideoutFeedback _feedback;
 
@@ -73,8 +74,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.TopLeft((RectTransform)_squad.transform, RightWidth - 290f, 0f, 170f, 38f);
             _dismiss = SovietUiStyle.CreateButton("Dismiss", detail, string.Empty, 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Ash, Dismiss);
             SovietUiStyle.TopLeft((RectTransform)_dismiss.transform, RightWidth - 112f, 0f, 112f, 38f);
-            _state = Line(detail, "State", 13, SovietUiStyle.Ember, 0f, 40f, RightWidth, 22f);
-            _record = Line(detail, "Record", 12, SovietUiStyle.Ash, 0f, 62f, RightWidth, 20f);
+            _state = Line(detail, "State", 13, SovietUiStyle.Ember, 0f, 40f, RightWidth - 300f, 22f);
+            _record = Line(detail, "Record", 12, SovietUiStyle.Ash, 0f, 62f, RightWidth - 300f, 20f);
+            _duty = SovietUiStyle.CreateButton("Duty", detail, string.Empty, 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, ToggleDuty);
+            SovietUiStyle.TopLeft((RectTransform)_duty.transform, RightWidth - 290f, 44f, 290f, 34f);
 
             Image plate = SovietUiStyle.CreatePanel("Gear", detail, SovietUiStyle.SurfaceInset, false);
             SovietUiStyle.TopLeft(plate.rectTransform, 0f, 90f, RightWidth, 132f);
@@ -190,7 +193,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private static string StateOf(Person man)
         {
-            return man.WoundedFor > 0 ? "WOUNDED: " + man.WoundedFor + (man.WoundedFor == 1 ? " RAID" : " RAIDS") : man.InSquad ? "SQUAD" : "HOME";
+            return man.WoundedFor > 0 ? "WOUNDED: " + man.WoundedFor + (man.WoundedFor == 1 ? " RAID" : " RAIDS") : man.InSquad ? "SQUAD" : man.Duty == TeamPolicy.DutyClean ? "CLEANING" : "HOME";
         }
 
         private static string GearOf(Person man)
@@ -215,6 +218,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             string refusal = man.InSquad ? string.Empty : PluginServices.TeamGear.FindSquadRefusal(profile, man);
             SovietUiStyle.SetButtonLabel(_squad, man.InSquad ? "SEND HOME" : man.WoundedFor > 0 ? "WOUNDED" : refusal.Length > 0 ? "SQUAD FULL" : "ADD TO SQUAD");
             _squad.interactable = refusal.Length == 0;
+            bool cleans = man.Duty == TeamPolicy.DutyClean;
+            MessConfig mess = PluginServices.Catalog.Mess;
+            SovietUiStyle.SetButtonLabel(_duty, (cleans ? "AT HOME: CLEANING" : "AT HOME: OFF DUTY") + "  \u2022  HOUSE " + HideoutMessPolicy.PercentClean(mess, profile) + "% CLEAN");
+            SovietUiStyle.SetButtonChosen(_duty, cleans);
             SovietUiStyle.SetButtonLabel(_dismiss, _dismissArmed ? "CONFIRM" : "DISMISS");
 
             TeamWeapon weapon = config.Find(man.Weapon?.TypeId);
@@ -276,6 +283,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Person man = TeamPolicy.Find(Profile, _chosen);
             if (man != null)
                 Change("change the squad", s => s.SetSquad(_chosen, !man.InSquad));
+        }
+
+        private void ToggleDuty()
+        {
+            Person man = TeamPolicy.Find(Profile, _chosen);
+            if (man != null)
+                Change("give him a duty", s => s.SetDuty(_chosen, man.Duty == TeamPolicy.DutyClean ? string.Empty : TeamPolicy.DutyClean));
         }
 
         private void GiveAmmo(int items)

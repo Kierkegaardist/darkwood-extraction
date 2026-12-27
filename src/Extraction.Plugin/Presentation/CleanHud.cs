@@ -1,0 +1,67 @@
+using System.Runtime.CompilerServices;
+using DarkwoodExtraction.Plugin.Hideout;
+using DarkwoodExtraction.Plugin.Runtime;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace DarkwoodExtraction.Plugin.Presentation
+{
+    /// <summary>The key that cleans.</summary>
+    internal static class CleanInput
+    {
+        internal const KeyCode Key = KeyCode.E;
+
+        internal static bool Held
+        {
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            get { return Input.GetKey(Key); }
+        }
+    }
+
+    /// <summary>Above the spot that the player can clean: what it is, the key, and how far he is.</summary>
+    internal sealed class CleanHud
+    {
+        private const float Width = 150f;
+        private const float Height = 42f;
+        private const float Above = 58f;
+
+        private readonly RectTransform _card;
+        private readonly RectTransform _canvas;
+        private readonly Text _label;
+        private readonly RectTransform _bar;
+
+        internal CleanHud(Transform canvas)
+        {
+            _canvas = (RectTransform)canvas;
+            var card = SovietUiStyle.CreatePanel("Clean", canvas, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.78f), false);
+            _card = card.rectTransform;
+            _card.anchorMin = _card.anchorMax = Vector2.zero;
+            _card.pivot = new Vector2(0.5f, 0f);
+            _card.sizeDelta = new Vector2(Width, Height);
+            SovietUiStyle.CreateFrame("Outer", card.transform, SovietUiStyle.BorderDim);
+            _label = SovietUiStyle.CreateText("Label", card.transform, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleCenter, FontStyle.Bold);
+            SovietUiStyle.FitText(_label, 9);
+            SovietUiStyle.TopLeft(_label.rectTransform, 6f, 5f, Width - 12f, 20f);
+            _bar = SovietUiStyle.CreateProgressBar("Bar", card.transform, SovietUiStyle.SurfaceInset, SovietUiStyle.MossBright);
+            SovietUiStyle.TopLeft(_bar, 10f, 29f, Width - 20f, 6f);
+            card.gameObject.SetActive(false);
+        }
+
+        internal void Tick()
+        {
+            var pile = PluginServices.MessView?.InReach;
+            var camera = pile != null && CamMain.Instance != null ? CamMain.Instance.GetComponent<Camera>() : null;
+            if (_card.gameObject.activeSelf != (camera != null))
+                _card.gameObject.SetActive(camera != null);
+            if (camera == null)
+                return;
+            var scale = _canvas.localScale.x > 0f ? _canvas.localScale.x : 1f;
+            Vector2 screen = camera.WorldToScreenPoint(pile.Position + new Vector3(0f, 0f, Above));
+            _card.anchoredPosition = screen / scale;
+            var text = pile.Kind.Label + "  [HOLD " + CleanInput.Key + "]";
+            if (_label.text != text)
+                _label.text = text;
+            SovietUiStyle.SetProgress(_bar, pile.Done);
+        }
+    }
+}

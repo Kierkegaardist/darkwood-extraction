@@ -31,6 +31,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
         public static TeamService TeamGear { get; set; }
         internal static DarkwoodExtraction.Plugin.Raid.TeamDirector Team { get; set; }
         internal static DarkwoodExtraction.Plugin.Hideout.HideoutStructureView StructureView { get; set; }
+        public static HideoutMessService Mess { get; set; }
+        internal static DarkwoodExtraction.Plugin.Hideout.HideoutMessView MessView { get; set; }
         public static IHideoutSiegeDirector SiegeDirector { get; set; }
         public static ILandmarkReservationRegistry Reservations { get; set; }
         public static IEncounterDirector Encounters { get; set; }

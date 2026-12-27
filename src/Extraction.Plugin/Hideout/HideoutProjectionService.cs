@@ -63,7 +63,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private readonly List<GameObject> _fixtures = new List<GameObject>();
         private readonly List<GameObject> _camp = new List<GameObject>();
         private readonly List<ExtractionInteractable> _nativeMarkers = new List<ExtractionInteractable>();
-        private readonly HashSet<string> _restoredRooms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         private bool _initialized;
         private string _sessionId = string.Empty;
@@ -128,7 +127,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             RefreshFamily(Family.SecureLockbox, "secure_case", upgrades);
             RefreshFamily(Family.Workbench, "workbench", upgrades);
             RefreshFamily(Family.PackRig, "pack_rig", upgrades);
-            Guard("rooms", () => RestoreRooms(upgrades));
+            if (IsStandaloneLayout)
+                Guard("dirt", () => PluginServices.MessView?.Show(profile));
             RefreshGeneratorVisuals(profile);
         }
 
@@ -208,7 +208,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Remove(_camp);
             Remove(_fixtures);
             _campMerchantId = string.Empty;
-            _restoredRooms.Clear();
+            PluginServices.MessView?.Cleanup();
 
             foreach (var marker in _nativeMarkers)
             {
@@ -500,82 +500,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
             });
         }
 
-        // ---- condition of the house ------------------------------------------------------
-
-        private void RestoreRooms(HideoutUpgradeState upgrades)
-        {
-            if (!IsStandaloneLayout)
-                return;
-            foreach (var room in HideoutVisualPolicy.RestoredRooms(Visuals, upgrades))
-            {
-                if (_restoredRooms.Contains(room.Room))
-                    continue;
-                LayFloor(room);
-                if (room.ClearBranches)
-                    PluginServices.StructureView?.FellHouseTree();
-                _restoredRooms.Add(room.Room);
-                _diagnostics?.LogInfo(LogTag + "Restored " + room.Room);
-            }
-        }
-
-        /// <summary>
-        /// Dirt, cables and debris are painted into one picture of the whole house, so clean native boards are laid over
-        /// it. They are cut from another native floor by world position and therefore run on from room to room.
-        /// </summary>
-        private void LayFloor(HideoutRoomRestoration room)
-        {
-            var prefab = Resources.Load<GameObject>("Prefabs/" + Visuals.FloorPrefab);
-            var sprite = prefab != null ? prefab.GetComponent<tk2dBaseSprite>() : null;
-            var definition = sprite != null && sprite.Collection != null ? sprite.Collection.spriteDefinitions[sprite.spriteId] : null;
-            if (definition == null || definition.material == null || definition.positions.Length != 4 || definition.uvs.Length != 4)
-                throw new InvalidOperationException("no usable floor picture " + Visuals.FloorPrefab);
-
-            var corners = definition.positions
-                .Select(p => Flat(prefab.transform.TransformVector(Vector3.Scale(p, sprite.scale)))).ToArray();
-            var right = corners[1] - corners[0];
-            var up = corners[2] - corners[0];
-            var tint = Visuals.FloorTint != null && Visuals.FloorTint.Count >= 3
-                ? new Color(Visuals.FloorTint[0], Visuals.FloorTint[1], Visuals.FloorTint[2], 1f) : Color.white;
-
-            var vertices = new List<Vector3>();
-            var uvs = new List<Vector2>();
-            var triangles = new List<int>();
-            foreach (var rect in room.Rects)
-            {
-                int first = vertices.Count;
-                foreach (var corner in new[]
-                {
-                    new Vector2(rect.X0, rect.Z0), new Vector2(rect.X1, rect.Z0), new Vector2(rect.X0, rect.Z1), new Vector2(rect.X1, rect.Z1)
-                })
-                {
-                    var from = corner - corners[0];
-                    vertices.Add(new Vector3(corner.x, 0f, corner.y));
-                    uvs.Add(definition.uvs[0]
-                        + (definition.uvs[1] - definition.uvs[0]) * (Vector2.Dot(from, right) / right.sqrMagnitude)
-                        + (definition.uvs[2] - definition.uvs[0]) * (Vector2.Dot(from, up) / up.sqrMagnitude));
-                }
-                triangles.AddRange(new[] { first, first + 2, first + 1, first + 1, first + 2, first + 3 });
-            }
-
-            var mesh = new Mesh { name = NamePrefix + "Floor_" + room.Room };
-            mesh.SetVertices(vertices);
-            mesh.SetUVs(0, uvs);
-            mesh.SetColors(Enumerable.Repeat(tint, vertices.Count).ToList());
-            mesh.SetTriangles(triangles, 0);
-            mesh.RecalculateBounds();
-            mesh.RecalculateNormals();
-
-            var go = new GameObject(mesh.name);
-            go.transform.position = new Vector3(0f, RestoredFloorY, 0f);
-            go.layer = prefab.layer;
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var renderer = go.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = definition.material;
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
-            _fixtures.Add(go);
-        }
-
         /// <summary>Clear floor near the workbench, apart from every station and every other upgrade.</summary>
         private Vector2 FindFreeSpot()
         {
@@ -645,6 +569,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
         // ---- spawning --------------------------------------------------------------------
 
         /// <summary>A picture without a body. With a size, larger art is scaled down to fit and centered.</summary>
+        /// <summary>A native prop without any function or body.</summary>
+        internal GameObject SpawnPicture(List<GameObject> owner, string prefabPath, string name, Vector2 spot, float y, float yaw, float size)
+        {
+            return SpawnDecoration(owner, prefabPath, name, spot, y, yaw, size);
+        }
+
         private GameObject SpawnDecoration(List<GameObject> owner, string prefabPath, string name, Vector2 spot, float y, float yaw, float size = 0f)
         {
             var go = Spawn(owner, prefabPath, name, spot, y, yaw, false);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Raids;
@@ -87,6 +88,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             public float NotBefore;
         }
 
+        private const int MaxTraces = 24;
+
         private sealed class Hostile
         {
             public Character Character;
@@ -94,12 +97,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
             public float NextWatchAt;
             /// <summary>How often in a row it had to be sent after the player again.</summary>
             public int Roused;
+            public bool HasBeenInside;
         }
 
         private readonly IDiagnosticsService _diagnostics;
         private readonly List<Wave> _waves = new List<Wave>();
         private readonly List<PendingSpawn> _pendingSpawns = new List<PendingSpawn>();
         private readonly List<Hostile> _hostiles = new List<Hostile>();
+        private readonly List<HideoutMessRecord> _traces = new List<HideoutMessRecord>();
         private readonly List<Character> _activeHostileCharacters = new List<Character>();
 
         private bool _active;
@@ -247,8 +252,38 @@ namespace DarkwoodExtraction.Plugin.Hideout
             int index = FindHostile(characterComponent);
             if (index < 0)
                 return;
+            Guard("trace", () => Leave(HideoutMessPolicy.Blood, _hostiles[index].Character.transform.position));
             _hostiles.RemoveAt(index);
             EnemiesDefeated++;
+        }
+
+        /// <summary>Blood and mud that will have to be cleaned up. Settlement decides how much of it stays.</summary>
+        internal List<HideoutMessRecord> SnapshotTraces()
+        {
+            // Blood first, in case there is too much.
+            return _traces.OrderBy(t => t.Kind == HideoutMessPolicy.Blood ? 0 : 1).ToList();
+        }
+
+        private static float InTile(float at)
+        {
+            var middle = (HideoutPlanGrid.ToWorld(HideoutPlanGrid.ToCell(at)) + HideoutPlanGrid.ToWorld(HideoutPlanGrid.ToCell(at) + 1)) / 2f;
+            return Mathf.Clamp(at, middle - 10f, middle + 10f);
+        }
+
+        private void Leave(string kind, Vector3 at)
+        {
+            var view = PluginServices.StructureView;
+            var looks = PluginServices.Catalog?.Mess?.Find(kind)?.Looks.Count ?? 0;
+            if (looks == 0 || _traces.Count >= MaxTraces || view == null || !view.IsActive || !view.Grid.HasFloor(HideoutPlanGrid.ToCell(at.x), HideoutPlanGrid.ToCell(at.z)))
+                return;
+            // Marks in a doorway or at a window would mostly lie under the wall.
+            at.x = InTile(at.x);
+            at.z = InTile(at.z);
+            _traces.Add(new HideoutMessRecord
+            {
+                Id = "trace/" + (_traces.Count + 1), Kind = kind, X = Mathf.Round(at.x), Z = Mathf.Round(at.z),
+                Yaw = Mathf.Floor(RaidWorldUtil.Range(_rng, 0f, 360f)), Look = _rng.Next(looks)
+            });
         }
 
         public void Tick(long sessionGenerationId, float deltaTime)
@@ -290,6 +325,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             _waves.Clear();
             _pendingSpawns.Clear();
+            _traces.Clear();
             _victoryNotified = false;
             _sessionId = 0;
             _kind = SiegeKind.None;
@@ -464,7 +500,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 var fortifications = forts != null && forts.BoundFixtureCount > 0 ? forts.SnapshotCurrentState(coordinator.CurrentProfile) : null;
                 var traps = PluginServices.Traps?.SnapshotCurrentState();
                 coordinator.RequestCheckpointSiege(fortifications, traps, _fuelConsumed, ElapsedSeconds, EnemiesDefeated,
-                    PluginServices.Furniture?.SnapshotBarricades(), PluginServices.Team?.SnapshotFates());
+                    PluginServices.Furniture?.SnapshotBarricades(), PluginServices.Team?.SnapshotFates(), SnapshotTraces());
             });
             // The profile still has its fuel, so a refresh caused by the checkpoint would light the lamps again.
             if (_active && _blackout)
@@ -747,6 +783,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 var position = character.transform.position;
                 bool stalled = RaidWorldUtil.FlatDistance(position, hostile.LastPosition) < StallDistance;
                 hostile.LastPosition = position;
+                if (!hostile.HasBeenInside && IsIndoors(position))
+                {
+                    hostile.HasBeenInside = true;
+                    Leave(HideoutMessPolicy.Mud, position);
+                }
                 // After a failed path the game may send an attacker back to its waypoints: moving, but not attacking.
                 bool distracted = character.target == null || character.behaviour != Character.Behaviour.chasingTarget;
                 if (!stalled && !distracted || IsBusy(character))
@@ -799,6 +840,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 hostile.Roused = 0;
                 Guard("barricade down", () => Rouse(character));
             }
+        }
+
+        private static bool IsIndoors(Vector3 at)
+        {
+            var view = PluginServices.StructureView;
+            return view != null && view.IsActive && view.Grid.HasFloor(HideoutPlanGrid.ToCell(at.x), HideoutPlanGrid.ToCell(at.z));
         }
 
         private static bool IsBusy(Character character)

@@ -81,12 +81,9 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
-        public void RoomsAreRestoredOneByOneAndAllOfThemInTheEnd()
+        public void RoomsCanBeRestored()
         {
-            Assert.Empty(HideoutVisualPolicy.RestoredRooms(Config, new HideoutUpgradeState()));
             Assert.Equal(14, HideoutVisualPolicy.TotalLevels(Maxed()));
-            Assert.Equal(Config.Rooms.Count, HideoutVisualPolicy.RestoredRooms(Config, Maxed()).Count);
-            Assert.Equal(Config.Rooms.Count, Config.Rooms.Select(r => r.TotalLevels).Distinct().Count());
             Assert.All(Config.Rooms, r => Assert.All(r.Rects, q => Assert.True(q.X1 > q.X0 && q.Z1 > q.Z0)));
             Assert.Single(Config.Rooms, r => r.ClearBranches);
         }
@@ -95,7 +92,6 @@ namespace DarkwoodExtraction.Domain.Tests
         public void MissingContentShowsNothing()
         {
             Assert.Empty(HideoutVisualPolicy.PiecesAt(null, "workbench", 3));
-            Assert.Empty(HideoutVisualPolicy.RestoredRooms(new HideoutVisualsConfig(), Maxed()));
         }
 
         private static double Distance(float x, float z, float x2, float z2)

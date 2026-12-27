@@ -64,6 +64,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             public SiegeOutcomeKind Outcome;
             public Dictionary<string, int> Barricades;
             public List<PersonFate> People;
+            public List<HideoutMessRecord> Mess;
             public LoadoutSnapshot Survivors;
             public List<HideoutFortificationRecord> Fortifications;
             public List<HideoutTrapRecord> Traps;
@@ -348,6 +349,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 Guarded("texts.apply", Darkwood.Inventory.ItemTextOverrides.Apply);
 
                 Guarded("furniture.starters", () => PluginServices.Building?.PlaceStarters());
+                Guarded("mess.first", () => PluginServices.Mess?.EnsureSeeded());
 
                 // Register pouch instance IDs before applying home inventory so tracking sees them as reserved.
                 PluginServices.SecurePouch?.InitializeForHideout(CurrentProfile);
@@ -639,6 +641,50 @@ namespace DarkwoodExtraction.Plugin.Runtime
         internal void RequestUndoStructure()
         {
             RunBuildAction("undo", () => PluginServices.Structure.Undo(Hideout.HideoutBuildMode.Scenery()), ShowStructure);
+        }
+
+        /// <summary>
+        /// Takes a spot off the floor. For the player with whatever turns up in it, for his men without: they must not stand
+        /// in the way of anything he has open.
+        /// </summary>
+        internal bool RequestCleanMess(string messId, bool byPlayer)
+        {
+            var clean = false;
+            if (byPlayer)
+            {
+                RunBuildAction("clean", () =>
+                {
+                    var result = PluginServices.Mess.Clean(messId, true);
+                    clean = result != null && result.Success;
+                    if (clean)
+                        result.Message += (result.Message.Length > 0 ? "\n" : string.Empty) + CleanText();
+                    return result;
+                }, ShowMess);
+                return clean;
+            }
+            var profile = CurrentProfile;
+            if (Phase != SessionPhase.Hideout || PluginServices.IsInSiege || SettlementRetryPending || profile?.Hideout == null || profile.ActiveRun != null || profile.ActiveSiege != null)
+                return false;
+            Guarded("mess.clean", () =>
+            {
+                var revision = profile.CampaignRevision;
+                clean = PluginServices.Mess.Clean(messId, false)?.Success == true;
+                // The inventory did not change with it.
+                if (clean && _committedHomeRevision == revision)
+                    _committedHomeRevision = CurrentProfile.CampaignRevision;
+                ShowMess();
+            });
+            return clean;
+        }
+
+        private static string CleanText()
+        {
+            return "HOUSE " + HideoutMessPolicy.PercentClean(PluginServices.Catalog.Mess, PluginServices.CampaignStore.Current) + "% CLEAN";
+        }
+
+        private void ShowMess()
+        {
+            Guarded("mess.show", () => PluginServices.MessView?.Show(CurrentProfile));
         }
 
         private void ShowStructure()
@@ -2064,7 +2110,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             _pendingSiegeVictoryGen = sessionGenerationId;
         }
 
-        public void RequestCheckpointSiege(List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, Dictionary<string, int> barricades = null, List<PersonFate> people = null)
+        public void RequestCheckpointSiege(List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, Dictionary<string, int> barricades = null, List<PersonFate> people = null, List<HideoutMessRecord> mess = null)
         {
             if (Phase != SessionPhase.InSiege || _siegeSettlement != null)
                 return;
@@ -2074,7 +2120,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Guarded("siege.checkpoint", () =>
                 PluginServices.CampaignStore.CheckpointSiege(
                     siege.SiegeId, fortifications, traps, fuelConsumed, survivalSeconds, enemiesDefeated,
-                    CurrentProfile.CampaignRevision, barricades, people));
+                    CurrentProfile.CampaignRevision, barricades, people, mess));
         }
 
         public void RequestRepairFixture(string fixtureId)
@@ -2232,6 +2278,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             int fuelConsumed = director != null ? director.FuelConsumed : 0;
             float survivalSeconds = director != null ? director.ElapsedSeconds : 0f;
             int enemiesDefeated = director != null ? director.EnemiesDefeated : 0;
+            List<HideoutMessRecord> mess = (director as Hideout.HideoutSiegeDirector)?.SnapshotTraces();
             if (outcome == SiegeOutcomeKind.Victory)
                 Guarded("siege.victory", () => director?.StopForVictory());
             else
@@ -2261,6 +2308,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 Traps = traps,
                 Barricades = barricades,
                 People = people,
+                Mess = mess,
                 FuelConsumed = fuelConsumed,
                 SurvivalSeconds = survivalSeconds,
                 EnemiesDefeated = enemiesDefeated,
@@ -2310,6 +2358,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                         Traps = pending.Traps,
                         Barricades = pending.Barricades,
                         People = pending.People,
+                        Mess = pending.Mess,
                         FuelConsumed = pending.FuelConsumed,
                         SurvivalSeconds = pending.SurvivalSeconds,
                         EnemiesDefeated = pending.EnemiesDefeated,

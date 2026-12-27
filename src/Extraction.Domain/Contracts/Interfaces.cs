@@ -32,7 +32,7 @@ namespace DarkwoodExtraction.Domain.Contracts
 
         CampaignProfile PrepareSiege(HomeInventorySnapshot currentHome, long expectedRevision);
         CampaignProfile CommitSiegeActive(string siegeId, long expectedRevision);
-        CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision, Dictionary<string, int> barricades = null, List<PersonFate> people = null);
+        CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision, Dictionary<string, int> barricades = null, List<PersonFate> people = null, List<HideoutMessRecord> mess = null);
         CampaignProfile CaptureSiegeOutcome(SiegeOutcomeCapture capture, long expectedRevision);
         CampaignProfile CommitSiegeSettlement(string siegeId, ContentCatalog catalog, long expectedRevision, out SiegeSummaryReport report);
         CampaignProfile RecoverInterruptedSiege(ContentCatalog catalog, out SiegeSummaryReport recoveryReport);
@@ -106,7 +106,7 @@ namespace DarkwoodExtraction.Domain.Contracts
         void RequestStartSiege();
         void RequestAbandonActiveSiege(string reason);
         void NotifySiegeVictory(long sessionGenerationId);
-        void RequestCheckpointSiege(List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, Dictionary<string, int> barricades = null, List<PersonFate> people = null);
+        void RequestCheckpointSiege(List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, Dictionary<string, int> barricades = null, List<PersonFate> people = null, List<HideoutMessRecord> mess = null);
         void RequestRepairFixture(string fixtureId);
         HideoutActionResult RequestSortStash();
         HideoutActionResult RequestSaveLoadoutPreset(int slot, string name);

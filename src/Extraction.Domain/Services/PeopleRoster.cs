@@ -96,6 +96,8 @@ namespace DarkwoodExtraction.Domain.Services
             var squad = TeamPolicy.Squad(profile);
             if (timePasses)
             {
+                if (catalog != null)
+                    lines.AddRange(HideoutMessPolicy.CleanWhileAway(catalog.Mess, profile));
                 var rest = TeamPolicy.Members(profile).Where(p => p.WoundedFor > 0 && catalog != null)
                     .ToDictionary(p => p.Id, p => TeamPolicy.RestOf(catalog.Furniture, profile, p));
                 foreach (var person in state.People)

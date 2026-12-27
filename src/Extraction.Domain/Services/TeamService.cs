@@ -60,6 +60,7 @@ namespace DarkwoodExtraction.Domain.Services
     public static class TeamPolicy
     {
         public const string TeamId = "team";
+        public const string DutyClean = "clean";
 
         public static bool IsMember(Person person)
         {
@@ -136,6 +137,7 @@ namespace DarkwoodExtraction.Domain.Services
             profile.Credits = Math.Max(0, profile.Credits - Math.Max(0, price));
             person.FactionId = TeamId;
             person.GrudgeFor = 0;
+            person.Duty = string.Empty;
             person.JoinedNumber = Members(profile).Where(p => p != person).Select(p => p.JoinedNumber).DefaultIfEmpty(0).Max() + 1;
             person.InSquad = false;
             person.Weapon = null;
@@ -262,6 +264,19 @@ namespace DarkwoodExtraction.Domain.Services
                     person.InSquad = comesAlong;
                 return refusal;
             }, person => person.Name + (comesAlong ? ": SQUAD." : ": HOME."));
+        }
+
+        /// <summary>What he does at home, and while the others are on a raid. Empty for nothing.</summary>
+        public TradeResult SetDuty(string personId, string duty)
+        {
+            duty = duty ?? string.Empty;
+            return Change(personId, (updated, person) =>
+            {
+                if (duty.Length > 0 && duty != TeamPolicy.DutyClean)
+                    return "Unknown duty.";
+                person.Duty = duty;
+                return string.Empty;
+            }, person => person.Name + (duty.Length > 0 ? ": CLEANING." : ": OFF DUTY."));
         }
 
         /// <summary>Sends him back into the woods. His gear stays here, and he bears no grudge.</summary>

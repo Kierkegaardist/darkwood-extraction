@@ -24,6 +24,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float PillowOffset = 43f;
         private const float BedChance = 0.25f;
         private const float HomeLeash = 160f;
+        private const float CleanReach = 44f;
         /// <summary>In a siege they fight from the house and do not run out after anyone.</summary>
         private const float SiegeLeash = 60f;
         private const float HomeBreakOffSeconds = 1.5f;
@@ -211,6 +212,13 @@ namespace DarkwoodExtraction.Plugin.Raid
         private void TickHome(TeamMate mate, out Vector3 spot, out Vector3 view, out bool run)
         {
             run = _siege;
+            if (!_siege && TryClean(mate))
+            {
+                spot = mate.Spot;
+                view = mate.View;
+                return;
+            }
+            mate.StopCleaning();
             if (Time.time >= mate.NextErrandAt)
             {
                 if (_siege)
@@ -221,6 +229,48 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             spot = mate.Spot;
             view = mate.View;
+        }
+
+        /// <summary>Whoever has that duty goes from spot to spot until none is left.</summary>
+        private static bool TryClean(TeamMate mate)
+        {
+            HideoutMessView dirt = PluginServices.MessView;
+            if (dirt == null || mate.Person.Duty != TeamPolicy.DutyClean)
+                return false;
+            if (mate.Mess != null && (!dirt.Piles.Contains(mate.Mess) || mate.Mess.Cleaner != mate))
+                mate.StopCleaning();
+            if (mate.Mess == null)
+            {
+                HideoutMessView.Pile next = dirt.FindFor(mate);
+                Vector3 spot;
+                if (next == null || !TryFindSpotAt(next, mate, out spot))
+                    return false;
+                next.Cleaner = mate;
+                mate.Mess = next;
+                mate.Spot = spot;
+                mate.View = next.Position - spot;
+                mate.Settled = false;
+            }
+
+            mate.CleansNow = mate.Settled && RaidWorldUtil.FlatDistance(mate.transform.position, mate.Mess.Position) < CleanReach * 1.8f;
+            return true;
+        }
+
+        private static bool TryFindSpotAt(HideoutMessView.Pile pile, TeamMate mate, out Vector3 spot)
+        {
+            Vector3 way = mate.transform.position - pile.Position;
+            float from = Mathf.Atan2(way.x, way.z);
+            for (int i = 0; i < 12; i++)
+            {
+                float angle = from + (i + 1) / 2 * (i % 2 == 0 ? 1f : -1f) * Mathf.PI / 6f;
+                spot = pile.Position + new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * CleanReach;
+                spot.y = Core.getYpos(PosType.character, false);
+                if (IsInside(spot) && IsFree(spot, mate) && IsOpen(pile.Position, spot))
+                    return true;
+            }
+
+            spot = Vector3.zero;
+            return false;
         }
 
         private void ChooseErrand(TeamMate mate)
@@ -261,6 +311,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (!_home)
                 return;
             _siege = true;
+            foreach (TeamMate mate in _mates)
+                mate.StopCleaning();
             _fallenAtHome.Clear();
             foreach (TeamMate mate in _mates)
             {

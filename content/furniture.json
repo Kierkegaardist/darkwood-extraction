@@ -27,12 +27,12 @@
     ],
     "floorStyles": [
       { "displayName": "BOARDS" },
-      { "displayName": "PALE BOARDS", "tint": [ 1, 0.93, 0.78 ], "price": { "per": 8, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
-      { "displayName": "DARK BOARDS", "tint": [ 0.5, 0.41, 0.32 ], "price": { "per": 8, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
-      { "displayName": "RED BOARDS", "tint": [ 0.62, 0.3, 0.24 ], "price": { "per": 8, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
-      { "displayName": "PARQUET", "image": "floor_parquet.png", "size": 256, "price": { "per": 6, "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ] } },
-      { "displayName": "CONCRETE", "image": "floor_concrete.png", "size": 512, "price": { "per": 6, "materials": [ { "typeId": "stone", "amount": 1 } ] } },
-      { "displayName": "TILES", "image": "floor_tiles.png", "size": 256, "price": { "per": 6, "materials": [ { "typeId": "stone", "amount": 1 } ] } }
+      { "displayName": "PALE BOARDS", "upgradeLevels": 1, "tint": [ 1, 0.93, 0.78 ], "price": { "per": 8, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
+      { "displayName": "DARK BOARDS", "upgradeLevels": 2, "tint": [ 0.5, 0.41, 0.32 ], "price": { "per": 8, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
+      { "displayName": "RED BOARDS", "upgradeLevels": 3, "tint": [ 0.62, 0.3, 0.24 ], "price": { "per": 8, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
+      { "displayName": "PARQUET", "upgradeLevels": 8, "image": "floor_parquet.png", "size": 256, "price": { "per": 6, "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ] } },
+      { "displayName": "CONCRETE", "upgradeLevels": 4, "image": "floor_concrete.png", "size": 512, "price": { "per": 6, "materials": [ { "typeId": "stone", "amount": 1 } ] } },
+      { "displayName": "TILES", "upgradeLevels": 6, "image": "floor_tiles.png", "size": 256, "price": { "per": 6, "materials": [ { "typeId": "stone", "amount": 1 } ] } }
     ]
   },
   "pieces": [

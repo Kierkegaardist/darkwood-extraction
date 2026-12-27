@@ -587,6 +587,7 @@ namespace DarkwoodExtraction.Domain.Raids
         public BalanceConfig Balance { get; set; } = new BalanceConfig();
         public DarkwoodExtraction.Domain.Services.HideoutVisualsConfig HideoutVisuals { get; set; } = new DarkwoodExtraction.Domain.Services.HideoutVisualsConfig();
         public DarkwoodExtraction.Domain.Services.FurnitureCatalogConfig Furniture { get; set; } = new DarkwoodExtraction.Domain.Services.FurnitureCatalogConfig();
+        public DarkwoodExtraction.Domain.Services.MessConfig Mess { get; set; } = new DarkwoodExtraction.Domain.Services.MessConfig();
         public DarkwoodExtraction.Domain.Services.TeamConfig Team { get; set; } = new DarkwoodExtraction.Domain.Services.TeamConfig();
 
         private Dictionary<string, ItemCatalogEntry> _itemIndex;

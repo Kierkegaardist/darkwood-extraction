@@ -303,7 +303,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// up to the physics of the scene.
         /// </summary>
         public static string FindFloorError(FurnitureCatalogConfig config, HideoutPlan plan, FurnitureDefinition definition,
-            float x, float z, float yaw)
+            float x, float z, float yaw, IEnumerable<ReservedFloor> dirt = null)
         {
             if (definition == null || !IsFinite(x) || !IsFinite(z) || !IsFinite(yaw))
                 return "INVALID SPOT";
@@ -311,6 +311,7 @@ namespace DarkwoodExtraction.Domain.Services
             var blocked = definition.Flat ? null : (config?.Reserved ?? new List<ReservedFloor>())
                 .Concat(grid.Openings.Where(o => o.Kind != HideoutPlanOpening.KindWindow).Select(HideoutStructurePolicy.DoorSpace))
                 .FirstOrDefault(r => r != null && Overlaps(definition, x, z, yaw, r));
+            blocked = blocked ?? dirt?.FirstOrDefault(r => Overlaps(definition, x, z, yaw, r));
             if (blocked != null)
                 return blocked.Label;
             if (IsBarricade(definition))
@@ -659,7 +660,8 @@ namespace DarkwoodExtraction.Domain.Services
 
         private bool IsFloorFree(FurnitureDefinition definition, float x, float z, float yaw, out string reason)
         {
-            var error = HideoutBuildPolicy.FindFloorError(_catalog.Furniture, HideoutStructurePolicy.PlanOf(_store.Current), definition, x, z, yaw);
+            var error = HideoutBuildPolicy.FindFloorError(_catalog.Furniture, HideoutStructurePolicy.PlanOf(_store.Current), definition, x, z, yaw,
+                HideoutMessPolicy.Reserved(_store.Current));
             reason = "Blocked: " + error + ".";
             return error.Length == 0;
         }

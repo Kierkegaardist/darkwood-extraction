@@ -169,6 +169,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             // Also after a placement, which hands the input back.
             InputGate.Placing = true;
             _camera.Tick(ReadPan(), overUi);
+            _overlay.ShowDirt(HideoutMessPolicy.Of(Profile));
             var fresh = Time.frameCount > _startFrame + 1;
 
             if (fresh && (BuilderInput.GetKeyDown(KeyCode.Escape) || BuilderInput.GetMouseButtonDown(1) || UiInput.PadDown("B")))

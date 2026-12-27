@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Hideout;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 
@@ -57,6 +58,10 @@ namespace DarkwoodExtraction.Plugin.Raid
         public float ClosestToPlayer = float.PositiveInfinity;
         public float NextErrandAt;
         public Vector3 View;
+        /// <summary>At home: the spot he is on his way to or cleans.</summary>
+        public HideoutMessView.Pile Mess;
+        public bool CleansNow;
+        public float NextSweepAt;
         public bool Lying;
         /// <summary>Too badly hurt to go on: he stays behind the player until he has seen to it.</summary>
         public bool Hurt;
@@ -67,6 +72,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         public Transform Watches;
 
         private const float TurnSpeed = 420f;
+        private const float SweepAngle = 16f;
+        private const float SweepsPerSecond = 0.65f;
         /// <summary>One blow staggers him, but the next ones in this time do not, or he would never get to strike back.</summary>
         private const float SteadySeconds = 2.5f;
 
@@ -103,9 +110,18 @@ namespace DarkwoodExtraction.Plugin.Raid
                     case MateOrder.Follow: return "FOLLOWING";
                     case MateOrder.Go: return "MOVING";
                     case MateOrder.Hold: return "HOLDING";
+                    case MateOrder.Home when Mess != null: return "CLEANING";
                     default: return "DEFENDING";
                 }
             }
+        }
+
+        public void StopCleaning()
+        {
+            if (Mess != null && Mess.Cleaner == this)
+                Mess.Cleaner = null;
+            Mess = null;
+            CleansNow = false;
         }
 
         public bool HasLoadedGun
@@ -140,6 +156,14 @@ namespace DarkwoodExtraction.Plugin.Raid
         // After Darkwood's own turning.
         private void LateUpdate()
         {
+            if (CleansNow && IsUp && Time.timeScale > 0f)
+            {
+                // Bent over the spot, he works from side to side.
+                Vector3 toMess = Mess.Position - transform.position;
+                float yaw = Mathf.Atan2(toMess.x, toMess.z) * Mathf.Rad2Deg + Mathf.Sin(Time.time * SweepsPerSecond * Mathf.PI * 2f) * SweepAngle;
+                transform.rotation = Quaternion.Euler(90f, yaw, 0f);
+                return;
+            }
             if (Watches == null || Character == null || !IsUp || Character.dontRotate || Character.inBearTrap || Time.timeScale <= 0f)
                 return;
             Vector3 way = Watches.position - transform.position;

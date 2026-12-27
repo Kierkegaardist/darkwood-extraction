@@ -161,6 +161,22 @@ namespace DarkwoodExtraction.Domain.Campaign
         }
     }
 
+    /// <summary>A pile of junk or a stain on the floor of the house.</summary>
+    public sealed class HideoutMessRecord
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Kind { get; set; } = string.Empty;
+        public float X { get; set; }
+        public float Z { get; set; }
+        public float Yaw { get; set; }
+        public int Look { get; set; }
+
+        public HideoutMessRecord Clone()
+        {
+            return (HideoutMessRecord)MemberwiseClone();
+        }
+    }
+
     public sealed class HideoutState
     {
         public const string DefaultLayoutId = "med_hideout_04";
@@ -189,6 +205,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<string> LampsOff { get; set; } = new List<string>();
         /// <summary>Null for the house as it was found. A plan is replaced, never changed.</summary>
         public HideoutPlan Plan { get; set; }
+        /// <summary>Null until the house has been given its first dirt; empty when everything is clean.</summary>
+        public List<HideoutMessRecord> Mess { get; set; }
         /// <summary>By sector. Null until the first extraction that counts them; read it through HideoutTrophyPolicy.</summary>
         public Dictionary<string, int> BossKills { get; set; }
 
@@ -212,6 +230,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 StartersGiven = new List<string>(StartersGiven ?? new List<string>()),
                 LampsOff = new List<string>(LampsOff ?? new List<string>()),
                 Plan = Plan?.Clone(),
+                Mess = Mess?.Where(m => m != null).Select(m => m.Clone()).ToList(),
                 BossKills = BossKills == null ? null : new Dictionary<string, int>(BossKills, BossKills.Comparer)
             };
             if (PerkRanks != null)
@@ -284,6 +303,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public Dictionary<string, int> CapturedBarricades { get; set; }
         /// <summary>What has happened to the player's men. Null means not captured yet.</summary>
         public List<PersonFate> CapturedPeople { get; set; }
+        /// <summary>Blood and mud inside the house. Null means not captured yet.</summary>
+        public List<HideoutMessRecord> CapturedMess { get; set; }
         public List<SerializedItem> RewardManifest { get; set; } = new List<SerializedItem>();
         public bool CheckpointMirrorPending { get; set; }
         public string FailureReason { get; set; } = string.Empty;
@@ -314,6 +335,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 CapturedTraps = CloneList(CapturedTraps, t => t.Clone()),
                 CapturedBarricades = CapturedBarricades == null ? null : new Dictionary<string, int>(CapturedBarricades),
                 CapturedPeople = CloneList(CapturedPeople, p => p.Clone()),
+                CapturedMess = CloneList(CapturedMess, m => m.Clone()),
                 RewardManifest = new List<SerializedItem>(),
                 CheckpointMirrorPending = CheckpointMirrorPending,
                 FailureReason = FailureReason ?? string.Empty,
@@ -401,6 +423,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public Dictionary<string, int> Barricades { get; set; }
         /// <summary>Null means not captured.</summary>
         public List<PersonFate> People { get; set; }
+        /// <summary>Null means not captured.</summary>
+        public List<HideoutMessRecord> Mess { get; set; }
         public int FuelConsumed { get; set; }
         public float SurvivalSeconds { get; set; }
         public int EnemiesDefeated { get; set; }

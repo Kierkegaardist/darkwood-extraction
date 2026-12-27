@@ -36,11 +36,10 @@ namespace DarkwoodExtraction.Domain.Services
         public float Z1 { get; set; }
     }
 
-    /// <summary>A room whose floor is restored once enough upgrade levels have been bought in total.</summary>
+    /// <summary>A room whose floor is restored by cleaning it.</summary>
     public sealed class HideoutRoomRestoration
     {
         public string Room { get; set; } = string.Empty;
-        public int TotalLevels { get; set; }
         /// <summary>Also takes away the branches that hang over the house.</summary>
         public bool ClearBranches { get; set; }
         public List<HideoutFloorRect> Rects { get; set; } = new List<HideoutFloorRect>();
@@ -117,12 +116,6 @@ namespace DarkwoodExtraction.Domain.Services
                 return 0;
             return Math.Max(0, upgrades.PackRigLevel) + Math.Max(0, upgrades.FieldRadioLevel) + Math.Max(0, upgrades.MedStationLevel)
                 + Math.Max(0, upgrades.WorkbenchLevel - 1) + Math.Max(0, upgrades.SmugglerStashLevel) + Math.Max(0, upgrades.SecureCaseLevel);
-        }
-
-        public static List<HideoutRoomRestoration> RestoredRooms(HideoutVisualsConfig config, HideoutUpgradeState upgrades)
-        {
-            var total = TotalLevels(upgrades);
-            return (config?.Rooms ?? new List<HideoutRoomRestoration>()).Where(r => r != null && total >= r.TotalLevels).ToList();
         }
 
         /// <summary>Every piece that blocks the way, for all upgrades.</summary>

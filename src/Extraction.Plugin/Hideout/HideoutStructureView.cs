@@ -25,7 +25,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const float InnerWallY = 1f;
         private const float WallHeight = 50f;
         private const float OpeningOverlap = 10f;
-        // The painted floor of the house is at -80, clean boards of restored rooms at -79.
+        // The painted floor of the house is at -80, clean boards of the old rooms at -79.
         private const float NewFloorY = -79.5f;
         private const float StyledFloorY = -78.5f;
         private const float GroundColliderY = -60f;
@@ -123,7 +123,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 UObject.Destroy(go);
             }
             _shell.Clear();
-            Guard("floor", () => LayFloors(profile));
+            Guard("floor", LayFloors);
             Guard("walls", RaiseWalls);
             Guard("doors and windows", HangOpenings);
             Guard("grass", GrowGrass);
@@ -221,14 +221,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
             get { return PluginServices.Catalog?.Furniture?.Structure ?? new StructureConfig(); }
         }
 
-        private void LayFloors(CampaignProfile profile)
+        private void LayFloors()
         {
             foreach (var style in Grid.Cells().Where(c => c[2] > 0 || !HideoutPlanGrid.IsFoundation(c[0], c[1])).GroupBy(c => c[2]))
             {
                 var cells = style.ToList();
                 Guard("floor style " + style.Key, () =>
                 {
-                    var color = style.Key == 0 ? OldBoards(profile) : TintOf(style.Key);
+                    var color = style.Key == 0 ? CleanBoards : TintOf(style.Key);
                     _shell.Add(CreateFloor("Floor_" + style.Key, style.Key, cells, color, style.Key == 0 ? NewFloorY : StyledFloorY));
                 });
             }
@@ -260,12 +260,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
         }
 
-        /// <summary>As worn as the rest of the house, and cleaner with every upgrade.</summary>
-        private static Color OldBoards(CampaignProfile profile)
-        {
-            var levels = HideoutVisualPolicy.TotalLevels(profile?.Upgrades);
-            return Color.Lerp(new Color(0.62f, 0.58f, 0.44f), new Color(1f, 0.93f, 0.78f), levels / 12f);
-        }
+        /// <summary>The same as in the old rooms once they are clean.</summary>
+        private static readonly Color CleanBoards = new Color(1f, 0.93f, 0.78f);
 
         private static Color TintOf(int style)
         {

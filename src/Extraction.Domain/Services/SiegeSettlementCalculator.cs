@@ -143,6 +143,7 @@ namespace DarkwoodExtraction.Domain.Services
             {
                 RaidInsurancePolicy.Tick(updated);
                 report.PeopleUpdates = PeopleRoster.AfterSiege(updated, siege.CapturedPeople, catalog);
+                HideoutMessPolicy.AddFromSiege(catalog.Mess, updated, siege.CapturedMess);
                 updated.ConditionEpoch++;
             }
 

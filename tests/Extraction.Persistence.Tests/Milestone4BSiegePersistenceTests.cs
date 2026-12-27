@@ -328,6 +328,25 @@ namespace DarkwoodExtraction.Persistence.Tests
         }
 
         [Fact]
+        public void DirtIsKeptAndCheckedLikeTheRest()
+        {
+            var store = OpenActive(out var id);
+            Assert.Null(store.Current.Hideout.Mess);
+            HideoutMessRecord Dirt(string mess, float x) => new HideoutMessRecord { Id = mess, Kind = "blood", X = x, Z = 5f };
+            store.CheckpointSiege(id, null, null, 0, 1f, 0, store.Current.CampaignRevision, null, null, new List<HideoutMessRecord> { Dirt("trace/1", 7f) });
+            store.CheckpointSiege(id, null, null, 0, 2f, 0, store.Current.CampaignRevision);
+            Assert.Equal(7f, JsonConvert.DeserializeObject<CampaignProfile>(File.ReadAllText(Main)).ActiveSiege.CapturedMess.Single().X);
+            foreach (var bad in new[] { new[] { Dirt("a", float.NaN) }, new[] { Dirt("a", 1f), Dirt("a", 2f) }, new[] { new HideoutMessRecord { Id = "a" } } })
+            {
+                Assert.Throws<InvalidOperationException>(() => store.CheckpointSiege(id, null, null, 0, 3f, 0, store.Current.CampaignRevision, null, null, bad.ToList()));
+            }
+            store = OpenPending();
+            Assert.Throws<InvalidOperationException>(() => store.ApplyProfileMutation(p => { p.Hideout.Mess = new List<HideoutMessRecord> { Dirt("a", 1f), Dirt("a", 2f) }; return p; }, store.Current.CampaignRevision));
+            store.ApplyProfileMutation(p => { p.Hideout.Mess = new List<HideoutMessRecord> { Dirt("hall/1", 9f) }; return p; }, store.Current.CampaignRevision);
+            Assert.Equal(9f, JsonConvert.DeserializeObject<CampaignProfile>(File.ReadAllText(Main)).Hideout.Mess.Single().X);
+        }
+
+        [Fact]
         public void CheckpointsTellNothingCapturedFromNothingLeft()
         {
             var store = OpenActive(out var id);

@@ -30,6 +30,8 @@ namespace DarkwoodExtraction.Domain.Services
         public float Size { get; set; }
         public List<float> Tint { get; set; } = new List<float>();
         public StructurePrice Price { get; set; } = new StructurePrice();
+        /// <summary>Upgrade levels, all together, from which on it can be laid.</summary>
+        public int UpgradeLevels { get; set; }
     }
 
     public sealed class StructureConfig
@@ -196,7 +198,17 @@ namespace DarkwoodExtraction.Domain.Services
                 if (trap != null)
                     found.Add(new PlanObstacle { Label = "TRAP", X0 = trap.WorldX - 16f, X1 = trap.WorldX + 16f, Z0 = trap.WorldZ - 16f, Z1 = trap.WorldZ + 16f });
             }
+            found.AddRange(HideoutMessPolicy.Reserved(profile)
+                .Select(r => new PlanObstacle { Label = r.Label, X0 = r.X0, Z0 = r.Z0, X1 = r.X1, Z1 = r.Z1, NeedsFloor = true }));
             return found;
+        }
+
+        /// <summary>Why this floor cannot be laid yet, or an empty string.</summary>
+        public static string FindStyleRefusal(FurnitureCatalogConfig config, CampaignProfile profile, int style)
+        {
+            var needed = config?.Structure?.FloorStyles?.ElementAtOrDefault(style)?.UpgradeLevels ?? 0;
+            var levels = HideoutVisualPolicy.TotalLevels(profile?.Upgrades);
+            return levels < needed ? "UPGRADES " + levels + "/" + needed : string.Empty;
         }
 
         /// <summary>The result of one stroke, without looking at what the player owns.</summary>
@@ -209,7 +221,12 @@ namespace DarkwoodExtraction.Domain.Services
             if (scenery != null)
                 obstacles.AddRange(scenery.Where(o => o != null));
 
-            var problem = Draw(rules, grid, edit, obstacles);
+            var problem = edit.Tool == HideoutPlanTool.Room || edit.Tool == HideoutPlanTool.Floor ? FindStyleRefusal(config, profile, edit.Style) : string.Empty;
+            if (problem.Length == 0)
+                problem = Draw(rules, grid, edit, obstacles);
+            if (problem.Length == 0 && HideoutMessPolicy.Of(profile).SelectMany(m => HideoutMessPolicy.CellsUnder(m.X, m.Z))
+                .Any(c => grid.HasFloor(c[0], c[1]) && new HideoutPlanGrid(before).StyleAt(c[0], c[1]) != grid.StyleAt(c[0], c[1])))
+                problem = HideoutMessPolicy.CleanFirst;
             var included = false;
             if (problem.Length == 0 && grid.HasSealedArea)
             {

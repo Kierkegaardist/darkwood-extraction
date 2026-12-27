@@ -19,12 +19,16 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private static readonly Color Bad = new Color(1f, 0.25f, 0.2f, 0.34f);
         private static readonly Color BadLine = new Color(1f, 0.3f, 0.25f, 0.92f);
         private static readonly Color OpeningInk = new Color(1f, 0.85f, 0.35f, 0.95f);
+        private static readonly Color DirtFill = new Color(0.85f, 0.5f, 0.15f, 0.20f);
+        private static readonly Color DirtLine = new Color(0.95f, 0.6f, 0.2f, 0.75f);
         private const float GridY = 0.5f;
         private const float StrokeY = 24f;
 
         private Material _material;
         private GameObject _grid;
         private GameObject _stroke;
+        private GameObject _dirt;
+        private int _dirtCount;
         private readonly List<Vector3> _vertices = new List<Vector3>();
         private readonly List<Color> _colors = new List<Color>();
 
@@ -48,6 +52,27 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 _grid.SetActive(visible);
         }
 
+        /// <summary>Hatches every spot that has to be cleaned before anything can be built there.</summary>
+        internal void ShowDirt(List<HideoutMessRecord> mess)
+        {
+            if (_dirt != null && _dirtCount == mess.Count)
+                return;
+            if (_dirt != null)
+                Destroy(_dirt);
+            _dirt = null;
+            _dirtCount = mess.Count;
+            if (mess.Count == 0)
+                return;
+            Begin();
+            const float reach = HideoutMessPolicy.Reach;
+            foreach (var spot in mess)
+            {
+                Quad(spot.X - reach, spot.Z - reach, spot.X + reach, spot.Z + reach, DirtFill);
+                Frame(Rect.MinMaxRect(spot.X - reach, spot.Z - reach, spot.X + reach, spot.Z + reach), 1.5f, DirtLine);
+            }
+            _dirt = End("DWX_BuildDirt", GridY);
+        }
+
         internal void ClearStroke()
         {
             if (_stroke != null)
@@ -61,6 +86,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (_grid != null)
                 Destroy(_grid);
             _grid = null;
+            if (_dirt != null)
+                Destroy(_dirt);
+            _dirt = null;
         }
 
         /// <param name="outline">World rectangle that is being drawn, or an empty one.</param>

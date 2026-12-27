@@ -27,6 +27,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         /// <summary>Comes along on the next raid.</summary>
         public bool InSquad { get; set; }
         public int JoinedNumber { get; set; }
+        /// <summary>What he does at home. Empty for nothing.</summary>
+        public string Duty { get; set; } = string.Empty;
         /// <summary>Raids he came home from.</summary>
         public int Raids { get; set; }
         public int Kills { get; set; }

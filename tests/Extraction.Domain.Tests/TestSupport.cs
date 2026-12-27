@@ -194,7 +194,7 @@ namespace DarkwoodExtraction.Domain.Tests
             }, expectedRevision);
         }
 
-        public CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision, Dictionary<string, int> barricades = null, List<PersonFate> people = null)
+        public CampaignProfile CheckpointSiege(string siegeId, List<HideoutFortificationRecord> fortifications, List<HideoutTrapRecord> traps, int fuelConsumed, float survivalSeconds, int enemiesDefeated, long expectedRevision, Dictionary<string, int> barricades = null, List<PersonFate> people = null, List<HideoutMessRecord> mess = null)
         {
             return Mutate(p =>
             {
@@ -204,6 +204,7 @@ namespace DarkwoodExtraction.Domain.Tests
                 siege.DamageRevision++;
                 Record(siege, fortifications, traps, fuelConsumed, survivalSeconds, enemiesDefeated);
                 siege.CapturedBarricades = barricades ?? siege.CapturedBarricades;
+                siege.CapturedMess = mess ?? siege.CapturedMess;
                 return p;
             }, expectedRevision);
         }
@@ -221,6 +222,7 @@ namespace DarkwoodExtraction.Domain.Tests
                 siege.FailureReason = capture.FailureReason;
                 Record(siege, capture.Fortifications, capture.Traps, capture.FuelConsumed, capture.SurvivalSeconds, capture.EnemiesDefeated);
                 siege.CapturedBarricades = capture.Barricades ?? siege.CapturedBarricades;
+                siege.CapturedMess = capture.Mess ?? siege.CapturedMess;
                 return p;
             }, expectedRevision);
         }

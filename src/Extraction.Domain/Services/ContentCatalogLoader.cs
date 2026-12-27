@@ -37,7 +37,8 @@ namespace DarkwoodExtraction.Domain.Services
                 Balance = Load<BalanceConfig>(contentDir, "balance.json"),
                 HideoutVisuals = LoadIfPresent<HideoutVisualsConfig>(contentDir, "hideout_visuals.json"),
                 Furniture = LoadIfPresent<FurnitureCatalogConfig>(contentDir, "furniture.json"),
-                Team = LoadIfPresent<TeamConfig>(contentDir, "team.json")
+                Team = LoadIfPresent<TeamConfig>(contentDir, "team.json"),
+                Mess = LoadIfPresent<MessConfig>(contentDir, "mess.json")
             };
 
             RequireEntries(catalog.Items.Items, contentDir, "items.json", "items");

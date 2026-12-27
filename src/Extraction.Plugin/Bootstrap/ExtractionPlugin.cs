@@ -120,6 +120,7 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
             PluginServices.Upgrades = new HideoutUpgradeService(PluginServices.CampaignStore, catalog);
             PluginServices.Building = new HideoutBuildService(PluginServices.CampaignStore, catalog);
             PluginServices.Structure = new HideoutStructureService(PluginServices.CampaignStore, catalog);
+            PluginServices.Mess = new HideoutMessService(PluginServices.CampaignStore, catalog);
             PluginServices.TeamGear = new TeamService(PluginServices.CampaignStore, catalog);
             PluginServices.Contracts = new ContractService(PluginServices.CampaignStore, catalog);
             PluginServices.Questlines = new QuestlineService(PluginServices.CampaignStore, catalog);
@@ -154,6 +155,7 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
             PluginServices.Traps = new HideoutTrapService(_diagnostics);
             PluginServices.Furniture = new HideoutFurnitureService(_diagnostics);
             PluginServices.StructureView = new HideoutStructureView(_diagnostics);
+            PluginServices.MessView = new HideoutMessView(_diagnostics);
             PluginServices.SiegeDirector = new HideoutSiegeDirector(_diagnostics);
             PluginServices.Hideout = new HideoutController(
                 coordinator, PluginServices.InventoryBridge, PluginServices.InputGate, _diagnostics);
