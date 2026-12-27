@@ -81,7 +81,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _men = SovietUiStyle.CreateScrollArea("Men", card, 24f, 98f, ListWidth, Height - 98f - 78f - 50f, 4f);
             _tripsButton = SovietUiStyle.CreateButton("TripsButton", card, "TRIPS", 15, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, ToggleTrips);
             SovietUiStyle.TopLeft((RectTransform)_tripsButton.transform, 24f, Height - 78f - 42f, ListWidth, 42f);
-            _trips = new TripView(card, RightX, 64f, RightWidth, Height - 64f - 78f, SendParty);
+            _trips = new TripView(card, RightX, 64f, RightWidth, Height - 64f - 78f, SendParty, () =>
+            {
+                _feedback.Clear();
+                Refresh();
+            });
 
             _empty = SovietUiStyle.CreateHeading("Empty", card, string.Empty, 16, SovietUiStyle.Ash, TextAnchor.MiddleCenter);
             SovietUiStyle.TopLeft(_empty.rectTransform, RightX, 98f, RightWidth, 120f);
@@ -204,6 +208,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _dismissArmed = false;
             _plansTrip = false;
             _party.Clear();
+            _trips.ClearSupplies();
             _root.SetActive(true);
             Refresh();
         }
@@ -270,7 +275,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Text state = Line(button.transform, "State", 11, man.WoundedFor > 0 || man.MissingFor > 0 ? SovietUiStyle.BloodBright : man.TripRaids > 0 ? SovietUiStyle.Ember : man.InSquad ? SovietUiStyle.MossBright : SovietUiStyle.Ash, 0f, 0f, 1f, 1f);
             SovietUiStyle.Stretch(state.rectTransform, 12f, 30f, 70f, 6f);
             state.text = man.MissingFor > 0 ? "MISSING  \u2022  " + TripView.Raids(man.MissingFor) + " LEFT"
-                : man.TripRaids > 0 ? TripPolicy.SectorName(PluginServices.Catalog, man.TripSector) + "  \u2022  " + TripView.Raids(man.TripRaids) : StateOf(man) + "  \u2022  " + GearOf(man);
+                : man.TripRaids > 0 ? TripPolicy.TaskOf(PluginServices.Catalog.Team, man.TripTask).Label + "  \u2022  " + TripPolicy.SectorName(PluginServices.Catalog, man.TripSector) + "  \u2022  " + TripView.Raids(man.TripRaids) : StateOf(man) + "  \u2022  " + GearOf(man);
             string[] items = new[] { TeamPolicy.MeleeItemOf(PluginServices.Catalog.Team, man), TeamPolicy.GunOf(PluginServices.Catalog.Team, man) != null ? man.Weapon : null }
                 .Where(item => item != null).Select(item => item.TypeId).ToArray();
             for (int i = 0; i < items.Length; i++)
@@ -312,7 +317,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _dismiss.interactable = _duty.interactable = home;
             _name.text = man.Name;
             _state.text = StateOf(man) + (man.Traits.Count > 0 ? "  \u2022  " + string.Join("  \u2022  ", man.Traits.ToArray()) : string.Empty);
-            _record.text = RankOf(config, man) + "  \u2022  RAIDS " + man.Raids + "  \u2022  KILLS " + man.Kills;
+            _record.text = RankOf(config, man) + "  \u2022  RAIDS " + man.Raids + "  \u2022  KILLS " + man.Kills
+                + string.Concat(config.TripTasks.Where(t => TripPolicy.SkillOf(config, man, t) > 0).Select(t => "  \u2022  " + t.Label + " " + TripPolicy.SkillOf(config, man, t)).ToArray());
             string refusal = man.InSquad ? string.Empty : PluginServices.TeamGear.FindSquadRefusal(profile, man);
             SovietUiStyle.SetButtonLabel(_squad, man.InSquad ? "SEND HOME" : TripPolicy.IsAway(man) ? "AWAY" : man.WoundedFor > 0 ? "WOUNDED" : refusal.Length > 0 ? "SQUAD FULL" : "ADD TO SQUAD");
             _squad.interactable = refusal.Length == 0;
@@ -417,7 +423,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             bool back = PluginServices.TeamGear.CanCallBack(Profile, sectorId);
             List<string> ids = _party.ToList();
-            Change(back ? "call them back" : "send them out", s => back ? s.CallBack(sectorId) : s.SendOnTrip(sectorId, ids));
+            string task = _trips.TaskId;
+            List<string> supplies = _trips.Supplies;
+            Change(back ? "call them back" : "send them out", s => back ? s.CallBack(sectorId) : s.SendOnTrip(sectorId, ids, task, supplies));
         }
 
         /// <summary>For a party, puts him in or takes him out.</summary>

@@ -566,8 +566,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private static string MissingText(CampaignProfile profile, RaidDefinition raid)
         {
             var men = TripPolicy.MissingIn(profile, raid.SectorId);
-            return men.Count == 0 ? string.Empty
-                : "\nMISSING HERE: " + string.Join(", ", men.Select(m => m.Name + " (" + m.MissingFor + (m.MissingFor == 1 ? " RAID LEFT)" : " RAIDS LEFT)")).ToArray());
+            string known = TripView.KnownOf(profile, raid.SectorId);
+            return (known.Length > 0 ? "\n" + known : string.Empty) + (men.Count == 0 ? string.Empty
+                : "\nMISSING HERE: " + string.Join(", ", men.Select(m => m.Name + " (" + m.MissingFor + (m.MissingFor == 1 ? " RAID LEFT)" : " RAIDS LEFT)")).ToArray()));
         }
 
         private static string VaultText(RaidDefinition raid)

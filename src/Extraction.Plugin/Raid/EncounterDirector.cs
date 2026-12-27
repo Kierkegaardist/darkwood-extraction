@@ -189,6 +189,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private readonly Dictionary<GroupSite, List<Character>> _mutantPatrols = new Dictionary<GroupSite, List<Character>>();
         private List<GroupSite> _sites = new List<GroupSite>();
         private RaidCamp _camp;
+        private const float ScoutMarkSpacing = 350f;
+        private readonly List<GameObject> _scoutMarks = new List<GameObject>();
 
         private string _homeFactionId = string.Empty;
 
@@ -524,6 +526,15 @@ namespace DarkwoodExtraction.Plugin.Raid
             RaidPeople.End();
             _nightCalled = false;
             _walkingGroups.Clear();
+            foreach (GameObject mark in _scoutMarks)
+            {
+                if (mark == null)
+                    continue;
+                RaidWorldUtil.RemoveMapPin(mark.GetComponentInChildren<MapElement>());
+                UnityEngine.Object.Destroy(mark);
+            }
+
+            _scoutMarks.Clear();
             _camp?.Remove();
             _camp = null;
             _freePacks.Clear();
@@ -1190,6 +1201,45 @@ namespace DarkwoodExtraction.Plugin.Raid
             return false;
         }
 
+        // ---- What scouts have seen ----
+
+        /// <summary>Marks on the map where everyone stands at the start. Nothing about the boss.</summary>
+        internal void ShowScouted(FieldCacheService stashes)
+        {
+            if (_raid == null || !TripPolicy.IsScouted(PluginServices.Coordinator?.CurrentProfile, _raid.SectorId))
+                return;
+
+            // The camp and the stashes first: their guards need no mark of their own.
+            if (_camp != null)
+                MarkScouted(_camp.Fire, "CAMP", "mini_tent_camp_01");
+            for (int i = 0; stashes != null && i < stashes.CacheCount; i++)
+            {
+                string id, guards;
+                Vector3 stash;
+                stashes.DescribeCache(i, out id, out stash, out guards);
+                MarkScouted(stash, "STASH", null);
+            }
+
+            foreach (GroupSite site in _sites)
+            {
+                if (!_hasHvtPosition || RaidWorldUtil.FlatDistance(site.Center, _hvtPosition) >= 1f)
+                    MarkScouted(site.Center, site.IsHuman ? "ARMED MEN" : "MUTANTS", site.IsHuman ? "gridObj_rednecks_2_01" : "gridObj_dogsEating_2_01");
+            }
+
+            _diagnostics?.RecordCheck("encounters", "scouted", _scoutMarks.Count > 0, _scoutMarks.Count + " marks");
+            PluginServices.Coordinator?.NotifyContractToast("SCOUTED: " + _scoutMarks.Count + " MARKS  \u2022  MAP [M]");
+        }
+
+        private void MarkScouted(Vector3 at, string label, string icon)
+        {
+            if (_scoutMarks.Exists(other => RaidWorldUtil.FlatDistance(other.transform.position, at) < ScoutMarkSpacing))
+                return;
+            GameObject mark = new GameObject("ScoutMark");
+            mark.transform.position = at;
+            _scoutMarks.Add(mark);
+            RaidWorldUtil.AddMapPin(mark, label, icon);
+        }
+
         // ---- Patrols ----
 
         private void SpawnPatrols(Vector3 spawn, List<GroupSite> sites)
@@ -1214,8 +1264,19 @@ namespace DarkwoodExtraction.Plugin.Raid
             int maxClashes = Math.Max(1, _raid.MaxPlannedClashes);
             int groups = 0;
             int scavIndex = 0;
+            // Hunters sent here since the last raid have already dealt with one pack.
+            int gone = TripPolicy.IsHunted(PluginServices.Coordinator?.CurrentProfile, _raid.SectorId)
+                ? Enumerable.Range(0, _raid.MaxDaytimePatrolGroups).LastOrDefault(i => !IsScavRole(configs[i % configs.Count].Role)) : -1;
+            if (gone >= 0 && IsScavRole(configs[gone % configs.Count].Role))
+                gone = -1;
             for (int i = 0; i < _raid.MaxDaytimePatrolGroups; i++)
             {
+                if (i == gone)
+                {
+                    _diagnostics?.RecordCheck("encounters", "hunted", true, "without '" + configs[i % configs.Count].GroupId + "'");
+                    continue;
+                }
+
                 DaytimePatrolGroupConfig config = configs[i % configs.Count];
                 bool isHuman = IsScavRole(config.Role);
                 string factionId = isHuman ? PickPatrolFaction(scavIndex++) : string.Empty;

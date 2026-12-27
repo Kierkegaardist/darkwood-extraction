@@ -152,7 +152,7 @@ namespace DarkwoodExtraction.Domain.Services
                         lines.Add("FOUND: " + person.Name);
                     CameThrough(person, fate, lines);
                     if (fate.Rescued)
-                        TripPolicy.BringBack(person);
+                        TripPolicy.BringBack(profile, person, catalog);
                     continue;
                 }
                 if (fate.Recruited && extracted && !fate.HitByPlayer)
@@ -173,6 +173,9 @@ namespace DarkwoodExtraction.Domain.Services
                 }
             }
 
+            // Whatever was known about the sector of this raid is out of date now.
+            if (timePasses)
+                TripPolicy.Forget(state, facts?.SectorId);
             if (timePasses && catalog != null)
                 lines.AddRange(TripPolicy.Pass(catalog, profile, found, new Random(Hash((runId ?? string.Empty) + "/trips"))));
             lines.AddRange(Promotions(catalog, profile, ranks));

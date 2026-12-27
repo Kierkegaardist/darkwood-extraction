@@ -50,6 +50,12 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int TripRaids { get; set; }
         /// <summary>Raids during which he can still be found.</summary>
         public int MissingFor { get; set; }
+        /// <summary>What he is there for.</summary>
+        public string TripTask { get; set; } = string.Empty;
+        /// <summary>Taken along on top of his own gear. Whatever is not used up comes home with him.</summary>
+        public List<SerializedItem> TripGear { get; set; } = new List<SerializedItem>();
+        /// <summary>Trips he came home from, by task.</summary>
+        public Dictionary<string, int> TripsDone { get; set; } = new Dictionary<string, int>();
 
         public bool Has(string trait)
         {
@@ -62,6 +68,8 @@ namespace DarkwoodExtraction.Domain.Campaign
             copy.Traits = new List<string>(Traits ?? new List<string>());
             copy.Weapon = Weapon?.Clone();
             copy.Melee = Melee?.Clone();
+            copy.TripGear = (TripGear ?? new List<SerializedItem>()).FindAll(item => item != null).ConvertAll(item => item.Clone());
+            copy.TripsDone = new Dictionary<string, int>(TripsDone ?? new Dictionary<string, int>());
             return copy;
         }
     }
@@ -71,10 +79,19 @@ namespace DarkwoodExtraction.Domain.Campaign
     {
         public List<Person> People { get; set; } = new List<Person>();
         public int NextNumber { get; set; } = 1;
+        /// <summary>Sectors where scouts have marked who is around, for the next raid there.</summary>
+        public List<string> ScoutedSectors { get; set; } = new List<string>();
+        /// <summary>Sectors where hunters have thinned out the mutants, for the next raid there.</summary>
+        public List<string> HuntedSectors { get; set; } = new List<string>();
 
         public PeopleState Clone()
         {
-            var copy = new PeopleState { NextNumber = NextNumber };
+            var copy = new PeopleState
+            {
+                NextNumber = NextNumber,
+                ScoutedSectors = new List<string>(ScoutedSectors ?? new List<string>()),
+                HuntedSectors = new List<string>(HuntedSectors ?? new List<string>())
+            };
             foreach (var person in People ?? new List<Person>())
             {
                 if (person != null)

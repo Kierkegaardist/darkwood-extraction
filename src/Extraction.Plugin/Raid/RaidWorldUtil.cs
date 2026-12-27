@@ -154,9 +154,10 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>
         /// Pins an object on the native map. Map.initialize has already run once the world exists, so
         /// MapElement.Start would queue the pin and never show it; initialize() registers it directly.
-        /// The pin sits on a child so it does not pick up the host's sprite name.
+        /// The pin sits on a child so it does not pick up the host's sprite name. The icon is one of the map's own,
+        /// without its "_M"; without one, or with an unknown one, it is a plain ring.
         /// </summary>
-        public static MapElement AddMapPin(GameObject host, string label)
+        public static MapElement AddMapPin(GameObject host, string label, string icon = null)
         {
             if (Singleton<Map>.Instance == null)
                 return null;
@@ -168,6 +169,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             MapElement element = pin.AddComponent<MapElement>();
             element.dontInitialize = true;
             element.nameOverride = label;
+            element.spriteOverride = icon;
             element.alwaysAssignToWorldMap = true;
             element.selectable = true;
             element.isOnMap = true;

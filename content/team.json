@@ -43,23 +43,94 @@
   ],
   "tripMen": 3,
   "missingRaids": 3,
+  "tripsPerSkill": 2,
+  "maxTripSkill": 2,
+  "tripTasks": [
+    { "id": "scavenge", "label": "SCAVENGE", "strength": 1, "findsPerMan": 4 },
+    { "id": "logging", "label": "LOGGING", "strength": 0.8, "findsPerMan": 1, "tools": ["axe"], "toolFinds": 3, "needsTool": true, "rounds": 0.5 },
+    { "id": "foraging", "label": "FORAGING", "strength": 0.7, "findsPerMan": 3, "tools": ["sickle", "knife"], "toolFinds": 1, "rounds": 0.5 },
+    { "id": "hunting", "label": "HUNTING", "strength": 1.2, "findsPerMan": 1, "tools": ["gun"], "toolFinds": 2, "needsTool": true, "rounds": 1.5, "effect": "hunted" },
+    { "id": "parts", "label": "PARTS", "strength": 1.1, "findsPerMan": 2, "tools": ["shovel"], "toolFinds": 1 },
+    { "id": "scouting", "label": "SCOUTING", "strength": 0.6, "findsPerMan": 0, "rounds": 0.5, "rescue": 0.9, "effect": "scouted", "trait": "SCOUT" }
+  ],
+  "tripSupplies": [
+    { "typeId": "toolbox", "tasks": ["parts"], "finds": 3 },
+    { "typeId": "lockpick", "tasks": ["scavenge", "parts"], "finds": 1, "usedUp": true },
+    { "typeId": "beartrap", "tasks": ["hunting"], "finds": 2, "isTool": true },
+    { "typeId": "chainTrap", "tasks": ["hunting"], "finds": 1, "isTool": true },
+    { "typeId": "gasoline", "tasks": ["logging"], "finds": 2, "usedUp": true },
+    { "typeId": "lantern", "tasks": ["foraging", "scavenge"], "finds": 1 },
+    { "typeId": "flashlight", "tasks": ["foraging", "scavenge", "scouting"], "finds": 1, "effect": 0.1 },
+    { "typeId": "bread", "wound": 0.8, "usedUp": true },
+    { "typeId": "armor_light", "wound": 0.6 },
+    { "typeId": "flare", "missing": 0.5, "usedUp": true }
+  ],
   "trips": [
-    { "sectorId": "dry_meadow", "raids": 1, "strength": 2, "woundChance": 0.08, "findsPerMan": 4, "finds": [
-      { "typeId": "wood", "amount": 3, "weight": 5 }, { "typeId": "nail", "amount": 4, "weight": 5 }, { "typeId": "rag", "amount": 2, "weight": 4 },
-      { "typeId": "junk", "amount": 2, "weight": 4 }, { "typeId": "ammo_single_pellet", "amount": 4, "weight": 3 }, { "typeId": "bandages", "amount": 1, "weight": 2 },
-      { "typeId": "gasoline", "amount": 1, "weight": 2 }, { "typeId": "fabric", "amount": 1, "weight": 1 } ] },
-    { "sectorId": "silent_forest", "raids": 1, "strength": 4, "woundChance": 0.12, "findsPerMan": 4, "finds": [
-      { "typeId": "ammo_single_shotgun", "amount": 2, "weight": 5 }, { "typeId": "wire", "amount": 2, "weight": 4 }, { "typeId": "tape", "amount": 1, "weight": 4 },
-      { "typeId": "pipe_metal", "amount": 1, "weight": 3 }, { "typeId": "bandages", "amount": 1, "weight": 3 }, { "typeId": "soup_01", "amount": 1, "weight": 2 },
-      { "typeId": "fabric", "amount": 1, "weight": 2 }, { "typeId": "ammo_clip_smallCal", "amount": 1, "weight": 1 } ] },
-    { "sectorId": "old_woods", "raids": 2, "strength": 7, "woundChance": 0.16, "findsPerMan": 4, "finds": [
-      { "typeId": "ammo_single_mediumCal", "amount": 3, "weight": 5 }, { "typeId": "ammo_clip_smallCal", "amount": 1, "weight": 4 }, { "typeId": "gasoline", "amount": 2, "weight": 4 },
-      { "typeId": "firecraft_weaponParts", "amount": 1, "weight": 2 }, { "typeId": "toolbox", "amount": 1, "weight": 2 }, { "typeId": "old_medical_bag", "amount": 1, "weight": 2 },
-      { "typeId": "firecraft_handgunFrame", "amount": 1, "weight": 1 }, { "typeId": "stone_weird_01", "amount": 1, "weight": 1 } ] },
-    { "sectorId": "swamp", "raids": 2, "strength": 10, "woundChance": 0.2, "findsPerMan": 4, "finds": [
-      { "typeId": "ammo_clip_mediumCal", "amount": 1, "weight": 5 }, { "typeId": "chitin", "amount": 2, "weight": 4 }, { "typeId": "antidote_poison", "amount": 2, "weight": 3 },
-      { "typeId": "firecraft_longBarrel", "amount": 1, "weight": 2 }, { "typeId": "firecraft_tubularMagazine", "amount": 1, "weight": 2 }, { "typeId": "firecraft_boltHandle", "amount": 1, "weight": 2 },
-      { "typeId": "ring_wedding", "amount": 1, "weight": 2 }, { "typeId": "scalpel", "amount": 1, "weight": 1 } ] }
+    { "sectorId": "dry_meadow", "raids": 1, "strength": 2, "woundChance": 0.08, "finds": [
+      { "taskId": "scavenge", "items": [
+        { "typeId": "wood", "amount": 3, "weight": 5 }, { "typeId": "nail", "amount": 4, "weight": 5 }, { "typeId": "rag", "amount": 2, "weight": 4 },
+        { "typeId": "junk", "amount": 2, "weight": 4 }, { "typeId": "ammo_single_pellet", "amount": 4, "weight": 3 }, { "typeId": "bandages", "amount": 1, "weight": 2 },
+        { "typeId": "gasoline", "amount": 1, "weight": 2 }, { "typeId": "fabric", "amount": 1, "weight": 1 } ] },
+      { "taskId": "logging", "items": [
+        { "typeId": "woodLog", "amount": 1, "weight": 6 }, { "typeId": "wood", "amount": 4, "weight": 4 } ] },
+      { "taskId": "foraging", "items": [
+        { "typeId": "bread", "amount": 2, "weight": 5 }, { "typeId": "alcohol", "amount": 1, "weight": 4 }, { "typeId": "bandages", "amount": 1, "weight": 3 },
+        { "typeId": "exp_mushroom", "amount": 1, "weight": 2 }, { "typeId": "chicken_egg_red", "amount": 1, "weight": 1 } ] },
+      { "taskId": "hunting", "items": [
+        { "typeId": "soup_01", "amount": 1, "weight": 3 }, { "typeId": "rag", "amount": 3, "weight": 4 }, { "typeId": "exp_meat_mutated", "amount": 1, "weight": 2 },
+        { "typeId": "fabric", "amount": 1, "weight": 1 } ] },
+      { "taskId": "parts", "items": [
+        { "typeId": "junk", "amount": 3, "weight": 5 }, { "typeId": "nail", "amount": 8, "weight": 4 }, { "typeId": "wire", "amount": 3, "weight": 4 },
+        { "typeId": "tape", "amount": 1, "weight": 3 }, { "typeId": "battery9v", "amount": 1, "weight": 2 }, { "typeId": "pipe_metal", "amount": 1, "weight": 1 } ] } ] },
+    { "sectorId": "silent_forest", "raids": 1, "strength": 4, "woundChance": 0.12, "finds": [
+      { "taskId": "scavenge", "items": [
+        { "typeId": "ammo_single_shotgun", "amount": 2, "weight": 5 }, { "typeId": "wire", "amount": 2, "weight": 4 }, { "typeId": "tape", "amount": 1, "weight": 4 },
+        { "typeId": "pipe_metal", "amount": 1, "weight": 3 }, { "typeId": "bandages", "amount": 1, "weight": 3 }, { "typeId": "soup_01", "amount": 1, "weight": 2 },
+        { "typeId": "fabric", "amount": 1, "weight": 2 }, { "typeId": "ammo_clip_smallCal", "amount": 1, "weight": 1 } ] },
+      { "taskId": "logging", "items": [
+        { "typeId": "woodLog", "amount": 2, "weight": 6 }, { "typeId": "wood", "amount": 5, "weight": 3 } ] },
+      { "taskId": "foraging", "items": [
+        { "typeId": "alcohol", "amount": 2, "weight": 4 }, { "typeId": "bread", "amount": 2, "weight": 3 }, { "typeId": "pills", "amount": 1, "weight": 3 },
+        { "typeId": "exp_bio2_mushroom_01", "amount": 1, "weight": 2 }, { "typeId": "exp_mushroom", "amount": 1, "weight": 2 } ] },
+      { "taskId": "hunting", "items": [
+        { "typeId": "soup_01", "amount": 1, "weight": 4 }, { "typeId": "rag", "amount": 3, "weight": 3 }, { "typeId": "chitin", "amount": 1, "weight": 3 },
+        { "typeId": "exp_bio2_meat_mutated", "amount": 1, "weight": 2 }, { "typeId": "fabric", "amount": 1, "weight": 2 } ] },
+      { "taskId": "parts", "items": [
+        { "typeId": "wire", "amount": 4, "weight": 4 }, { "typeId": "tape", "amount": 2, "weight": 4 }, { "typeId": "junk", "amount": 4, "weight": 4 },
+        { "typeId": "pipe_metal", "amount": 1, "weight": 3 }, { "typeId": "battery9v", "amount": 2, "weight": 3 }, { "typeId": "firecraft_weaponParts", "amount": 1, "weight": 1 } ] } ] },
+    { "sectorId": "old_woods", "raids": 2, "strength": 7, "woundChance": 0.16, "finds": [
+      { "taskId": "scavenge", "items": [
+        { "typeId": "ammo_single_mediumCal", "amount": 3, "weight": 5 }, { "typeId": "ammo_clip_smallCal", "amount": 1, "weight": 4 }, { "typeId": "gasoline", "amount": 2, "weight": 4 },
+        { "typeId": "firecraft_weaponParts", "amount": 1, "weight": 2 }, { "typeId": "toolbox", "amount": 1, "weight": 2 }, { "typeId": "old_medical_bag", "amount": 1, "weight": 2 },
+        { "typeId": "firecraft_handgunFrame", "amount": 1, "weight": 1 }, { "typeId": "stone_weird_01", "amount": 1, "weight": 1 } ] },
+      { "taskId": "logging", "items": [
+        { "typeId": "woodLog", "amount": 2, "weight": 8 }, { "typeId": "wood", "amount": 8, "weight": 2 } ] },
+      { "taskId": "foraging", "items": [
+        { "typeId": "pills", "amount": 2, "weight": 4 }, { "typeId": "alcohol", "amount": 3, "weight": 3 }, { "typeId": "antidote_poison", "amount": 1, "weight": 3 },
+        { "typeId": "exp_bio2_mushroom_01", "amount": 1, "weight": 3 }, { "typeId": "exp_bio2_nightMushroom_01", "amount": 1, "weight": 1 } ] },
+      { "taskId": "hunting", "items": [
+        { "typeId": "soup_01", "amount": 1, "weight": 4 }, { "typeId": "chitin", "amount": 2, "weight": 4 }, { "typeId": "fabric", "amount": 1, "weight": 3 },
+        { "typeId": "exp_bio2_meat_mutated", "amount": 1, "weight": 3 }, { "typeId": "pigHead", "amount": 1, "weight": 1 } ] },
+      { "taskId": "parts", "items": [
+        { "typeId": "tape", "amount": 3, "weight": 3 }, { "typeId": "junk", "amount": 5, "weight": 3 }, { "typeId": "pipe_metal", "amount": 1, "weight": 3 },
+        { "typeId": "firecraft_weaponParts", "amount": 1, "weight": 3 }, { "typeId": "axe_edge", "amount": 1, "weight": 1 }, { "typeId": "firecraft_handgunFrame", "amount": 1, "weight": 2 },
+        { "typeId": "firecraft_boltHandle", "amount": 1, "weight": 1 } ] } ] },
+    { "sectorId": "swamp", "raids": 2, "strength": 10, "woundChance": 0.2, "finds": [
+      { "taskId": "scavenge", "items": [
+        { "typeId": "ammo_clip_mediumCal", "amount": 1, "weight": 5 }, { "typeId": "chitin", "amount": 2, "weight": 4 }, { "typeId": "antidote_poison", "amount": 2, "weight": 3 },
+        { "typeId": "firecraft_longBarrel", "amount": 1, "weight": 2 }, { "typeId": "firecraft_tubularMagazine", "amount": 1, "weight": 2 }, { "typeId": "firecraft_boltHandle", "amount": 1, "weight": 2 },
+        { "typeId": "ring_wedding", "amount": 1, "weight": 2 }, { "typeId": "scalpel", "amount": 1, "weight": 1 } ] },
+      { "taskId": "logging", "items": [
+        { "typeId": "woodLog", "amount": 2, "weight": 9 }, { "typeId": "wood", "amount": 8, "weight": 1 } ] },
+      { "taskId": "foraging", "items": [
+        { "typeId": "antidote_poison", "amount": 3, "weight": 4 }, { "typeId": "pills_02", "amount": 1, "weight": 3 }, { "typeId": "fish", "amount": 1, "weight": 3 },
+        { "typeId": "exp_bio3_mushroom_meat_01", "amount": 1, "weight": 2 }, { "typeId": "exp_bio3_nightMushroom_01", "amount": 1, "weight": 1 } ] },
+      { "taskId": "hunting", "items": [
+        { "typeId": "chitin", "amount": 3, "weight": 5 }, { "typeId": "soup_01", "amount": 1, "weight": 3 }, { "typeId": "exp_bio3_meat_mutated", "amount": 1, "weight": 3 },
+        { "typeId": "pigHead", "amount": 1, "weight": 1 } ] },
+      { "taskId": "parts", "items": [
+        { "typeId": "firecraft_weaponParts", "amount": 1, "weight": 4 }, { "typeId": "junk", "amount": 5, "weight": 3 }, { "typeId": "firecraft_longBarrel", "amount": 1, "weight": 2 },
+        { "typeId": "firecraft_tubularMagazine", "amount": 1, "weight": 2 }, { "typeId": "firecraft_boltHandle", "amount": 1, "weight": 2 }, { "typeId": "toolbox", "amount": 1, "weight": 1 } ] } ] }
   ],
   "weapons": [
     { "typeId": "stick", "model": "Villager3_plank", "damage": 12 },

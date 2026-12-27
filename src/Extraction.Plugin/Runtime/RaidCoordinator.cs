@@ -1125,6 +1125,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     gen, spawn, _worldSeed, PluginServices.FieldCaches as FieldCacheService));
                 Guarded("outsiders", () => (PluginServices.Encounters as EncounterDirector)?.SpawnOutsiders(
                     gen, spawn, _worldSeed, PluginServices.FieldCaches as FieldCacheService));
+                Guarded("scouted", () => (PluginServices.Encounters as EncounterDirector)?.ShowScouted(PluginServices.FieldCaches as FieldCacheService));
                 Guarded("team.raid", () => PluginServices.Team?.BeginRaid(gen, spawn));
                 Guarded("atmosphere.ambient", () => _atmosphere.ApplyAmbientCondition(ActiveCondition.ConditionId));
                 PluginServices.RaidClock.StartRaidClock(gen, raid);

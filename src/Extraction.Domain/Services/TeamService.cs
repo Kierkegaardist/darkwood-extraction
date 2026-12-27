@@ -126,6 +126,13 @@ namespace DarkwoodExtraction.Domain.Services
         public int MaxTrainedRank { get; set; } = 2;
 
         public List<TeamTrip> Trips { get; set; } = new List<TeamTrip>();
+        /// <summary>What a party can be sent for. The first one is the default.</summary>
+        public List<TripTask> TripTasks { get; set; } = new List<TripTask>();
+        public List<TripSupply> TripSupplies { get; set; } = new List<TripSupply>();
+        /// <summary>Trips for the same task per level of skill.</summary>
+        public int TripsPerSkill { get; set; } = 2;
+        /// <summary>One find more per level.</summary>
+        public int MaxTripSkill { get; set; } = 2;
         /// <summary>The largest party without the player.</summary>
         public int TripMen { get; set; } = 3;
         /// <summary>Raids until a missing man is lost for good.</summary>

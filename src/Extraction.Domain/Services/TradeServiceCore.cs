@@ -222,6 +222,24 @@ namespace DarkwoodExtraction.Domain.Services
             return TakeAcross(InventoryOperations.EnumerateStorageInventories(home).ToList(), typeId, amount, catalog);
         }
 
+        /// <summary>One unit as it is, with its wear, or null.</summary>
+        public static SerializedItem TakeOne(HomeInventorySnapshot home, string typeId, ContentCatalog catalog)
+        {
+            foreach (var inventory in Inventories(home))
+            {
+                var slot = inventory?.Slots.Find(s => IsOwned(s?.Item, typeId, catalog));
+                if (slot == null)
+                    continue;
+                var one = slot.Item.Clone();
+                one.Amount = 1;
+                one.InstanceId = Guid.NewGuid().ToString("N");
+                if (--slot.Item.Amount == 0)
+                    inventory.Slots.Remove(slot);
+                return one;
+            }
+            return null;
+        }
+
         private static bool TakeAcross(List<SerializedInventory> inventories, string typeId, int amount, ContentCatalog catalog)
         {
             if (inventories.Sum(i => CountOwnedIn(i, typeId, catalog)) < amount)
