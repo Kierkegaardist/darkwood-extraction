@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using HarmonyLib;
 using UnityEngine;
 
 namespace DarkwoodExtraction.Plugin.Hideout
@@ -93,8 +94,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (bulb == null || bulb.light == null)
                 return false;
             item.hasPower = powered;
-            // Knocked out for a while by something else.
-            var lit = powered && item.isOn && !item.disabled;
+            if (item.disabled)
+                Mend(item);
+            var lit = powered && item.isOn;
             var glow = bulb.light.gameObject;
             if (lit)
             {
@@ -106,14 +108,45 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (lit)
             {
                 bulb.powerUp();
-                // Ends any flicker at full light.
-                bulb.setLowPower(false);
+                Steady(bulb);
             }
             else
             {
                 bulb.powerDown();
             }
             return true;
+        }
+
+        /// <summary>The game can knock a lamp out: it goes dark and throws sparks.</summary>
+        private static void Mend(Item item)
+        {
+            item.disabled = false;
+            foreach (Transform child in item.transform)
+            {
+                if (child.name.StartsWith("SparksLoop", StringComparison.Ordinal))
+                    UnityEngine.Object.Destroy(child.gameObject);
+            }
+        }
+
+        /// <summary>Full light at once, and no flicker: neither the random one of the game nor the one for low fuel.</summary>
+        internal static void Steady(ItemLight bulb)
+        {
+            bulb.destLightIntensity = 1f;
+            bulb.lowPower = false;
+            bulb.setLowPower(false);
+        }
+    }
+
+    /// <summary>No light of the house flickers. Lights in a raid do as in the game.</summary>
+    [HarmonyPatch(typeof(ItemLight), "updateLightIntensity", new Type[0])]
+    internal static class SteadyLightPatch
+    {
+        private static void Prefix(ItemLight __instance, bool ___flickering)
+        {
+            if (!HideoutRules.Active || __instance.poweringDown || __instance.light == null)
+                return;
+            if (___flickering || __instance.lowPower || __instance.lightIntensity < 1f || __instance.destLightIntensity < 1f)
+                HideoutLamps.Steady(__instance);
         }
     }
 }
