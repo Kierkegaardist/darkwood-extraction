@@ -502,6 +502,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float MaxLagDegrees = 14f;
         private const string MuzzleFlashPrefab = "FX/Muzzle/PistolFlash";
         private const float MuzzleFlashSeconds = 1f;
+        private const float PinSeconds = 0.9f;
+        private const float PinExtraSeconds = 1f;
 
         /// <summary>The layers FastProjectile sweeps: 0, 11, 15, 21 and 24.</summary>
         private const int HitMask = 18909185;
@@ -570,6 +572,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (PelletCount > 1 && _bullet != null)
                 FirePellets(shooter);
             SetDirection();
+            GunmanCover.OnShot(_shooter, transform.position, _direction, _mate != null && TeamDirector.Suppresses(_mate) ? _mate.Weapon.Interval + PinExtraSeconds : PinSeconds);
         }
 
         /// <summary>Whoever crosses his sights fast is harder to hit, all the more so from close by.</summary>

@@ -423,6 +423,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 go.Run = () => team.OrderAttack(_victim, AttackWith.Rules);
                 go.Children.Add(new Entry { Label = "SHOOT", Enabled = men.Exists(one => one.HasLoadedGun), Run = () => team.OrderAttack(_victim, AttackWith.Gun) });
                 go.Children.Add(new Entry { Label = "MELEE", Run = () => team.OrderAttack(_victim, AttackWith.Melee) });
+                bool gunman = _victim.hasRangedAttack;
+                go.Children.Add(new Entry { Label = "SUPPRESS", Enabled = gunman && men.Exists(TeamDirector.CanSuppress), Run = () => team.OrderAttack(_victim, AttackWith.Suppress) });
+                go.Children.Add(new Entry { Label = "FLANK", Enabled = men.Count > 0, Run = () => team.OrderAttack(_victim, AttackWith.Flank) });
+                go.Children.Add(new Entry { Label = "PINCER", State = "1 + " + Mathf.Max(1, men.Count - 1), Enabled = gunman && men.Count > 1 && men.Exists(TeamDirector.CanSuppress), Run = () => team.OrderPincer(_victim) });
             }
             else
             {

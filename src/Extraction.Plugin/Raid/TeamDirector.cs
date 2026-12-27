@@ -620,8 +620,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             TickPost(mate);
             if (_home)
                 KeepToDoors(mate);
+            TickFlank(mate);
             if (mate.BreakOffUntil > 0f && (Time.time >= mate.BreakOffUntil || !mate.EscapeTo.HasValue && RaidWorldUtil.FlatDistance(player, mate.transform.position) < 160f
-                || mate.EscapeTo.HasValue && !mate.Hurt))
+                || mate.EscapeTo.HasValue && !mate.Hurt && mate.Flank.Count == 0))
                 EndBreakOff(mate);
             bool runs = mate.BreakOffUntil > 0f;
             bool cornered = (runs || mate.Hurt) && IsCornered(mate);
@@ -646,7 +647,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 mate.Settled = false;
             }
 
-            if (mate.Order == MateOrder.Attack && character.target != mate.Victim.transform && !character.attacking)
+            if (mate.Order == MateOrder.Attack && mate.Flank.Count == 0 && character.target != mate.Victim.transform && !character.attacking)
                 character.attackCharacter(mate.Victim.transform);
             Character prey = character.target != null && mate.Order != MateOrder.Attack ? character.target.GetComponent<Character>() : null;
             if (prey != null && !character.attacking && (!prey.alive || LeaveAlone(prey)))
@@ -823,6 +824,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 distance = RaidWorldUtil.FlatDistance(here, character.target.position);
             }
 
+            if (TickSuppress(mate, distance))
+                return;
             bool clear = TeamPatches.CanAttackTargetPatch.HasLineOfFire(character, character.target);
             bool peeks = TryPeek(mate, foe, distance);
             // He does not leave his cover until someone is upon him.
@@ -839,6 +842,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             Character character = mate.Character;
             mate.BreakOffUntil = Time.time + (mate.Order == MateOrder.Home ? HomeBreakOffSeconds : BreakOffSeconds);
             mate.EscapeTo = null;
+            mate.Flank.Clear();
             mate.Settled = false;
             // Neutral men see their enemies and leave them alone.
             character.aggressiveness = Aggressiveness.neutral;
@@ -868,6 +872,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private static void EndBreakOff(TeamMate mate)
         {
+            mate.Flank.Clear();
             if (mate.BreakOffUntil <= 0f)
                 return;
             mate.BreakOffUntil = 0f;

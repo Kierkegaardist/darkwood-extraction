@@ -16,7 +16,11 @@ namespace DarkwoodExtraction.Plugin.Raid
     {
         Rules,
         Gun,
-        Melee
+        Melee,
+        /// <summary>He keeps the enemy behind his cover.</summary>
+        Suppress,
+        /// <summary>He goes around him first.</summary>
+        Flank
     }
 
     /// <summary>Which weapon a man uses on whom, how he heals, and the orders of the command wheel.</summary>
@@ -36,6 +40,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float NurseSeconds = 4f;
         private const float FullHealth = 0.98f;
         private const float WheelReach = 60f;
+        private const float PlayerPinSeconds = 1.5f;
 
         private float _playerShotAt = float.NegativeInfinity;
 
@@ -82,7 +87,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             bool ordered = IsVictim(mate, foe);
             if (ordered && mate.With == AttackWith.Melee)
                 return false;
-            return FirePolicy.UsesGun(TargetsOf(mate, foe), KindOf(foe), ordered && mate.With == AttackWith.Gun, mate.AimsGun,
+            return FirePolicy.UsesGun(TargetsOf(mate, foe), KindOf(foe), ordered && (mate.With == AttackWith.Gun || mate.With == AttackWith.Suppress), mate.AimsGun,
                 mate.Melee != null, mate.LastResort, mate.Hurt, distance);
         }
 
@@ -126,6 +131,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             Player player = Player.Instance;
             if (_mates.Count > 0 && player != null && RaidWorldUtil.FlatDistance(at, player.transform.position) < WheelReach)
                 _playerShotAt = Time.time;
+            if (player != null && RaidWorldUtil.FlatDistance(at, player.transform.position) < WheelReach)
+                GunmanCover.OnShot(player.transform, player.transform.position, player.transform.up, PlayerPinSeconds);
         }
 
         /// <summary>A fight the player has begun goes on until the enemy gives up or is dead.</summary>
@@ -228,7 +235,6 @@ namespace DarkwoodExtraction.Plugin.Raid
             Selected = Selectable().Contains(mate) ? mate : null;
         }
 
-        /// <summary>The enemy at that point, if the men have met him.</summary>
         /// <summary>For the pad, which has no pointer: the enemy he looks at, else a spot ahead of him.</summary>
         internal Vector3 PointAhead()
         {
@@ -256,6 +262,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             return way;
         }
 
+        /// <summary>The enemy at that point, if the men have met him.</summary>
         internal Character VictimAt(Vector3 point)
         {
             Character victim = FindVictim(point);
@@ -290,6 +297,15 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.With = with;
             mate.Nurses = false;
             mate.UnleashedUntil = Time.time + UnleashedSeconds;
+            if (with == AttackWith.Suppress && !victim.hasRangedAttack)
+                mate.With = AttackWith.Gun;
+            if (with == AttackWith.Flank)
+            {
+                mate.With = AttackWith.Rules;
+                if (TryFlank(mate, victim))
+                    return;
+            }
+
             mate.Character.attackCharacter(victim.transform);
         }
 

@@ -93,7 +93,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     return;
                 Vector3 way = __instance.target.position - __instance.transform.position;
                 if (way.magnitude < __instance.wantToRangedAttackDistance && Vector3.Angle(way, __instance.transform.up) < __instance.fieldOfViewRange)
-                    __result = HasLineOfFire(__instance, __instance.target);
+                    __result = HasLineOfFire(__instance, __instance.target) || mate != null && TeamDirector.Suppresses(mate) && TeamDirector.HasLane(mate, __instance.target);
             }
 
             /// <summary>What Darkwood asks before every attack, but neither friends nor low barricades count.</summary>

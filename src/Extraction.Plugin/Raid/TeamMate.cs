@@ -64,6 +64,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Where he runs to meanwhile, instead of to the player.</summary>
         public Vector3? EscapeTo;
         public Vector3 EscapeView;
+        /// <summary>The way around an enemy, and where that one was then.</summary>
+        public readonly List<Vector3> Flank = new List<Vector3>();
+        public Vector3 FlanksFrom;
         /// <summary>Until then he walks backwards, his gun on the enemy.</summary>
         public float BackUntil;
         public Vector3 BackWay;
@@ -272,12 +275,16 @@ namespace DarkwoodExtraction.Plugin.Raid
                     return "SUPPLYING " + Receiver.Person.Name;
                 if (Nurses)
                     return "BANDAGE: YOU";
+                if (Flank.Count > 0)
+                    return "FLANKING";
                 if (EscapeTo.HasValue)
                     return Settled ? "BANDAGING" : "TAKING COVER";
                 if (Lying || Hurt)
                     return "WOUNDED";
                 if (BreakOffUntil > 0f)
                     return "FALLING BACK";
+                if (TeamDirector.Suppresses(this))
+                    return "SUPPRESSING";
                 if (Order == MateOrder.Attack || Character.attacking || Character.behaviour == global::Character.Behaviour.chasingTarget)
                     return "FIGHTING";
                 switch (Order)

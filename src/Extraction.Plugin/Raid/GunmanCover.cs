@@ -3,11 +3,12 @@ using UnityEngine;
 
 namespace DarkwoodExtraction.Plugin.Raid
 {
+    using CharBase = global::CharBase;
     using Character = global::Character;
 
     /// <summary>
     /// A gunman of the other side in a fight with someone who has a gun too: he loads behind a tree or a corner and steps
-    /// out for a few shots; a hit sends him back at once. Whoever comes close, or cannot be hit from there, draws him out for good.
+    /// out for a few shots; a hit or a near miss sends him back at once. Whoever comes close, or cannot be hit from there, draws him out for good.
     /// </summary>
     internal sealed class GunmanCover : MonoBehaviour
     {
@@ -23,6 +24,11 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float LoadSpread = 1.6f;
         private const float HitPauseSeconds = 6f;
         private const int MostTries = 3;
+        private const float PinWidth = 75f;
+        private const float PinReach = 800f;
+        private const float MostPinned = 10f;
+        private const float BraveSeconds = 5f;
+        private const float MindSeconds = 4f;
         private const int FewestShots = 2;
         private const int MostShots = 3;
         private const float Near = 12f;
@@ -49,6 +55,12 @@ namespace DarkwoodExtraction.Plugin.Raid
         private float _health;
         private int _shotsLeft;
         private int _tries;
+        private Character.Attack.Interval _gun;
+        private float _pinnedSince;
+        private float _pinnedUntil;
+        private float _braveUntil;
+        private Transform _minds;
+        private float _mindsUntil;
         private bool _stops;
 
         /// <summary>He fights from cover now.</summary>
@@ -89,6 +101,8 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private void Update()
         {
+            if (_character.alive)
+                Stick();
             if (Time.time >= _nextThinkAt)
             {
                 _nextThinkAt = Time.time + ThinkSeconds;
@@ -129,6 +143,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 if (!CoverSpots.TryFind(here, enemy, shot.maxAttackDistance, IsFree, out _hidden, out _open))
                     return;
                 _foe = target;
+                _gun = gun;
                 _since = Time.time;
                 _lastShotAt = gun.lastTimeAttacked;
                 _health = _character.health;
@@ -177,6 +192,78 @@ namespace DarkwoodExtraction.Plugin.Raid
             _tries = 0;
             if (!loads && Time.time - Mathf.Max(gun.lastTimeAttacked + gun.interval, _since) > IdleSeconds)
                 Leave(PauseSeconds);
+        }
+
+        /// <summary>Whoever hears it pass keeps his head down for a while.</summary>
+        internal static void OnShot(Transform shooter, Vector3 from, Vector3 way, float seconds)
+        {
+            if (All.Count == 0 || shooter == null)
+                return;
+            way.y = 0f;
+            way.Normalize();
+            CharBase one = shooter.GetComponent<CharBase>();
+            foreach (GunmanCover man in All)
+            {
+                if (man.transform == shooter || !man._character.alive || man._character.target == null || one != null && !man._character.attacksFaction(one.faction))
+                    continue;
+                Vector3 to = man.transform.position - from;
+                to.y = 0f;
+                float along = Vector3.Dot(to, way);
+                if (along > 0f && along < PinReach && (to - way * along).magnitude < PinWidth)
+                {
+                    man.Mind(shooter);
+                    man.Pin(seconds);
+                }
+            }
+        }
+
+        /// <summary>He minds whoever fires at him, unless someone else is upon him.</summary>
+        private void Mind(Transform shooter)
+        {
+            Transform target = _character.target;
+            if (target == shooter)
+                _mindsUntil = Time.time + MindSeconds;
+            if (target == shooter || _foe != null && Time.time < _mindsUntil && _minds != shooter || !CanCover() || RaidWorldUtil.FlatDistance(transform.position, target.position) < CoverSpots.MinDistance)
+                return;
+            Leave(0f);
+            _nextSearchAt = 0f;
+            _minds = shooter;
+            _mindsUntil = Time.time + MindSeconds;
+            Stick();
+        }
+
+        /// <summary>Darkwood would have him turn to someone else several times a second.</summary>
+        private void Stick()
+        {
+            Transform one = _foe != null ? _foe : Time.time < _mindsUntil ? _minds : null;
+            Transform target = _character.target;
+            if (one == null || target == one || target == null || RaidWorldUtil.FlatDistance(transform.position, target.position) < CoverSpots.MinDistance)
+                return;
+            CharBase body = one.GetComponent<CharBase>();
+            if (body == null || !body.alive || body.invisible)
+                return;
+            _character.target = one;
+            _character.superTarget = one;
+        }
+
+        /// <summary>Nobody can be kept down for good: after a while he risks a few shots.</summary>
+        private void Pin(float seconds)
+        {
+            if (_gun == null)
+                FindGun(out _, out _gun);
+            if (_gun == null || Time.time < _braveUntil)
+                return;
+            if (Time.time > _pinnedUntil)
+                _pinnedSince = Time.time;
+            if (Time.time - _pinnedSince > MostPinned)
+            {
+                _braveUntil = Time.time + BraveSeconds;
+                return;
+            }
+
+            _pinnedUntil = Time.time + seconds;
+            _loadsUntil = Mathf.Max(_loadsUntil, _pinnedUntil + LeadSeconds);
+            _gun.interval = Mathf.Max(_gun.interval, _loadsUntil - _gun.lastTimeAttacked);
         }
 
         private bool CanCover()
