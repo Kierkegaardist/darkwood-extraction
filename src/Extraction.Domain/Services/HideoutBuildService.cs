@@ -102,6 +102,10 @@ namespace DarkwoodExtraction.Domain.Services
         public int Comfort { get; set; }
         /// <summary>Where people stand to use it.</summary>
         public bool Used { get; set; }
+        /// <summary>Where people sit on it, as [x, z] from its center.</summary>
+        public List<float[]> Seats { get; set; } = new List<float[]>();
+        /// <summary>Which way they look at yaw 0. Without it they turn to whatever is close.</summary>
+        public float? Faces { get; set; }
         /// <summary>Ignores by how much the native piece is turned, so that yaw 0 is straight.</summary>
         public bool Straight { get; set; }
         /// <summary>What a barricade can take before it is a wreck, without perks.</summary>

@@ -34,6 +34,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float DefendTickSeconds = 1.5f;
 
         private bool _siege;
+        private bool _welcomes;
 
         /// <summary>Everyone who lives here, once the house stands.</summary>
         public void BeginHome(long sessionId, CampaignProfile profile)
@@ -41,7 +42,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             Cleanup();
             _sessionId = sessionId;
             _home = true;
+            _welcomes = _wasOut;
+            _wasOut = false;
             ShowHome(profile);
+            if (_welcomes)
+                Welcome(Player.Instance.transform.position);
+            _welcomes = false;
         }
 
         /// <summary>Brings the men in the house in line with the campaign after something about them has changed.</summary>
@@ -75,7 +81,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     continue;
                 }
 
-                Vector3 at = mate != null && !mate.Lying ? mate.transform.position : HomeSpot(bed);
+                Vector3 at = mate != null && !mate.Lying ? (mate.AtRest ? WayOff(mate) : mate.transform.position) : _welcomes && person.InSquad ? BesidePlayer(bed) : HomeSpot(bed);
                 if (mate != null)
                 {
                     _mates.Remove(mate);
@@ -218,15 +224,18 @@ namespace DarkwoodExtraction.Plugin.Raid
             run = _siege;
             if (!_siege)
                 mate.PostId = null;
-            if (!_siege && TryClean(mate))
+            bool welcomes = !_siege && Time.time < mate.WelcomesUntil;
+            if (!_siege && !welcomes && TryClean(mate))
             {
+                mate.Rest = RestKind.None;
                 spot = mate.Spot;
                 view = mate.View;
                 return;
             }
             mate.StopCleaning();
-            if (!_siege && TryRepair(mate))
+            if (!_siege && !welcomes && TryRepair(mate))
             {
+                mate.Rest = RestKind.None;
                 Repair(mate, TickSeconds);
                 spot = mate.Spot;
                 view = mate.View;
@@ -234,14 +243,21 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
             if (mate.RepairId != null)
                 mate.StopRepairing();
-            if (!_siege && (TryTrain(mate) || TryGuard(mate)))
+            if (!_siege && !welcomes && (TryTrain(mate) || TryGuard(mate)))
             {
+                mate.Rest = RestKind.None;
                 spot = mate.Spot;
                 view = mate.Post >= 0 ? LookAbout(mate, mate.View) : mate.View;
                 return;
             }
             mate.DummyId = null;
             mate.Post = -1;
+            if (!_siege && TickRest(mate))
+            {
+                spot = mate.Spot;
+                view = mate.View;
+                return;
+            }
             if (Time.time >= mate.NextErrandAt)
             {
                 if (_siege)
@@ -303,8 +319,10 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private void ChooseErrand(TeamMate mate)
         {
+            if (mate.Person.Duty != TeamPolicy.DutyGuard && TryRest(mate))
+                return;
             mate.NextErrandAt = Time.time + Random.Range(MinStaySeconds, MaxStaySeconds);
-            List<TeamMate> others = _mates.FindAll(one => one != mate && one.IsUp && one.Settled);
+            List<TeamMate> others = _mates.FindAll(one => one != mate && one.IsUp && one.Settled && one.Rest == RestKind.None);
             if (others.Count > 0 && Random.value < ChatChance)
             {
                 TeamMate other = others[Random.Range(0, others.Count)];
@@ -347,7 +365,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             spot = view = Vector3.zero;
             FurnitureCatalogConfig config = PluginServices.Catalog.Furniture;
             List<HideoutBuiltFurnitureRecord> pieces = (PluginServices.Coordinator?.CurrentProfile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>())
-                .FindAll(b => b != null && config.Find(b.TypeId)?.Used == true);
+                .FindAll(b => b != null && config.Find(b.TypeId)?.Used == true && config.Find(b.TypeId).Seats.Count == 0);
             for (int i = 0; i < 6 && pieces.Count > 0; i++)
             {
                 Rect area = PluginServices.Furniture.AreaOf(pieces[Random.Range(0, pieces.Count)].FurnitureId);
@@ -373,11 +391,16 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             _siege = true;
             foreach (TeamMate mate in _mates)
+            {
                 mate.StopCleaning();
+                StandUp(mate);
+            }
             _fallenAtHome.Clear();
             foreach (TeamMate mate in _mates)
             {
                 mate.Order = MateOrder.Home;
+                mate.Besieged = true;
+                mate.WelcomesUntil = 0f;
                 mate.NextErrandAt = 0f;
                 TakeRules(mate);
                 // Nobody waits for the player while the doors break.

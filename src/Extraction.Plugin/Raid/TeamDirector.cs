@@ -115,6 +115,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             Cleanup();
             _sessionId = sessionId;
             _raid = true;
+            _wasOut = true;
             CampaignProfile profile = PluginServices.Coordinator?.CurrentProfile;
             foreach (Person person in TeamPolicy.Squad(profile))
             {
@@ -535,6 +536,12 @@ namespace DarkwoodExtraction.Plugin.Raid
                     }
                     if (relations)
                         UpdateRelations(mate);
+                    if (mate.AtRest)
+                    {
+                        Heal(mate, elapsed, false);
+                        TickRest(mate);
+                        continue;
+                    }
                     TickMate(mate, i, elapsed, player);
                 }
                 catch (Exception ex)

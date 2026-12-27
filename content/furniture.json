@@ -84,32 +84,32 @@
     },
     {
       "typeId": "decor_stool", "kind": "decor", "displayName": "STOOL", "prefab": "furnitures/cottage/stool",
-      "width": 42, "depth": 42, "maxCount": 12, "workbenchLevel": 1, "credits": 5, "comfort": 1, "used": true,
+      "width": 42, "depth": 42, "maxCount": 12, "workbenchLevel": 1, "credits": 5, "comfort": 1, "used": true, "seats": [ [ 0, 0 ] ],
       "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ]
     },
     {
       "typeId": "decor_chair", "kind": "decor", "displayName": "CHAIR", "prefab": "furnitures/cottage/chair_1",
-      "width": 52, "depth": 46, "maxCount": 12, "workbenchLevel": 1, "credits": 5, "comfort": 1, "used": true, "straight": true,
+      "width": 52, "depth": 46, "maxCount": 12, "workbenchLevel": 1, "credits": 5, "comfort": 1, "used": true, "seats": [ [ -12, 0 ] ], "faces": 270, "straight": true,
       "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ]
     },
     {
       "typeId": "decor_armchair", "kind": "decor", "displayName": "ARMCHAIR", "prefab": "furnitures/cottage/chair_2",
-      "width": 72, "depth": 66, "maxCount": 6, "workbenchLevel": 1, "credits": 20, "comfort": 3, "used": true, "straight": true,
+      "width": 72, "depth": 66, "maxCount": 6, "workbenchLevel": 1, "credits": 20, "comfort": 3, "used": true, "seats": [ [ 0, 0 ] ], "faces": 180, "straight": true,
       "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "rag", "amount": 1 } ]
     },
     {
       "typeId": "decor_bench", "kind": "decor", "displayName": "BENCH", "prefab": "furnitures/church/bench_church_a_01",
-      "width": 262, "depth": 54, "maxCount": 4, "workbenchLevel": 1, "credits": 15, "comfort": 2, "used": true,
+      "width": 262, "depth": 54, "maxCount": 4, "workbenchLevel": 1, "credits": 15, "comfort": 2, "used": true, "seats": [ [ -80, 0 ], [ 0, 0 ], [ 80, 0 ] ], "faces": 180,
       "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 2 } ]
     },
     {
       "typeId": "decor_sofa", "kind": "decor", "displayName": "SOFA", "prefab": "furnitures/cottage/sofa_1",
-      "width": 156, "depth": 60, "maxCount": 4, "workbenchLevel": 1, "credits": 40, "comfort": 4, "used": true,
+      "width": 156, "depth": 60, "maxCount": 4, "workbenchLevel": 1, "credits": 40, "comfort": 4, "used": true, "seats": [ [ -36, 0 ], [ 36, 0 ] ], "faces": 180,
       "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "rag", "amount": 1 } ]
     },
     {
       "typeId": "decor_sofa_blanket", "kind": "decor", "displayName": "BLANKET SOFA", "prefab": "furnitures/epilog/sofa_epilog_01",
-      "width": 156, "depth": 60, "maxCount": 4, "workbenchLevel": 2, "credits": 65, "comfort": 5, "used": true,
+      "width": 156, "depth": 60, "maxCount": 4, "workbenchLevel": 2, "credits": 65, "comfort": 5, "used": true, "seats": [ [ -36, 0 ], [ 36, 0 ] ], "faces": 180,
       "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "rag", "amount": 2 } ]
     },
     {
@@ -364,7 +364,7 @@
         { "typeId": "bed_mattress", "x": 184, "z": 95, "yaw": 90 },
         { "typeId": "decor_dresser", "x": -160, "z": -145, "yaw": 180 },
         { "typeId": "decor_table", "x": 165, "z": -134, "yaw": 0 },
-        { "typeId": "decor_chair", "x": 165, "z": -70, "yaw": 0 },
+        { "typeId": "decor_chair", "x": 165, "z": -67, "yaw": 270 },
         { "typeId": "rug_striped", "x": 0, "z": -40, "yaw": 90 },
         { "typeId": "lamp_floor", "x": -215, "z": -60, "yaw": 0 },
         { "typeId": "lamp_floor", "x": 215, "z": -20, "yaw": 0 }
@@ -410,11 +410,11 @@
         { "typeId": "decor_stove", "x": -140, "z": 110, "yaw": 0 },
         { "typeId": "decor_oven", "x": -38, "z": 114, "yaw": 0 },
         { "typeId": "decor_dresser", "x": 106, "z": 112, "yaw": 0 },
-        { "typeId": "decor_table", "x": 30, "z": -7, "yaw": 0 },
-        { "typeId": "decor_chair", "x": 30, "z": 57, "yaw": 0 },
-        { "typeId": "decor_chair", "x": 30, "z": -70, "yaw": 180 },
-        { "typeId": "decor_chair", "x": -52, "z": -5, "yaw": 270 },
-        { "typeId": "decor_chair", "x": 112, "z": -5, "yaw": 90 },
+        { "typeId": "decor_table", "x": 30, "z": -9, "yaw": 0 },
+        { "typeId": "decor_chair", "x": 30, "z": 56, "yaw": 270 },
+        { "typeId": "decor_chair", "x": 30, "z": -74, "yaw": 90 },
+        { "typeId": "decor_chair", "x": -54, "z": -9, "yaw": 180 },
+        { "typeId": "decor_chair", "x": 114, "z": -9, "yaw": 0 },
         { "typeId": "lamp_floor", "x": 150, "z": -118, "yaw": 0 }
       ]
     },

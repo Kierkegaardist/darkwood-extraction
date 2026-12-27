@@ -24,6 +24,10 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float SpotDistance = 1000f;
         private const float DummyReach = 58f;
         private const float TrainingRetrySeconds = 6f;
+        private const float MinTrainingSeconds = 60f;
+        private const float MaxTrainingSeconds = 120f;
+        private const float MinBreakSeconds = 25f;
+        private const float MaxBreakSeconds = 45f;
 
         // ---- guard ----
 
@@ -94,6 +98,13 @@ namespace DarkwoodExtraction.Plugin.Raid
             CampaignProfile profile = PluginServices.Coordinator?.CurrentProfile;
             if (mate.Person.Duty != TeamPolicy.DutyTrain || profile == null)
                 return false;
+            if (mate.DummyId != null && Time.time >= mate.NextBreakAt)
+            {
+                // Out of breath, he sits down for a while and leaves the dummy to someone else.
+                mate.DummyId = null;
+                mate.NextTrainingAt = Time.time + UnityEngine.Random.Range(MinBreakSeconds, MaxBreakSeconds);
+                TryChooseSeat(mate);
+            }
             Rect area = mate.DummyId != null ? PluginServices.Furniture.AreaOf(mate.DummyId) : new Rect();
             // It may have been moved or scrapped.
             if (mate.DummyId != null && (area.width <= 0f || RaidWorldUtil.FlatDistance(mate.WorkAt, new Vector3(area.center.x, 0f, area.center.y)) > 5f))
@@ -113,6 +124,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                     if (area.width <= 0f || !TryFindPlaceAt(center, mate, out spot))
                         continue;
                     mate.DummyId = dummy.FurnitureId;
+                    mate.DummyFound = true;
+                    mate.Rest = RestKind.None;
+                    mate.NextBreakAt = Time.time + UnityEngine.Random.Range(MinTrainingSeconds, MaxTrainingSeconds);
                     mate.WorkAt = center;
                     mate.Spot = spot;
                     mate.View = center - spot;
@@ -121,7 +135,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 }
 
                 if (mate.DummyId == null)
+                {
+                    mate.DummyFound = false;
                     return false;
+                }
             }
 
             if (mate.Settled && Time.time >= mate.NextBlowAt)

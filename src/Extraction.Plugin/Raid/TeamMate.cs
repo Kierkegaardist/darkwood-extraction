@@ -128,6 +128,27 @@ namespace DarkwoodExtraction.Plugin.Raid
         public float NextChoiceAt;
         public float NextSweepAt;
         public bool Lying;
+        /// <summary>At home: what he is on his way to, or does right now.</summary>
+        public RestKind Rest;
+        /// <summary>He sits or sleeps, and Darkwood's own AI stands still.</summary>
+        public bool AtRest;
+        public bool GetsUp;
+        public HideoutBuiltFurnitureRecord RestPiece;
+        public Vector3 RestAt;
+        public float RestYaw;
+        public float RestSince;
+        public float RestUntil;
+        /// <summary>Where he stood before, and what he looked like.</summary>
+        public Vector3 StandAt;
+        public tk2dSpriteAnimation StandLibrary;
+        public Coroutine Resting;
+        public float NextNapAt;
+        public float NextBreakAt;
+        /// <summary>There is a dummy for him. He only takes breaks.</summary>
+        public bool DummyFound;
+        /// <summary>Until then he keeps the player company who has just come back.</summary>
+        public float WelcomesUntil;
+        public bool Besieged;
         private string _speech = string.Empty;
         private float _speechUntil;
         /// <summary>Too badly hurt to go on: he stays behind the player until he has seen to it.</summary>
@@ -229,6 +250,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                     case MateOrder.Home when DummyId != null: return "TRAINING";
                     case MateOrder.Home when Post >= 0: return "ON GUARD";
                     case MateOrder.Home when Mess != null: return "CLEANING";
+                    case MateOrder.Home when AtRest: return Rest == RestKind.Nap ? "SLEEPING" : "SITTING";
+                    case MateOrder.Home when !Besieged: return "AT HOME";
                     default: return "DEFENDING";
                 }
             }
@@ -324,7 +347,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Takes the gun or the melee weapon in his hands, but not in the middle of a blow.</summary>
         public void Draw(bool gun)
         {
-            if (!CanChangeWeapon || gun == _gunDrawn || Time.time < _nextDrawAt || Down || Lying || !IsUp || Character.attacking || Character.gettingHit
+            if (!CanChangeWeapon || gun == _gunDrawn || Time.time < _nextDrawAt || Down || Lying || AtRest || !IsUp || Character.attacking || Character.gettingHit
                 || Character.inBearTrap || _burstLeft > 0)
                 return;
             _nextDrawAt = Time.time + DrawPauseSeconds;
@@ -377,7 +400,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         // After Darkwood's own turning.
         private void LateUpdate()
         {
-            if (Down)
+            if (Down || AtRest)
                 return;
             if (CleansNow && IsUp && Time.timeScale > 0f)
             {

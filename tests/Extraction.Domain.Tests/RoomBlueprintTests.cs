@@ -44,6 +44,32 @@ namespace DarkwoodExtraction.Domain.Tests
             }
         }
 
+        [Fact]
+        public void PeopleSitOnTheirSeats()
+        {
+            var seats = Catalog.Furniture.Pieces.Where(one => one.Seats.Count > 0).ToList();
+            Assert.Equal(6, seats.Count);
+            foreach (var one in seats)
+                Assert.All(one.Seats, seat => Assert.True(seat.Length == 2 && System.Math.Abs(seat[0]) < one.Width / 2 && System.Math.Abs(seat[1]) < one.Depth / 2, one.TypeId));
+        }
+
+        [Fact]
+        public void ChairsOfABlueprintFaceTheTable()
+        {
+            var chairs = 0;
+            foreach (var room in Catalog.Furniture.Rooms)
+            foreach (var chair in room.Pieces.Where(p => p.TypeId == "decor_chair"))
+            {
+                var table = room.Pieces.Where(p => p.TypeId.StartsWith("decor_table")).OrderBy(p => (p.X - chair.X) * (p.X - chair.X) + (p.Z - chair.Z) * (p.Z - chair.Z)).First();
+                var yaw = (chair.Yaw + Catalog.Furniture.Find(chair.TypeId).Faces.Value) * System.Math.PI / 180;
+                double x = table.X - chair.X, z = table.Z - chair.Z;
+                Assert.True((x * System.Math.Sin(yaw) + z * System.Math.Cos(yaw)) / System.Math.Sqrt(x * x + z * z) > 0.9, room.DisplayName);
+                chairs++;
+            }
+
+            Assert.Equal(5, chairs);
+        }
+
         private static House Make_(int each = 200, int workbench = 3)
         {
             var profile = Make.NewCampaign(20000);
