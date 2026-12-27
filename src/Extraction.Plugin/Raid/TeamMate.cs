@@ -68,6 +68,13 @@ namespace DarkwoodExtraction.Plugin.Raid
         public float BackUntil;
         public Vector3 BackWay;
         public float NextCoverAt;
+        /// <summary>He fights this one from cover: from where he fires, and where he loads.</summary>
+        public Character PeekFoe;
+        public Vector3 PeekOut;
+        public Vector3 PeekIn;
+        public float PeekSince;
+        public float NextPeekAt;
+        public float NextPeekCheckAt;
         public float NextStepBackAt;
         public float LastShotAt = float.NegativeInfinity;
         public float StuckFor;
@@ -210,7 +217,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float SpeechSeconds = 3f;
         private const float TurnSpeed = 420f;
         private const float CalmTurnSpeed = 200f;
-        private const float BackSpeed = 125f;
+        public const float BackSpeed = 125f;
         private const float SweepAngle = 16f;
         private const float SweepsPerSecond = 0.65f;
         /// <summary>One blow staggers him, but the next ones in this time do not, or he would never get to strike back.</summary>
