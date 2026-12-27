@@ -78,7 +78,8 @@ namespace DarkwoodExtraction.Domain.Raids
         WoundedOutsider = 18,
         Bed = 19,
         Recruit = 20,
-        Teammate = 21
+        Teammate = 21,
+        Farm = 22
     }
 
     public enum InventoryCompletionKind

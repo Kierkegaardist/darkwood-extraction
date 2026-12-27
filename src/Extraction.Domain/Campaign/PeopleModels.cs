@@ -48,6 +48,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int Kills { get; set; }
         /// <summary>Experience from the training dummy.</summary>
         public int Training { get; set; }
+        /// <summary>More health from a meal, in percent, until the end of the next raid or siege.</summary>
+        public int FedHealth { get; set; }
         /// <summary>Where he is on his own or has gone missing. Empty at home.</summary>
         public string TripSector { get; set; } = string.Empty;
         /// <summary>Raids until he is due back.</summary>
@@ -117,6 +119,25 @@ namespace DarkwoodExtraction.Domain.Campaign
         }
     }
 
+    /// <summary>What one of the player's men did on a raid or in a siege, for the summary.</summary>
+    public sealed class SquadReportLine
+    {
+        public const string Unharmed = "OK";
+        public const string Hurt = "WOUNDED";
+        public const string Killed = "KILLED";
+        public const string StillMissing = "MISSING";
+        public const string Joined = "JOINED";
+
+        public string Name { get; set; } = string.Empty;
+        public string Rank { get; set; } = string.Empty;
+        public bool Promoted { get; set; }
+        public string Status { get; set; } = Unharmed;
+        public int Kills { get; set; }
+        public int Shots { get; set; }
+        public int Aid { get; set; }
+        public bool WentDown { get; set; }
+    }
+
     /// <summary>What a raid did to one man. Whoever has no entry came through unharmed.</summary>
     public sealed class PersonFate
     {
@@ -136,6 +157,11 @@ namespace DarkwoodExtraction.Domain.Campaign
         /// <summary>Rounds he has found and loaded.</summary>
         public int FoundRounds { get; set; }
         public int BandagesUsed { get; set; }
+        /// <summary>Of the rounds he has used up, those he gave to others.</summary>
+        public int RoundsGiven { get; set; }
+        /// <summary>How often he has bandaged someone else.</summary>
+        public int Aid { get; set; }
+        public bool WentDown { get; set; }
         /// <summary>What he has in his bag. It comes home with him.</summary>
         public List<SerializedItem> Carried { get; set; } = new List<SerializedItem>();
 

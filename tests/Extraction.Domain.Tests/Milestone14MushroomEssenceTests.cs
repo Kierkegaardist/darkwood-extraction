@@ -29,7 +29,7 @@ namespace DarkwoodExtraction.Domain.Tests
         public void AllSpecimensAreNonSellableExcludedFromPouchAndInsuranceAndNoArbitrage()
         {
             var specimens = _catalog.Items.Items.Where(i => i.Category == "essence").ToList();
-            Assert.Equal(13, specimens.Count);
+            Assert.Equal(10, specimens.Count);
             Assert.All(specimens, s =>
             {
                 Assert.False(s.Sellable);
@@ -47,30 +47,30 @@ namespace DarkwoodExtraction.Domain.Tests
         public void CooksSpecimensClosestToSpoilingFirst()
         {
             var home = _store.Current.HomeInventory;
-            var fresh = Make.Item("exp_mushroom", 1, durability: 850f);
-            var nearRot = Make.Item("exp_mushroom", 1, durability: 120f);
+            var fresh = Make.Item("exp_meat_mutated", 1, durability: 850f);
+            var nearRot = Make.Item("exp_meat_mutated", 1, durability: 120f);
             var nightFresh = Make.Item("exp_nightMushroom", 1, durability: 800f);
             InventoryOperations.SetSlot(home.Stash, 0, fresh);
             InventoryOperations.SetSlot(home.Stash, 1, nightFresh);
             InventoryOperations.SetSlot(home.PlayerInventory, 0, nearRot);
 
-            Assert.Equal(4, HideoutActionService.CountSpecimenEssence(home, _catalog));
+            Assert.Equal(6, HideoutActionService.CountSpecimenEssence(home, _catalog));
 
             var quote = Service.QuoteCookEssenceBatch(_store.Current, home);
             Assert.True(quote.Allowed, quote.RefusalReason);
-            Assert.Equal(3, quote.EssenceOutput);
+            Assert.Equal(4, quote.EssenceOutput);
             Assert.Equal(0, quote.EssenceCost);
             Assert.Equal(10, quote.ResolvedFuelCost);
 
             var result = Service.CookEssenceBatch(home);
             Assert.True(result.Success, result.Feedback);
             Assert.True(result.RequiresInventoryRefresh);
-            Assert.Equal(3, Hideout.CookedEssence);
+            Assert.Equal(4, Hideout.CookedEssence);
             Assert.Equal(40, Hideout.GeneratorFuelUnits);
 
-            // Near-rot mushroom (120) + night mushroom (800) = 3 essence consumed; fresh mushroom (850) stays.
+            // Near-rot meat (120) + night mushroom (800) = 4 essence consumed; fresh meat (850) stays.
             var remaining = InventoryOperations.EnumerateItems(_store.Current.HomeInventory).ToList();
-            var kept = Assert.Single(remaining, i => i.TypeId == "exp_mushroom");
+            var kept = Assert.Single(remaining, i => i.TypeId == "exp_meat_mutated");
             Assert.Equal(850f, kept.Durability);
             Assert.DoesNotContain(remaining, i => i.TypeId == "exp_nightMushroom");
         }
@@ -102,12 +102,12 @@ namespace DarkwoodExtraction.Domain.Tests
             var quote = Service.QuoteCookEssenceBatch(_store.Current, home);
             Assert.True(quote.Allowed);
             Assert.Equal(2, quote.EssenceCost);
-            Assert.Equal(3, quote.EssenceOutput);
+            Assert.Equal(4, quote.EssenceOutput);
 
             var result = Service.CookEssenceBatch(home);
             Assert.True(result.Success, result.Feedback);
             Assert.Equal(0, Hideout.RawEssence);
-            Assert.Equal(3, Hideout.CookedEssence);
+            Assert.Equal(4, Hideout.CookedEssence);
             Assert.DoesNotContain(InventoryOperations.EnumerateItems(_store.Current.HomeInventory), i => i.TypeId == "exp_meat_mutated");
         }
 
@@ -120,7 +120,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(0, HideoutActionService.CountSpecimenEssence(home, _catalog));
             var quote = Service.QuoteCookEssenceBatch(_store.Current, home);
             Assert.False(quote.Allowed);
-            Assert.Contains("Forage mushrooms", quote.RefusalReason);
+            Assert.Contains("odd meat", quote.RefusalReason);
 
             var result = Service.CookEssenceBatch(home);
             Assert.False(result.Success);

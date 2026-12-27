@@ -65,6 +65,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private readonly TripView _trips;
         private readonly UButton _tripsButton;
+        private readonly UButton _meal;
         private readonly UButton _supply;
         private readonly UButton _autoSupply;
         private readonly List<string> _party = new List<string>();
@@ -88,7 +89,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 () => Change("change auto supply", s => s.SetAutoSupply(Profile?.Population?.AutoSupply != true)));
             SovietUiStyle.TopLeft((RectTransform)_autoSupply.transform, 24f + ListWidth * 0.5f + 3f, Height - 78f - 84f, ListWidth * 0.5f - 3f, 38f);
             _tripsButton = SovietUiStyle.CreateButton("TripsButton", card, "TRIPS", 15, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, ToggleTrips);
-            SovietUiStyle.TopLeft((RectTransform)_tripsButton.transform, 24f, Height - 78f - 42f, ListWidth, 42f);
+            SovietUiStyle.TopLeft((RectTransform)_tripsButton.transform, 24f, Height - 78f - 42f, ListWidth * 0.5f - 3f, 42f);
+            _meal = SovietUiStyle.CreateButton("Meal", card, string.Empty, 12, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () =>
+            {
+                Change("serve a meal", s => s.Feed());
+                if (TeamPolicy.Hungry(Profile).Count == 0)
+                    PluginServices.Team?.ServeMeal();
+            });
+            SovietUiStyle.TopLeft((RectTransform)_meal.transform, 24f + ListWidth * 0.5f + 3f, Height - 78f - 42f, ListWidth * 0.5f - 3f, 42f);
             _trips = new TripView(card, RightX, 64f, RightWidth, Height - 64f - 78f, SendParty, () =>
             {
                 _feedback.Clear();
@@ -252,6 +260,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             foreach (Person man in men)
                 AddMan(man, _plansTrip ? _party.Contains(man.Id) : man == chosen);
             _tripsButton.gameObject.SetActive(men.Count > 0);
+            _meal.gameObject.SetActive(men.Count > 0);
+            int hungry = TeamPolicy.Hungry(profile).Count;
+            bool cooks = TeamPolicy.MealHealth(furniture, profile) > 0;
+            SovietUiStyle.SetButtonLabel(_meal, !cooks ? "MEAL: NO KITCHEN" : hungry == 0 ? "MEAL: ALL FED" : "MEAL: FOOD " + TeamPolicy.CountPortions(PluginServices.Catalog, profile) + "/" + hungry);
+            _meal.interactable = cooks && hungry > 0;
             _supply.gameObject.SetActive(men.Count > 0);
             _autoSupply.gameObject.SetActive(men.Count > 0);
             bool auto = profile?.Population?.AutoSupply == true;
@@ -301,7 +314,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             if (TripPolicy.IsAway(man))
                 return TripPolicy.SectorName(PluginServices.Catalog, man.TripSector) + ": " + (man.MissingFor > 0 ? "MISSING, " + TripView.Raids(man.MissingFor) + " LEFT" : "BACK IN " + TripView.Raids(man.TripRaids));
-            return man.WoundedFor > 0 ? "WOUNDED: " + man.WoundedFor + (man.WoundedFor == 1 ? " RAID" : " RAIDS") : man.InSquad ? "SQUAD" : string.IsNullOrEmpty(man.Duty) ? "HOME" : TeamPolicy.LabelOf(man.Duty);
+            return man.WoundedFor > 0 ? "WOUNDED: " + man.WoundedFor + (man.WoundedFor == 1 ? " RAID" : " RAIDS") : man.InSquad ? "SQUAD" + FedText(man) : (string.IsNullOrEmpty(man.Duty) ? "HOME" : TeamPolicy.LabelOf(man.Duty)) + FedText(man);
+        }
+
+        private static string FedText(Person man)
+        {
+            return man.FedHealth > 0 ? "  \u2022  FED +" + man.FedHealth + "%" : string.Empty;
         }
 
         private static string RankOf(TeamConfig config, Person man)
@@ -342,6 +360,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 : man.Duty == TeamPolicy.DutyGuard ? "-" + config.GuardHeat + " HEAT / RAID  \u2022  MAX " + config.MaxGuards
                 : man.Duty == TeamPolicy.DutyTrain ? HideoutBuildPolicy.CountKind(furniture, profile, HideoutBuildPolicy.IsTraining) == 0 ? "NEEDS DUMMY"
                     : TeamPolicy.TrainingLeft(config, man) == 0 ? "MAX" : "+" + TeamPolicy.TrainingGain(PluginServices.Catalog, profile) + " XP / RAID"
+                : man.Duty == TeamPolicy.DutyFarm ? FarmPolicy.Beds(furniture, profile).Count == 0 ? "NEEDS MUSHROOM BED" : "TENDS " + furniture.BedsPerFarmer + " BEDS  \u2022  +" + furniture.FarmerYield + " EACH"
                 : man.Duty == TeamPolicy.DutyRepair ? HideoutBuildPolicy.Damaged(furniture, profile).Count + " DAMAGED"
                 : "HOUSE " + HideoutMessPolicy.PercentClean(mess, profile) + "% CLEAN"));
             SovietUiStyle.SetButtonChosen(_duty, !string.IsNullOrEmpty(man.Duty));

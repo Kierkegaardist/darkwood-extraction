@@ -250,6 +250,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return true;
             TeamMate saved = mate.Patient;
             mate.UseBandage();
+            mate.Aid++;
             mate.StopHelping();
             GetUp(saved, "UP  \u2022  " + mate.Person.Name);
             saved.MendFor = Config.BandageSeconds;
@@ -354,7 +355,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             TeamMate first = Ordered().FirstOrDefault();
             if (first != null)
-                SetFireRule((FireRule)(((int)first.Fire + 1) % 3));
+                SetFireRule((FireRule)(((int)first.FireNow + 1) % 3));
         }
 
         private static void CeaseFire(TeamMate mate)

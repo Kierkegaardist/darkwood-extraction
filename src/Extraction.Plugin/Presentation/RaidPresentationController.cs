@@ -797,7 +797,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (CommandWheel.HoldsPad)
                 return;
             if (SquadInput.Down(SquadInput.FireKey))
-                PluginServices.Team.NextFireRule();
+            {
+                if (PluginServices.Team.Planning && PluginServices.Team.HasPlan)
+                    PluginServices.Team.CyclePlanFire();
+                else
+                    PluginServices.Team.NextFireRule();
+            }
+            if (SquadInput.Down(SquadInput.LookKey))
+                PluginServices.Team.LookAt(SquadInput.Point);
             if (SquadInput.Down(SquadInput.HoldKey) || PadChords.Right)
                 PluginServices.Team.ToggleHold();
             if (SquadInput.Down(SquadInput.ShapeKey))

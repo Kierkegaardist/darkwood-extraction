@@ -380,6 +380,15 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     piece.LastBounds = BoundsOf(piece.Item);
                 }
             }
+            foreach (var piece in _pieces.Where(p => p.Built != null && p.Item != null && FarmPolicy.IsFarm(DefinitionOf(p))))
+            {
+                var record = records.Find(r => string.Equals(r.FurnitureId, piece.Id, StringComparison.OrdinalIgnoreCase));
+                if (record == null || record.CropTypeId == piece.Built.CropTypeId && record.CropAge == piece.Built.CropAge)
+                    continue;
+                piece.Built.CropTypeId = record.CropTypeId;
+                piece.Built.CropAge = record.CropAge;
+                Guard("dressing " + piece.Id, () => FurnitureDisplay.ShowCrop(piece.Item.gameObject, DefinitionOf(piece), piece.Built));
+            }
             foreach (var record in records.Where(r => _pieces.All(p => !string.Equals(p.Id, r.FurnitureId, StringComparison.OrdinalIgnoreCase))).ToList())
             {
                 var piece = SpawnBuilt(record);
@@ -482,7 +491,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 PutAt(piece, record);
                 FitBody(go, definition, new Vector2(record.WorldX, record.WorldZ));
                 Guard("dressing " + record.FurnitureId, () => FurnitureDisplay.Attach(go, definition, new Vector2(record.WorldX, record.WorldZ), record.RotationY,
-                    stores ? go.GetComponent<global::Inventory>() : null, false));
+                    stores ? go.GetComponent<global::Inventory>() : null, false, record));
                 if (!stores)
                 {
                     item.destructible = false;
@@ -493,6 +502,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                         ExtractionInteractable.EnsureSelectableProxy(go, Domain.Raids.InteractionKind.Barricade, record.FurnitureId, string.Empty, definition.DisplayName, 50f);
                         ShowBarricade(piece);
                     }
+                    else if (FarmPolicy.IsFarm(definition))
+                        ExtractionInteractable.EnsureSelectableProxy(go, Domain.Raids.InteractionKind.Farm, record.FurnitureId, string.Empty, definition.DisplayName, 50f);
                     else if (HideoutBuildPolicy.IsBed(definition))
                         ExtractionInteractable.EnsureSelectableProxy(go, Domain.Raids.InteractionKind.Bed, record.FurnitureId, string.Empty, definition.DisplayName, 50f);
                     else if (HideoutBuildPolicy.IsTrophy(definition) && !definition.Flat)

@@ -55,7 +55,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private static FireRule RuleOf(TeamMate mate)
         {
-            return mate.Fire == FireRule.Hold && Time.time < mate.UnleashedUntil ? FireRule.Return : mate.Fire;
+            return mate.FireNow == FireRule.Hold && Time.time < mate.UnleashedUntil ? FireRule.Return : mate.FireNow;
         }
 
         private GunTargets TargetsOf(TeamMate mate, Character foe)
@@ -379,6 +379,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             foreach (TeamMate mate in men)
             {
                 mate.Fire = rule;
+                mate.PlanFire = null;
                 mate.UnleashedUntil = 0f;
                 if (rule == FireRule.Hold && mate.Order != MateOrder.Attack && IsFighting(mate.Character))
                     CeaseFire(mate);

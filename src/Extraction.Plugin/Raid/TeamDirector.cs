@@ -176,8 +176,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return null;
             // Darkwood's gunman would otherwise count his own health, and it only fills up when he wakes up.
             ArmedScavConfigurator.Equip(character, gun ?? melee, true, _diagnostics);
-            character.maxHealth = Config.Health * rank.Health
-                * HideoutRoomPolicy.TeamHealth(PluginServices.Catalog.Furniture, PluginServices.Coordinator?.CurrentProfile);
+            character.maxHealth = HealthOf(person);
             character.health = character.maxHealth;
             RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
                 character, _sessionId, EncounterId, "team/" + person.Id + "/" + _nextSpawnNumber++, EncounterOrigin.DaytimePatrol,
@@ -194,6 +193,12 @@ namespace DarkwoodExtraction.Plugin.Raid
                 mate.Carry(WeaponStance.OfModel(melee?.Model ?? PeopleRoster.GunmanModel,
                     Mathf.RoundToInt((melee?.Damage ?? ArmedScavConfigurator.GunmanFistDamage) * RaidPeople.MeleeSkill(person))));
             return mate;
+        }
+
+        private static float HealthOf(Person person)
+        {
+            return Config.Health * TeamPolicy.Rank(Config, person).Health
+                * TeamPolicy.HealthFactor(PluginServices.Catalog.Furniture, PluginServices.Coordinator?.CurrentProfile, person);
         }
 
         private static void TakeRules(TeamMate mate)
@@ -326,6 +331,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             fate.Kills = mate.Kills;
             fate.FoundRounds = mate.FoundRounds;
             fate.BandagesUsed = mate.BandagesUsed;
+            fate.RoundsGiven = mate.RoundsGiven;
+            fate.Aid = mate.Aid;
+            fate.WentDown = mate.WasDown;
             fate.Carried = dead ? new List<SerializedItem>() : mate.Identity.Carried.ConvertAll(item => item.Clone());
             fate.Recruited = mate.Recruited;
             fate.Rescued = mate.Rescued;

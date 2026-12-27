@@ -186,7 +186,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (run.CapturedOutcome != RunOutcomeKind.Refunded)
             {
                 report.PeopleUpdates = PeopleRoster.AfterRaid(updated, facts, run.RunId, run.CapturedOutcome != RunOutcomeKind.Abandoned,
-                    catalog, run.CapturedOutcome == RunOutcomeKind.Extracted);
+                    catalog, run.CapturedOutcome == RunOutcomeKind.Extracted, report.Squad);
                 // Issued items left at home are not touched, and keep their kit active so it cannot be claimed twice.
                 updated.ActiveRecoveryKitId = InventoryOperations.EnumerateOwned(updated)
                     .FirstOrDefault(InventoryOperations.IsIssued)?.IssuedKitId ?? string.Empty;

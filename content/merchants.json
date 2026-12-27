@@ -126,6 +126,8 @@
         { "typeId": "bottle", "minStanding": 0, "bundleAmount": 1, "note": "" },
         { "typeId": "antidote_poison", "minStanding": 0, "bundleAmount": 1, "note": "" },
         { "typeId": "bread", "minStanding": 0, "bundleAmount": 1, "note": "" },
+        { "typeId": "potato_01", "minStanding": 0, "bundleAmount": 1, "note": "" },
+        { "typeId": "meat", "minStanding": 2, "bundleAmount": 1, "note": "" },
         { "typeId": "soup_01", "minStanding": 3, "bundleAmount": 1, "note": "" }
       ]
     }

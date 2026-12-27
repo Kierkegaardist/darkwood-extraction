@@ -45,7 +45,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 mate.NextPeekCheckAt = Time.time + PeekCheckSeconds;
             if (mate.Character.attacking)
                 return true;
-            bool loads = Time.time < mate.LastShotAt + mate.Weapon.Interval - PeekLeadSeconds;
+            // The time he keeps down is not held against the place.
+            if (mate.IsDucking)
+                mate.PeekSince = Time.time;
+            bool loads = mate.IsDucking || Time.time < mate.LastShotAt + mate.Weapon.Interval - PeekLeadSeconds;
             Vector3 to = loads ? mate.PeekIn : mate.PeekOut;
             Vector3 way = to - here;
             way.y = 0f;

@@ -300,14 +300,14 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void OvenCooksFurnitureSpecimens()
         {
-            var nearRot = Put(Shelf, 0, Make.Item("exp_mushroom", durability: 100f));
+            var nearRot = Put(Shelf, 0, Make.Item("exp_meat_mutated", durability: 100f));
             Put(Home.Stash, 0, Make.Item("exp_nightMushroom", durability: 800f));
-            Put(Cupboard, 0, Make.Item("exp_mushroom", durability: 850f));
-            Assert.Equal(4, HideoutActionService.CountSpecimenEssence(Home, _catalog));
+            Put(Cupboard, 0, Make.Item("exp_meat_mutated", durability: 850f));
+            Assert.Equal(6, HideoutActionService.CountSpecimenEssence(Home, _catalog));
             Succeeded(Service.CookEssenceBatch(Home));
-            Assert.Equal(3, Profile.Hideout.CookedEssence);
+            Assert.Equal(4, Profile.Hideout.CookedEssence);
             Assert.Null(InventoryOperations.FindByInstanceId(Home, nearRot.InstanceId));
-            Assert.Equal(1, HideoutActionService.CountSpecimenEssence(Home, _catalog));
+            Assert.Equal(2, HideoutActionService.CountSpecimenEssence(Home, _catalog));
         }
 
         [Fact]

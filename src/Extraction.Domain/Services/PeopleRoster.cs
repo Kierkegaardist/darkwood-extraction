@@ -89,7 +89,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// <param name="catalog">For beds and gear. Without one the team neither rests nor grows.</param>
         /// <param name="extracted">The player came home, and whoever followed him joins.</param>
         public static List<string> AfterRaid(CampaignProfile profile, CapturedRaidFacts facts, string runId, bool timePasses,
-            ContentCatalog catalog = null, bool extracted = false)
+            ContentCatalog catalog = null, bool extracted = false, List<SquadReportLine> report = null)
         {
             EnsureInitialized(profile);
             var state = profile.Population;
@@ -97,6 +97,9 @@ namespace DarkwoodExtraction.Domain.Services
             var lines = new List<string>();
             var squad = TeamPolicy.Squad(profile);
             var ranks = TeamPolicy.Members(profile).ToDictionary(p => p.Id, p => TeamPolicy.RankOf(catalog?.Team, p));
+            var reported = new Dictionary<string, SquadReportLine>();
+            if (timePasses)
+                TeamPolicy.EndMeals(profile);
             if (timePasses)
             {
                 var scavengers = TeamPolicy.Members(profile).FindAll(p => p.Duty == TeamPolicy.DutyScavenge && TeamPolicy.IsAtHome(p) && p.WoundedFor == 0);
@@ -115,6 +118,8 @@ namespace DarkwoodExtraction.Domain.Services
                 if (catalog != null)
                     TeamPolicy.Train(catalog, profile);
                 if (catalog != null)
+                    lines.AddRange(FarmPolicy.Pass(catalog, profile));
+                if (catalog != null)
                     lines.AddRange(TeamPolicy.Scavenge(catalog, profile, scavengers, new Random(Hash((runId ?? string.Empty) + "/scavenge"))));
             }
 
@@ -131,6 +136,8 @@ namespace DarkwoodExtraction.Domain.Services
                 if (person == null)
                     continue;
                 var own = TeamPolicy.IsMember(person);
+                if (own)
+                    reported[person.Id] = LineOf(person, fate, extracted);
                 if (fate.Dead)
                 {
                     if (own)
@@ -183,10 +190,15 @@ namespace DarkwoodExtraction.Domain.Services
             foreach (var fate in recruits)
             {
                 var person = state.People.Find(p => p.Id == fate.PersonId);
-                if (TeamPolicy.Join(catalog, profile, person, fate.RecruitPrice))
-                    lines.Add("JOINED: " + person.Name + (fate.RecruitPrice > 0 ? "  -" + fate.RecruitPrice + " CR" : string.Empty));
+                if (!TeamPolicy.Join(catalog, profile, person, fate.RecruitPrice))
+                    continue;
+                var line = LineOf(person, fate, true);
+                line.Status = SquadReportLine.Joined;
+                reported[person.Id] = line;
+                lines.Add("JOINED: " + person.Name + (fate.RecruitPrice > 0 ? "  -" + fate.RecruitPrice + " CR" : string.Empty));
             }
 
+            Report(catalog, profile, ranks, reported, report);
             lines.AddRange(TeamPolicy.SupplyOnReturn(catalog, profile));
 
             var joined = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
@@ -216,15 +228,18 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>
         /// Settles what a siege did to the men at home. No time passes, and the gear of the dead stays in the house.
         /// </summary>
-        public static List<string> AfterSiege(CampaignProfile profile, List<PersonFate> fates, ContentCatalog catalog)
+        public static List<string> AfterSiege(CampaignProfile profile, List<PersonFate> fates, ContentCatalog catalog, List<SquadReportLine> report = null)
         {
             var lines = new List<string>();
+            var reported = new Dictionary<string, SquadReportLine>();
+            TeamPolicy.EndMeals(profile);
             var ranks = TeamPolicy.Members(profile).ToDictionary(p => p.Id, p => TeamPolicy.RankOf(catalog?.Team, p));
             foreach (var fate in fates ?? new List<PersonFate>())
             {
                 var person = fate == null ? null : TeamPolicy.Find(profile, fate.PersonId);
                 if (person == null)
                     continue;
+                reported[person.Id] = LineOf(person, fate, true);
                 CameThrough(person, fate, fate.Dead ? new List<string>() : lines);
                 if (!fate.Dead)
                     continue;
@@ -234,8 +249,39 @@ namespace DarkwoodExtraction.Domain.Services
                 lines.Add("KILLED: " + person.Name);
             }
             lines.AddRange(Promotions(catalog, profile, ranks));
+            Report(catalog, profile, ranks, reported, report);
             lines.AddRange(TeamPolicy.SupplyOnReturn(catalog, profile));
             return lines;
+        }
+
+        private static SquadReportLine LineOf(Person person, PersonFate fate, bool extracted)
+        {
+            return new SquadReportLine
+            {
+                Name = person.Name,
+                Kills = Math.Max(0, fate.Kills),
+                Shots = Math.Max(0, fate.Shots - Math.Max(0, fate.RoundsGiven)),
+                Aid = Math.Max(0, fate.Aid),
+                WentDown = fate.WentDown,
+                Status = fate.Dead ? SquadReportLine.Killed : fate.Rescued && !extracted ? SquadReportLine.StillMissing : fate.Wounded ? SquadReportLine.Hurt : SquadReportLine.Unharmed
+            };
+        }
+
+        /// <summary>With the ranks they have now. The dead have none any more.</summary>
+        private static void Report(ContentCatalog catalog, CampaignProfile profile, Dictionary<string, int> before, Dictionary<string, SquadReportLine> lines, List<SquadReportLine> report)
+        {
+            if (report == null)
+                return;
+            foreach (var pair in lines)
+            {
+                var person = catalog?.Team == null ? null : TeamPolicy.Find(profile, pair.Key);
+                if (person != null)
+                {
+                    pair.Value.Rank = TeamPolicy.Rank(catalog.Team, person).Label;
+                    pair.Value.Promoted = before.TryGetValue(pair.Key, out var rank) && TeamPolicy.RankOf(catalog.Team, person) > rank;
+                }
+                report.Add(pair.Value);
+            }
         }
 
         private static IEnumerable<string> Promotions(ContentCatalog catalog, CampaignProfile profile, Dictionary<string, int> before)

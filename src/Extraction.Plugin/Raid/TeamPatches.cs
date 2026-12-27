@@ -86,10 +86,16 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             private static void Postfix(Character __instance, ref bool __result)
             {
+                if (__result && TeamMate.All.Count > 0 && TeamMate.Of(__instance)?.IsDucking == true)
+                {
+                    __result = false;
+                    return;
+                }
+
                 if (__result || TeamMate.All.Count == 0 && !PluginServices.IsInSiege || !__instance.hasRangedAttack || __instance.target == null)
                     return;
                 TeamMate mate = TeamMate.Of(__instance);
-                if (mate == null ? !PluginServices.IsInSiege : !mate.AimsGun)
+                if (mate == null ? !PluginServices.IsInSiege : !mate.AimsGun || mate.IsDucking)
                     return;
                 Vector3 way = __instance.target.position - __instance.transform.position;
                 if (way.magnitude < __instance.wantToRangedAttackDistance && Vector3.Angle(way, __instance.transform.up) < __instance.fieldOfViewRange)

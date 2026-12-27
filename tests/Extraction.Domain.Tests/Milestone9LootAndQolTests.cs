@@ -61,7 +61,7 @@ namespace DarkwoodExtraction.Domain.Tests
         public void UnwantedNativeItemsStayOut()
         {
             Assert.DoesNotContain(_catalog.Items.Items, i => i.TypeId == "watch"
-                || (i.Category != "essence" && i.TypeId.Contains("mushroom", StringComparison.OrdinalIgnoreCase))
+                || (i.Category != "essence" && i.Category != "food" && i.TypeId.Contains("mushroom", StringComparison.OrdinalIgnoreCase))
                 || i.TypeId.Contains("journal", StringComparison.OrdinalIgnoreCase));
         }
 

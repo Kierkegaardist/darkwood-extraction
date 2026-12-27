@@ -81,6 +81,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (dresses)
             {
                 mate.UseBandage();
+                mate.Aid++;
                 Dress(receiver);
                 EndBreakOff(receiver);
                 PluginServices.Coordinator?.NotifyContractToast(receiver.Person.Name + ": BANDAGED  \u2022  " + mate.Person.Name);

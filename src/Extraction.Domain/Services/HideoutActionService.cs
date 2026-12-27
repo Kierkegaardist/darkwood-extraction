@@ -725,7 +725,7 @@ namespace DarkwoodExtraction.Domain.Services
             quote.EssenceCost = rawUsed;
             quote.EssenceOutput = specimenTotal + rawUsed;
 
-            return Decide(quote, (quote.EssenceOutput < 1 ? "Forage mushrooms or mutant meat in raids to cook essence." : null)
+            return Decide(quote, (quote.EssenceOutput < 1 ? "Needs glowing or night mushrooms, odd meat, insects, eggs or fish." : null)
                 ?? GeneratorFuelService.PowerRefusal(_fuelService, profile, quote.ResolvedFuelCost));
         }
 

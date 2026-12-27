@@ -24,6 +24,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float RoomPull = 0.4f;
         private const float RoomErrandChance = 0.35f;
         private const float RoomErrandReach = 110f;
+        private const float TendChance = 0.75f;
 
         private const float FirstMealSeconds = 40f;
         private const float MinMealPauseSeconds = 240f;
@@ -85,6 +86,13 @@ namespace DarkwoodExtraction.Plugin.Raid
                     mate.GetsUp = true;
                 }
             }
+        }
+
+        /// <summary>The player has given them something to eat.</summary>
+        internal void ServeMeal()
+        {
+            if (_home && Time.time >= _mealUntil)
+                _nextMealAt = 0f;
         }
 
         private static bool IsIdleAtHome(TeamMate mate)
@@ -160,6 +168,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>He sees to his gun, the devices or the storage, where there is a room for it.</summary>
         private static bool TryUseRoom(TeamMate mate)
         {
+            if (TryTendBeds(mate))
+                return true;
             if (mate.Person.Duty == TeamPolicy.DutyGuard || Random.value >= RoomErrandChance)
                 return false;
             foreach (HouseRoom room in WorkingRooms.OrderBy(_ => Random.value))
@@ -176,6 +186,24 @@ namespace DarkwoodExtraction.Plugin.Raid
                     mate.NextErrandAt = Time.time + MaxStaySeconds;
                     return true;
                 }
+            }
+
+            return false;
+        }
+
+        /// <summary>From one mushroom bed to the next, with breaks.</summary>
+        private static bool TryTendBeds(TeamMate mate)
+        {
+            if (mate.Person.Duty != TeamPolicy.DutyFarm || Random.value >= TendChance)
+                return false;
+            foreach (HideoutBuiltFurnitureRecord bed in FarmPolicy.Beds(PluginServices.Catalog.Furniture, PluginServices.Coordinator?.CurrentProfile).OrderBy(_ => Random.value))
+            {
+                if (!TrySendTo(mate, null, bed))
+                    continue;
+                mate.Errand = "TENDING BEDS";
+                mate.ErrandBy = Time.time + WalkToRestSeconds;
+                mate.NextErrandAt = Time.time + MaxStaySeconds;
+                return true;
             }
 
             return false;
@@ -226,7 +254,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             for (int i = 0; i < 4; i++)
             {
                 Vector3 spot, view;
-                if (!TryFindSideOf(piece.FurnitureId, first + i, mate, out spot, out view) || !IsIn(room, spot))
+                if (!TryFindSideOf(piece.FurnitureId, first + i, mate, out spot, out view) || room != null && !IsIn(room, spot))
                     continue;
                 Rect area = PluginServices.Furniture.AreaOf(piece.FurnitureId);
                 mate.ErrandAt = new Vector3(area.center.x, Core.getYpos(PosType.character, false), area.center.y);

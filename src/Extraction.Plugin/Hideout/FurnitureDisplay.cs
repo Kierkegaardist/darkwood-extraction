@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
@@ -60,7 +61,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         /// <param name="center">Where the center of the furniture's own art is.</param>
         /// <param name="inventory">The live contents of a rack, or null.</param>
         /// <param name="ghost">A placement preview: it is painted in one color, so nothing on it moves.</param>
-        internal static void Attach(GameObject furniture, FurnitureDefinition definition, Vector2 center, float yaw, global::Inventory inventory, bool ghost)
+        internal static void Attach(GameObject furniture, FurnitureDefinition definition, Vector2 center, float yaw, global::Inventory inventory, bool ghost, HideoutBuiltFurnitureRecord record = null)
         {
             var isRack = HideoutBuildPolicy.IsKind(definition, FurnitureDefinition.KindWeapons) && inventory != null;
             var isDevice = HideoutBuildPolicy.IsDevice(definition) && !ghost;
@@ -76,8 +77,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
             display._definition = definition;
             var order = 0;
             Transform swivel = null;
+            var stage = FarmPolicy.StageOf(PluginServices.Catalog?.Furniture, record);
             foreach (var part in definition.Parts)
             {
+                if (part.Stage > 0 && (part.Stage != stage || part.Crop.Length > 0 && !string.Equals(part.Crop, record.CropTypeId, StringComparison.OrdinalIgnoreCase)))
+                    continue;
                 var pivot = display.ShowPart(part, order, ghost);
                 if (part.Swivels)
                     swivel = pivot;
@@ -90,6 +94,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
             display._inventory = inventory;
             var art = furniture.GetComponentsInChildren<tk2dBaseSprite>().Select(s => s.GetComponent<Renderer>()).FirstOrDefault(r => r != null);
             display._worldMaterial = art != null ? art.sharedMaterial : null;
+        }
+
+        /// <summary>What grows in the bed has changed.</summary>
+        internal static void ShowCrop(GameObject furniture, FurnitureDefinition definition, HideoutBuiltFurnitureRecord record)
+        {
+            foreach (var old in furniture.GetComponentsInChildren<FurnitureDisplay>(true))
+                UObject.DestroyImmediate(old.gameObject);
+            Attach(furniture, definition, new Vector2(record.WorldX, record.WorldZ), record.RotationY, null, false, record);
         }
 
         private static float HeightOn(Transform furniture)

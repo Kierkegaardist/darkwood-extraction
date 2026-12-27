@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 
@@ -36,6 +37,10 @@ namespace DarkwoodExtraction.Plugin.Raid
         public Inventory Container;
         /// <summary>Once it is done.</summary>
         public PlanWait Wait;
+        /// <summary>From its beginning to the next step or order. Null for his own rule.</summary>
+        public FireRule? Fire;
+        /// <summary>The player has chosen where he looks.</summary>
+        public bool Looks;
 
         public Vector3 At
         {
@@ -86,6 +91,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.WaitsFor = PlanWait.None;
             mate.Waits = false;
             mate.MeetingsPassed = 0;
+            mate.PlanFire = null;
         }
 
         /// <summary>Someone stands ready and goes on when the player says so.</summary>
@@ -127,10 +133,55 @@ namespace DarkwoodExtraction.Plugin.Raid
             SetWait((PlanWait)(((int)NextWait + 1) % 3));
         }
 
+        /// <summary>Under which rule the picked men carry out the last step planned so far.</summary>
+        internal FireRule? NextFire
+        {
+            get
+            {
+                TeamMate first = Ordered().FirstOrDefault(HasOpenStep);
+                return first == null ? null : first.Steps[first.Steps.Count - 1].Fire;
+            }
+        }
+
+        /// <summary>His own rule, hold fire, return fire, free fire.</summary>
+        internal void CyclePlanFire()
+        {
+            FireRule? now = NextFire;
+            FireRule? next = now == null ? FireRule.Hold : now == FireRule.Hold ? FireRule.Return : now == FireRule.Return ? FireRule.Free : (FireRule?)null;
+            foreach (TeamMate mate in Ordered().Where(HasOpenStep))
+                mate.Steps[mate.Steps.Count - 1].Fire = next;
+        }
+
+        internal bool CanLook
+        {
+            get { return Ordered().Any(mate => Planning ? HasOpenStep(mate) && mate.Steps[mate.Steps.Count - 1].Kind == StepKind.Go : mate.Order == MateOrder.Hold); }
+        }
+
+        /// <summary>Where the picked men look at the end of the last step planned, or now if they hold.</summary>
+        internal void LookAt(Vector3 point)
+        {
+            foreach (TeamMate mate in Ordered().ToList())
+            {
+                PlannedStep last = Planning && HasOpenStep(mate) ? mate.Steps[mate.Steps.Count - 1] : null;
+                if (last != null && last.Kind == StepKind.Go)
+                {
+                    last.View = Flat(point - last.Point);
+                    last.Looks = true;
+                }
+                else if (!Planning && mate.Order == MateOrder.Hold)
+                {
+                    mate.View = Flat(point - mate.transform.position);
+                    mate.Settled = false;
+                }
+            }
+        }
+
         private void GoOn(TeamMate mate)
         {
             if (mate.WaitsFor == PlanWait.All)
                 mate.MeetingsPassed++;
+            else if (mate.WaitsFor == PlanWait.Signal)
+                mate.PlanFire = null;
             mate.WaitsFor = PlanWait.None;
             mate.Waits = false;
             NextStep(mate);
@@ -224,9 +275,22 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>He has done one step and nothing keeps him.</summary>
         private void TickPlan(TeamMate mate)
         {
-            if (!mate.RunsPlan || mate.Order != MateOrder.Hold || IsFighting(mate.Character))
+            if (!mate.RunsPlan)
                 return;
-            if (mate.WaitsFor == PlanWait.None || mate.Steps.TrueForAll(step => step.IsVoid))
+            bool isFighting = IsFighting(mate.Character);
+            if (isFighting && mate.WaitsFor == PlanWait.None && (mate.Order == MateOrder.Go || mate.Order == MateOrder.Hold)
+                && mate.Steps.Count > 0 && mate.Steps[0].Kind == StepKind.Attack && !mate.Steps[0].IsVoid && mate.Character.target == mate.Steps[0].Victim.transform)
+            {
+                // The one he was to attack next is upon him already.
+                NextStep(mate);
+                return;
+            }
+
+            if (mate.Order != MateOrder.Hold || isFighting)
+                return;
+            // With nothing left to do, a signal still frees him from the rule of his last step.
+            bool isRestrained = mate.WaitsFor == PlanWait.Signal && mate.PlanFire.HasValue;
+            if (mate.WaitsFor == PlanWait.None || !isRestrained && mate.Steps.TrueForAll(step => step.IsVoid))
             {
                 GoOn(mate);
                 return;
@@ -247,7 +311,10 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.Steps.RemoveAll(step => step.IsVoid);
             if (mate.Steps.Count == 0)
             {
+                // The rule of the last step stays until the next order, or he would open up on arrival.
+                FireRule? rule = mate.PlanFire;
                 DropPlan(mate);
+                mate.PlanFire = rule;
                 mate.Say("IN POSITION", ReportSeconds);
                 return;
             }
@@ -255,6 +322,13 @@ namespace DarkwoodExtraction.Plugin.Raid
             PlannedStep next = mate.Steps[0];
             mate.Steps.RemoveAt(0);
             mate.WaitsFor = next.Wait;
+            mate.PlanFire = next.Fire;
+            if (next.Fire == FireRule.Hold)
+            {
+                mate.UnleashedUntil = 0f;
+                if (next.Kind != StepKind.Attack && IsFighting(mate.Character))
+                    CeaseFire(mate);
+            }
             // The last step is the one he carries out, so he goes on afterwards from where it has led him.
             EndBreakOff(mate);
             mate.NextCoverAt = Time.time + OrderedSeconds;
@@ -280,6 +354,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                     mate.View = next.View;
                     break;
             }
+
+            UpdateRelations(mate);
         }
     }
 }

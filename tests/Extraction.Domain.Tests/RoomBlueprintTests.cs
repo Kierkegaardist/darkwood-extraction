@@ -124,6 +124,52 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.DoesNotContain(HideoutRoomPolicy.RoomsOf(config, profile), r => r.Works);
         }
 
+        private static void Change(House house, System.Action<CampaignProfile> change)
+        {
+            house.Store.ApplyProfileMutation(p =>
+            {
+                change(p);
+                return p;
+            }, house.Now.CampaignRevision);
+        }
+
+        [Fact]
+        public void AMealNeedsAKitchenAndBreadAndLastsForOneRaid()
+        {
+            var house = Make_();
+            Change(house, p =>
+            {
+                PeopleRoster.EnsureInitialized(p);
+                for (var i = 0; i < 3; i++)
+                {
+                    p.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = "built/bed_mattress/" + (900 + i), TypeId = "bed_mattress" });
+                    Assert.True(TeamPolicy.Join(Catalog, p, p.Population.People.First(m => m.FactionId == string.Empty), 0));
+                }
+            });
+            var service = new TeamService(house.Store, Catalog);
+            Assert.Equal("NEEDS KITCHEN", service.Feed().Message);
+            house.Do(() => house.Rooms.Build(Room("KITCHEN"), 18, -12, 0, true));
+            Change(house, p => InventoryOperations.AddItem(p.HomeInventory.Stash, Make.Item("bread", 1), Catalog));
+            Assert.False(service.Feed().Success);
+            Change(house, p => InventoryOperations.AddItem(p.HomeInventory.Stash, Make.Item("bread", 2), Catalog));
+            var plain = TeamPolicy.HealthFactor(Catalog.Furniture, house.Now, TeamPolicy.Members(house.Now)[0]);
+            var fed = service.Feed();
+            Assert.True(fed.Success, fed.Message);
+            Assert.Equal(1, house.Count("bread"));
+            var man = TeamPolicy.Members(house.Now)[0];
+            Assert.Equal(plain + 0.15f, TeamPolicy.HealthFactor(Catalog.Furniture, house.Now, man), 3);
+            Assert.Equal("ALL FED", service.Feed().Message);
+
+            var raid = house.Now.Clone();
+            PeopleRoster.AfterRaid(raid, new CapturedRaidFacts(), "a", false, Catalog);
+            Assert.Empty(TeamPolicy.Hungry(raid));
+            PeopleRoster.AfterRaid(raid, new CapturedRaidFacts(), "b", true, Catalog);
+            Assert.Equal(3, TeamPolicy.Hungry(raid).Count);
+            var siege = house.Now.Clone();
+            PeopleRoster.AfterSiege(siege, null, Catalog);
+            Assert.Equal(3, TeamPolicy.Hungry(siege).Count);
+        }
+
         [Fact]
         public void RoomsHelpTheMenWhoUseThem()
         {

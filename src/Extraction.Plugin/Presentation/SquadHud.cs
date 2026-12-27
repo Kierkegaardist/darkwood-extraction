@@ -17,6 +17,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal const KeyCode SelectKey = KeyCode.T;
         internal const KeyCode FireKey = KeyCode.B;
         internal const KeyCode ShapeKey = KeyCode.N;
+        internal const KeyCode LookKey = KeyCode.L;
 
         /// <summary>Where the pointer is in the world.</summary>
         internal static Vector3 Point
@@ -220,10 +221,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return wait == PlanWait.All ? "WAIT FOR ALL" : wait == PlanWait.Signal ? "WAIT FOR SIGNAL" : "NO WAIT";
         }
 
+        internal static string FireText(FireRule? rule)
+        {
+            return rule.HasValue ? FirePolicy.LabelOf(rule.Value) : "OWN RULE";
+        }
+
         private static string PlanKeys(TeamDirector team)
         {
             string add = UiInput.ControllerMode ? PadChords.OrdersLabel : SquadInput.SendKey.ToString();
-            return "PLAN  \u2022  [" + add + "] ADD " + team.DescribeOrder(SquadInput.Point) + (team.HasPlan ? "  [" + GoKey + "] GO" + (UiInput.ControllerMode ? string.Empty : "  [" + SquadInput.ShapeKey + "] " + WaitText(team.NextWait)) : string.Empty)
+            return "PLAN  \u2022  [" + add + "] ADD " + team.DescribeOrder(SquadInput.Point) + (team.HasPlan ? "  [" + GoKey + "] GO" + (UiInput.ControllerMode ? string.Empty : "  [" + SquadInput.ShapeKey + "] " + WaitText(team.NextWait) + "  [" + SquadInput.FireKey + "] " + FireText(team.NextFire) + (team.CanLook ? "  [" + SquadInput.LookKey + "] LOOK" : string.Empty)) : string.Empty)
                 + (UiInput.ControllerMode ? "  [" + PadChords.PickLabel + "] PICK" : "  [" + SquadInput.SelectKey + "] PICK");
         }
 
@@ -237,9 +243,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Set(row.Ammo, gun ? mate.Rounds + " RDS" : string.Empty);
             // Dim while the gun is on his back.
             row.Ammo.color = mate.Rounds <= 0 ? SovietUiStyle.BloodBright : mate.AimsGun ? SovietUiStyle.Bone : SovietUiStyle.AshDim;
-            bool restrained = !mate.Down && mate.Fire != FireRule.Free;
+            bool restrained = !mate.Down && mate.FireNow != FireRule.Free;
             bool speaks = mate.Speech.Length > 0;
-            Set(row.Order, (speaks ? mate.Speech : mate.StateText) + (restrained ? "  \u2022  " + FirePolicy.LabelOf(mate.Fire) : string.Empty)
+            Set(row.Order, (speaks ? mate.Speech : mate.StateText) + (restrained ? "  \u2022  " + FirePolicy.LabelOf(mate.FireNow) : string.Empty)
                 + (mate.Identity.Carried.Count > 0 ? "  \u2022  " + TeamDirector.BagText(mate) : string.Empty));
             row.Order.color = mate.Down ? SovietUiStyle.BloodBright : restrained || speaks ? SovietUiStyle.Ember : SovietUiStyle.Ash;
             row.Health.Find("Fill").GetComponent<Image>().color = mate.MendFor > 0f ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright;

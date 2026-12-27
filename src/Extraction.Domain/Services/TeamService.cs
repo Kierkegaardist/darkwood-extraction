@@ -121,12 +121,16 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>For the Carrier trait.</summary>
         public int CarrierBagStacks { get; set; } = 3;
         public float SearchSeconds { get; set; } = 5f;
-        /// <summary>That he can be given.</summary>
         /// <summary>What auto supply leaves at home of each kind of ammo, and of bandages.</summary>
         public int AutoKeepAmmo { get; set; } = 4;
         public int AutoKeepBandages { get; set; } = 3;
+        /// <summary>That he can be given.</summary>
         public int MaxBandages { get; set; } = 3;
         public string BandageTypeId { get; set; } = "bandages";
+        /// <summary>What the men eat. The first ones are used up first.</summary>
+        public List<FoodDefinition> Foods { get; set; } = new List<FoodDefinition>();
+        /// <summary>More health on top if a meal has two kinds of food or more, in percent.</summary>
+        public int VarietyHealth { get; set; }
         /// <summary>Barricades that one man repairs during a raid. One more per rank.</summary>
         public int AwayRepairs { get; set; } = 1;
         /// <summary>For one barricade, while the player is at home.</summary>
@@ -175,8 +179,9 @@ namespace DarkwoodExtraction.Domain.Services
         public const string DutyRepair = "repair";
         public const string DutyGuard = "guard";
         public const string DutyTrain = "train";
+        public const string DutyFarm = "farm";
         /// <summary>In the order in which the panel goes through them. The first is none.</summary>
-        public static readonly IReadOnlyList<string> Duties = new[] { string.Empty, DutyClean, DutyScavenge, DutyRepair, DutyGuard, DutyTrain };
+        public static readonly IReadOnlyList<string> Duties = new[] { string.Empty, DutyClean, DutyScavenge, DutyRepair, DutyGuard, DutyTrain, DutyFarm };
 
         public static string NextDuty(string duty)
         {
@@ -190,7 +195,7 @@ namespace DarkwoodExtraction.Domain.Services
 
         public static string LabelOf(string duty)
         {
-            return duty == DutyClean ? "CLEANING" : duty == DutyScavenge ? "SCAVENGING" : duty == DutyRepair ? "REPAIRS" : duty == DutyGuard ? "GUARD" : duty == DutyTrain ? "TRAINING" : "OFF DUTY";
+            return duty == DutyClean ? "CLEANING" : duty == DutyScavenge ? "SCAVENGING" : duty == DutyRepair ? "REPAIRS" : duty == DutyGuard ? "GUARD" : duty == DutyTrain ? "TRAINING" : duty == DutyFarm ? "FARMING" : "OFF DUTY";
         }
 
         public static int ExperienceOf(TeamConfig config, Person person)

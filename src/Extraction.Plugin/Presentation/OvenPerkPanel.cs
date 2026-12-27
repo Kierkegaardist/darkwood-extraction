@@ -206,7 +206,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             string refusal;
             if (output <= 0)
             {
-                _cookText.text = "FORAGE MUSHROOMS & MUTANT MEAT IN RAIDS TO COOK ESSENCE";
+                _cookText.text = "NEEDS GLOWING OR NIGHT MUSHROOMS, ODD MEAT, INSECTS, EGGS OR FISH";
                 refusal = "NOTHING TO COOK";
             }
             else

@@ -393,6 +393,28 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void TheSummaryHasALineForEveryManWhoWasThere()
+        {
+            var profile = Campaign(4, 3);
+            var men = TeamPolicy.Members(profile);
+            men.ForEach(m => m.InSquad = true);
+            men[0].Kills = Catalog.Team.Ranks[1].Experience - Catalog.Team.ExperiencePerRaid - 1;
+            var stranger = Outsiders(profile).First();
+            var names = men.ConvertAll(m => m.Name);
+            var report = new List<SquadReportLine>();
+            PeopleRoster.AfterRaid(profile, Facts(
+                new PersonFate { PersonId = men[0].Id, Kills = 1, Shots = 20, RoundsGiven = 6, Aid = 2 },
+                new PersonFate { PersonId = men[1].Id, Wounded = true, WentDown = true },
+                new PersonFate { PersonId = men[2].Id, Dead = true, Kills = 3 },
+                new PersonFate { PersonId = stranger.Id, Recruited = true }), "run", true, Catalog, true, report);
+            Assert.Equal(names.Concat(new[] { stranger.Name }), report.Select(l => l.Name));
+            Assert.Equal((1, 14, 2, true, Catalog.Team.Ranks[1].Label), (report[0].Kills, report[0].Shots, report[0].Aid, report[0].Promoted, report[0].Rank));
+            Assert.Equal(new[] { SquadReportLine.Unharmed, SquadReportLine.Hurt, SquadReportLine.Killed, SquadReportLine.Joined }, report.Select(l => l.Status));
+            Assert.True(report[1].WentDown && !report[1].Promoted);
+            Assert.Equal(3, report[2].Kills);
+        }
+
+        [Fact]
         public void WhatTheMenCarryComesHomeWithThePlayerButNotFromTheDeadOrWithoutHim()
         {
             foreach (var outcome in new[] { RunOutcomeKind.Extracted, RunOutcomeKind.KilledInAction, RunOutcomeKind.Abandoned })

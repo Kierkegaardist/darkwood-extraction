@@ -45,6 +45,9 @@ namespace DarkwoodExtraction.Domain.Services
         public bool Swivels { get; set; }
         /// <summary>Sways slowly, like something in water.</summary>
         public bool Drifts { get; set; }
+        /// <summary>For a mushroom bed: shown only while they grow (1) or are ripe (2), and only for this kind if one is named.</summary>
+        public int Stage { get; set; }
+        public string Crop { get; set; } = string.Empty;
     }
 
     /// <summary>How the menu icon of a weapon lies in a rack: turned so that every weapon points at the wall, and at its real size.</summary>
@@ -70,6 +73,8 @@ namespace DarkwoodExtraction.Domain.Services
         public const string KindTraining = "training";
         /// <summary>Security that works in a siege for as long as the generator runs.</summary>
         public const string KindDevice = "device";
+        /// <summary>Mushrooms grow in it.</summary>
+        public const string KindFarm = "farm";
 
         /// <summary>Attackers come later, and each wave is marked when it appears.</summary>
         public const string DeviceAlarm = "alarm";
@@ -196,6 +201,11 @@ namespace DarkwoodExtraction.Domain.Services
         public int MaxDevices { get; set; }
         /// <summary>How many pieces of the same type add to the comfort.</summary>
         public int ComfortCopies { get; set; } = 2;
+        /// <summary>What grows in the beds, the best last.</summary>
+        public List<CropDefinition> Crops { get; set; } = new List<CropDefinition>();
+        /// <summary>That one man can see to, and what he gets out of each on top.</summary>
+        public int BedsPerFarmer { get; set; } = 1;
+        public int FarmerYield { get; set; }
         public List<ComfortLevel> ComfortLevels { get; set; } = new List<ComfortLevel>();
         /// <summary>What rooms are good for, the ones that take precedence first.</summary>
         public List<RoomKind> RoomKinds { get; set; } = new List<RoomKind>();
@@ -408,7 +418,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Can be pushed around by hand. The rest moves through build mode.</summary>
         public static bool IsDraggable(FurnitureDefinition definition)
         {
-            return StoresItems(definition) || IsLamp(definition) || IsTraining(definition) || IsDecor(definition) && !definition.Flat;
+            return StoresItems(definition) || IsLamp(definition) || IsTraining(definition) || FarmPolicy.IsFarm(definition) || IsDecor(definition) && !definition.Flat;
         }
 
         public static bool IsWeapon(ItemCatalogEntry item)
@@ -931,7 +941,11 @@ namespace DarkwoodExtraction.Domain.Services
             updated.HomeInventory.FurnitureContainers.RemoveAll(c => c == null || Same(c.ContainerId, furnitureId));
 
             var waiting = 0;
-            foreach (var refund in HideoutBuildPolicy.Refund(_catalog.Furniture, record, updated))
+            var refunds = HideoutBuildPolicy.Refund(_catalog.Furniture, record, updated).ToList();
+            var crop = FarmPolicy.CropOf(_catalog.Furniture, record);
+            if (crop != null)
+                refunds.Add(new KeyValuePair<string, int>(crop.TypeId, FarmPolicy.StageOf(_catalog.Furniture, record) == FarmPolicy.Ripe ? crop.Yield : 1));
+            foreach (var refund in refunds)
             {
                 var item = new SerializedItem { TypeId = refund.Key, Amount = refund.Value, Durability = -1f };
                 if (ProfileTransaction.Place(item, _catalog, updated.HomeInventory.Stash, updated.HomeInventory.PlayerInventory) <= 0)

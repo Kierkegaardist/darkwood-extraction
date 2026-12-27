@@ -796,9 +796,9 @@ namespace DarkwoodExtraction.Domain.Tests
         [InlineData(1, 0, 1)]
         [InlineData(2, 0, 2)]
         [InlineData(3, 0, 3)]
-        [InlineData(5, 0, 3)]
-        [InlineData(5, 1, 3)]
-        public void TheOvenCooksUpToThreeEssenceAtOnce(int raw, int engineer, int batch)
+        [InlineData(5, 0, 4)]
+        [InlineData(5, 1, 4)]
+        public void TheOvenCooksUpToFourEssenceAtOnce(int raw, int engineer, int batch)
         {
             Hideout.RawEssence = raw;
             Hideout.CookedEssence = 1;

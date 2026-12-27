@@ -175,13 +175,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var secured = summary.SecuredItems;
             bool anySecured = secured != null && secured.Count > 0;
             SovietUiStyle.Clear(_items);
-            _listHeading.text = heading;
+            _listHeading.text = string.Empty;
+            AddTeam(summary.Squad);
             if (anySecured)
             {
-                _listHeading.text = "SECURED (" + (summary.SecuredItemCount > 0 ? summary.SecuredItemCount : secured.Count) + ")";
+                Head("SECURED (" + (summary.SecuredItemCount > 0 ? summary.SecuredItemCount : secured.Count) + ")");
                 FillItems(secured);
-                AddHeading(heading);
             }
+            Head(heading);
             FillItems(kept ? summary.RecoveredItems : summary.LostItems);
 
             string totals = extracted ? "HAUL VALUE: " + summary.EstimatedHaulValue + " CR"
@@ -237,6 +238,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             SovietUiStyle.Clear(_items);
             _listHeading.text = string.Empty;
+            AddTeam(summary.Squad);
             if (victory)
                 AddSection("REWARDS", summary.RewardItems);
             AddSection("LOST IN SIEGE", summary.LostItems);
@@ -303,11 +305,42 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             if (lines == null || lines.Count == 0)
                 return;
+            Head(heading);
+            FillItems(lines);
+        }
+
+        /// <summary>The first one has its place above the list.</summary>
+        private void Head(string heading)
+        {
             if (_listHeading.text.Length == 0)
                 _listHeading.text = heading;
             else
                 AddHeading(heading);
-            FillItems(lines);
+        }
+
+        private void AddTeam(List<SquadReportLine> men)
+        {
+            if (men == null || men.Count == 0)
+                return;
+            Head("TEAM");
+            foreach (var man in men)
+            {
+                var row = SovietUiStyle.CreateRow(_items, 30f, SovietUiStyle.RowTint);
+                Cell(row, man.Name, 10f, 210f, SovietUiStyle.Bone);
+                var bad = man.Status == SquadReportLine.Killed || man.Status == SquadReportLine.Hurt || man.Status == SquadReportLine.StillMissing;
+                Cell(row, man.Status + (man.WentDown && man.Status != SquadReportLine.Killed ? "  \u2022  WENT DOWN" : string.Empty), 226f, 210f, bad ? SovietUiStyle.BloodBright : SovietUiStyle.MossBright);
+                Cell(row, man.Rank + (man.Promoted ? "  \u2022  PROMOTED" : string.Empty), 442f, 190f, man.Promoted ? SovietUiStyle.Ember : SovietUiStyle.Ash);
+                Cell(row, "KILLS " + man.Kills, 640f, 90f, man.Kills > 0 ? SovietUiStyle.Bone : SovietUiStyle.Ash);
+                Cell(row, "SHOTS " + man.Shots, 736f, 100f, SovietUiStyle.Ash);
+                Cell(row, "FIRST AID " + man.Aid, 842f, 130f, man.Aid > 0 ? SovietUiStyle.Bone : SovietUiStyle.Ash);
+            }
+        }
+
+        private static void Cell(Transform row, string text, float x, float width, Color color)
+        {
+            var cell = SovietUiStyle.CreateText("Cell", row, text, 13, color, TextAnchor.MiddleLeft, FontStyle.Bold);
+            SovietUiStyle.FitText(cell, 9);
+            SovietUiStyle.TopLeft(cell.rectTransform, x, 0f, width, 30f);
         }
 
         private void FillFooter(bool retryRequired, string errorMessage)

@@ -13,7 +13,7 @@ namespace DarkwoodExtraction.Domain.Services
         public const string ScavengerBranchId = "scavenger";
         public const string EngineerBranchId = "engineer";
         public const int MaxRank = 3;
-        public const int MaxCookBatch = 3;
+        public const int MaxCookBatch = 4;
 
         private const int GeneratorCapacityPerRank = 30;
 

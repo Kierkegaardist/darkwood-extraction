@@ -53,6 +53,15 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         public MateOrder Order;
         public FireRule Fire;
+        /// <summary>Instead of his own rule, during a step of a plan.</summary>
+        public FireRule? PlanFire;
+        public int Aid;
+        /// <summary>Rounds pass close by, and he keeps down.</summary>
+        public float DucksSince;
+        public float DucksUntil;
+        public float BraveUntil;
+        public float LastNearMissAt = float.NegativeInfinity;
+        public Character LastNearMissBy;
         /// <summary>What he returns to after an attack.</summary>
         public MateOrder OrderBefore;
         public Vector3 Spot;
@@ -230,6 +239,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float SpeechSeconds = 3f;
         private const float TurnSpeed = 420f;
         private const float CalmTurnSpeed = 200f;
+        private const float PinnedAfterSeconds = 1f;
         public const float BackSpeed = 125f;
         private const float SweepAngle = 16f;
         private const float SweepsPerSecond = 0.65f;
@@ -283,6 +293,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                     return "WOUNDED";
                 if (BreakOffUntil > 0f)
                     return "FALLING BACK";
+                if (IsPinned)
+                    return "PINNED";
                 if (TeamDirector.Suppresses(this))
                     return "SUPPRESSING";
                 if (Order == MateOrder.Attack || Character.attacking || Character.behaviour == global::Character.Behaviour.chasingTarget)
@@ -321,6 +333,22 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             _speech = text;
             _speechUntil = Time.time + seconds;
+        }
+
+        public FireRule FireNow
+        {
+            get { return PlanFire ?? Fire; }
+        }
+
+        /// <summary>Behind his cover for longer than one shot is reason for.</summary>
+        public bool IsPinned
+        {
+            get { return IsDucking && Time.time - DucksSince > PinnedAfterSeconds; }
+        }
+
+        public bool IsDucking
+        {
+            get { return PeekFoe != null && Time.time < DucksUntil; }
         }
 
         public bool HasBandage

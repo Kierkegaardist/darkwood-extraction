@@ -8,13 +8,20 @@
   "maxLamps": 12,
   "maxDevices": 8,
   "comfortCopies": 2,
+  "bedsPerFarmer": 2,
+  "farmerYield": 1,
+  "crops": [
+    { "typeId": "exp_mushroom", "raids": 2, "yield": 2 },
+    { "typeId": "exp_bio2_mushroom_01", "raids": 2, "yield": 2 },
+    { "typeId": "exp_bio3_mushroom_meat_01", "raids": 3, "yield": 2 }
+  ],
   "comfortLevels": [
     { "points": 10, "health": 1.05 },
     { "points": 25, "health": 1.1, "rest": 1 },
     { "points": 45, "health": 1.15, "rest": 1, "finds": 1 }
   ],
   "roomKinds": [
-    { "id": "kitchen", "displayName": "KITCHEN", "health": 5, "needs": [
+    { "id": "kitchen", "displayName": "KITCHEN", "health": 5, "meals": 15, "needs": [
       { "label": "STOVE", "types": [ "decor_stove", "decor_oven" ] },
       { "label": "TABLE", "types": [ "decor_table", "decor_table_lace", "decor_table_oval", "decor_table_dining" ] },
       { "label": "SEAT", "types": [ "decor_stool", "decor_chair", "decor_armchair", "decor_bench" ], "count": 3 } ] },
@@ -232,6 +239,24 @@
       "parts": [
         { "prefab": "objects/hay_small_01", "x": 0, "z": -4, "scaleX": 0.36, "scaleZ": 0.36 },
         { "prefab": "characters/npc/scarecrow", "x": 0, "z": 0 }
+      ]
+    },
+    {
+      "typeId": "farm_mushrooms", "kind": "farm", "displayName": "MUSHROOM BED", "prefab": "objects/trough_01", "scaleX": 0.47, "scaleZ": 0.85,
+      "width": 134, "depth": 74, "maxCount": 4, "workbenchLevel": 1, "credits": 40,
+      "materials": [ { "typeId": "wood", "amount": 3 }, { "typeId": "nail", "amount": 3 }, { "typeId": "junk", "amount": 1 } ],
+      "parts": [
+        { "prefab": "biomes/grounds/ground_add_mud_01", "x": 0, "z": 0, "scaleX": 0.19, "scaleZ": 0.085, "cut": [ [0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8] ], "color": [0.42, 0.36, 0.28, 1] },
+        { "prefab": "biomes/objects/exp_obj/mushroom_common_01", "x": -38, "z": 5, "scaleX": 0.24, "scaleZ": 0.24, "stage": 1 },
+        { "prefab": "biomes/objects/exp_obj/mushroom_common_01", "x": 2, "z": -6, "yaw": 80, "scaleX": 0.26, "scaleZ": 0.26, "stage": 1 },
+        { "prefab": "biomes/objects/exp_obj/mushroom_common_01", "x": 38, "z": 5, "yaw": 200, "scaleX": 0.24, "scaleZ": 0.24, "stage": 1 },
+        { "prefab": "biomes/objects/exp_obj/mushroom_common_02", "x": -38, "z": 2, "scaleX": 0.46, "scaleZ": 0.46, "stage": 2, "crop": "exp_mushroom" },
+        { "prefab": "biomes/objects/exp_obj/mushroom_common_02", "x": 0, "z": -3, "yaw": 90, "scaleX": 0.46, "scaleZ": 0.46, "stage": 2, "crop": "exp_mushroom" },
+        { "prefab": "biomes/objects/exp_obj/mushroom_common_02", "x": 38, "z": 3, "yaw": 190, "scaleX": 0.46, "scaleZ": 0.46, "stage": 2, "crop": "exp_mushroom" },
+        { "prefab": "biomes/objects/exp_obj/expobj_mushroom_medium_01", "x": -30, "z": 0, "scaleX": 0.46, "scaleZ": 0.46, "stage": 2, "crop": "exp_bio2_mushroom_01" },
+        { "prefab": "biomes/objects/exp_obj/expobj_mushroom_medium_01", "x": 30, "z": 0, "yaw": 120, "scaleX": 0.46, "scaleZ": 0.46, "stage": 2, "crop": "exp_bio2_mushroom_01" },
+        { "prefab": "biomes/objects/exp_obj/expobj_bio2_mushroom_medium_01", "x": -28, "z": 0, "yaw": 90, "scaleX": 0.44, "scaleZ": 0.44, "stage": 2, "crop": "exp_bio3_mushroom_meat_01" },
+        { "prefab": "biomes/objects/exp_obj/expobj_bio2_mushroom_medium_01", "x": 30, "z": 0, "yaw": -70, "scaleX": 0.44, "scaleZ": 0.44, "stage": 2, "crop": "exp_bio3_mushroom_meat_01" }
       ]
     },
     {

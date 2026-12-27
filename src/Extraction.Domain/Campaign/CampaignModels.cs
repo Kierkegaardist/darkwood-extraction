@@ -154,6 +154,9 @@ namespace DarkwoodExtraction.Domain.Campaign
         public float RotationY { get; set; }
         /// <summary>Barricades only. Zero is a wreck, which can still be repaired.</summary>
         public int Health { get; set; }
+        /// <summary>What grows in a mushroom bed, or empty, and for how many raids.</summary>
+        public string CropTypeId { get; set; } = string.Empty;
+        public int CropAge { get; set; }
 
         public HideoutBuiltFurnitureRecord Clone()
         {
@@ -454,6 +457,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public string BonusNotes { get; set; } = string.Empty;
         /// <summary>One line for each of the player's men who was killed or wounded.</summary>
         public List<string> PeopleUpdates { get; set; } = new List<string>();
+        public List<SquadReportLine> Squad { get; set; } = new List<SquadReportLine>();
         public string AttackerFactionId { get; set; } = string.Empty;
         public string Notes { get; set; } = string.Empty;
     }
@@ -998,6 +1002,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public Dictionary<string, int> FactionStandingDeltas { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         /// <summary>One line for each faction that lost or gained men.</summary>
         public List<string> PeopleUpdates { get; set; } = new List<string>();
+        public List<SquadReportLine> Squad { get; set; } = new List<SquadReportLine>();
         public List<SummaryItemLine> SecuredItems { get; set; } = new List<SummaryItemLine>();
         public string NextMerchantName { get; set; } = string.Empty;
         public List<string> ContractUpdates { get; set; } = new List<string>();

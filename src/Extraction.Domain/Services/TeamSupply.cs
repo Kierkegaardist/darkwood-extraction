@@ -9,14 +9,15 @@ namespace DarkwoodExtraction.Domain.Services
 {
     public static partial class TeamPolicy
     {
+        /// <summary>Rounds a man has to be short of before a magazine is opened for him.</summary>
+        private const int LeastToOpen = 5;
+
         /// <summary>
         /// Fills up everyone who is here from stash and furniture, in turns, so that nobody gets it all: squad first, then in
         /// the order they joined. What the player carries stays with them. Returns what was handed out, by item.
         /// </summary>
         /// <param name="keepAmmo">Of each kind of ammo this many items stay at home.</param>
         /// <param name="keepBandages">The same for bandages.</param>
-        private const int LeastToOpen = 5;
-
         internal static Dictionary<string, int> Supply(ContentCatalog catalog, CampaignProfile profile, int keepAmmo, int keepBandages)
         {
             var given = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);

@@ -143,7 +143,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (siege.CapturedOutcome == SiegeOutcomeKind.Victory || siege.CapturedOutcome == SiegeOutcomeKind.Defeat)
             {
                 RaidInsurancePolicy.Tick(updated);
-                report.PeopleUpdates = PeopleRoster.AfterSiege(updated, siege.CapturedPeople, catalog);
+                report.PeopleUpdates = PeopleRoster.AfterSiege(updated, siege.CapturedPeople, catalog, report.Squad);
                 HideoutMessPolicy.AddFromSiege(catalog.Mess, updated, siege.CapturedMess);
                 updated.ConditionEpoch++;
             }

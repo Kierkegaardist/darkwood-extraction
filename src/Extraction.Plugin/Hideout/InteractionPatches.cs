@@ -111,6 +111,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 case InteractionKind.Barricade:
                 case InteractionKind.Bed:
                 case InteractionKind.Teammate:
+                case InteractionKind.Farm:
                     return true;
                 default:
                     return false;

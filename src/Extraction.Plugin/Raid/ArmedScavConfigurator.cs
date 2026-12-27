@@ -572,6 +572,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (PelletCount > 1 && _bullet != null)
                 FirePellets(shooter);
             SetDirection();
+            if (_mate == null)
+                TeamDirector.OnEnemyShot(shooter, transform.position, _direction);
             GunmanCover.OnShot(_shooter, transform.position, _direction, _mate != null && TeamDirector.Suppresses(_mate) ? _mate.Weapon.Interval + PinExtraSeconds : PinSeconds);
         }
 

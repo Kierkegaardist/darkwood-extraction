@@ -79,6 +79,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                     mate.Rounds = person.Rounds;
                     mate.Bandages = person.Bandages;
                     TakeRules(mate);
+                    float share = mate.Character.health / Mathf.Max(1f, mate.Character.maxHealth);
+                    mate.Character.maxHealth = HealthOf(person);
+                    mate.Character.health = mate.Character.maxHealth * share;
                     continue;
                 }
 
@@ -427,6 +430,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 if (mate.Fire == FireRule.Hold)
                     mate.Fire = FireRule.Return;
                 mate.WasDown = false;
+                mate.Aid = 0;
                 mate.StopRepairing();
                 mate.DummyId = null;
                 mate.Post = -1;

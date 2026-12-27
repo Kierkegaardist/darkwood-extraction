@@ -34,6 +34,8 @@ namespace DarkwoodExtraction.Domain.Services
         public int Finds { get; set; }
         /// <summary>Additional experience of a man who trains.</summary>
         public int Training { get; set; }
+        /// <summary>More health for whoever has eaten here, in percent.</summary>
+        public int Meals { get; set; }
         /// <summary>By how much faster men get their health back without a bandage, in percent.</summary>
         public int Healing { get; set; }
         /// <summary>By how much less the shots of the team stray, in percent.</summary>
@@ -161,6 +163,7 @@ namespace DarkwoodExtraction.Domain.Services
                     parts.Add(string.Format(text, value));
             }
             Add(kind.Health, "+{0}% HP");
+            Add(kind.Meals, "MEALS +{0}% HP");
             Add(kind.Rest, "BEDS HERE: HEAL +{0}");
             Add(kind.Healing, "HP REGEN +{0}%");
             Add(kind.Aim, "AIM +{0}%");

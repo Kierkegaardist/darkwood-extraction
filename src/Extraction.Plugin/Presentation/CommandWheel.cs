@@ -495,12 +495,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     team.SetPlanning(!team.Planning);
             };
             plan.Children.Add(new Entry { Label = "GO", State = steps + (steps == 1 ? " STEP" : " STEPS"), Enabled = team.Planning && team.HasPlan, Run = team.StartPlan });
-            foreach (PlanWait wait in new[] { PlanWait.None, PlanWait.All, PlanWait.Signal })
-            {
-                PlanWait one = wait;
-                plan.Children.Add(new Entry { Label = "THEN", State = SquadHud.WaitText(wait), On = steps > 0 && team.NextWait == wait, Enabled = team.Planning && steps > 0, Stays = true, Run = () => team.SetWait(one) });
-            }
-
+            bool open = team.Planning && steps > 0;
+            plan.Children.Add(new Entry { Label = "THEN", State = SquadHud.WaitText(team.NextWait), On = team.NextWait != PlanWait.None, Enabled = open, Stays = true, Run = team.CycleWait });
+            plan.Children.Add(new Entry { Label = "FIRE", State = SquadHud.FireText(team.NextFire), On = team.NextFire.HasValue, Enabled = open, Stays = true, Run = team.CyclePlanFire });
+            plan.Children.Add(new Entry { Label = "LOOK HERE", State = KeyOf(SquadInput.LookKey), Enabled = team.CanLook, Run = () => team.LookAt(_point) });
             plan.Children.Add(new Entry { Label = "CLEAR", Enabled = team.HasPlan, Run = team.ClearPlan });
             plan.Children.Add(new Entry { Label = "CANCEL", Enabled = team.Planning, Run = () => team.SetPlanning(false) });
             all.Add(plan);

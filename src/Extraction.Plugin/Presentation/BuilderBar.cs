@@ -277,7 +277,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var pieces = config.Pieces.Where(p => !p.Personal && (_tab == Tab.Trophies ? HideoutBuildPolicy.IsTrophy(p)
                 : _tab == Tab.Storage ? HideoutBuildPolicy.StoresItems(p)
                 : _tab == Tab.Furniture ? HideoutBuildPolicy.IsDecor(p) && !p.Flat : _tab == Tab.Rugs ? HideoutBuildPolicy.IsDecor(p) && p.Flat
-                : HideoutBuildPolicy.IsBed(p) || HideoutBuildPolicy.IsLamp(p) || HideoutBuildPolicy.IsTraining(p))).ToList();
+                : HideoutBuildPolicy.IsBed(p) || HideoutBuildPolicy.IsLamp(p) || HideoutBuildPolicy.IsTraining(p) || FarmPolicy.IsFarm(p))).ToList();
             _count.text = _tab == Tab.Storage ? "STORAGE " + HideoutBuildPolicy.CountLimited(config, profile) + "/" + config.MaxPieces
                 : _tab == Tab.Living ? "BEDS " + HideoutBuildPolicy.TeamBeds(config, profile).Count + "/" + config.MaxBeds
                     + "   LAMPS " + HideoutBuildPolicy.CountKind(config, profile, HideoutBuildPolicy.IsLamp) + "/" + config.MaxLamps
@@ -622,6 +622,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return HideoutBuildPolicy.IsPost(definition) ? "COVER " + definition.Cover + "%  AIM +" + definition.Aim + "%" : definition.Thorns > 0 ? definition.Thorns + " DMG" : string.Empty;
             if (HideoutBuildPolicy.IsDevice(definition))
                 return DeviceText(definition);
+            if (FarmPolicy.IsFarm(definition))
+                return "GROWS MUSHROOMS";
             if (HideoutBuildPolicy.IsTraining(definition))
                 return "TRAINS " + PluginServices.Catalog.Team.MenPerDummy;
             if (HideoutBuildPolicy.IsBed(definition))

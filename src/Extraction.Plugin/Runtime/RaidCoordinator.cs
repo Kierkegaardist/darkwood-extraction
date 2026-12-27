@@ -347,6 +347,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 WakePlayer(player);
                 player.invulnerable = true;
                 Guarded("texts.apply", Darkwood.Inventory.ItemTextOverrides.Apply);
+                Guarded("mushrooms.apply", Darkwood.Inventory.EdibleMushrooms.Apply);
 
                 Guarded("furniture.starters", () => PluginServices.Building?.PlaceStarters());
                 Guarded("mess.first", () => PluginServices.Mess?.EnsureSeeded());
@@ -730,6 +731,14 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Guarded("structure.show", () => PluginServices.StructureView.Show(CurrentProfile));
             Guarded("structure.grounds", () => (PluginServices.Hideout as Hideout.HideoutController)?.RefreshGrounds());
             Guarded("structure.fixtures", () => PluginServices.Fortifications?.InitializeForHideout(SessionGenerationId, true, CurrentProfile));
+        }
+
+        private void UseFarm(string furnitureId)
+        {
+            FinishFurnitureMoves();
+            var result = RequestTeamChange("use the mushroom bed", s => s.UseFarm(furnitureId));
+            TellPlayer(result != null ? result.Message : LastError);
+            Guarded("furniture.built", () => PluginServices.Furniture?.SyncBuilt(CurrentProfile));
         }
 
         private void UseBarricade(string furnitureId)
@@ -2509,6 +2518,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                         RequestOpenSecurePouch();
                     else if (kind == InteractionKind.Teammate)
                         RequestOpenTeam(targetId);
+                    else if (kind == InteractionKind.Farm)
+                        UseFarm(targetId);
                     else if (kind == InteractionKind.Bed)
                         RequestOpenTeam(Raid.TeamDirector.SleeperOf(CurrentProfile, targetId));
                 }
@@ -3109,6 +3120,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             PluginServices.InputGate?.ResetForSceneChange();
             PluginServices.ResetPerSceneReferences();
             Guarded("texts.restore", Darkwood.Inventory.ItemTextOverrides.Restore);
+            Guarded("mushrooms.restore", Darkwood.Inventory.EdibleMushrooms.Restore);
             _menuOverlayShown = false;
             SetPhase(SessionPhase.MainMenu);
         }

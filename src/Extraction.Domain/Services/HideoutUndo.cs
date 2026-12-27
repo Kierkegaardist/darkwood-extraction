@@ -233,7 +233,8 @@ namespace DarkwoodExtraction.Domain.Services
 
         private static bool SameSpots(List<HideoutBuiltFurnitureRecord> a, List<HideoutBuiltFurnitureRecord> b)
         {
-            return a.Count == (b?.Count ?? 0) && a.All(one => b.Exists(other => other != null && other.FurnitureId == one.FurnitureId && SameSpot(one, other)));
+            return a.Count == (b?.Count ?? 0) && a.All(one => b.Exists(other => other != null && other.FurnitureId == one.FurnitureId && SameSpot(one, other)
+                && (other.CropTypeId ?? string.Empty) == (one.CropTypeId ?? string.Empty) && other.CropAge == one.CropAge));
         }
 
         private static bool SameMoves(List<HideoutFurniturePlacementRecord> a, List<HideoutFurniturePlacementRecord> b)

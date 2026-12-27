@@ -38,6 +38,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             internal Image Fill;
             internal Text Name;
             internal Image Line;
+            internal Image Look;
         }
 
         private readonly List<Step> _steps = new List<Step>();
@@ -172,7 +173,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     mark.Line.rectTransform.sizeDelta = new Vector2(way.magnitude, 2f);
                     mark.Line.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg);
                     Set(mark.Name, (i + 1) + "  " + mate.Person.Name + (step.Wait == PlanWait.All ? "  \u2022  ALL" : step.Wait == PlanWait.Signal ? "  \u2022  SIGNAL" : string.Empty));
+                    if (step.Fire.HasValue)
+                        Set(mark.Name, mark.Name.text + "  \u2022  " + SquadHud.FireText(step.Fire));
                     mark.Name.color = SovietUiStyle.Alpha(SovietUiStyle.Bone, strength);
+                    Show(mark.Look.rectTransform, step.Looks);
+                    if (step.Looks)
+                    {
+                        var look = OnCanvas(camera, step.Point + step.View.normalized * 60f) - at;
+                        mark.Look.color = SovietUiStyle.Alpha(SovietUiStyle.Bone, strength);
+                        mark.Look.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(look.y, look.x) * Mathf.Rad2Deg);
+                    }
                     from = at;
                 }
             }
@@ -197,6 +207,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Center(step.Fill.rectTransform, 0f, 0f, 9f, 9f);
             step.Fill.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
             step.Name = Label(step.Spot, 10, -17f);
+            step.Name.rectTransform.sizeDelta = new Vector2(TagWidth * 4f, 16f);
+            step.Look = SovietUiStyle.CreatePanel("Look", step.Spot, SovietUiStyle.Bone, false);
+            Center(step.Look.rectTransform, 0f, 0f, 34f, 3f);
+            step.Look.rectTransform.pivot = new Vector2(0f, 0.5f);
+            step.Look.rectTransform.SetAsFirstSibling();
             return step;
         }
 
