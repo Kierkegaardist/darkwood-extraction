@@ -49,7 +49,7 @@ It turns Darkwood into a persistent extraction loop built around a safe hideout 
      `C:\Program Files (x86)\Steam\steamapps\common\Darkwood\`
    - Launch Darkwood once and close it so BepInEx creates `BepInEx\plugins\`.
 2. **Install Darkwood: Extraction:**
-   - Download `DarkwoodExtraction-v0.7.0.zip` (when tagged) or the latest release zip from this repo's [Releases](https://github.com/Kierkegaardist/darkwood-extraction/releases) page.
+   - Download `DarkwoodExtraction-v0.7.0.zip` or the latest release zip from this repo's [Releases](https://github.com/Kierkegaardist/darkwood-extraction/releases) page.
    - Extract the zip into `<Darkwood>\BepInEx\plugins\` so you end up with:
      ```
      BepInEx\plugins\DarkwoodExtraction\Extraction.Plugin.dll
