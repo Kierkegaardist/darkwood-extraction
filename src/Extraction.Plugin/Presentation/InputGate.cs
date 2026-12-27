@@ -47,6 +47,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private bool _previousForbid;
         private bool _previousCursorVisible;
+        private bool _ownPointer;
         private CursorLockMode _previousLockState;
         private int _releaseReadyFrame = -1;
         private int _movementIntentFrame = -10;
@@ -175,6 +176,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal void Tick()
         {
             TrackMovementIntent();
+            if (!_locked && !_vulnerable)
+                ShowPointer((PointerOverChrome || Placing) && !UiInput.ControllerMode && !Core.loadingGame);
             if ((PointerOverChrome || Placing) && !_locked)
                 ClearNativeClickState();
             if (_clickSwallowOnly)
@@ -262,6 +265,23 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 (_diagnostics ?? PluginServices.Diagnostics)?.LogWarning("[InputGate] Could not put back the held item: " + ex.Message);
             }
+        }
+
+        /// <summary>
+        /// The game draws its cursor into its own picture, so panels of the mod cover it. Around those the pointer of the
+        /// system is shown instead, as in every menu of the mod.
+        /// </summary>
+        private void ShowPointer(bool show)
+        {
+            if (!show && !_ownPointer)
+                return;
+            var globals = Globals.Instance;
+            var hardwareCursor = globals != null && globals.useHardwareCursor && !globals.controllerMode;
+            _ownPointer = show;
+            UnityEngine.Cursor.visible = show || hardwareCursor;
+            var native = UI.Instance != null && UI.Instance.cursor != null ? UI.Instance.cursor.GetComponent<Renderer>() : null;
+            if (native != null)
+                native.enabled = !show && !hardwareCursor;
         }
 
         private void RememberCursor()
