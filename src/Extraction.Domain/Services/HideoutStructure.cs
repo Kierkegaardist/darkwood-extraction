@@ -68,7 +68,9 @@ namespace DarkwoodExtraction.Domain.Services
         Window,
         DemolishArea,
         DemolishWall,
-        DemolishOpening
+        DemolishOpening,
+        /// <summary>A room that comes with its own plan. It is put over what is there and takes nothing away.</summary>
+        Blueprint
     }
 
     /// <summary>One stroke of the builder. Areas are inclusive cells in any order.</summary>
@@ -85,6 +87,8 @@ namespace DarkwoodExtraction.Domain.Services
         public int Length { get; set; } = 1;
         public bool Flip { get; set; }
         public int Style { get; set; }
+        /// <summary>For blueprints, where it goes.</summary>
+        public HideoutPlan Stamp { get; set; }
     }
 
     /// <summary>Something that stands in the hideout and that no wall may cross.</summary>
@@ -101,6 +105,10 @@ namespace DarkwoodExtraction.Domain.Services
         public bool OnWall { get; set; }
         /// <summary>Floor may be laid below it.</summary>
         public bool Movable { get; set; }
+        /// <summary>Other furniture may stand on it.</summary>
+        public bool Flat { get; set; }
+        /// <summary>It comes with the stroke, so that only a door has to keep clear of it.</summary>
+        internal bool OnlyDoors { get; set; }
 
         internal bool Overlaps(float x0, float z0, float x1, float z1)
         {
@@ -130,6 +138,8 @@ namespace DarkwoodExtraction.Domain.Services
     public static class HideoutStructurePolicy
     {
         internal const float Tolerance = 2f;
+        internal const string NoDoorPlace = "NO PLACE FOR A DOOR";
+        internal const string NothingToChange = "NOTHING TO CHANGE";
         private const float InnerHalf = 8f;
         private const float OuterHalf = 16f;
 
@@ -192,7 +202,7 @@ namespace DarkwoodExtraction.Domain.Services
                 found.Add(new PlanObstacle
                 {
                     Label = HideoutBuildPolicy.LabelOf(config, record), X0 = x - halfX, X1 = x + halfX, Z0 = z - halfZ, Z1 = z + halfZ,
-                    NeedsFloor = !HideoutBuildPolicy.StandsOutdoors(definition), OnWall = definition.NeedsWall
+                    NeedsFloor = !HideoutBuildPolicy.StandsOutdoors(definition), OnWall = definition.NeedsWall, Flat = definition.Flat
                 });
             }
             foreach (var trap in profile?.Hideout?.PlacedTraps ?? new List<HideoutTrapRecord>())
@@ -237,15 +247,15 @@ namespace DarkwoodExtraction.Domain.Services
                 else if (grid.AddMissingDoors(o => BlockerOf(DoorSpace(o), obstacles) == null))
                     included = true;
                 else
-                    problem = "NO PLACE FOR A DOOR";
+                    problem = NoDoorPlace;
             }
-            var change = Compare(config, profile, before, grid, obstacles);
+            var change = Compare(config, profile, before, grid, obstacles.Where(o => !o.OnlyDoors).ToList());
             change.DoorIncluded = included;
             if (problem.Length > 0)
                 change.Problem = problem;
             else if (change.Problem.Length == 0 && change.FloorAdded + change.FloorRemoved + change.WallsAdded + change.WallsRemoved + change.OpeningsAdded
                 + change.OpeningsRemoved == 0 && change.Cost.Count == 0 && !IsOtherStyle(before, grid) && !IsOtherOpening(before, grid))
-                change.Problem = "NOTHING TO CHANGE";
+                change.Problem = NothingToChange;
             return change;
         }
 
@@ -265,6 +275,8 @@ namespace DarkwoodExtraction.Domain.Services
         {
             int x0 = Math.Min(edit.X0, edit.X1), x1 = Math.Max(edit.X0, edit.X1), z0 = Math.Min(edit.Z0, edit.Z1), z1 = Math.Max(edit.Z0, edit.Z1);
             var limit = Math.Min(rules.MaxLine, HideoutPlanGrid.HardLimit);
+            if (edit.Tool == HideoutPlanTool.Blueprint)
+                return Stamp(rules, grid, edit.Stamp, limit, obstacles);
             var area = edit.Tool == HideoutPlanTool.Room || edit.Tool == HideoutPlanTool.Floor || edit.Tool == HideoutPlanTool.FloorRoom || edit.Tool == HideoutPlanTool.DemolishArea;
             if (area ? x0 < -limit || x1 >= limit || z0 < -limit || z1 >= limit
                 : Math.Abs(edit.Line) > limit || edit.From < -limit || edit.Length < 1 || edit.Length > 2 * limit || edit.From + edit.Length > limit)
@@ -308,6 +320,28 @@ namespace DarkwoodExtraction.Domain.Services
                     grid.Openings.Remove(grid.OpeningAt(edit.Vertical, edit.Line, edit.From));
                     break;
             }
+            return grid.FloorCount > rules.MaxFloor ? "MAX " + rules.MaxFloor + " FLOOR TILES" : string.Empty;
+        }
+
+        private static string Stamp(StructureConfig rules, HideoutPlanGrid grid, HideoutPlan plan, int limit, List<PlanObstacle> obstacles)
+        {
+            if (plan == null)
+                return NothingToChange;
+            var room = new HideoutPlanGrid(plan);
+            var bounds = room.Bounds();
+            if (bounds[0] < -limit || bounds[1] < -limit || bounds[2] > limit || bounds[3] > limit)
+                return "TOO FAR OUT";
+            foreach (var cell in room.Cells().Where(c => !grid.HasFloor(c[0], c[1])))
+                grid.SetFloor(cell[0], cell[1], StyleIn(rules, cell[2]));
+            foreach (var vertical in new[] { false, true })
+            {
+                foreach (var edge in room.Edges(vertical))
+                    grid.AddWall(vertical, edge[0], edge[1], 1);
+            }
+            // Where the house has a door or window already, that one stays.
+            foreach (var opening in room.Openings.Where(o => grid.FindOpeningError(o).Length == 0
+                && (o.Kind == HideoutPlanOpening.KindWindow || BlockerOf(DoorSpace(o), obstacles) == null)))
+                grid.Openings.Add(opening);
             return grid.FloorCount > rules.MaxFloor ? "MAX " + rules.MaxFloor + " FLOOR TILES" : string.Empty;
         }
 
@@ -545,7 +579,8 @@ namespace DarkwoodExtraction.Domain.Services
             return missing.Length > 0 ? "Missing materials: " + string.Join(", ", missing) + "." : string.Empty;
         }
 
-        public TradeResult Apply(HideoutPlanEdit edit, IEnumerable<PlanObstacle> scenery = null)
+        /// <param name="finish">Changes more in the same write. Returns why that does not work, or an empty string.</param>
+        public TradeResult Apply(HideoutPlanEdit edit, IEnumerable<PlanObstacle> scenery = null, Func<CampaignProfile, string> finish = null)
         {
             var profile = _store.Current;
             if (edit == null || profile == null || profile.ActiveRun != null || profile.ActiveSiege != null)
@@ -560,7 +595,7 @@ namespace DarkwoodExtraction.Domain.Services
             var updated = profile.Clone();
             var gone = HideoutStructurePolicy.GoneFixtures(change);
             var step = new Step { Change = change, Fixtures = updated.Hideout.Fortifications.Where(f => gone.Contains(f.FixtureId)).ToList() };
-            var result = Commit(profile, updated, change.After, gone, change.Cost, change.Refund, "Built.");
+            var result = Commit(profile, updated, change.After, gone, change.Cost, change.Refund, "Built.", null, finish);
             if (!result.Success)
                 return result;
             _steps.Add(step);
@@ -577,7 +612,8 @@ namespace DarkwoodExtraction.Domain.Services
             return _steps.Count;
         }
 
-        public TradeResult Undo(IEnumerable<PlanObstacle> scenery = null)
+        /// <param name="prepare">Takes back what came with the stroke. Returns why that does not work, or an empty string.</param>
+        public TradeResult Undo(IEnumerable<PlanObstacle> scenery = null, Func<CampaignProfile, string> prepare = null)
         {
             var profile = _store.Current;
             if (profile == null || profile.ActiveRun != null || profile.ActiveSiege != null)
@@ -585,17 +621,20 @@ namespace DarkwoodExtraction.Domain.Services
             if (CountUndo(profile) == 0)
                 return ProfileTransaction.Fail(profile, "Nothing to undo.");
             var step = _steps[_steps.Count - 1];
-            var obstacles = HideoutStructurePolicy.Obstacles(_catalog.Furniture, profile);
+            var updated = profile.Clone();
+            var error = prepare?.Invoke(updated) ?? string.Empty;
+            if (error.Length > 0)
+                return ProfileTransaction.Fail(profile, error);
+            var obstacles = HideoutStructurePolicy.Obstacles(_catalog.Furniture, updated);
             if (scenery != null)
                 obstacles.AddRange(scenery.Where(o => o != null));
             var back = HideoutStructurePolicy.Compare(_catalog.Furniture, profile, step.Change.After, new HideoutPlanGrid(step.Change.Before), obstacles);
             if (back.Problem.Length > 0)
                 return ProfileTransaction.Fail(profile, "Blocked: " + back.Problem + ".");
             back.Cost = step.Change.Refund;
-            var missing = FindMissing(profile, back);
+            var missing = FindMissing(updated, back);
             if (missing.Length > 0)
                 return ProfileTransaction.Fail(profile, missing);
-            var updated = profile.Clone();
             var result = Commit(profile, updated, step.Change.Before, HideoutStructurePolicy.GoneFixtures(back), step.Change.Refund, step.Change.Cost, "Undone.", step.Fixtures);
             if (result.Success)
                 _steps.RemoveAt(_steps.Count - 1);
@@ -603,7 +642,8 @@ namespace DarkwoodExtraction.Domain.Services
         }
 
         private TradeResult Commit(CampaignProfile profile, CampaignProfile updated, HideoutPlan plan, List<string> gone,
-            List<KeyValuePair<string, int>> cost, List<KeyValuePair<string, int>> refund, string message, List<HideoutFortificationRecord> restored = null)
+            List<KeyValuePair<string, int>> cost, List<KeyValuePair<string, int>> refund, string message, List<HideoutFortificationRecord> restored = null,
+            Func<CampaignProfile, string> finish = null)
         {
             foreach (var material in cost)
             {
@@ -614,6 +654,9 @@ namespace DarkwoodExtraction.Domain.Services
             updated.Hideout.Fortifications.RemoveAll(f => f == null || gone.Contains(f.FixtureId));
             if (restored != null)
                 updated.Hideout.Fortifications.AddRange(restored.Select(f => f.Clone()));
+            var error = finish?.Invoke(updated) ?? string.Empty;
+            if (error.Length > 0)
+                return ProfileTransaction.Fail(profile, error);
             var waiting = 0;
             foreach (var material in refund)
             {
@@ -626,7 +669,7 @@ namespace DarkwoodExtraction.Domain.Services
             return ProfileTransaction.Commit(_store, profile, updated, message + (waiting > 0 ? $" {waiting} items waiting to be claimed." : string.Empty));
         }
 
-        internal static bool SamePlan(HideoutPlan a, HideoutPlan b)
+        public static bool SamePlan(HideoutPlan a, HideoutPlan b)
         {
             if (ReferenceEquals(a, b))
                 return true;

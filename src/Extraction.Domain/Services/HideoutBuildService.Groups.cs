@@ -78,6 +78,25 @@ namespace DarkwoodExtraction.Domain.Services
             return ProfileTransaction.Commit(_store, profile, updated, group.Count + " pieces built.");
         }
 
+        /// <summary>Pays for pieces and puts them up in a campaign that is not saved yet. Returns why not, or an empty string.</summary>
+        internal string AddTo(CampaignProfile updated, IEnumerable<GroupSpot> spots)
+        {
+            var dirt = HideoutMessPolicy.Reserved(updated);
+            foreach (var spot in spots)
+            {
+                var refusal = FindBuildRefusal(updated, spot.TypeId);
+                if (refusal.Length > 0)
+                    return refusal;
+                var definition = _catalog.Furniture.Find(spot.TypeId);
+                var error = HideoutBuildPolicy.FindFloorError(_catalog.Furniture, HideoutStructurePolicy.PlanOf(updated), definition, spot.X, spot.Z, spot.Yaw, dirt);
+                if (error.Length > 0)
+                    return "Blocked: " + error + ".";
+                if (Add(updated, definition, spot.X, spot.Z, spot.Yaw) == null)
+                    return "The materials are no longer there.";
+            }
+            return string.Empty;
+        }
+
         /// <summary>Why these cannot all be built now, or an empty string. The price is for all of them.</summary>
         public string FindBuildRefusal(CampaignProfile profile, IEnumerable<string> typeIds, out List<KeyValuePair<string, int>> price)
         {

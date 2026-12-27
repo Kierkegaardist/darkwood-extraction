@@ -18,6 +18,7 @@ namespace DarkwoodExtraction.Domain.Services
         private sealed class Step
         {
             public bool IsStructure;
+            /// <summary>Furniture before and after. Both are null for rooms and walls that came without any.</summary>
             public List<HideoutBuiltFurnitureRecord> Before;
             public List<HideoutBuiltFurnitureRecord> After;
             public List<HideoutFurniturePlacementRecord> MovedBefore;
@@ -46,13 +47,14 @@ namespace DarkwoodExtraction.Domain.Services
             if (before?.Hideout == null || after?.Hideout == null)
                 return;
             var step = new Step { IsStructure = !HideoutStructureService.SamePlan(HideoutStructurePolicy.PlanOf(before), HideoutStructurePolicy.PlanOf(after)) };
-            if (!step.IsStructure)
+            var isSame = SameSpots(Copy(before.Hideout.BuiltFurniture), after.Hideout.BuiltFurniture) && SameMoves(CopyMoved(before), CopyMoved(after));
+            if (isSame && !step.IsStructure)
+                return;
+            if (!isSame)
             {
                 step.Before = Copy(before.Hideout.BuiltFurniture);
                 step.After = Copy(after.Hideout.BuiltFurniture);
                 step.MovedBefore = CopyMoved(before);
-                if (SameSpots(step.Before, step.After) && SameMoves(step.MovedBefore, CopyMoved(after)))
-                    return;
                 step.Credits = before.Credits - after.Credits;
                 step.Materials = new Dictionary<string, int>(StringComparer.Ordinal);
                 // By the price and not by the stock, as part of it may wait with the unclaimed items.
@@ -77,7 +79,7 @@ namespace DarkwoodExtraction.Domain.Services
         {
             if (_steps.Count == 0)
                 return 0;
-            var last = _steps.FindLast(s => !s.IsStructure);
+            var last = _steps.FindLast(s => s.After != null);
             if (profile?.Hideout == null || _structure.CountUndo(profile) < _steps.Count(s => s.IsStructure) || last != null && !SameSpots(last.After, profile.Hideout.BuiltFurniture))
                 _steps.Clear();
             return _steps.Count;
@@ -97,7 +99,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (Count(profile) == 0)
                 return ProfileTransaction.Fail(profile, "Nothing to undo.");
             var step = _steps[_steps.Count - 1];
-            var result = step.IsStructure ? _structure.Undo(scenery) : Restore(profile, step);
+            var result = step.IsStructure ? _structure.Undo(scenery, updated => step.After == null ? string.Empty : Restore(profile, updated, step)) : Restore(profile, step);
             if (result.Success)
                 _steps.RemoveAt(_steps.Count - 1);
             return result;
@@ -105,10 +107,17 @@ namespace DarkwoodExtraction.Domain.Services
 
         private TradeResult Restore(CampaignProfile profile, Step step)
         {
+            var updated = profile.Clone();
+            var error = Restore(profile, updated, step);
+            return error.Length > 0 ? ProfileTransaction.Fail(profile, error) : ProfileTransaction.Commit(_store, profile, updated, "Undone.");
+        }
+
+        /// <summary>Returns why it cannot go back, or an empty string.</summary>
+        private string Restore(CampaignProfile profile, CampaignProfile updated, Step step)
+        {
             var refusal = _building.FindScrapRefusal(profile, step.After.Where(a => step.Before.All(b => b.FurnitureId != a.FurnitureId)).Select(a => a.FurnitureId));
             if (refusal.Length > 0)
-                return ProfileTransaction.Fail(profile, refusal);
-            var updated = profile.Clone();
+                return refusal;
             // Damage since then stays.
             foreach (var record in step.Before)
             {
@@ -128,7 +137,7 @@ namespace DarkwoodExtraction.Domain.Services
                 var error = HideoutBuildPolicy.FindFloorError(_catalog.Furniture, HideoutStructurePolicy.PlanOf(profile), definition, record.WorldX, record.WorldZ, record.RotationY,
                     HideoutMessPolicy.Reserved(profile));
                 if (error.Length > 0)
-                    return ProfileTransaction.Fail(profile, "Blocked: " + error + ".");
+                    return "Blocked: " + error + ".";
             }
 
             updated.Credits += step.Credits;
@@ -136,20 +145,20 @@ namespace DarkwoodExtraction.Domain.Services
                 .Select(m => new { m.Key, Value = -m.Value, Owned = ProfileTransaction.CountOwned(profile.HomeInventory, m.Key, _catalog) })
                 .Where(m => m.Owned < m.Value).Select(m => (_catalog.FindItem(m.Key)?.DisplayName ?? m.Key) + " " + m.Owned + "/" + m.Value).ToArray();
             if (missing.Length > 0 || updated.Credits < 0)
-                return ProfileTransaction.Fail(profile, missing.Length > 0 ? "Missing materials: " + string.Join(", ", missing) + "." : "Not enough credits.");
+                return missing.Length > 0 ? "Missing materials: " + string.Join(", ", missing) + "." : "Not enough credits.";
             foreach (var material in step.Materials)
             {
                 if (material.Value < 0)
                 {
                     if (!ProfileTransaction.TakeOwned(updated.HomeInventory, material.Key, -material.Value, _catalog))
-                        return ProfileTransaction.Fail(profile, "The materials are no longer there.");
+                        return "The materials are no longer there.";
                     continue;
                 }
                 if (material.Value == 0)
                     continue;
                 TeamService.Store(updated, new SerializedItem { TypeId = material.Key, Amount = material.Value, Durability = -1f }, _catalog);
             }
-            return ProfileTransaction.Commit(_store, profile, updated, "Undone.");
+            return string.Empty;
         }
 
         private static List<HideoutBuiltFurnitureRecord> Copy(IEnumerable<HideoutBuiltFurnitureRecord> records)

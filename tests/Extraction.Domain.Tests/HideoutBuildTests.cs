@@ -274,15 +274,15 @@ namespace DarkwoodExtraction.Domain.Tests
         public void RepairsCostByDamageAndAreAllOrNothing()
         {
             var (store, service) = Rich();
-            service.Build("barricade_logs", 62f, 700f, 0f); // 5 wood, 4 nails
+            service.Build("barricade_logs", 62f, 700f, 0f); // 2 wood, 2 nails
             service.Build("barricade_logs", 300f, 700f, 0f);
             Assert.Equal("Nothing to repair.", service.Repair(null).Message);
             SetHealth(store, 90, 0);
-            Assert.Equal(new[] { 2, 2 }, service.QuoteRepair(store.Current, "built/barricade_logs/1").Select(m => m.Value)); // 1.5 and 1.2, rounded up
-            Assert.Equal(new[] { 3, 3 }, service.QuoteRepair(store.Current, "built/barricade_logs/2").Select(m => m.Value));
+            Assert.Equal(new[] { 1, 1 }, service.QuoteRepair(store.Current, "built/barricade_logs/1").Select(m => m.Value)); // 0.6, rounded up
+            Assert.Equal(new[] { 2, 2 }, service.QuoteRepair(store.Current, "built/barricade_logs/2").Select(m => m.Value));
             var wood = Count(store, "wood");
             Assert.True(service.Repair(null).Success);
-            Assert.Equal((wood - 5, 180, 180), (Count(store, "wood"), store.Current.Hideout.BuiltFurniture[0].Health, store.Current.Hideout.BuiltFurniture[1].Health));
+            Assert.Equal((wood - 3, 180, 180), (Count(store, "wood"), store.Current.Hideout.BuiltFurniture[0].Health, store.Current.Hideout.BuiltFurniture[1].Health));
 
             SetHealth(store, 0, 0);
             store.ApplyProfileMutation(p => { p.HomeInventory.Stash = SerializedInventory.Empty(20); return p; }, store.Current.CampaignRevision);
@@ -295,11 +295,11 @@ namespace DarkwoodExtraction.Domain.Tests
         public void ScrapReturnsLessForDamageAndNothingForAWreck()
         {
             var (store, service) = Rich();
-            service.Build("barricade_wire", 62f, 700f, 0f); // half of 6, 8 and 2
+            service.Build("barricade_wire", 62f, 700f, 0f); // half of 2, 3 and 1
             var record = store.Current.Hideout.BuiltFurniture[0];
-            Assert.Equal(new[] { 3, 4, 1 }, HideoutBuildPolicy.Refund(Catalog.Furniture, record, store.Current).Select(m => m.Value));
+            Assert.Equal(new[] { 1, 1 }, HideoutBuildPolicy.Refund(Catalog.Furniture, record, store.Current).Select(m => m.Value));
             SetHealth(store, 140);
-            Assert.Equal(new[] { 1, 2 }, HideoutBuildPolicy.Refund(Catalog.Furniture, store.Current.Hideout.BuiltFurniture[0], store.Current).Select(m => m.Value));
+            Assert.Empty(HideoutBuildPolicy.Refund(Catalog.Furniture, store.Current.Hideout.BuiltFurniture[0], store.Current));
             SetHealth(store, 0);
             var wood = Count(store, "wood");
             Assert.True(service.Scrap("built/barricade_wire/1").Success);
@@ -553,7 +553,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.True(service.Scrap(id).Success);
             Assert.Empty(store.Current.Hideout.BuiltFurniture);
             Assert.Empty(store.Current.HomeInventory.FurnitureContainers);
-            Assert.Equal((credits, wood + 2), (store.Current.Credits, Count(store, "wood")));
+            Assert.Equal((credits, wood + 1), (store.Current.Credits, Count(store, "wood")));
         }
 
         [Fact]
@@ -568,7 +568,7 @@ namespace DarkwoodExtraction.Domain.Tests
                 return p;
             }, store.Current.CampaignRevision);
             Assert.True(service.Scrap("built/crate_wood/1").Success);
-            Assert.Equal((2, 3), (store.Current.OverflowItems.Single(i => i.TypeId == "wood").Amount, store.Current.OverflowItems.Single(i => i.TypeId == "nail").Amount));
+            Assert.Equal((1, 1), (store.Current.OverflowItems.Single(i => i.TypeId == "wood").Amount, store.Current.OverflowItems.Single(i => i.TypeId == "nail").Amount));
         }
 
         [Fact]

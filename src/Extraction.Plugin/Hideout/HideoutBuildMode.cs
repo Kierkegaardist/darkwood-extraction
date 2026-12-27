@@ -56,7 +56,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private static readonly Collider[] Hits = new Collider[64];
 
         /// <summary>One see-through piece. Its place and yaw are those within the group; a single piece has none.</summary>
-        private sealed class Ghost
+        internal sealed class Ghost
         {
             internal GameObject Object;
             internal BoxCollider Body;
@@ -183,7 +183,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
         }
 
-        private static Ghost MakeGhost(BuilderPiece piece, float yaw)
+        internal static Ghost MakeGhost(BuilderPiece piece, float yaw)
         {
             var definition = piece.Definition;
             var prefab = piece.Native != null ? piece.Native.gameObject : Resources.Load<GameObject>("Prefabs/" + definition.Prefab);
@@ -328,9 +328,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             foreach (var ghost in _ghosts)
             {
                 var at = SpotOf(ghost, spot);
-                ghost.Object.transform.rotation = Quaternion.Euler(0f, _yaw + ghost.Piece.Yaw, 0f) * ghost.BaseRotation;
-                ghost.Object.transform.position = new Vector3(at.x, GhostY, at.y);
-                HideoutProjectionService.CenterOn(ghost.Object, at);
+                MoveGhost(ghost, at, _yaw + ghost.Piece.Yaw);
             }
             Spot = spot;
             // Many pieces are only looked at again when they have moved, or now and then for people walking about.
@@ -346,14 +344,32 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 var problem = FindProblem(ghost, SpotOf(ghost, spot), _yaw + ghost.Piece.Yaw, plan);
                 if (Problem.Length == 0)
                     Problem = problem;
-                var color = problem.Length == 0 ? Free : Blocked;
-                foreach (var sprite in ghost.Sprites)
-                {
-                    if (sprite != null)
-                        sprite.color = color;
-                }
+                TintGhost(ghost, problem.Length == 0);
             }
             return spot;
+        }
+
+        private static void MoveGhost(Ghost ghost, Vector2 at, float yaw)
+        {
+            ghost.Object.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * ghost.BaseRotation;
+            ghost.Object.transform.position = new Vector3(at.x, GhostY, at.y);
+            HideoutProjectionService.CenterOn(ghost.Object, at);
+        }
+
+        private static void TintGhost(Ghost ghost, bool isFree)
+        {
+            foreach (var sprite in ghost.Sprites)
+            {
+                if (sprite != null)
+                    sprite.color = isFree ? Free : Blocked;
+            }
+        }
+
+        /// <summary>For pieces that something else than this placement moves about.</summary>
+        internal static void PutGhost(Ghost ghost, Vector2 at, float yaw, bool isFree)
+        {
+            MoveGhost(ghost, at, yaw);
+            TintGhost(ghost, isFree);
         }
 
         /// <summary>

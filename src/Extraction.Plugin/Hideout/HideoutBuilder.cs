@@ -19,6 +19,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
         Door,
         Window,
         Demolish,
+        /// <summary>A whole room hangs on the pointer.</summary>
+        Blueprint,
+        CopyRoom,
         /// <summary>A piece of furniture hangs on the pointer.</summary>
         Place
     }
@@ -92,6 +95,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             IsActive = false;
             StopStroke();
             _picked.Clear();
+            DropRoom();
             _furniture.Cancel();
             Placing = string.Empty;
             _overlay.Destroy();
@@ -105,6 +109,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         internal void Pick(BuilderTool tool)
         {
             StopStroke();
+            DropRoom();
             _furniture.Cancel();
             InputGate.Placing = true;
             Placing = string.Empty;
@@ -206,6 +211,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     break;
                 case BuilderTool.Place:
                     TickPlace(overUi);
+                    break;
+                case BuilderTool.Blueprint:
+                    TickRoom(at, press, overUi);
+                    break;
+                case BuilderTool.CopyRoom:
+                    TickCopyRoom(at, press, overUi);
                     break;
                 case BuilderTool.SmallDoor:
                 case BuilderTool.Door:

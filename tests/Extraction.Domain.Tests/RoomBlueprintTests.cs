@@ -1,0 +1,230 @@
+using System.Collections.Generic;
+using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Inventory;
+using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
+using Xunit;
+
+namespace DarkwoodExtraction.Domain.Tests
+{
+    public class RoomBlueprintTests
+    {
+        private static readonly ContentCatalog Catalog = Content.Load();
+
+        private sealed class House
+        {
+            public MemoryStore Store;
+            public HideoutBuildService Building;
+            public HideoutStructureService Structure;
+            public HideoutUndoService Undo;
+            public RoomBlueprintService Rooms;
+
+            public CampaignProfile Now
+            {
+                get { return Store.Current; }
+            }
+
+            public void Do(System.Func<Economy.TradeResult> action)
+            {
+                var before = Now;
+                var result = action();
+                Assert.True(result.Success, result.Message);
+                Undo.Note(before, Now);
+            }
+
+            public int Count(string type)
+            {
+                return InventoryOperations.CountItems(InventoryOperations.EnumerateOwned(Now).ToList(), type);
+            }
+
+            public (int, int, int, int, int, int, int) Wealth()
+            {
+                return (Now.Credits, Count("wood"), Count("nail"), Count("rag"), Count("junk"), Count("wire"), Now.Hideout.BuiltFurniture.Count);
+            }
+        }
+
+        private static House Make_(int each = 200, int workbench = 3)
+        {
+            var profile = Make.NewCampaign(20000);
+            profile.Upgrades.WorkbenchLevel = workbench;
+            profile.Hideout.Mess = new List<HideoutMessRecord>();
+            profile.HomeInventory.Stash = SerializedInventory.Empty(200);
+            foreach (var type in new[] { "wood", "nail", "rag", "junk", "wire" })
+                Assert.Equal(0, InventoryOperations.AddItem(profile.HomeInventory.Stash, Make.Item(type, each), Catalog));
+            var store = new MemoryStore(profile);
+            var house = new House { Store = store, Building = new HideoutBuildService(store, Catalog), Structure = new HideoutStructureService(store, Catalog) };
+            house.Undo = new HideoutUndoService(store, Catalog, house.Structure, house.Building);
+            house.Rooms = new RoomBlueprintService(store, Catalog, house.Structure, house.Building);
+            return house;
+        }
+
+        private static RoomBlueprint Room(string name)
+        {
+            return Catalog.Furniture.Rooms.Single(r => r.DisplayName == name);
+        }
+
+        public static IEnumerable<object[]> AllRooms()
+        {
+            return Content.Load().Furniture.Rooms.SelectMany(r => Enumerable.Range(0, 4).Select(q => new object[] { r.DisplayName, q }));
+        }
+
+        [Theory]
+        [MemberData(nameof(AllRooms))]
+        public void EveryReadyMadeRoomStandsWithAllItsFurnitureInEveryDirection(string name, int quarters)
+        {
+            var house = Make_();
+            var room = Room(name);
+            Assert.Equal(string.Empty, room.FindError());
+            var placement = house.Rooms.Preview(house.Now, room, 18, -12, quarters, true);
+            Assert.Equal(string.Empty, placement.Problem);
+            Assert.All(placement.Pieces, p => Assert.True(p.Reason.Length == 0, p.Spot.TypeId + ": " + p.Reason));
+            Assert.Equal(room.Openings.Count, placement.Change.OpeningsAdded);
+            Assert.False(placement.Change.DoorIncluded);
+
+            // No two pieces stand in each other.
+            var solid = placement.Spots.Where(s => !Catalog.Furniture.Find(s.TypeId).Flat).ToList();
+            foreach (var a in solid)
+            {
+                foreach (var b in solid.Where(b => b != a))
+                {
+                    var p = HideoutBuildPolicy.Around(Catalog.Furniture.Find(a.TypeId), a.X, a.Z, a.Yaw);
+                    var q = HideoutBuildPolicy.Around(Catalog.Furniture.Find(b.TypeId), b.X, b.Z, b.Yaw);
+                    Assert.False(p.X0 < q.X1 && p.X1 > q.X0 && p.Z0 < q.Z1 && p.Z1 > q.Z0, a.TypeId + " in " + b.TypeId);
+                }
+            }
+            house.Do(() => house.Rooms.Build(room, 18, -12, quarters, true));
+            Assert.Equal(string.Empty, HideoutPlanGrid.FindError(house.Now.Hideout.Plan));
+        }
+
+        [Fact]
+        public void ARoomIsPaidAndUndoneInOneStep()
+        {
+            var house = Make_();
+            var before = house.Wealth();
+            var plan = HideoutStructurePolicy.PlanOf(house.Now);
+            var placement = house.Rooms.Preview(house.Now, Room("LIVING ROOM"), 17, -4, 1, true);
+            // Its door meets a window of the house, so it gets another one, and furniture makes way for that.
+            Assert.True(placement.Change.DoorIncluded);
+            Assert.Contains(placement.Pieces, p => p.Reason == "DOOR");
+            house.Do(() => house.Rooms.Build(Room("LIVING ROOM"), 17, -4, 1, true));
+            Assert.Equal(before.Item1 - placement.Credits, house.Now.Credits);
+            foreach (var m in placement.Change.Cost)
+                Assert.Equal(200 - m.Value, house.Count(m.Key));
+            Assert.Equal(1, house.Undo.Count(house.Now));
+            Assert.True(house.Undo.IsStructureNext(house.Now));
+
+            var undone = house.Undo.Undo();
+            Assert.True(undone.Success, undone.Message);
+            Assert.Equal(before, house.Wealth());
+            Assert.True(HideoutStructureService.SamePlan(plan, HideoutStructurePolicy.PlanOf(house.Now)));
+            Assert.Equal(0, house.Undo.Count(house.Now));
+        }
+
+        [Fact]
+        public void UndoRefusesWhileSomethingIsInsideAndChangesNothing()
+        {
+            var house = Make_();
+            house.Do(() => house.Rooms.Build(Room("STORE ROOM"), 18, -12, 0, true));
+            var crate = house.Now.Hideout.BuiltFurniture.Last(b => b.TypeId == "crate_wood").FurnitureId;
+            var filled = house.Now.Clone();
+            var inside = SerializedInventory.Empty(4);
+            InventoryOperations.AddItem(inside, Make.Item("rag", 1), Catalog);
+            filled.HomeInventory.FurnitureContainers.Add(new HideoutContainerSnapshot { ContainerId = crate, Inventory = inside });
+            house.Store.ApplyProfileMutation(_ => filled, house.Now.CampaignRevision);
+            Assert.False(house.Undo.Undo().Success);
+            Assert.Contains(house.Now.Hideout.BuiltFurniture, b => b.FurnitureId == crate);
+            Assert.True(new HideoutPlanGrid(house.Now.Hideout.Plan).HasFloor(18, -12));
+        }
+
+        [Fact]
+        public void FurnitureThatIsNotAllowedStaysOutAndIsNotPaid()
+        {
+            var house = Make_(workbench: 1);
+            var placement = house.Rooms.Preview(house.Now, Room("KITCHEN"), 18, -12, 0, true);
+            Assert.Equal(string.Empty, placement.Problem);
+            Assert.Equal(new[] { "decor_stove", "decor_oven" }, placement.Pieces.Where(p => p.IsRefused).Select(p => p.Spot.TypeId));
+            Assert.False(placement.Change.Cost.Any(m => m.Key == "junk"));
+            house.Do(() => house.Rooms.Build(Room("KITCHEN"), 18, -12, 0, true));
+            Assert.DoesNotContain(house.Now.Hideout.BuiltFurniture, b => b.TypeId == "decor_stove");
+
+            // Two dummies are all there may be.
+            house.Do(() => house.Rooms.Build(Room("TRAINING ROOM"), 18, -20, 0, true));
+            Assert.Equal(2, house.Rooms.Preview(house.Now, Room("TRAINING ROOM"), 18, 0, 0, true).Pieces.Count(p => p.IsRefused));
+        }
+
+        [Fact]
+        public void FurnitureCanStayOutAndFollowLater()
+        {
+            var house = Make_();
+            house.Do(() => house.Rooms.Build(Room("BUNK ROOM"), 18, -12, 0, false));
+            var bare = house.Now.Hideout.BuiltFurniture.Count;
+            Assert.Equal("NOTHING TO CHANGE", house.Rooms.Preview(house.Now, Room("BUNK ROOM"), 18, -12, 0, false).Problem);
+            house.Do(() => house.Rooms.Build(Room("BUNK ROOM"), 18, -12, 0, true));
+            Assert.Equal(bare + 6, house.Now.Hideout.BuiltFurniture.Count);
+            Assert.False(house.Undo.IsStructureNext(house.Now));
+            // Everything stands already.
+            Assert.Equal("NOTHING TO CHANGE", house.Rooms.Preview(house.Now, Room("BUNK ROOM"), 18, -12, 0, true).Problem);
+        }
+
+        [Fact]
+        public void ACopiedRoomIsTheSameAgain()
+        {
+            var house = Make_();
+            house.Do(() => house.Rooms.Build(Room("LIVING ROOM"), 18, -14, 1, true));
+            var copy = RoomBlueprint.Copy(Catalog.Furniture, house.Now, 20, -12);
+            Assert.Equal(string.Empty, copy.FindError());
+            Assert.Equal((6, 7), (copy.Width, copy.Depth));
+            Assert.Equal(9, copy.Pieces.Count);
+            var original = Room("LIVING ROOM").Turned(1);
+            Assert.True(HideoutStructureService.SamePlan(original.ToPlan(), copy.ToPlan()));
+            foreach (var p in original.Pieces)
+                Assert.Contains(copy.Pieces, c => c.TypeId == p.TypeId && c.X == p.X && c.Z == p.Z && c.Yaw == p.Yaw);
+
+            house.Do(() => house.Rooms.Build(copy, 18, 0, 0, true));
+            Assert.True(new HideoutPlanGrid(house.Now.Hideout.Plan).HasFloor(23, 6));
+            Assert.Null(RoomBlueprint.Copy(Catalog.Furniture, house.Now, 26, 26));
+        }
+
+        [Fact]
+        public void EveryRoomOfTheHouseCanBeCopiedAndTurned()
+        {
+            var house = Make_();
+            var grid = new HideoutPlanGrid(HideoutPlan.Default);
+            foreach (var cell in grid.Rooms().Select(r => r[0]))
+            {
+                var copy = RoomBlueprint.Copy(Catalog.Furniture, house.Now, cell[0], cell[1]);
+                Assert.Equal(string.Empty, copy.FindError());
+                Assert.True(HideoutStructureService.SamePlan(copy.ToPlan(), copy.Turned(3).Turned(1).ToPlan()));
+                Assert.DoesNotContain(copy.Pieces, p => Catalog.Furniture.Find(p.TypeId).Personal);
+                for (var q = 0; q < 4; q++)
+                {
+                    var turned = new HideoutPlanGrid(copy.Turned(q).ToPlan());
+                    Assert.All(turned.Openings, o => Assert.Equal(string.Empty, turned.FindOpeningError(o)));
+                }
+            }
+        }
+
+        [Fact]
+        public void BesideTheHouseTheWallAndItsDoorAreShared()
+        {
+            var house = Make_();
+            // The window in the east wall of the wing stays where it is.
+            var placement = house.Rooms.Preview(house.Now, Room("BUNK ROOM"), 17, -1, 0, true);
+            Assert.Equal(string.Empty, placement.Problem);
+            Assert.Equal(15, placement.Change.WallsAdded);
+            Assert.NotNull(new HideoutPlanGrid(placement.Change.After).OpeningAt(true, 17, 0));
+            Assert.Equal(25, placement.Change.FloorAdded);
+        }
+
+        [Fact]
+        public void TooFarOutOrTooDearIsRefused()
+        {
+            var house = Make_(20);
+            Assert.Equal("TOO FAR OUT", house.Rooms.Preview(house.Now, Room("BUNK ROOM"), 24, 0, 0, true).Problem);
+            Assert.Equal("MISSING MATERIALS", house.Rooms.Preview(house.Now, Room("SLEEPING HALL"), 18, -8, 0, true).Problem);
+            Assert.False(house.Rooms.Build(Room("SLEEPING HALL"), 18, -8, 0, true).Success);
+            Assert.Equal(20, house.Count("wood"));
+        }
+    }
+}

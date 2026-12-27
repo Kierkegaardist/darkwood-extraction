@@ -368,9 +368,9 @@ namespace DarkwoodExtraction.Domain.Tests
                 PlayerInventory = SerializedInventory.Empty(0),
                 Hotbar = SerializedInventory.Empty(0),
                 SelectedHotbarIndex = 2,
-                FurnitureContainers = { Container("empty", 0), Container("box", 2, Make.Item("rag"), Make.Item("wood", 3)) }
+                FurnitureContainers = { Container("empty", 0), Container("box", 2, Make.Item("rag"), Make.Item("wood", HideoutFortificationCatalog.BarricadeWoodCost)) }
             };
-            Put(live.Stash, 0, Make.Item("nail", 7)).InstanceId = "same";
+            Put(live.Stash, 0, Make.Item("nail", HideoutFortificationCatalog.BarricadeNailCost)).InstanceId = "same";
             live.FurnitureContainers[1].Inventory.Slots[0].Item.InstanceId = "same";
             Succeeded(Service.BarricadeFixture(live, Door));
             Assert.Equal((4, 0, 0, 2), (Home.Stash.Capacity, Home.PlayerInventory.Capacity, Home.Hotbar.Capacity, Home.SelectedHotbarIndex));

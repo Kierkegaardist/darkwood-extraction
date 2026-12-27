@@ -199,6 +199,8 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Rooms, walls, doors, windows and floors.</summary>
         public StructureConfig Structure { get; set; } = new StructureConfig();
         public List<FurnitureDefinition> Pieces { get; set; } = new List<FurnitureDefinition>();
+        /// <summary>Ready-made rooms.</summary>
+        public List<RoomBlueprint> Rooms { get; set; } = new List<RoomBlueprint>();
         public List<WeaponArt> WeaponArt { get; set; } = new List<WeaponArt>();
         public List<ReservedFloor> Reserved { get; set; } = new List<ReservedFloor>();
 
@@ -638,6 +640,18 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Why the piece cannot be built now, or an empty string.</summary>
         public string FindBuildRefusal(CampaignProfile profile, string typeId)
         {
+            var refusal = FindLimitRefusal(profile, typeId);
+            if (refusal.Length > 0)
+                return refusal;
+            var definition = _catalog.Furniture.Find(typeId);
+            if (profile.Credits < definition.Credits)
+                return $"Not enough credits: {definition.Credits} needed, {profile.Credits} available.";
+            return FindMissing(profile, HideoutBuildPolicy.Materials(definition));
+        }
+
+        /// <summary>The same without a look at the price.</summary>
+        internal string FindLimitRefusal(CampaignProfile profile, string typeId)
+        {
             var definition = _catalog.Furniture?.Find(typeId);
             if (profile == null)
                 return "No campaign is loaded.";
@@ -671,9 +685,7 @@ namespace DarkwoodExtraction.Domain.Services
             var count = CountOf(profile, typeId);
             if (count >= definition.MaxCount)
                 return $"Limit reached: {count}/{definition.MaxCount}.";
-            if (profile.Credits < definition.Credits)
-                return $"Not enough credits: {definition.Credits} needed, {profile.Credits} available.";
-            return FindMissing(profile, HideoutBuildPolicy.Materials(definition));
+            return string.Empty;
         }
 
         private string FindMissing(CampaignProfile profile, IEnumerable<KeyValuePair<string, int>> materials)

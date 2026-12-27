@@ -18,6 +18,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private enum Tab
         {
             Structure,
+            Rooms,
             Storage,
             Living,
             Furniture,
@@ -73,15 +74,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 var chosen = tab;
                 var button = SovietUiStyle.CreateButton("Tab" + tab, bar.transform, tab.ToString().ToUpperInvariant(), 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => Open(chosen));
-                SovietUiStyle.TopLeft((RectTransform)button.transform, x, -44f, 126f, 42f);
+                SovietUiStyle.TopLeft((RectTransform)button.transform, x, -44f, 113f, 42f);
                 _tabs[tab] = button;
-                x += 130f;
+                x += 116f;
             }
             var counts = SovietUiStyle.CreatePanel("Counts", bar.transform, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.93f), false);
-            SovietUiStyle.TopLeft(counts.rectTransform, x + 4f, -44f, 336f, 42f);
+            SovietUiStyle.TopLeft(counts.rectTransform, x + 2f, -44f, 322f, 42f);
             _count = SovietUiStyle.CreateHeading("Count", counts.transform, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
             SovietUiStyle.AddOutline(_count);
-            SovietUiStyle.TopLeft(_count.rectTransform, 10f, 2f, 322f, 38f);
+            SovietUiStyle.TopLeft(_count.rectTransform, 10f, 2f, 308f, 38f);
             var exit = SovietUiStyle.CreateButton("Exit", bar.transform, "EXIT  [B]", 15, SovietUiStyle.Blood, SovietUiStyle.Bone, onExit);
             SovietUiStyle.TopLeft((RectTransform)exit.transform, Width - 150f, -44f, 150f, 42f);
             _undo = SovietUiStyle.CreateButton("Undo", bar.transform, "UNDO", 15, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => _builder.Undo());
@@ -150,6 +151,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void Open(Tab tab)
         {
+            _forgetting = null;
             _tab = tab;
             _page = 0;
             _padIndex = -1;
@@ -220,6 +222,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 DrawStructure(profile, config.Structure);
                 return;
             }
+            if (_tab == Tab.Rooms)
+            {
+                _count.text = "FLOOR " + PluginServices.StructureView.Grid.FloorCount + "/" + config.Structure.MaxFloor
+                    + "   BEDS " + HideoutBuildPolicy.TeamBeds(config, profile).Count + "/" + config.MaxBeds;
+                DrawRooms(profile, config);
+                return;
+            }
             var pieces = config.Pieces.Where(p => !p.Personal && (_tab == Tab.Trophies ? HideoutBuildPolicy.IsTrophy(p)
                 : _tab == Tab.Defense ? HideoutBuildPolicy.IsBarricade(p) || HideoutBuildPolicy.IsDevice(p) : _tab == Tab.Storage ? HideoutBuildPolicy.StoresItems(p)
                 : _tab == Tab.Furniture ? HideoutBuildPolicy.IsDecor(p) && !p.Flat : _tab == Tab.Rugs ? HideoutBuildPolicy.IsDecor(p) && p.Flat
@@ -230,18 +239,24 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 : _tab == Tab.Defense ? "BARRICADES " + HideoutBuildPolicy.Barricades(config, profile).Count + "/" + config.MaxBarricades
                     + "   DEVICES " + HideoutBuildPolicy.CountKind(config, profile, HideoutBuildPolicy.IsDevice) + "/" + config.MaxDevices
                     + "   FUEL +" + HideoutBuildPolicy.DeviceFuelPercent(config, profile) + "%" : ComfortText(config, profile);
+            DrawPages(pieces, 0f, (piece, x, width) => DrawPiece(piece, profile, x, width));
+        }
+
+        /// <summary>Cards side by side, with arrows if there are more than fit.</summary>
+        private void DrawPages<T>(List<T> pieces, float left, Action<T, float, float> draw)
+        {
             const float gap = 8f;
-            var left = 0f;
-            var room = Width - 28f;
+            var start = left;
+            var room = Width - 28f - left;
             var perPage = Mathf.FloorToInt((room + gap) / (MinCard + gap));
             if (pieces.Count > perPage)
             {
-                left = ArrowWidth + gap;
-                room -= 2f * left;
+                left += ArrowWidth + gap;
+                room -= 2f * (ArrowWidth + gap);
                 perPage = Mathf.FloorToInt((room + gap) / (MinCard + gap));
                 _pages = (pieces.Count + perPage - 1) / perPage;
                 _page = Mathf.Clamp(_page, 0, _pages - 1);
-                Arrow("<", 0f, _page > 0, -1);
+                Arrow("<", start, _page > 0, -1);
                 Arrow(">", Width - 28f - ArrowWidth, _page < _pages - 1, 1);
             }
             var width = Mathf.Min(190f, (room - gap * (perPage - 1)) / perPage);
@@ -249,8 +264,52 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 width = Mathf.Min(190f, (room - gap * (pieces.Count - 1)) / Mathf.Max(1, pieces.Count));
             var shown = _pages > 1 ? pieces.Skip(_page * perPage).Take(perPage).ToList() : pieces;
             for (var i = 0; i < shown.Count; i++)
-                DrawPiece(shown[i], profile, left + i * (width + gap), width);
+                draw(shown[i], left + i * (width + gap), width);
         }
+
+        private void DrawRooms(CampaignProfile profile, FurnitureCatalogConfig config)
+        {
+            const float wide = 100f;
+            DrawTool(BuilderTool.CopyRoom, "COPY ROOM", null, 0f, wide, new[] { -0.8f, 0.7f, 0.25f, 0.7f, 0.13f }, new[] { -0.8f, -0.2f, 0.25f, -0.2f, 0.13f },
+                new[] { -0.74f, -0.2f, -0.74f, 0.7f, 0.13f }, new[] { 0.19f, -0.2f, 0.19f, 0.7f, 0.13f }, new[] { -0.2f, -0.7f, 0.8f, -0.7f, 0.13f },
+                new[] { 0.74f, -0.7f, 0.74f, 0.25f, 0.13f }, new[] { 0.4f, 0.25f, 0.8f, 0.25f, 0.13f }, new[] { -0.2f, -0.7f, -0.2f, -0.4f, 0.13f });
+            SovietUiStyle.CreateDivider(_cards, wide + 11f, 6f, 1f, CardHeight - 12f, SovietUiStyle.BorderMid);
+            DrawPages(PluginServices.SavedRooms.Rooms.Concat(config.Rooms).ToList(), wide + 22f, (room, x, width) => DrawRoom(room, profile, config, x, width));
+        }
+
+        private void DrawRoom(RoomBlueprint room, CampaignProfile profile, FurnitureCatalogConfig config, float x, float width)
+        {
+            var cost = PluginServices.Rooms.Quote(profile, room, _builder.Furnished, out var credits, out var allowed);
+            var card = Card(x, width, ReferenceEquals(_builder.Room, room), true, () => _builder.PickRoom(room));
+            var back = SovietUiStyle.CreatePanel("Back", card, SovietUiStyle.SurfaceDeep, false);
+            SovietUiStyle.TopLeft(back.rectTransform, 6f, 6f, width - 12f, 88f);
+            var sketch = SovietUiStyle.NewRect("Sketch", back.transform).gameObject.AddComponent<RoomSketch>();
+            SovietUiStyle.Stretch(sketch.rectTransform, 5f, 5f, 5f, 5f);
+            sketch.raycastTarget = false;
+            sketch.Set(room, config);
+            Line(card, room.DisplayName, 13, SovietUiStyle.Bone, 4f, 95f, width - 8f, 19f);
+            Line(card, room.Width + "x" + room.Depth + (_builder.Furnished && room.Pieces.Count > 0 ? "   " + allowed + "/" + room.Pieces.Count + " PIECES" : string.Empty), 11,
+                allowed < room.Pieces.Count && _builder.Furnished ? SovietUiStyle.Ember : SovietUiStyle.MossBright, 4f, 112f, width - 8f, 15f);
+            const int perRow = 3;
+            for (var row = 0; row * perRow < Mathf.Min(cost.Count, 2 * perRow); row++)
+                DrawPrice(card, cost.Skip(row * perRow).Take(perRow).Select(m => new KeyValuePair<string, float>(m.Key, m.Value)).ToList(), profile, width - (row == 1 && credits > 0 ? 52f : 0f), 125f + row * 25f);
+            if (credits > 0)
+                Line(card, credits + " CR", 11, profile.Credits >= credits ? SovietUiStyle.Ember : SovietUiStyle.BloodBright, width - 60f, 150f, 54f, 24f, TextAnchor.MiddleRight);
+            if (!PluginServices.SavedRooms.Rooms.Contains(room))
+                return;
+            var isAsked = ReferenceEquals(_forgetting, room);
+            var forget = SovietUiStyle.CreateButton("Forget", card, isAsked ? "DELETE" : "X", 11, SovietUiStyle.Blood, SovietUiStyle.Bone, () =>
+            {
+                _forgetting = isAsked ? null : room;
+                if (isAsked)
+                    _builder.ForgetRoom(room);
+                Refresh();
+            });
+            SovietUiStyle.TopLeft((RectTransform)forget.transform, width - (isAsked ? 64f : 30f), 6f, isAsked ? 58f : 24f, 22f);
+        }
+
+        /// <summary>The saved room whose button was pressed once.</summary>
+        private RoomBlueprint _forgetting;
 
         private void Arrow(string label, float x, bool enabled, int pages)
         {
@@ -500,9 +559,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             var y = x > 0f ? 66f : 30f;
             var problem = _shownProblem == "NOTHING TO CHANGE" ? string.Empty : _shownProblem;
-            var info = problem.Length > 0 ? problem : _shownChange != null && _shownChange.DoorIncluded ? "DOOR INCLUDED" : string.Empty;
+            var info = problem.Length > 0 ? problem : _shownChange != null && _shownChange.DoorIncluded ? "DOOR INCLUDED" : _builder.Note;
             _tagProblem.text = info;
-            _tagProblem.color = problem.Length > 0 ? SovietUiStyle.BloodBright : SovietUiStyle.MossBright;
+            _tagProblem.color = problem.Length > 0 ? SovietUiStyle.BloodBright : info == _builder.Note ? SovietUiStyle.Ember : SovietUiStyle.MossBright;
             var width = Mathf.Max(150f, Mathf.Max(x + 14f, Mathf.Max(_tagLabel.preferredWidth, _tagProblem.preferredWidth) + 24f));
             SovietUiStyle.TopLeft(_tagLabel.rectTransform, 10f, 4f, width - 20f, 24f);
             SovietUiStyle.TopLeft(_tagProblem.rectTransform, 10f, y, width - 20f, 22f);

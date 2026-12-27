@@ -658,6 +658,11 @@ namespace DarkwoodExtraction.Plugin.Runtime
             RunBuildAction("build", () => PluginServices.Structure.Apply(edit, Hideout.HideoutBuildMode.Scenery()), ShowStructure);
         }
 
+        internal void RequestBuildRoom(RoomBlueprint room, int x, int z, int quarters, bool furnished)
+        {
+            RunBuildAction("build", () => PluginServices.Rooms.Build(room, x, z, quarters, furnished, Hideout.HideoutBuildMode.Scenery()), ShowStructure);
+        }
+
         internal void RequestUndoBuilding()
         {
             var structure = PluginServices.Undo.IsStructureNext(CurrentProfile);

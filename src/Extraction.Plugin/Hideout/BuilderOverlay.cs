@@ -149,6 +149,28 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 _stroke = End("DWX_BuildStroke", StrokeY);
         }
 
+        /// <summary>Marks floor, for example that of a whole room.</summary>
+        internal void ShowCells(List<int[]> cells)
+        {
+            ClearStroke();
+            if (cells.Count == 0)
+                return;
+            Begin();
+            var known = new HashSet<string>(cells.Select(c => c[0] + "," + c[1]));
+            foreach (var c in cells)
+            {
+                Cell(c, Good);
+                for (var side = 0; side < 2; side++)
+                {
+                    if (!known.Contains(c[0] - 1 + 2 * side + "," + c[1]))
+                        Wall(true, c[0] + side, c[1], 1, 4f, GoodLine);
+                    if (!known.Contains(c[0] + "," + (c[1] - 1 + 2 * side)))
+                        Wall(false, c[1] + side, c[0], 1, 4f, GoodLine);
+                }
+            }
+            _stroke = End("DWX_BuildStroke", StrokeY);
+        }
+
         /// <summary>Marks a thing the pointer is on.</summary>
         internal void ShowMark(Rect area, bool good)
         {

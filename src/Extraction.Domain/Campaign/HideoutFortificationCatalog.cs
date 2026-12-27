@@ -29,12 +29,12 @@ namespace DarkwoodExtraction.Domain.Campaign
         public const int BaseWindowBarricadeHealth = 200;
         public const int MaxPlacedTraps = 12;
 
-        public const int BarricadeWoodCost = 3;
-        public const int BarricadeNailCost = 7;
-        public const int RebuildDoorWoodCost = 5;
-        public const int RebuildDoorNailCost = 9;
+        public const int BarricadeWoodCost = 1;
+        public const int BarricadeNailCost = 3;
+        public const int RebuildDoorWoodCost = 2;
+        public const int RebuildDoorNailCost = 4;
         public const int RepairWoodCost = 1;
-        public const int RepairNailCost = 3;
+        public const int RepairNailCost = 1;
 
         public const string TrapBearTrap = "beartrap";
         public const string TrapChainTrap = "chainTrap";
@@ -304,7 +304,7 @@ namespace DarkwoodExtraction.Domain.Campaign
 
         /// <summary>
         /// Refunds scaled by remaining barricade HP so dismantling and rebuilding can never be cheaper than repair.
-        /// Full HP yields 2 wood and 5 nails (matching Darkwood's native salvage rates).
+        /// At full HP that is three quarters of the price, rounded down.
         /// </summary>
         public static void GetDismantleRefund(string kind, int currentHp, int maxHp, out int wood, out int nails)
         {

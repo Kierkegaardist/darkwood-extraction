@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Hideout;
 using DarkwoodExtraction.Plugin.Runtime;
@@ -36,6 +37,77 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 var first = vh.currentVertCount;
                 foreach (var corner in new[] { a - side, a + side, b + side, b - side })
                     vh.AddVert(corner, color, Vector2.zero);
+                vh.AddTriangle(first, first + 1, first + 2);
+                vh.AddTriangle(first, first + 2, first + 3);
+            }
+        }
+    }
+
+    /// <summary>A room from above: floor, furniture, walls, doors and windows.</summary>
+    internal sealed class RoomSketch : MaskableGraphic
+    {
+        private static readonly Color Floor = new Color(0.33f, 0.27f, 0.2f, 1f);
+        private static readonly Color Rug = new Color(0.42f, 0.24f, 0.17f, 1f);
+        private static readonly Color Piece = new Color(0.62f, 0.54f, 0.4f, 1f);
+        private static readonly Color Lamp = new Color(0.95f, 0.78f, 0.38f, 1f);
+        private static readonly Color Wall = new Color(0.86f, 0.82f, 0.72f, 1f);
+        private static readonly Color Door = new Color(0.7f, 0.4f, 0.18f, 1f);
+        private static readonly Color Glass = new Color(0.45f, 0.66f, 0.72f, 1f);
+
+        private readonly List<KeyValuePair<Rect, Color>> _boxes = new List<KeyValuePair<Rect, Color>>();
+        private Vector2 _size = Vector2.one;
+
+        internal void Set(RoomBlueprint room, FurnitureCatalogConfig config)
+        {
+            const float cell = HideoutPlanGrid.CellSize;
+            _boxes.Clear();
+            _size = new Vector2(room.Width, room.Depth) * cell;
+            var grid = new HideoutPlanGrid(room.ToPlan());
+            foreach (var c in grid.Cells())
+                Box(c[0] * cell, c[1] * cell, (c[0] + 1) * cell, (c[1] + 1) * cell, Floor);
+            foreach (var piece in room.Pieces.Select(p => new { At = p, Type = config.Find(p.TypeId) }).Where(p => p.Type != null).OrderBy(p => p.Type.Flat ? 0 : 1))
+            {
+                var body = HideoutBuildPolicy.Around(piece.Type, piece.At.X + _size.x / 2f, piece.At.Z + _size.y / 2f, piece.At.Yaw);
+                Box(body.X0 + 3f, body.Z0 + 3f, body.X1 - 3f, body.Z1 - 3f, piece.Type.Flat ? Rug : HideoutBuildPolicy.IsLamp(piece.Type) ? Lamp : Piece);
+            }
+            foreach (var vertical in new[] { false, true })
+            {
+                foreach (var e in grid.Edges(vertical))
+                    Edge(vertical, e[0], e[1], e[1] + 1, 9f, Wall);
+            }
+            foreach (var o in grid.Openings)
+                Edge(o.Vertical, o.Line, o.Start + 0.7f, o.Start + HideoutPlanGrid.OpeningEdges - 0.7f, 10f, o.Kind == HideoutPlanOpening.KindWindow ? Glass : Door);
+            SetVerticesDirty();
+        }
+
+        private void Edge(bool vertical, float line, float from, float to, float half, Color tint)
+        {
+            const float cell = HideoutPlanGrid.CellSize;
+            if (vertical)
+                Box(line * cell - half, from * cell - half, line * cell + half, to * cell + half, tint);
+            else
+                Box(from * cell - half, line * cell - half, to * cell + half, line * cell + half, tint);
+        }
+
+        private void Box(float x0, float z0, float x1, float z1, Color tint)
+        {
+            _boxes.Add(new KeyValuePair<Rect, Color>(Rect.MinMaxRect(x0, z0, x1, z1), tint));
+        }
+
+        protected override void OnPopulateMesh(VertexHelper vh)
+        {
+            vh.Clear();
+            var rect = GetPixelAdjustedRect();
+            // Small rooms look small beside large ones.
+            var scale = Mathf.Min(rect.width / Mathf.Max(_size.x + 20f, 420f), rect.height / Mathf.Max(_size.y + 20f, 340f));
+            foreach (var box in _boxes)
+            {
+                Vector2 a = rect.center + (box.Key.min - _size / 2f) * scale, b = rect.center + (box.Key.max - _size / 2f) * scale;
+                var first = vh.currentVertCount;
+                vh.AddVert(new Vector3(a.x, a.y), box.Value * color, Vector2.zero);
+                vh.AddVert(new Vector3(a.x, b.y), box.Value * color, Vector2.zero);
+                vh.AddVert(new Vector3(b.x, b.y), box.Value * color, Vector2.zero);
+                vh.AddVert(new Vector3(b.x, a.y), box.Value * color, Vector2.zero);
                 vh.AddTriangle(first, first + 1, first + 2);
                 vh.AddTriangle(first, first + 2, first + 3);
             }

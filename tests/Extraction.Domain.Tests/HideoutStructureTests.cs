@@ -85,12 +85,12 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(string.Empty, change.Problem);
             Assert.Equal((25, 15, 1, true), (change.FloorAdded, change.WallsAdded, change.OpeningsAdded, change.DoorIncluded));
             var cost = change.Cost.ToDictionary(c => c.Key, c => c.Value);
-            Assert.Equal((7 + 8 + 4, 8 + 6), (cost["wood"], cost["nail"]));
+            Assert.Equal((3 + 3 + 1, 3 + 2), (cost["wood"], cost["nail"]));
 
             var before = Owned(store);
             var result = service.Apply(edit);
             Assert.True(result.Success, result.Message);
-            Assert.Equal((before.Wood - 19, before.Nails - 14), Owned(store));
+            Assert.Equal((before.Wood - 7, before.Nails - 5), Owned(store));
             var grid = Grid(store);
             Assert.False(grid.HasSealedArea);
             Assert.Equal(9, grid.Rooms().Count);
@@ -124,7 +124,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.True(service.Apply(Area(HideoutPlanTool.Room, -8, -7, -4, -3)).Success);
             Assert.True(service.Apply(Area(HideoutPlanTool.DemolishArea, -8, -7, -4, -3)).Success);
             var after = Owned(store);
-            Assert.InRange(before.Wood - after.Wood, 10, 12);
+            Assert.InRange(before.Wood - after.Wood, 4, 6);
             var grid = Grid(store);
             Assert.False(grid.HasFloor(-6, -5));
             Assert.True(grid.HasWall(false, -2, -5));

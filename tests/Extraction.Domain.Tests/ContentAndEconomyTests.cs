@@ -130,7 +130,7 @@ namespace DarkwoodExtraction.Domain.Tests
         public void SalvageIsWorthLessThanWhatWasBuilt()
         {
             // Written out independently of the validator.
-            Assert.True(2 * Best("wood") + 5 * Best("nail") < 3 * Cheapest("wood") + 7 * Cheapest("nail"));
+            Assert.True(2 * Best("nail") < Cheapest("wood") + 3 * Cheapest("nail"));
             Assert.True(2 * Best("junk") < Cheapest("beartrap"));
             Assert.True(2 * Best("junk") < Cheapest("chainTrap"));
             Assert.True(Best("chainTrap") < Cheapest("beartrap")); // the scrap can be made into a chain trap
@@ -145,7 +145,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void DetectsProfitFromDismantledBarricades()
         {
-            _catalog.FindItem("wood").BaseSellPrice = 60; // 2 wood alone return more than the 118 spent
+            _catalog.FindItem("nail").BaseSellPrice = 60; // 2 nails alone return more than what was spent
             Assert.Contains(Rules(), r => r == "BarricadeSalvage");
         }
 

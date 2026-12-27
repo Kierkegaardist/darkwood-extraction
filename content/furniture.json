@@ -22,11 +22,11 @@
   ],
   "structure": {
     "maxFloor": 600, "maxLine": 26, "minRoomSide": 3, "yardMargin": 450, "refundPercent": 50,
-    "floor": { "per": 4, "materials": [ { "typeId": "wood", "amount": 1 } ] },
-    "wall": { "per": 2, "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ] },
-    "doorSmall": { "materials": [ { "typeId": "wood", "amount": 4 }, { "typeId": "nail", "amount": 6 } ] },
-    "door": { "materials": [ { "typeId": "wood", "amount": 6 }, { "typeId": "nail", "amount": 8 } ] },
-    "window": { "materials": [ { "typeId": "wood", "amount": 4 }, { "typeId": "nail", "amount": 4 } ] },
+    "floor": { "per": 10, "materials": [ { "typeId": "wood", "amount": 1 } ] },
+    "wall": { "per": 5, "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ] },
+    "doorSmall": { "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 2 } ] },
+    "door": { "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 3 } ] },
+    "window": { "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ] },
     "scenery": [
       { "label": "TABLE SAW", "x0": -570, "z0": 628, "x1": -395, "z1": 715 },
       { "label": "GENERATOR", "x0": 240, "z0": -500, "x1": 352, "z1": -355 },
@@ -34,12 +34,12 @@
     ],
     "floorStyles": [
       { "displayName": "BOARDS" },
-      { "displayName": "PALE BOARDS", "upgradeLevels": 1, "tint": [ 1, 0.93, 0.78 ], "price": { "per": 8, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
-      { "displayName": "DARK BOARDS", "upgradeLevels": 2, "tint": [ 0.5, 0.41, 0.32 ], "price": { "per": 8, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
-      { "displayName": "RED BOARDS", "upgradeLevels": 3, "tint": [ 0.62, 0.3, 0.24 ], "price": { "per": 8, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
-      { "displayName": "PARQUET", "upgradeLevels": 8, "image": "floor_parquet.png", "size": 256, "price": { "per": 6, "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ] } },
-      { "displayName": "CONCRETE", "upgradeLevels": 4, "image": "floor_concrete.png", "size": 512, "price": { "per": 6, "materials": [ { "typeId": "stone", "amount": 1 } ] } },
-      { "displayName": "TILES", "upgradeLevels": 6, "image": "floor_tiles.png", "size": 256, "price": { "per": 6, "materials": [ { "typeId": "stone", "amount": 1 } ] } }
+      { "displayName": "PALE BOARDS", "upgradeLevels": 1, "tint": [ 1, 0.93, 0.78 ], "price": { "per": 20, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
+      { "displayName": "DARK BOARDS", "upgradeLevels": 2, "tint": [ 0.5, 0.41, 0.32 ], "price": { "per": 20, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
+      { "displayName": "RED BOARDS", "upgradeLevels": 3, "tint": [ 0.62, 0.3, 0.24 ], "price": { "per": 20, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
+      { "displayName": "PARQUET", "upgradeLevels": 8, "image": "floor_parquet.png", "size": 256, "price": { "per": 15, "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ] } },
+      { "displayName": "CONCRETE", "upgradeLevels": 4, "image": "floor_concrete.png", "size": 512, "price": { "per": 15, "materials": [ { "typeId": "stone", "amount": 1 } ] } },
+      { "displayName": "TILES", "upgradeLevels": 6, "image": "floor_tiles.png", "size": 256, "price": { "per": 15, "materials": [ { "typeId": "stone", "amount": 1 } ] } }
     ]
   },
   "pieces": [
@@ -49,148 +49,148 @@
     },
     {
       "typeId": "bed_mattress", "kind": "bed", "displayName": "MATTRESS", "prefab": "furnitures/cottage/bed_7",
-      "width": 160, "depth": 110, "maxCount": 6, "workbenchLevel": 1, "credits": 60,
-      "materials": [ { "typeId": "rag", "amount": 4 }, { "typeId": "wood", "amount": 2 } ]
+      "width": 160, "depth": 110, "maxCount": 6, "workbenchLevel": 1, "credits": 20,
+      "materials": [ { "typeId": "rag", "amount": 2 }, { "typeId": "wood", "amount": 1 } ]
     },
     {
       "typeId": "bed_cot", "kind": "bed", "rest": 1, "displayName": "BED", "prefab": "furnitures/cottage/bed_1",
-      "width": 154, "depth": 104, "maxCount": 6, "workbenchLevel": 2, "credits": 180,
-      "materials": [ { "typeId": "rag", "amount": 6 }, { "typeId": "wood", "amount": 6 }, { "typeId": "nail", "amount": 8 } ]
+      "width": 154, "depth": 104, "maxCount": 6, "workbenchLevel": 2, "credits": 65,
+      "materials": [ { "typeId": "rag", "amount": 2 }, { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 3 } ]
     },
     {
       "typeId": "lamp_floor", "kind": "lamp", "displayName": "LAMP", "prefab": "furnitures/lamps/lamp_old_yellow_01",
-      "width": 44, "depth": 44, "maxCount": 12, "workbenchLevel": 1, "credits": 40,
-      "materials": [ { "typeId": "wire", "amount": 1 }, { "typeId": "nail", "amount": 2 } ]
+      "width": 44, "depth": 44, "maxCount": 12, "workbenchLevel": 1, "credits": 15,
+      "materials": [ { "typeId": "wire", "amount": 1 }, { "typeId": "nail", "amount": 1 } ]
     },
     {
       "typeId": "lamp_square", "kind": "lamp", "displayName": "SQUARE LAMP", "prefab": "furnitures/lamps/lamp_square_orange",
-      "width": 52, "depth": 52, "maxCount": 12, "workbenchLevel": 1, "credits": 60,
+      "width": 52, "depth": 52, "maxCount": 12, "workbenchLevel": 1, "credits": 20,
       "materials": [ { "typeId": "wire", "amount": 1 }, { "typeId": "wood", "amount": 1 } ]
     },
     {
       "typeId": "lamp_yard", "kind": "lamp", "displayName": "YARD LAMP", "prefab": "furnitures/lamps/lamp_old_green_02",
-      "width": 60, "depth": 60, "outdoors": true, "shine": 1.8, "maxCount": 6, "workbenchLevel": 1, "credits": 90,
-      "materials": [ { "typeId": "wire", "amount": 2 }, { "typeId": "wood", "amount": 2 }, { "typeId": "junk", "amount": 1 } ]
+      "width": 60, "depth": 60, "outdoors": true, "shine": 1.8, "maxCount": 6, "workbenchLevel": 1, "credits": 30,
+      "materials": [ { "typeId": "wire", "amount": 1 }, { "typeId": "wood", "amount": 1 }, { "typeId": "junk", "amount": 1 } ]
     },
     {
       "typeId": "decor_stool", "kind": "decor", "displayName": "STOOL", "prefab": "furnitures/cottage/stool",
-      "width": 42, "depth": 42, "maxCount": 12, "workbenchLevel": 1, "credits": 10, "comfort": 1, "used": true,
-      "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 2 } ]
+      "width": 42, "depth": 42, "maxCount": 12, "workbenchLevel": 1, "credits": 5, "comfort": 1, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ]
     },
     {
       "typeId": "decor_chair", "kind": "decor", "displayName": "CHAIR", "prefab": "furnitures/cottage/chair_1",
-      "width": 52, "depth": 46, "maxCount": 12, "workbenchLevel": 1, "credits": 15, "comfort": 1, "used": true, "straight": true,
-      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 2 } ]
+      "width": 52, "depth": 46, "maxCount": 12, "workbenchLevel": 1, "credits": 5, "comfort": 1, "used": true, "straight": true,
+      "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ]
     },
     {
       "typeId": "decor_armchair", "kind": "decor", "displayName": "ARMCHAIR", "prefab": "furnitures/cottage/chair_2",
-      "width": 72, "depth": 66, "maxCount": 6, "workbenchLevel": 1, "credits": 60, "comfort": 3, "used": true, "straight": true,
-      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "rag", "amount": 2 } ]
+      "width": 72, "depth": 66, "maxCount": 6, "workbenchLevel": 1, "credits": 20, "comfort": 3, "used": true, "straight": true,
+      "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "rag", "amount": 1 } ]
     },
     {
       "typeId": "decor_bench", "kind": "decor", "displayName": "BENCH", "prefab": "furnitures/church/bench_church_a_01",
-      "width": 262, "depth": 54, "maxCount": 4, "workbenchLevel": 1, "credits": 40, "comfort": 2, "used": true,
-      "materials": [ { "typeId": "wood", "amount": 5 }, { "typeId": "nail", "amount": 6 } ]
+      "width": 262, "depth": 54, "maxCount": 4, "workbenchLevel": 1, "credits": 15, "comfort": 2, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 2 } ]
     },
     {
       "typeId": "decor_sofa", "kind": "decor", "displayName": "SOFA", "prefab": "furnitures/cottage/sofa_1",
-      "width": 156, "depth": 60, "maxCount": 4, "workbenchLevel": 1, "credits": 120, "comfort": 4, "used": true,
-      "materials": [ { "typeId": "wood", "amount": 4 }, { "typeId": "rag", "amount": 3 } ]
+      "width": 156, "depth": 60, "maxCount": 4, "workbenchLevel": 1, "credits": 40, "comfort": 4, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "rag", "amount": 1 } ]
     },
     {
       "typeId": "decor_sofa_blanket", "kind": "decor", "displayName": "BLANKET SOFA", "prefab": "furnitures/epilog/sofa_epilog_01",
-      "width": 156, "depth": 60, "maxCount": 4, "workbenchLevel": 2, "credits": 180, "comfort": 5, "used": true,
-      "materials": [ { "typeId": "wood", "amount": 4 }, { "typeId": "rag", "amount": 4 } ]
+      "width": 156, "depth": 60, "maxCount": 4, "workbenchLevel": 2, "credits": 65, "comfort": 5, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "rag", "amount": 2 } ]
     },
     {
       "typeId": "decor_table", "kind": "decor", "displayName": "TABLE", "prefab": "furnitures/cottage/table_3",
-      "width": 112, "depth": 78, "maxCount": 8, "workbenchLevel": 1, "credits": 30, "comfort": 1, "used": true,
-      "materials": [ { "typeId": "wood", "amount": 3 }, { "typeId": "nail", "amount": 4 } ]
+      "width": 112, "depth": 78, "maxCount": 8, "workbenchLevel": 1, "credits": 10, "comfort": 1, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 2 } ]
     },
     {
       "typeId": "decor_table_lace", "kind": "decor", "displayName": "LACE TABLE", "prefab": "furnitures/cottage/table_2",
-      "width": 82, "depth": 138, "maxCount": 4, "workbenchLevel": 1, "credits": 60, "comfort": 2, "used": true,
-      "materials": [ { "typeId": "wood", "amount": 3 }, { "typeId": "rag", "amount": 1 } ]
+      "width": 82, "depth": 138, "maxCount": 4, "workbenchLevel": 1, "credits": 20, "comfort": 2, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "rag", "amount": 1 } ]
     },
     {
       "typeId": "decor_table_oval", "kind": "decor", "displayName": "OVAL TABLE", "prefab": "furnitures/cottage/table_5b",
-      "width": 96, "depth": 176, "maxCount": 2, "workbenchLevel": 2, "credits": 120, "comfort": 4, "used": true,
-      "materials": [ { "typeId": "wood", "amount": 5 }, { "typeId": "rag", "amount": 1 } ]
+      "width": 96, "depth": 176, "maxCount": 2, "workbenchLevel": 2, "credits": 40, "comfort": 4, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "rag", "amount": 1 } ]
     },
     {
       "typeId": "decor_table_dining", "kind": "decor", "displayName": "DINING TABLE", "prefab": "furnitures/epilog/table_epilog_01",
-      "width": 112, "depth": 72, "maxCount": 4, "workbenchLevel": 2, "credits": 100, "comfort": 3, "used": true,
-      "materials": [ { "typeId": "wood", "amount": 3 }, { "typeId": "rag", "amount": 1 } ]
+      "width": 112, "depth": 72, "maxCount": 4, "workbenchLevel": 2, "credits": 35, "comfort": 3, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "rag", "amount": 1 } ]
     },
     {
       "typeId": "decor_desk", "kind": "decor", "displayName": "DESK", "prefab": "furnitures/epilog/desk_epilog_01",
-      "width": 136, "depth": 68, "maxCount": 4, "workbenchLevel": 1, "credits": 70, "comfort": 2, "used": true,
-      "materials": [ { "typeId": "wood", "amount": 4 }, { "typeId": "nail", "amount": 4 } ]
+      "width": 136, "depth": 68, "maxCount": 4, "workbenchLevel": 1, "credits": 25, "comfort": 2, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 2 } ]
     },
     {
       "typeId": "decor_dresser", "kind": "decor", "displayName": "DRESSER", "prefab": "furnitures/cottage/wardrobe_low_01",
-      "width": 134, "depth": 60, "maxCount": 4, "workbenchLevel": 1, "credits": 80, "comfort": 2,
-      "materials": [ { "typeId": "wood", "amount": 4 }, { "typeId": "nail", "amount": 4 } ]
+      "width": 134, "depth": 60, "maxCount": 4, "workbenchLevel": 1, "credits": 30, "comfort": 2,
+      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 2 } ]
     },
     {
       "typeId": "decor_stove", "kind": "decor", "displayName": "STOVE", "prefab": "furnitures/epilog/stove_epilog_01",
-      "width": 66, "depth": 64, "maxCount": 2, "workbenchLevel": 2, "credits": 140, "comfort": 3, "used": true,
-      "materials": [ { "typeId": "junk", "amount": 4 }, { "typeId": "wood", "amount": 1 } ]
+      "width": 66, "depth": 64, "maxCount": 2, "workbenchLevel": 2, "credits": 50, "comfort": 3, "used": true,
+      "materials": [ { "typeId": "junk", "amount": 2 }, { "typeId": "wood", "amount": 1 } ]
     },
     {
       "typeId": "decor_oven", "kind": "decor", "displayName": "KITCHEN STOVE", "prefab": "furnitures/cottage/oven",
-      "width": 128, "depth": 56, "maxCount": 2, "workbenchLevel": 2, "credits": 200, "comfort": 4, "used": true,
-      "materials": [ { "typeId": "junk", "amount": 6 }, { "typeId": "wood", "amount": 2 } ]
+      "width": 128, "depth": 56, "maxCount": 2, "workbenchLevel": 2, "credits": 70, "comfort": 4, "used": true,
+      "materials": [ { "typeId": "junk", "amount": 2 }, { "typeId": "wood", "amount": 1 } ]
     },
     {
       "typeId": "decor_tv", "kind": "decor", "displayName": "TV SET", "prefab": "furnitures/epilog/tv_epilog_01",
-      "width": 72, "depth": 62, "maxCount": 2, "workbenchLevel": 3, "credits": 300, "comfort": 5, "used": true,
-      "materials": [ { "typeId": "junk", "amount": 3 }, { "typeId": "wire", "amount": 2 } ]
+      "width": 72, "depth": 62, "maxCount": 2, "workbenchLevel": 3, "credits": 105, "comfort": 5, "used": true,
+      "materials": [ { "typeId": "junk", "amount": 1 }, { "typeId": "wire", "amount": 1 } ]
     },
     {
       "typeId": "decor_piano", "kind": "decor", "displayName": "PIANO", "prefab": "furnitures/cottage/piano",
-      "width": 138, "depth": 52, "maxCount": 1, "workbenchLevel": 3, "credits": 400, "comfort": 7, "used": true,
-      "materials": [ { "typeId": "wood", "amount": 6 }, { "typeId": "wire", "amount": 2 } ]
+      "width": 138, "depth": 52, "maxCount": 1, "workbenchLevel": 3, "credits": 140, "comfort": 7, "used": true,
+      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "wire", "amount": 1 } ]
     },
     {
       "typeId": "rug_mat", "kind": "decor", "displayName": "MAT", "prefab": "furnitures/cottage/mat_1",
-      "width": 112, "depth": 74, "maxCount": 8, "workbenchLevel": 1, "credits": 20, "comfort": 1, "flat": true,
+      "width": 112, "depth": 74, "maxCount": 8, "workbenchLevel": 1, "credits": 5, "comfort": 1, "flat": true,
       "materials": [ { "typeId": "rag", "amount": 1 } ]
     },
     {
       "typeId": "rug_striped", "kind": "decor", "displayName": "STRIPED RUG", "prefab": "furnitures/cottage/rug_3b",
-      "width": 94, "depth": 198, "maxCount": 6, "workbenchLevel": 1, "credits": 40, "comfort": 2, "flat": true,
-      "materials": [ { "typeId": "rag", "amount": 2 } ]
+      "width": 94, "depth": 198, "maxCount": 6, "workbenchLevel": 1, "credits": 15, "comfort": 2, "flat": true,
+      "materials": [ { "typeId": "rag", "amount": 1 } ]
     },
     {
       "typeId": "rug_oval", "kind": "decor", "displayName": "OVAL RUG", "prefab": "furnitures/cottage/rug_1",
-      "width": 214, "depth": 266, "maxCount": 3, "workbenchLevel": 2, "credits": 120, "comfort": 4, "flat": true,
-      "materials": [ { "typeId": "rag", "amount": 4 } ]
+      "width": 214, "depth": 266, "maxCount": 3, "workbenchLevel": 2, "credits": 40, "comfort": 4, "flat": true,
+      "materials": [ { "typeId": "rag", "amount": 2 } ]
     },
     {
       "typeId": "rug_green", "kind": "decor", "displayName": "GREEN RUG", "prefab": "furnitures/cottage/rug_6",
-      "width": 246, "depth": 212, "scaleX": 0.77, "scaleZ": 0.77, "maxCount": 3, "workbenchLevel": 1, "credits": 80, "comfort": 3, "flat": true,
-      "materials": [ { "typeId": "rag", "amount": 4 } ]
+      "width": 246, "depth": 212, "scaleX": 0.77, "scaleZ": 0.77, "maxCount": 3, "workbenchLevel": 1, "credits": 30, "comfort": 3, "flat": true,
+      "materials": [ { "typeId": "rag", "amount": 2 } ]
     },
     {
       "typeId": "rug_gold", "kind": "decor", "displayName": "GOLD RUG", "prefab": "furnitures/cottage/rug_5",
-      "width": 257, "depth": 186, "scaleX": 0.77, "scaleZ": 0.77, "maxCount": 3, "workbenchLevel": 2, "credits": 120, "comfort": 4, "flat": true,
-      "materials": [ { "typeId": "rag", "amount": 4 } ]
+      "width": 257, "depth": 186, "scaleX": 0.77, "scaleZ": 0.77, "maxCount": 3, "workbenchLevel": 2, "credits": 40, "comfort": 4, "flat": true,
+      "materials": [ { "typeId": "rag", "amount": 2 } ]
     },
     {
       "typeId": "rug_modern", "kind": "decor", "displayName": "PATTERN RUG", "prefab": "furnitures/epilog/rug_epilog_02",
-      "width": 228, "depth": 196, "maxCount": 3, "workbenchLevel": 2, "credits": 100, "comfort": 3, "flat": true,
-      "materials": [ { "typeId": "rag", "amount": 3 } ]
+      "width": 228, "depth": 196, "maxCount": 3, "workbenchLevel": 2, "credits": 35, "comfort": 3, "flat": true,
+      "materials": [ { "typeId": "rag", "amount": 1 } ]
     },
     {
       "typeId": "rug_red", "kind": "decor", "displayName": "RED RUG", "prefab": "furnitures/epilog/rug_epilog_01",
-      "width": 268, "depth": 230, "maxCount": 3, "workbenchLevel": 3, "credits": 200, "comfort": 5, "flat": true,
-      "materials": [ { "typeId": "rag", "amount": 5 } ]
+      "width": 268, "depth": 230, "maxCount": 3, "workbenchLevel": 3, "credits": 70, "comfort": 5, "flat": true,
+      "materials": [ { "typeId": "rag", "amount": 2 } ]
     },
     {
       "typeId": "training_dummy", "kind": "training", "displayName": "TRAINING DUMMY", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
-      "width": 56, "depth": 50, "maxCount": 2, "workbenchLevel": 1, "credits": 80, "scaleX": 0.1, "scaleZ": 0.06,
-      "materials": [ { "typeId": "wood", "amount": 4 }, { "typeId": "rag", "amount": 3 }, { "typeId": "nail", "amount": 4 } ],
+      "width": 56, "depth": 50, "maxCount": 2, "workbenchLevel": 1, "credits": 30, "scaleX": 0.1, "scaleZ": 0.06,
+      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "rag", "amount": 1 }, { "typeId": "nail", "amount": 2 } ],
       "parts": [
         { "prefab": "objects/hay_small_01", "x": 0, "z": -4, "scaleX": 0.36, "scaleZ": 0.36 },
         { "prefab": "characters/npc/scarecrow", "x": 0, "z": 0 }
@@ -199,33 +199,33 @@
     {
       "typeId": "barricade_logs", "kind": "barricade", "displayName": "LOG BARRICADE", "prefab": "objects/woodlogs/wood_logs_1",
       "wreckPrefab": "objects/woodlogs/wood_logs_5", "wreckScale": 0.8,
-      "width": 150, "depth": 42, "health": 180, "maxCount": 8, "workbenchLevel": 1, "credits": 40,
-      "materials": [ { "typeId": "wood", "amount": 5 }, { "typeId": "nail", "amount": 4 } ]
+      "width": 150, "depth": 42, "health": 180, "maxCount": 8, "workbenchLevel": 1, "credits": 15,
+      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 2 } ]
     },
     {
       "typeId": "barricade_wire", "kind": "barricade", "displayName": "WIRE BARRICADE", "prefab": "objects/baricades_wooden_barbedwire_medium_1",
       "wreckPrefab": "objects/baricades_wooden_barbedwire_medium_add_1", "wreckScale": 0.62, "scaleX": 0.62, "scaleZ": 0.62,
-      "width": 150, "depth": 64, "health": 280, "thorns": 8, "maxCount": 6, "workbenchLevel": 2, "credits": 120,
-      "materials": [ { "typeId": "wood", "amount": 6 }, { "typeId": "nail", "amount": 8 }, { "typeId": "wire", "amount": 2 } ]
+      "width": 150, "depth": 64, "health": 280, "thorns": 8, "maxCount": 6, "workbenchLevel": 2, "credits": 40,
+      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 3 }, { "typeId": "wire", "amount": 1 } ]
     },
     {
       "typeId": "barricade_sandbags", "kind": "barricade", "displayName": "SANDBAGS", "prefab": "furnitures/cottage/sacks_lake",
       "wreckPrefab": "objects/compressor_01", "wreckImage": "sandbags_burst.png", "scaleX": 0.8, "scaleZ": 0.8,
-      "width": 160, "depth": 66, "health": 240, "cover": 50, "aim": 40, "reach": 600, "angle": 120, "maxCount": 6, "workbenchLevel": 1, "credits": 80,
-      "materials": [ { "typeId": "rag", "amount": 6 }, { "typeId": "junk", "amount": 2 } ]
+      "width": 160, "depth": 66, "health": 240, "cover": 50, "aim": 40, "reach": 600, "angle": 120, "maxCount": 6, "workbenchLevel": 1, "credits": 30,
+      "materials": [ { "typeId": "rag", "amount": 2 }, { "typeId": "junk", "amount": 1 } ]
     },
     {
       "typeId": "device_alarm", "kind": "device", "device": "alarm", "displayName": "ALARM", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
-      "width": 40, "depth": 12, "needsWall": true, "outdoors": true, "maxCount": 1, "workbenchLevel": 1, "credits": 200, "scaleX": 0.1, "scaleZ": 0.06,
+      "width": 40, "depth": 12, "needsWall": true, "outdoors": true, "maxCount": 1, "workbenchLevel": 1, "credits": 70, "scaleX": 0.1, "scaleZ": 0.06,
       "seconds": 8, "fuelPercent": 10, "lamp": [ -10, 1 ],
-      "materials": [ { "typeId": "junk", "amount": 3 }, { "typeId": "wire", "amount": 2 } ],
+      "materials": [ { "typeId": "junk", "amount": 1 }, { "typeId": "wire", "amount": 1 } ],
       "parts": [ { "prefab": "objects/compressor_01", "image": "siren.png", "x": 0, "z": -26 } ]
     },
     {
       "typeId": "device_camera", "kind": "device", "device": "camera", "displayName": "CAMERA", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
-      "width": 30, "depth": 12, "needsWall": true, "outdoors": true, "maxCount": 4, "workbenchLevel": 2, "credits": 250, "scaleX": 0.1, "scaleZ": 0.06,
+      "width": 30, "depth": 12, "needsWall": true, "outdoors": true, "maxCount": 4, "workbenchLevel": 2, "credits": 90, "scaleX": 0.1, "scaleZ": 0.06,
       "reach": 900, "angle": 100, "fuelPercent": 5, "lamp": [ -9, 2 ],
-      "materials": [ { "typeId": "junk", "amount": 3 }, { "typeId": "wire", "amount": 2 }, { "typeId": "nail", "amount": 2 } ],
+      "materials": [ { "typeId": "junk", "amount": 1 }, { "typeId": "wire", "amount": 1 }, { "typeId": "nail", "amount": 1 } ],
       "parts": [
         { "prefab": "objects/compressor_01", "image": "camera_mount.png", "x": 0, "z": -10 },
         { "prefab": "objects/compressor_01", "image": "camera_head.png", "x": 0, "z": -18, "swivels": true }
@@ -233,47 +233,47 @@
     },
     {
       "typeId": "device_winder", "kind": "device", "device": "winder", "displayName": "TRAP WINDER", "prefab": "objects/compressor_01",
-      "width": 66, "depth": 92, "outdoors": true, "maxCount": 2, "workbenchLevel": 2, "credits": 350, "straight": true,
+      "width": 66, "depth": 92, "outdoors": true, "maxCount": 2, "workbenchLevel": 2, "credits": 120, "straight": true,
       "reach": 320, "seconds": 15, "fuelPercent": 15, "lamp": [ 22, -34 ],
-      "materials": [ { "typeId": "junk", "amount": 5 }, { "typeId": "wire", "amount": 2 }, { "typeId": "wood", "amount": 2 } ]
+      "materials": [ { "typeId": "junk", "amount": 2 }, { "typeId": "wire", "amount": 1 }, { "typeId": "wood", "amount": 1 } ]
     },
     {
       "typeId": "device_shock", "kind": "device", "device": "shock", "displayName": "SHOCK BOX", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
-      "width": 58, "depth": 44, "outdoors": true, "maxCount": 2, "workbenchLevel": 2, "credits": 350, "scaleX": 0.1, "scaleZ": 0.06,
+      "width": 58, "depth": 44, "outdoors": true, "maxCount": 2, "workbenchLevel": 2, "credits": 120, "scaleX": 0.1, "scaleZ": 0.06,
       "reach": 420, "shock": 20, "fuelPercent": 15, "lamp": [ 21, 1 ],
-      "materials": [ { "typeId": "junk", "amount": 4 }, { "typeId": "wire", "amount": 4 } ],
+      "materials": [ { "typeId": "junk", "amount": 2 }, { "typeId": "wire", "amount": 2 } ],
       "parts": [ { "prefab": "objects/compressor_01", "image": "shock_box.png", "x": 0, "z": 0 } ]
     },
     {
       "typeId": "crate_wood", "displayName": "WOODEN CRATE", "prefab": "loot_containers/_locations/lootcontainer_woodencrate_1b",
-      "width": 84, "depth": 32, "slots": 12, "maxCount": 4, "workbenchLevel": 1, "credits": 150,
-      "materials": [ { "typeId": "wood", "amount": 4 }, { "typeId": "nail", "amount": 6 } ]
+      "width": 84, "depth": 32, "slots": 12, "maxCount": 4, "workbenchLevel": 1, "credits": 50,
+      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 2 } ]
     },
     {
       "typeId": "shelf", "displayName": "STORAGE SHELF", "prefab": "furnitures/cottage/shelf",
-      "width": 180, "depth": 32, "slots": 16, "maxCount": 2, "workbenchLevel": 1, "credits": 250,
-      "materials": [ { "typeId": "wood", "amount": 6 }, { "typeId": "nail", "amount": 10 } ]
+      "width": 180, "depth": 32, "slots": 16, "maxCount": 2, "workbenchLevel": 1, "credits": 90,
+      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 4 } ]
     },
     {
       "typeId": "crate_metal", "displayName": "METAL CRATE", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1b",
-      "width": 84, "depth": 30, "slots": 20, "maxCount": 3, "workbenchLevel": 2, "credits": 450,
-      "materials": [ { "typeId": "pipe_metal", "amount": 2 }, { "typeId": "nail", "amount": 8 }, { "typeId": "wire", "amount": 2 } ]
+      "width": 84, "depth": 30, "slots": 20, "maxCount": 3, "workbenchLevel": 2, "credits": 160,
+      "materials": [ { "typeId": "pipe_metal", "amount": 1 }, { "typeId": "nail", "amount": 3 }, { "typeId": "wire", "amount": 1 } ]
     },
     {
       "typeId": "crate_steel", "displayName": "STEEL CRATE", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1a",
-      "width": 84, "depth": 30, "slots": 24, "maxCount": 3, "workbenchLevel": 3, "credits": 700,
-      "materials": [ { "typeId": "pipe_metal", "amount": 4 }, { "typeId": "wire", "amount": 2 }, { "typeId": "tape", "amount": 2 } ]
+      "width": 84, "depth": 30, "slots": 24, "maxCount": 3, "workbenchLevel": 3, "credits": 245,
+      "materials": [ { "typeId": "pipe_metal", "amount": 2 }, { "typeId": "wire", "amount": 1 }, { "typeId": "tape", "amount": 1 } ]
     },
     {
       "typeId": "cabinet", "displayName": "STORAGE CABINET", "prefab": "furnitures/epilog/wardrobe_epilog_01",
-      "width": 124, "depth": 50, "slots": 30, "maxCount": 2, "workbenchLevel": 3, "credits": 900,
-      "materials": [ { "typeId": "wood", "amount": 8 }, { "typeId": "pipe_metal", "amount": 2 }, { "typeId": "toolbox", "amount": 1 } ]
+      "width": 124, "depth": 50, "slots": 30, "maxCount": 2, "workbenchLevel": 3, "credits": 315,
+      "materials": [ { "typeId": "wood", "amount": 3 }, { "typeId": "pipe_metal", "amount": 1 }, { "typeId": "toolbox", "amount": 1 } ]
     },
     {
       "typeId": "weapon_rack", "kind": "weapons", "displayName": "WEAPON RACK", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
       "scaleX": 1.42, "scaleZ": 1.12,
-      "width": 170, "depth": 56, "slots": 6, "maxCount": 2, "workbenchLevel": 1, "credits": 300,
-      "materials": [ { "typeId": "wood", "amount": 5 }, { "typeId": "nail", "amount": 8 } ],
+      "width": 170, "depth": 56, "slots": 6, "maxCount": 2, "workbenchLevel": 1, "credits": 105,
+      "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 3 } ],
       "parts": [
         { "prefab": "furnitures/cottage/table_3", "x": 2, "z": -3, "scaleX": 1.52, "scaleZ": 0.66 },
         { "prefab": "furnitures/cottage/wardrobe_big_1_burned", "x": 0, "z": 12, "scaleX": 1.16, "scaleZ": 0.075 },
@@ -328,6 +328,99 @@
         { "prefab": "furnitures/cottage/table_4", "x": -4, "z": 5, "scaleX": 1.13, "scaleZ": 1.92, "frames": [ "table_4" ],
           "cut": [ [0.01, 0.275], [0.885, 0.275], [0.885, 0.985], [0.01, 0.985] ] },
         { "prefab": "characters/humanspider", "x": -4, "z": 4, "scaleX": 0.78, "scaleZ": 0.78, "frames": [ "death1_07" ] }
+      ]
+    }
+  ],
+  "rooms": [
+    {
+      "displayName": "BUNK ROOM", "width": 5, "depth": 5,
+      "openings": [ { "kind": "door_small", "line": 0, "start": 1 }, { "kind": "window", "line": 5, "start": 1 } ],
+      "pieces": [
+        { "typeId": "bed_mattress", "x": -89, "z": 64, "yaw": 90 },
+        { "typeId": "bed_mattress", "x": 89, "z": 64, "yaw": 90 },
+        { "typeId": "lamp_floor", "x": 0, "z": 120, "yaw": 0 },
+        { "typeId": "rug_mat", "x": 0, "z": -50, "yaw": 0 },
+        { "typeId": "decor_stool", "x": -120, "z": -42, "yaw": 0 },
+        { "typeId": "decor_stool", "x": 120, "z": -42, "yaw": 0 }
+      ]
+    },
+    {
+      "displayName": "SLEEPING HALL", "width": 8, "depth": 6,
+      "openings": [ { "kind": "door_small", "line": 0, "start": 3 }, { "kind": "window", "line": 6, "start": 1 }, { "kind": "window", "line": 6, "start": 4 } ],
+      "pieces": [
+        { "typeId": "bed_mattress", "x": -184, "z": 95, "yaw": 90 },
+        { "typeId": "bed_mattress", "x": -62, "z": 95, "yaw": 90 },
+        { "typeId": "bed_mattress", "x": 62, "z": 95, "yaw": 90 },
+        { "typeId": "bed_mattress", "x": 184, "z": 95, "yaw": 90 },
+        { "typeId": "decor_dresser", "x": -160, "z": -145, "yaw": 180 },
+        { "typeId": "decor_table", "x": 165, "z": -134, "yaw": 0 },
+        { "typeId": "decor_chair", "x": 165, "z": -70, "yaw": 0 },
+        { "typeId": "rug_striped", "x": 0, "z": -40, "yaw": 90 },
+        { "typeId": "lamp_floor", "x": -215, "z": -60, "yaw": 0 },
+        { "typeId": "lamp_floor", "x": 215, "z": -20, "yaw": 0 }
+      ]
+    },
+    {
+      "displayName": "STORE ROOM", "width": 5, "depth": 5,
+      "openings": [ { "kind": "door_small", "line": 0, "start": 1 } ],
+      "pieces": [
+        { "typeId": "shelf", "x": -50, "z": 126, "yaw": 0 },
+        { "typeId": "shelf", "x": 126, "z": -20, "yaw": 90 },
+        { "typeId": "crate_wood", "x": 94, "z": 126, "yaw": 0 },
+        { "typeId": "crate_wood", "x": -126, "z": 50, "yaw": 270 },
+        { "typeId": "crate_wood", "x": -126, "z": -46, "yaw": 270 },
+        { "typeId": "lamp_floor", "x": -120, "z": -120, "yaw": 0 }
+      ]
+    },
+    {
+      "displayName": "ARMORY", "width": 5, "depth": 4,
+      "openings": [ { "kind": "door_small", "line": 0, "start": 1 } ],
+      "pieces": [
+        { "typeId": "weapon_rack", "x": -57, "z": 82, "yaw": 0 },
+        { "typeId": "weapon_rack", "x": 114, "z": 18, "yaw": 90 },
+        { "typeId": "crate_wood", "x": -126, "z": 8, "yaw": 270 },
+        { "typeId": "lamp_floor", "x": -120, "z": -88, "yaw": 0 }
+      ]
+    },
+    {
+      "displayName": "TRAINING ROOM", "width": 5, "depth": 5,
+      "openings": [ { "kind": "door_small", "line": 0, "start": 1 }, { "kind": "window", "line": 5, "start": 1 } ],
+      "pieces": [
+        { "typeId": "training_dummy", "x": 5, "z": 70, "yaw": 0 },
+        { "typeId": "training_dummy", "x": 100, "z": 70, "yaw": 0 },
+        { "typeId": "decor_bench", "x": -114, "z": 0, "yaw": 270 },
+        { "typeId": "rug_mat", "x": 52, "z": 0, "yaw": 0 },
+        { "typeId": "lamp_floor", "x": 118, "z": -118, "yaw": 0 }
+      ]
+    },
+    {
+      "displayName": "KITCHEN", "width": 6, "depth": 5,
+      "openings": [ { "kind": "door_small", "line": 0, "start": 1 }, { "kind": "window", "vertical": true, "line": 6, "start": 1, "flip": true } ],
+      "pieces": [
+        { "typeId": "decor_stove", "x": -140, "z": 110, "yaw": 0 },
+        { "typeId": "decor_oven", "x": -38, "z": 114, "yaw": 0 },
+        { "typeId": "decor_dresser", "x": 106, "z": 112, "yaw": 0 },
+        { "typeId": "decor_table", "x": 30, "z": -7, "yaw": 0 },
+        { "typeId": "decor_chair", "x": 30, "z": 57, "yaw": 0 },
+        { "typeId": "decor_chair", "x": 30, "z": -70, "yaw": 180 },
+        { "typeId": "decor_chair", "x": -52, "z": -5, "yaw": 270 },
+        { "typeId": "decor_chair", "x": 112, "z": -5, "yaw": 90 },
+        { "typeId": "lamp_floor", "x": 150, "z": -118, "yaw": 0 }
+      ]
+    },
+    {
+      "displayName": "LIVING ROOM", "width": 7, "depth": 6,
+      "openings": [ { "kind": "door_small", "line": 0, "start": 2 }, { "kind": "window", "line": 6, "start": 2 }, { "kind": "window", "vertical": true, "line": 7, "start": 1, "flip": true } ],
+      "pieces": [
+        { "typeId": "rug_green", "x": 0, "z": 30, "yaw": 0 },
+        { "typeId": "decor_sofa", "x": 0, "z": 142, "yaw": 0 },
+        { "typeId": "decor_table", "x": 0, "z": 45, "yaw": 0 },
+        { "typeId": "decor_armchair", "x": -118, "z": 45, "yaw": 270 },
+        { "typeId": "decor_armchair", "x": 118, "z": 45, "yaw": 90 },
+        { "typeId": "decor_dresser", "x": -174, "z": -90, "yaw": 270 },
+        { "typeId": "decor_stool", "x": 180, "z": -130, "yaw": 0 },
+        { "typeId": "lamp_square", "x": 178, "z": 146, "yaw": 0 },
+        { "typeId": "lamp_floor", "x": -180, "z": 146, "yaw": 0 }
       ]
     }
   ],

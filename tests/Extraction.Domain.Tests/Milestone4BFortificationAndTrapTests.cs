@@ -63,26 +63,26 @@ namespace DarkwoodExtraction.Domain.Tests
             var spec = HideoutFortificationCatalog.FindSpec("med_hideout_04", 1, SouthWestWindow);
             Assert.Equal(("window", "South-West Window", 200, false), (spec.Kind, spec.DisplayName, spec.BaseBarricadeHealth, spec.InitiallyBarricaded));
 
-            var home = Materials(3, 7);
+            var home = Materials(1, 3);
             var quote = Service.QuoteBarricadeFixture(_store.Current, home, SouthWestWindow);
             Assert.True(quote.Allowed, quote.RefusalReason);
-            Assert.Equal(new[] { ("wood", -3), ("nail", -7) }, quote.MaterialDeltas.Select(d => (d.TypeId, d.Amount)));
+            Assert.Equal(new[] { ("wood", -1), ("nail", -3) }, quote.MaterialDeltas.Select(d => (d.TypeId, d.Amount)));
             Succeeded(Service.BarricadeFixture(home, SouthWestWindow), HideoutActionKind.BarricadeFixture);
             Assert.Equal((true, 200, 200), (Fixture(SouthWestWindow).Barricaded, Fixture(SouthWestWindow).BarricadeHealth, Fixture(SouthWestWindow).MaxBarricadeHealth));
 
             Fixture(SouthWestWindow).BarricadeHealth = 40;
-            home = Materials(1, 3);
+            home = Materials(1, 1);
             quote = Service.QuoteRepairFixture(_store.Current, home, SouthWestWindow);
             Assert.True(quote.Allowed, quote.RefusalReason);
-            Assert.Equal(new[] { ("wood", -1), ("nail", -3) }, quote.MaterialDeltas.Select(d => (d.TypeId, d.Amount)));
+            Assert.Equal(new[] { ("wood", -1), ("nail", -1) }, quote.MaterialDeltas.Select(d => (d.TypeId, d.Amount)));
             Succeeded(Service.RepairFixture(home, SouthWestWindow), HideoutActionKind.RepairFixture, 3);
             Assert.Equal(200, Fixture(SouthWestWindow).BarricadeHealth);
 
             quote = Service.QuoteDismantleFortification(_store.Current, Home, SouthWestWindow);
             Assert.True(quote.Allowed, quote.RefusalReason);
-            Assert.Equal(new[] { ("wood", 2), ("nail", 5) }, quote.Outputs.Select(o => (o.TypeId, o.Amount)));
+            Assert.Equal(new[] { ("nail", 2) }, quote.Outputs.Select(o => (o.TypeId, o.Amount)));
             Succeeded(Service.DismantleFortification(Home.Clone(), SouthWestWindow), HideoutActionKind.DismantleFortification, 4);
-            Assert.Equal((false, 2, 5), (Fixture(SouthWestWindow).Barricaded, Count("wood"), Count("nail")));
+            Assert.Equal((false, 0, 2), (Fixture(SouthWestWindow).Barricaded, Count("wood"), Count("nail")));
         }
 
         // ---- barricades ----
@@ -97,12 +97,12 @@ namespace DarkwoodExtraction.Domain.Tests
         public void ABarricadeCostsWoodAndNailsAndIsStrongerForEngineers(string fixture, int engineer, int health)
         {
             Hideout.PerkRanks["engineer"] = engineer;
-            var home = Materials(4, 9);
+            var home = Materials(2, 5);
             var before = Json(home);
             var quote = Service.QuoteBarricadeFixture(_store.Current, home, fixture);
             Assert.True(quote.Allowed, quote.RefusalReason);
             Assert.Equal((HideoutActionKind.BarricadeFixture, 1L), (quote.Action, quote.CampaignRevision));
-            Assert.Equal(new[] { ("wood", -3), ("nail", -7) }, quote.MaterialDeltas.Select(d => (d.TypeId, d.Amount)));
+            Assert.Equal(new[] { ("wood", -1), ("nail", -3) }, quote.MaterialDeltas.Select(d => (d.TypeId, d.Amount)));
             Assert.Empty(Hideout.Fortifications); // a quote changes nothing
 
             Succeeded(Service.BarricadeFixture(home, fixture), HideoutActionKind.BarricadeFixture);
@@ -121,9 +121,9 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var home = Home.Clone();
             Put(home, "stash", 0, Make.Item("wood", 1));
-            Put(home, "hotbar", 0, Make.Item("wood", 1));
-            Put(home, "backpack", 0, Make.Item("wood", 1));
-            Put(home, "stash", 1, Make.Item("nail", 7, ItemOrigin.FoundInRaid));
+            Put(home, "stash", 1, Make.Item("nail", 1, ItemOrigin.FoundInRaid));
+            Put(home, "hotbar", 0, Make.Item("nail", 1));
+            Put(home, "backpack", 0, Make.Item("nail", 1));
             Succeeded(Service.BarricadeFixture(home, Window), HideoutActionKind.BarricadeFixture);
             Assert.Empty(InventoryOperations.EnumerateItems(Home));
         }
@@ -146,7 +146,7 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             Record(new HideoutFortificationRecord { FixtureId = "old/fixture", Kind = "door" });
             Record(new HideoutFortificationRecord { FixtureId = Door, Kind = "door", DoorHealth = 20, MaxDoorHealth = 60 });
-            Succeeded(Service.BarricadeFixture(Materials(3, 7), Door), HideoutActionKind.BarricadeFixture);
+            Succeeded(Service.BarricadeFixture(Materials(1, 3), Door), HideoutActionKind.BarricadeFixture);
             Assert.Equal(new[] { "old/fixture", Door }, Hideout.Fortifications.Select(f => f.FixtureId));
             Assert.Equal(20, Fixture(Door).DoorHealth); // a barricade does not mend the door behind it
         }
@@ -155,9 +155,9 @@ namespace DarkwoodExtraction.Domain.Tests
 
         public static IEnumerable<object[]> PaidActions => new[]
         {
-            new object[] { HideoutActionKind.BarricadeFixture, 3, 7 },
-            new object[] { HideoutActionKind.RebuildDoor, 5, 9 },
-            new object[] { HideoutActionKind.RepairFixture, 1, 3 }
+            new object[] { HideoutActionKind.BarricadeFixture, 1, 3 },
+            new object[] { HideoutActionKind.RebuildDoor, 2, 4 },
+            new object[] { HideoutActionKind.RepairFixture, 1, 1 }
         };
 
         [Theory]
@@ -199,17 +199,17 @@ namespace DarkwoodExtraction.Domain.Tests
             var revision = 1L;
             foreach (var id in new[] { Door, BrokenDoor })
             {
-                var home = Materials(5, 9);
+                var home = Materials(2, 4);
                 var quote = Service.QuoteRebuildDoor(_store.Current, home, id);
                 Assert.True(quote.Allowed, quote.RefusalReason);
-                Assert.Equal(new[] { ("wood", -5), ("nail", -9) }, quote.MaterialDeltas.Select(d => (d.TypeId, d.Amount)));
+                Assert.Equal(new[] { ("wood", -2), ("nail", -4) }, quote.MaterialDeltas.Select(d => (d.TypeId, d.Amount)));
                 Succeeded(Service.RebuildDoor(home, id), HideoutActionKind.RebuildDoor, ++revision);
                 var door = Fixture(id);
                 Assert.Equal((false, 60, 60), (door.DoorDestroyed, door.DoorHealth, door.MaxDoorHealth));
                 Assert.Equal((false, 0, false), (door.Barricaded, door.BarricadeHealth, door.BarricadePlayerBuilt));
                 Refused(Service.DismantleFortification(Home.Clone(), id), "no barricade", revision); // nothing to salvage
             }
-            Succeeded(Service.BarricadeFixture(Materials(3, 7), BrokenDoor), HideoutActionKind.BarricadeFixture, 4);
+            Succeeded(Service.BarricadeFixture(Materials(1, 3), BrokenDoor), HideoutActionKind.BarricadeFixture, 4);
         }
 
         [Fact]
@@ -230,8 +230,8 @@ namespace DarkwoodExtraction.Domain.Tests
             {
                 FixtureId = Door, Kind = "door", DoorHealth = 5, MaxDoorHealth = 60, Barricaded = true, BarricadeHealth = 10, MaxBarricadeHealth = 180, BarricadePlayerBuilt = true
             });
-            var home = Materials(1, 3);
-            Assert.Equal(new[] { ("wood", -1), ("nail", -3) },
+            var home = Materials(1, 1);
+            Assert.Equal(new[] { ("wood", -1), ("nail", -1) },
                 Service.QuoteRepairFixture(_store.Current, home, Door).MaterialDeltas.Select(d => (d.TypeId, d.Amount)));
             Succeeded(Service.RepairFixture(home, Door), HideoutActionKind.RepairFixture);
             var door = Fixture(Door);
@@ -243,17 +243,17 @@ namespace DarkwoodExtraction.Domain.Tests
         public void ADamagedDoorWithoutABarricadeStaysWithoutOne()
         {
             Record(new HideoutFortificationRecord { FixtureId = Door, Kind = "door", DoorHealth = 59, MaxDoorHealth = 60, MaxBarricadeHealth = 180 });
-            Succeeded(Service.RepairFixture(Materials(1, 3), Door), HideoutActionKind.RepairFixture);
+            Succeeded(Service.RepairFixture(Materials(1, 1), Door), HideoutActionKind.RepairFixture);
             Assert.Equal((60, false, 0), (Fixture(Door).DoorHealth, Fixture(Door).Barricaded, Fixture(Door).BarricadeHealth));
         }
 
         [Fact]
         public void ARepairRaisesAnOldBarricadeToTheEngineersStrength()
         {
-            Succeeded(Service.BarricadeFixture(Materials(3, 7), Window), HideoutActionKind.BarricadeFixture);
-            Refused(Service.RepairFixture(Materials(1, 3), Window), "does not need", 2);
+            Succeeded(Service.BarricadeFixture(Materials(1, 3), Window), HideoutActionKind.BarricadeFixture);
+            Refused(Service.RepairFixture(Materials(1, 1), Window), "does not need", 2);
             Hideout.PerkRanks["engineer"] = 2;
-            Succeeded(Service.RepairFixture(Materials(1, 3), Window), HideoutActionKind.RepairFixture, 3);
+            Succeeded(Service.RepairFixture(Materials(1, 1), Window), HideoutActionKind.RepairFixture, 3);
             Assert.Equal((260, 260), (Fixture(Window).BarricadeHealth, Fixture(Window).MaxBarricadeHealth));
         }
 
@@ -261,7 +261,7 @@ namespace DarkwoodExtraction.Domain.Tests
         public void RepairingTheStarterBarricadeDoesNotMakeItSalvageable()
         {
             Record(new HideoutFortificationRecord { FixtureId = StarterWindow, Kind = "window", Barricaded = true, BarricadeHealth = 50, MaxBarricadeHealth = 200 });
-            Succeeded(Service.RepairFixture(Materials(1, 3), StarterWindow), HideoutActionKind.RepairFixture);
+            Succeeded(Service.RepairFixture(Materials(1, 1), StarterWindow), HideoutActionKind.RepairFixture);
             Assert.Equal((200, false), (Fixture(StarterWindow).BarricadeHealth, Fixture(StarterWindow).BarricadePlayerBuilt));
             Refused(Service.DismantleFortification(Home.Clone(), StarterWindow), "Original barricade cannot be salvaged.", 2);
         }
@@ -279,16 +279,16 @@ namespace DarkwoodExtraction.Domain.Tests
         // ---- dismantling ----
 
         [Theory]
-        [InlineData(Door, 180, 180, 2, 5)]
-        [InlineData(Door, 171, 180, 2, 5)] // 95 %: one nail cheaper to rebuild than to repair, which creates nothing
-        [InlineData(Door, 160, 180, 2, 4)]
-        [InlineData(Door, 90, 180, 1, 2)]
-        [InlineData(Door, 234, 234, 2, 5)]
+        [InlineData(Door, 180, 180, 0, 2)]
+        [InlineData(Door, 171, 180, 0, 2)] // 95 %: one nail cheaper to rebuild than to repair, which creates nothing
+        [InlineData(Door, 160, 180, 0, 2)]
+        [InlineData(Door, 90, 180, 0, 1)]
+        [InlineData(Door, 234, 234, 0, 2)]
         [InlineData(Door, 1, 180, 0, 0)]
-        [InlineData(Window, 200, 200, 2, 5)]
-        [InlineData(Window, 190, 200, 2, 4)]
-        [InlineData(Window, 100, 200, 1, 2)]
-        [InlineData(Window, 260, 260, 2, 5)]
+        [InlineData(Window, 200, 200, 0, 2)]
+        [InlineData(Window, 190, 200, 0, 2)]
+        [InlineData(Window, 100, 200, 0, 1)]
+        [InlineData(Window, 260, 260, 0, 2)]
         [InlineData(Window, 20, 200, 0, 0)]
         public void TheRefundScalesWithTheHealthLeft(string fixture, int health, int max, int wood, int nails)
         {
@@ -296,7 +296,7 @@ namespace DarkwoodExtraction.Domain.Tests
             HideoutFortificationCatalog.GetDismantleRefund(kind, health, max, out var w, out var n);
             Assert.Equal((wood, nails), (w, n));
             var factor = kind == "door" ? 0.8 : 0.75;
-            Assert.Equal(((int)Math.Floor(3 * factor * health / max), (int)Math.Floor(7 * factor * health / max)), (w, n));
+            Assert.Equal(((int)Math.Floor(HideoutFortificationCatalog.BarricadeWoodCost * factor * health / max), (int)Math.Floor(HideoutFortificationCatalog.BarricadeNailCost * factor * health / max)), (w, n));
 
             Record(new HideoutFortificationRecord
             {
@@ -317,11 +317,11 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void BuildingAndDismantlingLosesMaterialsAndCreditValue()
         {
-            var home = Materials(3, 7);
+            var home = Materials(1, 3);
             var value = EconomyCalculator.ComputeLiquidatableValue(home, _catalog);
             Succeeded(Service.BarricadeFixture(home, Window), HideoutActionKind.BarricadeFixture);
             Succeeded(Service.DismantleFortification(Home.Clone(), Window), HideoutActionKind.DismantleFortification, 3);
-            Assert.Equal((2, 5, 500), (Count("wood"), Count("nail"), _store.Current.Credits));
+            Assert.Equal((0, 2, 500), (Count("wood"), Count("nail"), _store.Current.Credits));
             Assert.True(EconomyCalculator.ComputeLiquidatableValue(Home, _catalog) < value);
             Assert.Empty(EconomyCalculator.ValidateNoArbitrage(_catalog));
         }
@@ -339,8 +339,8 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             Record(new HideoutFortificationRecord { FixtureId = Window, Kind = "window", Barricaded = true, BarricadeHealth = 200, MaxBarricadeHealth = 200, BarricadePlayerBuilt = true });
             var home = FullHome();
-            Put(home, "backpack", 0, Make.Item("wood", 8)); // room for both pieces of wood, but only for 4 of 5 nails
-            Put(home, "stash", 0, Make.Item("nail", 46));
+            Put(home, "backpack", 0, Make.Item("wood", 8));
+            Put(home, "stash", 0, Make.Item("nail", 49)); // room for only 1 of 2 nails
             Put(home, "stash", 1, Make.Item("nail", 1, ItemOrigin.IssuedRecovery));
             var state = Json(_store.Current);
             var before = Json(home);
@@ -348,9 +348,9 @@ namespace DarkwoodExtraction.Domain.Tests
             Refused(Service.DismantleFortification(home, Window), "no room for Nails");
             Assert.Equal((state, before), (Json(_store.Current), Json(home)));
 
-            home.Stash.Slots.Single(s => s.Index == 0).Item.Amount = 45;
+            home.Stash.Slots.Single(s => s.Index == 0).Item.Amount = 48;
             Succeeded(Service.DismantleFortification(home, Window), HideoutActionKind.DismantleFortification);
-            Assert.Equal((10, 50, 1), (Home.PlayerInventory.Slots[0].Item.Amount, Home.Stash.Slots[0].Item.Amount, Home.Stash.Slots[1].Item.Amount));
+            Assert.Equal((8, 50, 1), (Home.PlayerInventory.Slots[0].Item.Amount, Home.Stash.Slots[0].Item.Amount, Home.Stash.Slots[1].Item.Amount));
         }
 
         // ---- placing traps ----
