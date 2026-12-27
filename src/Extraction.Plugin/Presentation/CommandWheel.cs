@@ -81,6 +81,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float ChildDegrees = 27f;
         private const float Margin = 262f;
         private const int MaxChildren = 7;
+        private const float PadReach = 0.5f;
         private const float UnitsPerMetre = 20f;
 
         private sealed class Entry
@@ -115,6 +116,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private global::Character _victim;
         private int _open = -1;
         private int _child = -1;
+        private readonly Text _padKeys;
+        private bool _pad;
+        /// <summary>The stick goes through the choices of the order, and not through the orders.</summary>
+        private bool _inFan;
+        private static bool _padOpen;
+        private static int _padClosedFrame = -10;
 
         internal CommandWheel(Transform canvas)
         {
@@ -134,7 +141,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _who.rectTransform.anchoredPosition = new Vector2(0f, 9f);
             _target = CreateLabel("Target", 11, SovietUiStyle.Ash, 100f);
             _target.rectTransform.anchoredPosition = new Vector2(0f, -11f);
+            _padKeys = CreateLabel("PadKeys", 12, SovietUiStyle.Ash, 420f);
+            _padKeys.rectTransform.anchoredPosition = new Vector2(0f, -OuterRadius - 16f);
             _root.gameObject.SetActive(false);
+        }
+
+        /// <summary>The pad works the wheel, so the player stands still. The button that closed it does nothing else.</summary>
+        internal static bool HoldsPad
+        {
+            get { return _padOpen || Time.frameCount <= _padClosedFrame + 1; }
         }
 
         internal bool IsOpen
@@ -188,6 +203,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Vector2 at = screen / scale;
             _root.anchoredPosition = new Vector2(Mathf.Clamp(at.x, Margin, Mathf.Max(Margin, size.x - Margin)), Mathf.Clamp(at.y, Margin, Mathf.Max(Margin, size.y - Margin)));
             _open = _child = -1;
+            _pad = _inFan = false;
+            _padKeys.text = string.Empty;
             _root.gameObject.SetActive(true);
             _root.SetAsLastSibling();
             Fill();
@@ -197,6 +214,79 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             _root.gameObject.SetActive(false);
             _victim = null;
+            if (_padOpen)
+                _padClosedFrame = Time.frameCount;
+            _padOpen = false;
+        }
+
+        internal void OpenForPad(Vector3 point)
+        {
+            Open(point, new Vector2(Screen.width, Screen.height) * 0.5f);
+            _pad = _padOpen = IsOpen;
+            if (!IsOpen)
+                return;
+            _open = 0;
+            Fill();
+        }
+
+        internal void TickPad(Vector2 stick, bool choose, bool more, bool back)
+        {
+            if (!_pad || PluginServices.Team == null || PluginServices.Team.Selectable().Count == 0 || back && !_inFan)
+            {
+                Close();
+                return;
+            }
+
+            if (back)
+            {
+                _inFan = false;
+                _child = -1;
+            }
+            else if (stick.magnitude > PadReach)
+            {
+                Steer(Mathf.Repeat(Mathf.Atan2(stick.x, stick.y) * Mathf.Rad2Deg, 360f));
+            }
+
+            Entry entry = Pointed();
+            bool opens = !_inFan && entry != null && entry.Children.Count > 0;
+            bool runs = entry != null && entry.Enabled && entry.Run != null;
+            if (opens && (more || choose && !runs))
+            {
+                _inFan = true;
+                _child = Mathf.Max(0, entry.Children.FindIndex(one => one.On && one.Enabled));
+            }
+            else if (choose && runs)
+            {
+                entry.Run();
+                if (!entry.Stays)
+                {
+                    Close();
+                    return;
+                }
+            }
+
+            _padKeys.text = _inFan ? "[A] CHOOSE   [B] BACK" : "[A] CHOOSE" + (opens ? "   [RB] MORE" : string.Empty) + "   [B] CLOSE";
+            Fill();
+        }
+
+        private void Steer(float angle)
+        {
+            if (!_inFan)
+            {
+                _open = Mathf.FloorToInt(Mathf.Repeat(angle + Sector * 0.5f, 360f) / Sector) % _ring.Length;
+                return;
+            }
+
+            int count = _open >= 0 && _open < _entries.Count ? _entries[_open].Children.Count : 0;
+            if (count == 0)
+            {
+                _inFan = false;
+                _child = -1;
+                return;
+            }
+
+            float into = Mathf.Repeat(angle - FanStart(_open, Sector, count) - count * ChildDegrees * 0.5f + 180f, 360f) - 180f + count * ChildDegrees * 0.5f;
+            _child = Mathf.Clamp(Mathf.FloorToInt(into / ChildDegrees), 0, count - 1);
         }
 
         /// <param name="screen">Where the pointer is.</param>
@@ -327,7 +417,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             bool raid = !PluginServices.IsInSiege;
             List<Entry> all = new List<Entry>();
 
-            Entry go = new Entry { Label = _victim != null ? "ATTACK" : "GO HERE", State = "[" + SquadInput.SendKey + "]", Enabled = men.Count > 0 };
+            Entry go = new Entry { Label = _victim != null ? "ATTACK" : "GO HERE", State = KeyOf(SquadInput.SendKey), Enabled = men.Count > 0 };
             if (_victim != null)
             {
                 go.Run = () => team.OrderAttack(_victim, AttackWith.Rules);
@@ -391,9 +481,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
 
             all.Add(who);
-            all.Add(new Entry { Label = "HOLD", State = "[" + SquadInput.HoldKey + "]", Enabled = men.Count > 0, On = men.Count > 0 && men.TrueForAll(one => one.Order == MateOrder.Hold), Run = team.OrderHold });
-            all.Add(new Entry { Label = "FOLLOW", State = "[" + SquadInput.HoldKey + "]", Enabled = men.Count > 0, On = men.Count > 0 && men.TrueForAll(one => one.Order == MateOrder.Follow), Run = team.OrderFollow });
+            all.Add(new Entry { Label = "HOLD", State = KeyOf(SquadInput.HoldKey), Enabled = men.Count > 0, On = men.Count > 0 && men.TrueForAll(one => one.Order == MateOrder.Hold), Run = team.OrderHold });
+            all.Add(new Entry { Label = "FOLLOW", State = KeyOf(SquadInput.HoldKey), Enabled = men.Count > 0, On = men.Count > 0 && men.TrueForAll(one => one.Order == MateOrder.Follow), Run = team.OrderFollow });
             return all;
+        }
+
+        private string KeyOf(KeyCode key)
+        {
+            return _pad ? string.Empty : "[" + key + "]";
         }
 
         private static string Count(int used, int all)

@@ -205,7 +205,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 StepBack();
                 return;
             }
-            if (BuilderInput.GetKeyDown(KeyCode.Z) && (BuilderInput.GetKey(KeyCode.LeftControl) || BuilderInput.GetKey(KeyCode.RightControl)))
+            if (BuilderInput.GetKeyDown(KeyCode.Z) && (BuilderInput.GetKey(KeyCode.LeftControl) || BuilderInput.GetKey(KeyCode.RightControl))
+                || Tool == BuilderTool.Select && UiInput.PadDown("LB"))
             {
                 Undo();
                 return;
@@ -290,7 +291,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (_hoveredNative != null)
             {
                 Label = HideoutFurnitureService.NameOf(_hoveredNative);
-                Hint = UiInput.ControllerMode ? "[A] MOVE   [B] EXIT" : "[LMB] MOVE   [SHIFT+LMB] SELECT   [CTRL+Z] UNDO   [RMB] EXIT";
+                Hint = UiInput.ControllerMode ? "[A] MOVE   [LB] UNDO   [B] EXIT" : "[LMB] MOVE   [SHIFT+LMB] SELECT   [CTRL+Z] UNDO   [RMB] EXIT";
                 if (!press)
                     return;
                 var item = _hoveredNative;
@@ -301,7 +302,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (_hovered == null)
             {
                 Label = string.Empty;
-                Hint = UiInput.ControllerMode ? "[A] MOVE FURNITURE   [HOLD A] SELECT AREA   [B] EXIT" : "[LMB] MOVE FURNITURE   [DRAG] SELECT AREA   [WASD] CAMERA   [WHEEL] ZOOM   [CTRL+Z] UNDO   [RMB] EXIT";
+                Hint = UiInput.ControllerMode ? "[A] MOVE FURNITURE   [HOLD A] SELECT AREA   [LB] UNDO   [B] EXIT" : "[LMB] MOVE FURNITURE   [DRAG] SELECT AREA   [WASD] CAMERA   [WHEEL] ZOOM   [CTRL+Z] UNDO   [RMB] EXIT";
                 return;
             }
 
@@ -311,13 +312,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var damaged = HideoutBuildPolicy.IsBarricade(definition) && _hovered.Health < max;
             Label = HideoutBuildPolicy.LabelOf(config, _hovered) + (HideoutBuildPolicy.IsBarricade(definition) ? "  " + _hovered.Health + "/" + max + " HP" : string.Empty) + _reachText;
             var confirming = _confirmId == _hovered.FurnitureId && Time.unscaledTime < _confirmUntil;
-            Hint = "[LMB] MOVE   [SHIFT+LMB] SELECT   " + (definition != null && !definition.Personal ? "[C] COPY   " : string.Empty) + "[X] " + (confirming ? "AGAIN TO SCRAP: +" + Amounts(HideoutBuildPolicy.Refund(config, _hovered, Profile)) : "SCRAP")
-                + (damaged ? "   [F] REPAIR: " + Amounts(PluginServices.Building.QuoteRepair(Profile, _hovered.FurnitureId)) : string.Empty);
+            var pad = UiInput.ControllerMode;
+            Hint = (pad ? "[A] MOVE   " : "[LMB] MOVE   [SHIFT+LMB] SELECT   ") + (definition != null && !definition.Personal ? pad ? "[Y] COPY   " : "[C] COPY   " : string.Empty) + "[X] " + (confirming ? "AGAIN TO SCRAP: +" + Amounts(HideoutBuildPolicy.Refund(config, _hovered, Profile)) : "SCRAP")
+                + (damaged ? (pad ? "   [RB] REPAIR: " : "   [F] REPAIR: ") + Amounts(PluginServices.Building.QuoteRepair(Profile, _hovered.FurnitureId)) : string.Empty);
             if (press && definition != null)
             {
                 MoveOne(_hovered);
             }
-            else if (BuilderInput.GetKeyDown(KeyCode.C) && definition != null && !definition.Personal)
+            else if ((BuilderInput.GetKeyDown(KeyCode.C) || UiInput.PadDown("Y")) && definition != null && !definition.Personal)
             {
                 var refusal = PluginServices.Building.FindBuildRefusal(Profile, definition.TypeId);
                 if (refusal.Length > 0)
@@ -328,7 +330,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 _copiedYaw = _hovered.RotationY;
                 PickFurniture(definition.TypeId);
             }
-            else if (BuilderInput.GetKeyDown(KeyCode.X) || BuilderInput.GetKeyDown(KeyCode.Delete))
+            else if (BuilderInput.GetKeyDown(KeyCode.X) || BuilderInput.GetKeyDown(KeyCode.Delete) || UiInput.PadDown("X"))
             {
                 if (!confirming)
                 {
@@ -338,7 +340,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 }
                 Scrap(_hovered.FurnitureId);
             }
-            else if (damaged && BuilderInput.GetKeyDown(KeyCode.F))
+            else if (damaged && (BuilderInput.GetKeyDown(KeyCode.F) || UiInput.PadDown("RB")))
             {
                 Coordinator?.RequestRepairBarricade(_hovered.FurnitureId);
                 Forget();

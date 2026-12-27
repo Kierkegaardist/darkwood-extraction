@@ -65,6 +65,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _wheel = wheel;
         }
 
+        /// <summary>The wheel opens at once and stays open: the thumb is on the stick now.</summary>
+        private void TickPad(TeamDirector team)
+        {
+            _downAt = -1f;
+            if (_wheel.IsOpen)
+                _wheel.TickPad(PadChords.Stick, UiInput.PadDown("A"), UiInput.PadDown("RB"), UiInput.PadDown("B"));
+            else if (PadChords.Down)
+                _wheel.OpenForPad(team.PointAhead());
+        }
+
         internal void Cancel()
         {
             _downAt = -1f;
@@ -74,6 +84,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal void Tick(TeamDirector team)
         {
+            if (UiInput.ControllerMode)
+            {
+                TickPad(team);
+                return;
+            }
+
             bool held = SquadInput.Held(SquadInput.SendKey);
             if (_wheel.IsOpen)
             {
@@ -185,7 +201,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (used == 0)
                 return;
             bool anyone = men.Any(mate => mate != null && mate.IsUp && !mate.Missing);
-            Set(_keys, !anyone ? string.Empty : "[" + SquadInput.SendKey + "] " + team.DescribeOrder(SquadInput.Point) + "  HOLD [" + SquadInput.SendKey + "] ALL ORDERS  [" + SquadInput.HoldKey + "] HOLD/FOLLOW" + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty));
+            Set(_keys, !anyone ? string.Empty : UiInput.ControllerMode ? "[" + PadChords.OrdersLabel + "] ALL ORDERS  [" + PadChords.HoldLabel + "] HOLD/FOLLOW" + (used > 1 ? "  [" + PadChords.PickLabel + "] PICK" : string.Empty) : "[" + SquadInput.SendKey + "] " + team.DescribeOrder(SquadInput.Point) + "  HOLD [" + SquadInput.SendKey + "] ALL ORDERS  [" + SquadInput.HoldKey + "] HOLD/FOLLOW" + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty));
             ((RectTransform)_root.transform).anchoredPosition = new Vector2(Left, PluginServices.IsInSiege ? -SiegeTop : -Top);
             _keys.rectTransform.anchoredPosition = new Vector2(2f, -used * (RowHeight + 4f));
         }

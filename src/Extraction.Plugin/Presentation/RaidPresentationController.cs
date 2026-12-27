@@ -33,6 +33,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private GameObject _hideoutChrome;
         private UButton _deployButton;
         private UButton _buildButton;
+        private UButton _teamButton;
         private bool _buildButtonPad;
         private string _deployButtonLabel;
         private bool _deployButtonSiege;
@@ -584,7 +585,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _buildButton = SovietUiStyle.CreateButton("HideoutBuild", chromeCanvas.transform, "BUILD  [B]", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OpenBuildFromHud);
                 SovietUiStyle.Anchor((RectTransform)_buildButton.transform, new Vector2(1f, 1f), new Vector2(-20f, -66f), new Vector2(210f, 36f));
                 _buildButton.gameObject.AddComponent<HideoutChromeHover>();
-                var teamButton = SovietUiStyle.CreateButton("HideoutTeam", chromeCanvas.transform, "TEAM  [T]", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OpenTeamFromHud);
+                var teamButton = _teamButton = SovietUiStyle.CreateButton("HideoutTeam", chromeCanvas.transform, "TEAM  [T]", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OpenTeamFromHud);
                 SovietUiStyle.Anchor((RectTransform)teamButton.transform, new Vector2(1f, 1f), new Vector2(-20f, -108f), new Vector2(210f, 36f));
                 teamButton.gameObject.AddComponent<HideoutChromeHover>();
                 _deployButtonLabel = "DEPLOY  [M]";
@@ -709,8 +710,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (_pouch.IsVisible && (phase != _pouchPhase || (PouchOpenInRaid && _coordinator.PlayerPhase != PlayerPhase.Alive)))
                 HideSecurePouch();
             var placing = _builder.IsActive;
+            PadChords.Tick();
             TickBuilder(phase);
-            if (phase == SessionPhase.Hideout && Input.GetKeyDown(KeyCode.B))
+            if (phase == SessionPhase.Hideout && (Input.GetKeyDown(KeyCode.B) || !placing && PadChords.Right))
             {
                 if (placing)
                     CloseBuilder();
@@ -719,7 +721,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             if (!placing && Input.GetKeyDown(KeyCode.V))
                 ToggleSecurePouch(phase);
-            if (!placing && phase == SessionPhase.Hideout && Input.GetKeyDown(KeyCode.M))
+            if (!placing && phase == SessionPhase.Hideout && (Input.GetKeyDown(KeyCode.M) || PadChords.Down))
             {
                 if (_deploy.IsVisible)
                     HideDeployBriefing();
@@ -727,7 +729,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     OpenDeployBriefingFromHud();
             }
 
-            if (!placing && phase == SessionPhase.Hideout && Input.GetKeyDown(KeyCode.T))
+            if (!placing && phase == SessionPhase.Hideout && (Input.GetKeyDown(KeyCode.T) || PadChords.Left))
             {
                 if (_team.IsVisible)
                     HideTeam();
@@ -792,13 +794,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             }
             _squadKeys.Tick(PluginServices.Team);
+            if (CommandWheel.HoldsPad)
+                return;
             if (SquadInput.Down(SquadInput.FireKey))
                 PluginServices.Team.NextFireRule();
-            if (SquadInput.Down(SquadInput.HoldKey))
+            if (SquadInput.Down(SquadInput.HoldKey) || PadChords.Right)
                 PluginServices.Team.ToggleHold();
             if (SquadInput.Down(SquadInput.ShapeKey))
                 PluginServices.Team.NextShape();
-            if (SquadInput.Down(SquadInput.SelectKey))
+            if (SquadInput.Down(SquadInput.SelectKey) || PadChords.Left)
                 PluginServices.Team.SelectNext();
         }
 
@@ -853,6 +857,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _mainMenu.Hide();
             _hud.SetPrompt(null);
             SyncModal();
+        }
+
+        /// <summary>LB and the D-pad belong to the squad or to the panels at home, and not to the hotbar.</summary>
+        internal bool OwnsPadChord
+        {
+            get
+            {
+                var phase = _coordinator.Phase;
+                return PadChords.Chord.sqrMagnitude > 0f && !AnyModalVisible && !_builder.IsActive && CanUseHideoutDeploy()
+                    && (phase == SessionPhase.Hideout || phase == SessionPhase.InRaid || phase == SessionPhase.InSiege);
+            }
         }
 
         internal bool TryHandleSecureCasePadChord()
@@ -914,13 +929,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (_buildButtonPad != UiInput.ControllerMode)
             {
                 _buildButtonPad = UiInput.ControllerMode;
-                SovietUiStyle.SetButtonLabel(_buildButton, _buildButtonPad ? "BUILD" : "BUILD  [B]");
+                SovietUiStyle.SetButtonLabel(_buildButton, _buildButtonPad ? "BUILD  [" + PadChords.HoldLabel + "]" : "BUILD  [B]");
+                SovietUiStyle.SetButtonLabel(_teamButton, _buildButtonPad ? "TEAM  [" + PadChords.PickLabel + "]" : "TEAM  [T]");
             }
 
             bool siege = _coordinator.CurrentProfile?.Hideout?.PendingSiege != null;
             string label = siege
-                ? (UiInput.ControllerMode ? "DEFEND HIDEOUT" : "DEFEND HIDEOUT  [M]")
-                : (UiInput.ControllerMode ? "DEPLOY" : "DEPLOY  [M]");
+                ? (UiInput.ControllerMode ? "DEFEND  [" + PadChords.OrdersLabel + "]" : "DEFEND HIDEOUT  [M]")
+                : (UiInput.ControllerMode ? "DEPLOY  [" + PadChords.OrdersLabel + "]" : "DEPLOY  [M]");
             if (_deployButtonLabel != label)
             {
                 _deployButtonLabel = label;

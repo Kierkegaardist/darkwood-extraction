@@ -106,15 +106,15 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             var confirming = _confirmId == GroupId && Time.unscaledTime < _confirmUntil;
             var ours = Scrappable();
-            Hint = UiInput.ControllerMode ? "[A] MOVE ALL   [B] DESELECT"
+            Hint = UiInput.ControllerMode ? "[A] MOVE ALL   " + (ours.Count == 0 ? string.Empty : "[Y] COPY   [X] " + (confirming ? "AGAIN TO SCRAP " + ours.Count + ": +" + Amounts(PluginServices.Building.QuoteScrap(Profile, ours)) : "SCRAP") + "   ") + "[B] DESELECT"
                 : "[LMB] MOVE ALL   [SHIFT] ADD / REMOVE   " + (ours.Count == 0 ? string.Empty : confirming
                     ? "[X] AGAIN TO SCRAP " + ours.Count + ": +" + Amounts(PluginServices.Building.QuoteScrap(Profile, ours)) + "   "
                     : _pickedHint) + "[RMB] DESELECT";
             if (press && under != null && !ShiftHeld)
                 MoveGroup(at);
-            else if (ours.Count > 0 && BuilderInput.GetKeyDown(KeyCode.C))
+            else if (ours.Count > 0 && (BuilderInput.GetKeyDown(KeyCode.C) || UiInput.PadDown("Y")))
                 CopyGroup(ours);
-            else if (ours.Count > 0 && (BuilderInput.GetKeyDown(KeyCode.X) || BuilderInput.GetKeyDown(KeyCode.Delete)))
+            else if (ours.Count > 0 && (BuilderInput.GetKeyDown(KeyCode.X) || BuilderInput.GetKeyDown(KeyCode.Delete) || UiInput.PadDown("X")))
             {
                 var refusal = PluginServices.Building.FindScrapRefusal(Profile, ours);
                 if (refusal.Length > 0)

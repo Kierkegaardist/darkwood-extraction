@@ -10,11 +10,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
     internal static class CleanInput
     {
         internal const KeyCode Key = KeyCode.E;
+        private const string PadAction = "Primary Action";
+
+        internal static string Label
+        {
+            get { return UiInput.ControllerMode ? UiInput.PadName(PadAction) : Key.ToString(); }
+        }
 
         internal static bool Held
         {
             [MethodImpl(MethodImplOptions.NoInlining)]
-            get { return Input.GetKey(Key); }
+            get { return Input.GetKey(Key) || UiInput.PadHeld(PadAction); }
         }
     }
 
@@ -60,8 +66,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var scale = _canvas.localScale.x > 0f ? _canvas.localScale.x : 1f;
             Vector2 screen = camera.WorldToScreenPoint((patient != null ? patient.transform.position : pile.Position) + new Vector3(0f, 0f, Above));
             _card.anchoredPosition = screen / scale;
-            var text = patient == null ? pile.Kind.Label + "  [HOLD " + CleanInput.Key + "]"
-                : team.PlayerHasBandage ? "BANDAGE  [HOLD " + CleanInput.Key + "]" : "NEEDS 1 BANDAGE";
+            var text = patient == null ? pile.Kind.Label + "  [HOLD " + CleanInput.Label + "]"
+                : team.PlayerHasBandage ? "BANDAGE  [HOLD " + CleanInput.Label + "]" : "NEEDS 1 BANDAGE";
             if (_label.text != text)
                 _label.text = text;
             SovietUiStyle.SetProgress(_bar, patient != null ? team.AidDone : pile.Done);

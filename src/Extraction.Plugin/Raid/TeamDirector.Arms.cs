@@ -23,6 +23,10 @@ namespace DarkwoodExtraction.Plugin.Raid
     internal sealed partial class TeamDirector
     {
         /// <summary>For so long he keeps the weapon of his last fight.</summary>
+        private const float AimDistance = 900f;
+        private const float AimDegrees = 22f;
+        private const float AheadDistance = 320f;
+        private const float NearPoint = 60f;
         private const float KeepWeaponSeconds = 4f;
         /// <summary>After an ordered attack a man who holds his fire still answers whoever comes for him.</summary>
         private const float UnleashedSeconds = 12f;
@@ -224,6 +228,33 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>The enemy at that point, if the men have met him.</summary>
+        /// <summary>For the pad, which has no pointer: the enemy he looks at, else a spot ahead of him.</summary>
+        internal Vector3 PointAhead()
+        {
+            Player player = Player.Instance;
+            Vector3 here = player.transform.position;
+            Vector3 way = player.transform.up;
+            way.y = 0f;
+            way.Normalize();
+            Character foe = Contacts().Where(one => one != null && RaidWorldUtil.FlatDistance(one.transform.position, here) < AimDistance)
+                .OrderBy(one => Vector3.Angle(way, Flat(one.transform.position - here))).FirstOrDefault();
+            if (foe != null && Vector3.Angle(way, Flat(foe.transform.position - here)) < AimDegrees)
+                return foe.transform.position;
+            // Whatever he stands before, a container for example.
+            Vector3 close = here + way * NearPoint;
+            if (CanSearch(close))
+                return close;
+            RaycastHit wall;
+            float reach = Physics.Raycast(here, way, out wall, AheadDistance, EncounterDirector.WallLayerMask, QueryTriggerInteraction.Ignore) ? Mathf.Max(20f, wall.distance - 30f) : AheadDistance;
+            return here + way * reach;
+        }
+
+        private static Vector3 Flat(Vector3 way)
+        {
+            way.y = 0f;
+            return way;
+        }
+
         internal Character VictimAt(Vector3 point)
         {
             Character victim = FindVictim(point);

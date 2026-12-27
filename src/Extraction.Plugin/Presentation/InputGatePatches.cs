@@ -15,18 +15,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (gate == null)
                 return true;
             gate.Tick();
-            return !gate.ShouldSuppressNativeInput();
+            return !CommandWheel.HoldsPad && !gate.ShouldSuppressNativeInput();
         }
     }
 
-    /// <summary>Consumes the LB+D-UP secure case chord before native hotbar scrolling sees Dpad Vertical.</summary>
+    /// <summary>Consumes the chords of LB and the D-pad before native hotbar scrolling sees Dpad Vertical.</summary>
     [HarmonyPatch(typeof(InputScript), "getDpadControls", new Type[0])]
     internal static class InputScriptGetDpadControlsPatch
     {
         private static bool Prefix()
         {
             var presentation = RaidPresentationController.Current;
-            return presentation == null || !presentation.TryHandleSecureCasePadChord();
+            return presentation == null || !presentation.TryHandleSecureCasePadChord() && !presentation.OwnsPadChord;
         }
     }
 
@@ -91,7 +91,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             get
             {
                 var gate = InputGate.Current;
-                return gate != null && gate.IsCombatVulnerableActive;
+                return CommandWheel.HoldsPad || gate != null && gate.IsCombatVulnerableActive;
             }
         }
     }

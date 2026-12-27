@@ -1059,6 +1059,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return input != null && (input.rewiredPlayer.GetButton(button) || input.rewiredPlayer.GetButtonUp(button));
         }
 
+        /// <summary>What the button of an action is called on this pad.</summary>
+        internal static string PadName(string action)
+        {
+            var map = PadInput()?.rewiredPlayer.controllers.maps.GetFirstElementMapWithAction(Rewired.ControllerType.Joystick, action, true);
+            return map == null || string.IsNullOrEmpty(map.elementIdentifierName) ? "A" : map.elementIdentifierName.ToUpperInvariant();
+        }
+
         internal static bool ControllerMode
         {
             get { return Globals.Instance != null && Globals.Instance.controllerMode; }
