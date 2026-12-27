@@ -151,7 +151,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 var color = o.IsOpen ? BadLine : o.IsDamaged || !o.Record.Barricaded ? OpeningInk : GoodLine;
                 float x = o.Vertical ? 7f : along, z = o.Vertical ? along : 7f;
                 Quad(o.X - x, o.Z - z, o.X + x, o.Z + z, color);
-                if (!o.IsOpen)
+                if (!o.IsOpen || o.IsInside)
                     continue;
                 // An arrow from outside.
                 var tip = new Vector3(o.X + o.OutX * 16f, 0f, o.Z + o.OutZ * 16f);

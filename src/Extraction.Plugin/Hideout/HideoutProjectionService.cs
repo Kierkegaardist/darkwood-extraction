@@ -255,7 +255,15 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var oven = FindFixture<ExperienceMachine>("exp_machine_oven_01", candidate => true);
             if (oven == null)
                 return;
-            BindNative(oven.gameObject, InteractionKind.HideoutOven, "hideout_oven", "ESSENCE OVEN");
+            if (IsStandaloneLayout)
+            {
+                // The essence lab, which the player can move, takes its place.
+                var body = BodiesOf(new[] { oven.gameObject });
+                oven.gameObject.SetActive(false);
+                UpdatePaths(body);
+            }
+            else
+                BindNative(oven.gameObject, InteractionKind.HideoutOven, "hideout_oven", "ESSENCE LAB");
             IsOvenFixtureBound = true;
         }
 
@@ -422,6 +430,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 else
                     Guard(family + " " + piece.Name, () => SpawnPiece(props, family, piece, shift, i));
             }
+            if (family == Family.Workbench && IsStandaloneLayout)
+                Guard("workbench props", () => PluginServices.Furniture?.HangOnWorkbench(props));
             UpdatePaths(BodiesOf(props));
         }
 
@@ -716,13 +726,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
             return player != null && Vector2.Distance(Flat(player.transform.position), spot) < 70f + PlayerClearance;
         }
 
-        internal static void FitInto(GameObject go, Vector2 spot, float size)
+        internal static void FitInto(GameObject go, Vector2 spot, float size, bool enlarge = false)
         {
             Bounds bounds;
             if (!TryMeasure(go, out bounds))
                 return;
             float largest = Mathf.Max(bounds.size.x, bounds.size.z);
-            if (size > 0f && largest > size)
+            if (size > 0f && (largest > size || enlarge && largest > 0.01f))
                 go.transform.localScale *= size / largest;
             // Large native art is often drawn far away from its pivot.
             if (TryMeasure(go, out bounds))

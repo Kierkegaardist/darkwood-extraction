@@ -43,8 +43,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 // In the middle of its longest row, so that it is inside of rooms with corners as well.
                 var row = room.Cells.GroupBy(c => c[1]).OrderByDescending(g => g.Count()).ThenBy(g => Mathf.Abs(g.Key - (float)room.Cells.Average(c => c[1]))).First();
-                Put(room.Kind.DisplayName, room.Works ? SovietUiStyle.Bone : SovietUiStyle.Ash, room.Works ? HideoutRoomPolicy.Effects(room.Kind) : HideoutRoomPolicy.MissingText(room),
-                    room.Works ? SovietUiStyle.MossBright : SovietUiStyle.Ember, new Vector3((HideoutPlanGrid.ToWorld(row.Min(c => c[0])) + HideoutPlanGrid.ToWorld(row.Max(c => c[0]) + 1)) / 2f, 0f, HideoutPlanGrid.ToWorld(row.Key) + HideoutPlanGrid.CellSize / 2f));
+                Put(room.Kind.DisplayName + (room.Crowded ? "  CROWDED" : string.Empty), room.Works ? SovietUiStyle.Bone : SovietUiStyle.Ash, room.Works ? HideoutRoomPolicy.Effects(room.Gives) : HideoutRoomPolicy.MissingText(room),
+                    room.Works && !room.Crowded ? SovietUiStyle.MossBright : SovietUiStyle.Ember, new Vector3((HideoutPlanGrid.ToWorld(row.Min(c => c[0])) + HideoutPlanGrid.ToWorld(row.Max(c => c[0]) + 1)) / 2f, 0f, HideoutPlanGrid.ToWorld(row.Key) + HideoutPlanGrid.CellSize / 2f));
             }
         }
 

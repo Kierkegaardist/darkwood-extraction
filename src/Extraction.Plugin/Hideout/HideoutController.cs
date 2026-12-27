@@ -125,7 +125,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _location = FindLocation(player);
             ComputeHideoutBounds(player);
             _lastInsidePosition = player.transform.position;
-            if (_isStandaloneHideout && _location != null && _workbench != null && HideoutProjectionService.IsKnownLayout(_workbench.transform.position))
+            if (_isStandaloneHideout && _location != null && _workbench != null && HideoutProjectionService.IsKnownLayout(BenchSpot))
             {
                 Guard("structure", () => PluginServices.StructureView?.InitializeForHideout(_location.transform, _coordinator.CurrentProfile));
                 RefreshGrounds();
@@ -178,12 +178,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 + ", perimeter at " + Mathf.RoundToInt(_hubRadius) + " units");
         }
 
+        private Vector3 BenchSpot
+        {
+            get { return PluginServices.Furniture != null ? PluginServices.Furniture.NativeSpot(_workbench) : _workbench.transform.position; }
+        }
+
         private void ProjectHideout()
         {
             var projection = PluginServices.HideoutProjection;
             if (projection == null)
                 return;
-            var anchor = _workbench != null ? _workbench.transform.position : _hubCenter;
+            var anchor = _workbench != null ? BenchSpot : _hubCenter;
             projection.InitializeForHideout(_sessionId, _isStandaloneHideout, anchor.x, anchor.y, anchor.z);
             projection.RefreshAll(_coordinator.CurrentProfile);
             projection.RefreshMerchantCamp(_activeMerchantId);
@@ -630,7 +635,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var plan = CapacityPlanResolver.Resolve(profile, PluginServices.Catalog);
             var perks = PluginServices.OvenPerks?.ResolveModifiers(profile) ?? HideoutPerkModifiers.Default;
             player.maxHealth = _baseMaxHealth + plan.BonusMaxHealth;
-            player.maxStamina = _baseMaxStamina + plan.BonusMaxStamina + perks.BonusMaxStamina;
+            player.maxStamina = _baseMaxStamina + plan.BonusMaxStamina + perks.BonusMaxStamina + HideoutRoomPolicy.StaminaOf(PluginServices.Catalog?.Furniture, profile);
             player.staminaRegenValue = _baseStaminaRegenValue * perks.StaminaRegenMultiplier;
             if (plan.AutoHealInHideout)
             {

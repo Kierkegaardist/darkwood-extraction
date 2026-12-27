@@ -75,6 +75,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private readonly Dictionary<Item, Origin> _origins = new Dictionary<Item, Origin>();
         private readonly HashSet<Item> _ownBodies = new HashSet<Item>();
         private Rect _yard;
+        private Item _bench;
         private float _floorY;
         private bool _savesPositions;
         private bool _moved;
@@ -111,7 +112,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _yard = yard;
             // Elsewhere the world is generated, so a world position means nothing on the next visit.
             _savesPositions = isStandalone;
-            CanBuild = isStandalone && workbench != null && HideoutProjectionService.IsKnownLayout(workbench.transform.position);
+            _bench = workbench != null ? workbench.GetComponent<Item>() ?? workbench.GetComponentInParent<Item>() : null;
+            CanBuild = isStandalone && workbench != null && HideoutProjectionService.IsKnownLayout(NativeSpot(workbench));
             _floorY = workbench != null ? workbench.transform.position.y : 0f;
             foreach (var gone in _origins.Keys.Where(i => i == null).ToList())
                 _origins.Remove(gone);
@@ -169,16 +171,18 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private const string GeneratorId = "fixture/generator";
         private const string SawId = "fixture/saw";
+        private const string BenchId = "fixture/workbench";
         private const float GeneratorShift = 14f;
         // Their bodies are smaller than what is seen of them.
         private static readonly Vector2 GeneratorSize = new Vector2(128f, 112f);
         private static readonly Vector2 SawSize = new Vector2(176f, 88f);
+        private static readonly Vector2 BenchSize = new Vector2(150f, 80f);
 
         private void AddMachines()
         {
-            foreach (var item in UObject.FindObjectsOfType<Item>().Where(i => IsMachine(i) && _yard.Contains(Flat(i.transform.position))))
+            foreach (var item in UObject.FindObjectsOfType<Item>().Where(i => i == _bench || IsMachine(i) && !IsBench(i) && _yard.Contains(Flat(i.transform.position))))
             {
-                var id = item.GetComponent<Saw>() != null ? SawId : GeneratorId;
+                var id = IsBench(item) ? BenchId : item.GetComponent<Saw>() != null ? SawId : GeneratorId;
                 if (_pieces.Exists(p => p.Id == id))
                     continue;
                 if (item.GetComponentsInChildren<Renderer>().Any(r => r.isPartOfStaticBatch))
@@ -199,7 +203,36 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         internal static bool IsMachine(Item item)
         {
-            return item != null && (item.GetComponent<Generator>() != null || item.GetComponent<Saw>() != null);
+            return item != null && (item.GetComponent<Generator>() != null || item.GetComponent<Saw>() != null || IsBench(item));
+        }
+
+        internal static bool IsBench(Item item)
+        {
+            return item != null && item.GetComponentInChildren<Workbench>() != null;
+        }
+
+        /// <summary>Where the workbench stood before the player moved it. The layout is recognized by that.</summary>
+        internal Vector3 NativeSpot(Workbench workbench)
+        {
+            var item = workbench.GetComponent<Item>() ?? workbench.GetComponentInParent<Item>();
+            return item != null && _origins.TryGetValue(item, out var origin) ? origin.Position : workbench.transform.position;
+        }
+
+        /// <summary>Pictures that were laid out around the workbench at its first spot go where it is now, and follow it.</summary>
+        internal void HangOnWorkbench(List<GameObject> props)
+        {
+            var piece = _pieces.Find(p => p.Id == BenchId);
+            if (piece?.Item == null)
+                return;
+            var bench = piece.Item.transform;
+            var turn = Quaternion.Euler(0f, YawOf(bench.rotation) - YawOf(piece.Origin.Rotation), 0f);
+            foreach (var prop in props)
+            {
+                var from = prop.transform.position - piece.Origin.Position;
+                prop.transform.position = new Vector3(bench.position.x, piece.Origin.Position.y, bench.position.z) + turn * from;
+                prop.transform.rotation = turn * prop.transform.rotation;
+                prop.transform.SetParent(bench, true);
+            }
         }
 
         private void BindLamps(CampaignProfile profile)
@@ -326,7 +359,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         internal static string NameOf(Item item)
         {
             if (IsMachine(item))
-                return item.GetComponent<Saw>() != null ? "TABLE SAW" : "GENERATOR";
+                return IsBench(item) ? "WORKBENCH" : item.GetComponent<Saw>() != null ? "TABLE SAW" : "GENERATOR";
             var name = DisplayName(item);
             return (name == "CONTAINER" && item.isLight ? "LAMP" : name).ToUpperInvariant();
         }
@@ -340,12 +373,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var size = BoundsOf(item).size;
             if (IsMachine(item))
             {
-                var seen = item.GetComponent<Saw>() != null ? SawSize : GeneratorSize;
+                var seen = IsBench(item) ? BenchSize : item.GetComponent<Saw>() != null ? SawSize : GeneratorSize;
                 size = new Vector3(seen.x, size.y, seen.y);
             }
             item.transform.rotation = turned;
             Physics.SyncTransforms();
-            return new FurnitureDefinition { Kind = FurnitureDefinition.KindDecor, DisplayName = NameOf(item), Outdoors = IsMachine(item), Width = Mathf.Max(8f, size.x), Depth = Mathf.Max(8f, size.z) };
+            return new FurnitureDefinition { Kind = FurnitureDefinition.KindDecor, DisplayName = NameOf(item), Outdoors = IsMachine(item) && !IsBench(item), Width = Mathf.Max(8f, size.x), Depth = Mathf.Max(8f, size.z) };
         }
 
         /// <summary>Puts everything that can be dragged where the campaign says it is.</summary>
@@ -567,6 +600,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     }
                     else if (FarmPolicy.IsFarm(definition))
                         ExtractionInteractable.EnsureSelectableProxy(go, Domain.Raids.InteractionKind.Farm, record.FurnitureId, string.Empty, definition.DisplayName, 50f);
+                    else if (HideoutRoomPolicy.IsStove(PluginServices.Catalog.Furniture, definition))
+                        ExtractionInteractable.EnsureSelectableProxy(go, Domain.Raids.InteractionKind.Stove, record.FurnitureId, string.Empty, definition.DisplayName, 50f);
                     else if (HideoutBuildPolicy.IsBed(definition))
                         ExtractionInteractable.EnsureSelectableProxy(go, Domain.Raids.InteractionKind.Bed, record.FurnitureId, string.Empty, definition.DisplayName, 50f);
                     else if (HideoutBuildPolicy.IsTrophy(definition) && !definition.Flat)
@@ -599,6 +634,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 case HideoutVisualPolicy.StashUpgradeId: Mark(Domain.Raids.InteractionKind.HideoutStash, "hideout_stash", "OPEN STASH"); break;
                 case "field_radio": Mark(Domain.Raids.InteractionKind.HideoutFieldRadio, "hideout_field_radio", "FIELD RADIO"); break;
                 case "med_station": Mark(Domain.Raids.InteractionKind.HideoutMedStation, "hideout_med_station", "MED STATION"); break;
+                case HideoutVisualPolicy.EssenceStoveId: Mark(Domain.Raids.InteractionKind.HideoutOven, "hideout_oven", "ESSENCE LAB"); break;
                 case "secure_case": Mark(Domain.Raids.InteractionKind.HideoutSecureBox, "hideout_secure_box", "SECURE LOCKBOX"); break;
             }
             void Mark(Domain.Raids.InteractionKind kind, string targetId, string prompt)

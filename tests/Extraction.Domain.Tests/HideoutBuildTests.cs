@@ -437,7 +437,7 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var rug = Catalog.Furniture.Find("trophy_bear");
             var tub = Catalog.Furniture.Find("trophy_swamper");
-            Assert.Equal("WORKBENCH", HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, tub, -450f, 505f, 0f));
+            Assert.Equal("DOOR", HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, tub, -96f, 448f, 0f));
             Assert.Equal(string.Empty, HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, rug, -420f, 490f, 0f));
             Assert.Equal("OUTSIDE HOUSE", HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, rug, 2000f, 100f, 0f));
         }
@@ -471,7 +471,10 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var (store, service) = Rich();
             Assert.Equal("Upgrade not bought.", service.FindBuildRefusal(store.Current, "upgrade_med"));
-            Assert.Empty(HideoutBuildPolicy.Unplaced(Catalog.Furniture, store.Current));
+            // The essence lab is there from the start.
+            Assert.Equal("essence_lab", Assert.Single(HideoutBuildPolicy.Unplaced(Catalog.Furniture, store.Current)).TypeId);
+            Assert.True(service.PlaceOldUpgrades());
+            var lab = store.Current.Hideout.BuiltFurniture.Single();
             store.Current.Upgrades.MedStationLevel = 0;
             foreach (var material in Catalog.Upgrades.Upgrades.Single(u => u.UpgradeId == "med_station").Levels[0].Materials)
                 InventoryOperations.AddItem(store.Current.HomeInventory.Stash, Make.Item(material.TypeId, material.Amount), Catalog);
@@ -486,7 +489,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(credits, store.Current.Credits);
             Assert.Empty(HideoutBuildPolicy.Unplaced(Catalog.Furniture, store.Current));
             Assert.False(service.Build("upgrade_med", X, Z + 200f, 0f).Success);
-            var record = store.Current.Hideout.BuiltFurniture.Single();
+            var record = store.Current.Hideout.BuiltFurniture.Single(b => b.FurnitureId != lab.FurnitureId);
             Assert.Equal("MED STATION", HideoutBuildPolicy.LabelOf(Catalog.Furniture, record));
             Assert.False(service.Scrap(record.FurnitureId).Success);
             Assert.True(service.Move(record.FurnitureId, X, Z + 20f, 0f).Success);
@@ -499,7 +502,7 @@ namespace DarkwoodExtraction.Domain.Tests
             store.Current.Upgrades.PackRigLevel = store.Current.Upgrades.FieldRadioLevel = store.Current.Upgrades.MedStationLevel = 2;
             store.Current.Upgrades.SecureCaseLevel = store.Current.Upgrades.SmugglerStashLevel = 1;
             Assert.True(service.PlaceOldUpgrades());
-            Assert.Equal(5, store.Current.Hideout.BuiltFurniture.Count);
+            Assert.Equal(6, store.Current.Hideout.BuiltFurniture.Count);
             Assert.All(store.Current.Hideout.BuiltFurniture, b =>
             {
                 var home = Catalog.Furniture.Find(b.TypeId).Home;
@@ -531,7 +534,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [InlineData(224f, 256f, 90f, "DOOR")]
         [InlineData(440f, 200f, 0f, "")]
         [InlineData(-430f, 400f, 0f, "")]
-        [InlineData(-430f, 400f, 90f, "WORKBENCH")]
+        [InlineData(-430f, 400f, 90f, "")]
         [InlineData(float.NaN, 100f, 0f, "INVALID SPOT")]
         [InlineData(400f, 100f, float.PositiveInfinity, "INVALID SPOT")]
         public void FloorRulesRespectTheTurnOfThePiece(float x, float z, float yaw, string expected)

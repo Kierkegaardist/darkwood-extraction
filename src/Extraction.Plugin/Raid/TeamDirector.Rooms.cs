@@ -15,10 +15,9 @@ namespace DarkwoodExtraction.Plugin.Raid
     /// <summary>What the men do in the rooms the player has furnished: meals in the kitchen, and work in the others.</summary>
     internal sealed partial class TeamDirector
     {
-        private const string KitchenId = "kitchen";
-        private const string ArmoryId = "armory";
         private const string ControlId = "control";
         private const string StoreId = "store";
+        private const string StoreErrand = "SORTING STORAGE";
 
         /// <summary>By how much rather he sits in a room that works.</summary>
         private const float RoomPull = 0.4f;
@@ -55,13 +54,13 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (!_home || _siege || Time.time < _nextMealAt)
                 return;
             _nextMealAt = Time.time + MealRetrySeconds;
-            HouseRoom kitchen = WorkingRooms.Find(room => room.Kind.Id == KitchenId);
-            if (kitchen == null)
+            List<HouseRoom> kitchens = Kitchens;
+            if (kitchens.Count == 0)
                 return;
             List<TeamMate> men = _mates.Where(IsIdleAtHome).OrderBy(_ => Random.value).ToList();
             if (men.Count < MinEaters)
                 return;
-            TeamMate cook = men.Find(mate => !mate.AtRest && TrySendToStove(mate, kitchen));
+            TeamMate cook = men.Find(mate => !mate.AtRest && kitchens.Exists(kitchen => TrySendToStove(mate, kitchen)));
             if (cook == null)
                 return;
             // It begins when the last one has come through the house.
@@ -73,9 +72,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                     continue;
                 if (!mate.AtRest)
                 {
-                    SitDownToEat(mate, kitchen);
+                    SitDownToEat(mate);
                 }
-                else if (kitchen.Pieces.Contains(mate.RestPiece.FurnitureId))
+                else if (kitchens.Exists(kitchen => kitchen.Pieces.Contains(mate.RestPiece.FurnitureId)))
                 {
                     mate.Eats = true;
                     mate.RestUntil = _mealUntil + Random.Range(0f, MealLeaveSeconds);
@@ -104,17 +103,26 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>The others are at the table already.</summary>
         private bool TryJoinMeal(TeamMate mate)
         {
-            HouseRoom kitchen = Time.time < _mealUntil - CookEatsSeconds && mate.Person.Duty != TeamPolicy.DutyGuard ? WorkingRooms.Find(room => room.Kind.Id == KitchenId) : null;
-            if (kitchen == null)
+            if (Time.time >= _mealUntil - CookEatsSeconds || mate.Person.Duty == TeamPolicy.DutyGuard)
                 return false;
-            SitDownToEat(mate, kitchen);
+            SitDownToEat(mate);
             return mate.Eats;
         }
 
-        private void SitDownToEat(TeamMate mate, HouseRoom kitchen)
+        /// <summary>Where food is cooked, the best first.</summary>
+        private static List<HouseRoom> Kitchens
         {
+            get { return WorkingRooms.Where(room => room.Gives.Meals > 0).OrderByDescending(room => room.Gives.Meals).ToList(); }
+        }
+
+        /// <summary>In the best kitchen with a free seat.</summary>
+        private void SitDownToEat(TeamMate mate)
+        {
+            List<HouseRoom> kitchens = Kitchens;
+            if (kitchens.Count == 0)
+                return;
             mate.Errand = null;
-            if (TryChooseSeat(mate, kitchen))
+            if (kitchens.Exists(kitchen => TryChooseSeat(mate, kitchen)))
                 mate.Eats = true;
         }
 
@@ -145,9 +153,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             mate.Cooks = false;
             mate.NextErrandAt = 0f;
-            HouseRoom kitchen = WorkingRooms.Find(room => room.Kind.Id == KitchenId);
-            if (kitchen != null)
-                SitDownToEat(mate, kitchen);
+            SitDownToEat(mate);
             return false;
         }
 
@@ -181,7 +187,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 {
                     if (!TrySendTo(mate, room, piece))
                         continue;
-                    mate.Errand = label;
+                    mate.Errand = label == StoreErrand && HideoutBuildPolicy.IsKind(PluginServices.Catalog.Furniture.Find(piece.TypeId), FurnitureDefinition.KindWeapons) ? "WEAPON CHECK" : label;
                     mate.ErrandBy = Time.time + WalkToRestSeconds;
                     mate.NextErrandAt = Time.time + MaxStaySeconds;
                     return true;
@@ -213,9 +219,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             switch (room.Kind.Id)
             {
-                case ArmoryId: return mate.Weapon != null && mate.Weapon.IsGun ? "WEAPON CHECK" : null;
                 case ControlId: return "DEVICE CHECK";
-                case StoreId: return "SORTING STORAGE";
+                case StoreId: return StoreErrand;
                 default: return null;
             }
         }

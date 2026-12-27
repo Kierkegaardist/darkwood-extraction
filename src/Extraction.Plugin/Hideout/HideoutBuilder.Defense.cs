@@ -31,12 +31,18 @@ namespace DarkwoodExtraction.Plugin.Hideout
         /// <summary>The ways in as they are now.</summary>
         internal List<DefenseOpening> Openings
         {
+            get { return AllOpenings.FindAll(o => !o.IsInside); }
+        }
+
+        /// <summary>With the doors between the rooms.</summary>
+        private List<DefenseOpening> AllOpenings
+        {
             get
             {
                 var revision = (int)(Profile?.CampaignRevision ?? 0);
                 if (_openingsRevision != revision)
                 {
-                    _openings = HideoutDefensePolicy.Openings(PluginServices.Catalog.Furniture, Profile);
+                    _openings = HideoutDefensePolicy.Openings(PluginServices.Catalog.Furniture, Profile, true);
                     _openingsRevision = revision;
                 }
                 return _openings;
@@ -67,7 +73,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var reaches = (Profile.Hideout.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>()).Where(b => b != null).Select(b => new { b, d = config.Find(b.TypeId) })
                 .Where(p => HideoutBuildPolicy.IsPost(p.d) || HideoutBuildPolicy.IsDevice(p.d) && p.d.Reach > 0f)
                 .Select(p => DeviceReach.Of(p.d, new Vector3(p.b.WorldX, 0f, p.b.WorldZ), p.b.RotationY)).ToList();
-            _overlay.ShowDefense(Openings, reaches, Profile.Hideout.PlacedTraps ?? new List<HideoutTrapRecord>());
+            _overlay.ShowDefense(AllOpenings.FindAll(o => !o.IsInside || o.IsOpen), reaches, Profile.Hideout.PlacedTraps ?? new List<HideoutTrapRecord>());
         }
 
         /// <summary>True if the pointer is on a trap or a way in, and nothing else has to be looked at.</summary>
@@ -146,7 +152,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private DefenseOpening OpeningUnder(Vector2 at)
         {
-            return Openings.Find(o => AreaOf(o).Contains(at));
+            return AllOpenings.Find(o => AreaOf(o).Contains(at));
         }
 
         private static Rect AreaOf(DefenseOpening opening)

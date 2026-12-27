@@ -11,11 +11,18 @@ namespace DarkwoodExtraction.Domain.Services
         public string Label { get; set; } = string.Empty;
         public List<string> Types { get; set; } = new List<string>();
         public List<string> Kinds { get; set; } = new List<string>();
+        /// <summary>Anything people can sit on. Every place counts.</summary>
+        public bool Seats { get; set; }
         public int Count { get; set; } = 1;
 
         public bool Takes(FurnitureDefinition definition)
         {
-            return definition != null && (Types.Contains(definition.TypeId, StringComparer.OrdinalIgnoreCase) || Kinds.Contains(definition.Kind, StringComparer.OrdinalIgnoreCase));
+            return definition != null && (Seats && definition.Seats.Count > 0 || Types.Contains(definition.TypeId, StringComparer.OrdinalIgnoreCase) || Kinds.Contains(definition.Kind, StringComparer.OrdinalIgnoreCase));
+        }
+
+        public int CountIn(List<FurnitureDefinition> pieces)
+        {
+            return pieces.Where(Takes).Sum(p => Seats ? p.Seats.Count : 1);
         }
     }
 
@@ -26,10 +33,18 @@ namespace DarkwoodExtraction.Domain.Services
         public string DisplayName { get; set; } = string.Empty;
         /// <summary>The first one makes the room recognizable while others are missing.</summary>
         public List<RoomNeed> Needs { get; set; } = new List<RoomNeed>();
+        /// <summary>With more of these the room is something else.</summary>
+        public List<RoomNeed> Limits { get; set; } = new List<RoomNeed>();
+        /// <summary>With more beds than this it is crowded and does half as much. Null for any number.</summary>
+        public int? MaxBeds { get; set; }
         /// <summary>More health for the team, in percent.</summary>
         public int Health { get; set; }
         /// <summary>Raids by which wounds heal faster for whoever sleeps in this room.</summary>
         public int Rest { get; set; }
+        /// <summary>More health for whoever sleeps in this room, in percent.</summary>
+        public int Sleep { get; set; }
+        /// <summary>More stamina for the player, whose own bed stands in this room.</summary>
+        public int Stamina { get; set; }
         /// <summary>Additional finds of a man who scavenges.</summary>
         public int Finds { get; set; }
         /// <summary>Additional experience of a man who trains.</summary>
@@ -42,6 +57,16 @@ namespace DarkwoodExtraction.Domain.Services
         public int Aim { get; set; }
         /// <summary>By how much less the devices raise what a siege burns, in percent.</summary>
         public int DeviceFuel { get; set; }
+
+        /// <summary>What is left of it in a crowded room.</summary>
+        public RoomKind Half()
+        {
+            return new RoomKind
+            {
+                Id = Id, DisplayName = DisplayName, Needs = Needs, Limits = Limits, MaxBeds = MaxBeds, Health = Health / 2, Rest = Rest / 2, Sleep = Sleep / 2, Stamina = Stamina / 2,
+                Finds = Finds / 2, Training = Training / 2, Meals = Meals / 2, Healing = Healing / 2, Aim = Aim / 2, DeviceFuel = DeviceFuel / 2
+            };
+        }
     }
 
     /// <summary>A room of the house as it stands.</summary>
@@ -50,6 +75,10 @@ namespace DarkwoodExtraction.Domain.Services
         public List<int[]> Cells { get; set; } = new List<int[]>();
         /// <summary>What it is, or comes closest to. Null for any other room.</summary>
         public RoomKind Kind { get; set; }
+        /// <summary>More beds than the room is made for: it does half as much.</summary>
+        public bool Crowded { get; set; }
+        /// <summary>How many people can sit here.</summary>
+        public int Places { get; set; }
         public List<KeyValuePair<string, int>> Missing { get; set; } = new List<KeyValuePair<string, int>>();
         /// <summary>The built furniture in it, by id.</summary>
         public List<string> Pieces { get; set; } = new List<string>();
@@ -57,6 +86,12 @@ namespace DarkwoodExtraction.Domain.Services
         public bool Works
         {
             get { return Kind != null && Missing.Count == 0; }
+        }
+
+        /// <summary>What the room does once it works.</summary>
+        public RoomKind Gives
+        {
+            get { return Crowded ? Kind?.Half() : Kind; }
         }
     }
 
@@ -73,9 +108,9 @@ namespace DarkwoodExtraction.Domain.Services
             missing = new List<KeyValuePair<string, int>>();
             foreach (var kind in config?.RoomKinds ?? new List<RoomKind>())
             {
-                if (kind.Needs.Count == 0 || !pieces.Any(kind.Needs[0].Takes))
+                if (kind.Needs.Count == 0 || !pieces.Any(kind.Needs[0].Takes) || kind.Limits.Any(l => l.CountIn(pieces) > l.Count))
                     continue;
-                var left = kind.Needs.Select(n => new KeyValuePair<string, int>(n.Label, n.Count - pieces.Count(n.Takes))).Where(n => n.Value > 0).ToList();
+                var left = kind.Needs.Select(n => new KeyValuePair<string, int>(n.Label, n.Count - n.CountIn(pieces))).Where(n => n.Value > 0).ToList();
                 var has = 1f - left.Sum(n => n.Value) / (float)kind.Needs.Sum(n => n.Count);
                 if (has <= share)
                     continue;
@@ -118,28 +153,60 @@ namespace DarkwoodExtraction.Domain.Services
                     continue;
                 var pieces = cells.Where(c => inside.ContainsKey(Key(c[0], c[1]))).SelectMany(c => inside[Key(c[0], c[1])]).ToList();
                 var room = new HouseRoom { Cells = cells, Pieces = pieces.Where(p => !native.Contains(p)).Select(p => p.FurnitureId).ToList() };
-                room.Kind = KindOf(config, pieces.ConvertAll(p => config.Find(p.TypeId)), out var missing);
+                var definitions = pieces.ConvertAll(p => config.Find(p.TypeId));
+                room.Kind = KindOf(config, definitions, out var missing);
                 room.Missing = missing;
+                room.Crowded = IsCrowded(room.Kind, definitions);
+                room.Places = definitions.Sum(d => d.Seats.Count);
                 rooms.Add(room);
             }
             return rooms;
         }
 
+        public static bool IsCrowded(RoomKind kind, List<FurnitureDefinition> pieces)
+        {
+            return kind?.MaxBeds != null && pieces.Count(HideoutBuildPolicy.IsBed) > kind.MaxBeds;
+        }
+
         /// <summary>What the house gives to everyone. A second room of the same kind adds nothing.</summary>
         public static RoomKind BonusOf(FurnitureCatalogConfig config, CampaignProfile profile)
         {
-            var kinds = RoomsOf(config, profile).Where(r => r.Works).Select(r => r.Kind).Distinct().ToList();
+            var kinds = RoomsOf(config, profile).Where(r => r.Works).OrderBy(r => r.Crowded).Select(r => r.Gives).GroupBy(k => k.Id).Select(g => g.First()).ToList();
             return new RoomKind
             {
                 Health = kinds.Sum(k => k.Health), Finds = kinds.Sum(k => k.Finds), Training = kinds.Sum(k => k.Training), Healing = kinds.Sum(k => k.Healing),
-                Aim = Math.Min(90, kinds.Sum(k => k.Aim)), DeviceFuel = Math.Min(100, kinds.Sum(k => k.DeviceFuel))
+                Aim = Math.Min(90, kinds.Sum(k => k.Aim) + HideoutBuildPolicy.RackAim(config, profile)), DeviceFuel = Math.Min(100, kinds.Sum(k => k.DeviceFuel))
             };
+        }
+
+        /// <summary>What a meal is cooked on.</summary>
+        public static bool IsStove(FurnitureCatalogConfig config, FurnitureDefinition definition)
+        {
+            return definition != null && config.RoomKinds.Exists(k => k.Meals > 0 && k.Needs.Count > 0 && k.Needs[0].Takes(definition));
+        }
+
+        private static RoomKind RoomAt(FurnitureCatalogConfig config, CampaignProfile profile, string furnitureId)
+        {
+            return RoomsOf(config, profile).Find(r => r.Works && r.Pieces.Contains(furnitureId, StringComparer.OrdinalIgnoreCase))?.Gives;
+        }
+
+        /// <summary>More health for whoever sleeps in this bed, in percent.</summary>
+        public static int SleepAt(FurnitureCatalogConfig config, CampaignProfile profile, string furnitureId)
+        {
+            return RoomAt(config, profile, furnitureId)?.Sleep ?? 0;
+        }
+
+        /// <summary>Stamina from the room of the player's own bed.</summary>
+        public static int StaminaOf(FurnitureCatalogConfig config, CampaignProfile profile)
+        {
+            var bed = profile?.Hideout?.BuiltFurniture?.Find(b => HideoutBuildPolicy.IsBed(config?.Find(b?.TypeId)) && config.Find(b.TypeId).Personal);
+            return bed == null ? 0 : RoomAt(config, profile, bed.FurnitureId)?.Stamina ?? 0;
         }
 
         /// <summary>Raids by which the room of this piece speeds up the healing of whoever sleeps in it.</summary>
         public static int RestAt(FurnitureCatalogConfig config, CampaignProfile profile, string furnitureId)
         {
-            return RoomsOf(config, profile).Find(r => r.Works && r.Pieces.Contains(furnitureId, StringComparer.OrdinalIgnoreCase))?.Kind.Rest ?? 0;
+            return RoomAt(config, profile, furnitureId)?.Rest ?? 0;
         }
 
         /// <summary>Factor on the health of the team, with the comfort of the house.</summary>
@@ -165,7 +232,9 @@ namespace DarkwoodExtraction.Domain.Services
             }
             Add(kind.Health, "+{0}% HP");
             Add(kind.Meals, "MEALS +{0}% HP");
-            Add(kind.Rest, "BEDS HERE: HEAL +{0}");
+            Add(kind.Sleep, "SLEEPER +{0}% HP");
+            Add(kind.Rest, "SLEEPER HEAL +{0}");
+            Add(kind.Stamina, "YOUR BED +{0} STAMINA");
             Add(kind.Healing, "HP REGEN +{0}%");
             Add(kind.Aim, "AIM +{0}%");
             Add(kind.Training, "TRAINING +{0} XP");

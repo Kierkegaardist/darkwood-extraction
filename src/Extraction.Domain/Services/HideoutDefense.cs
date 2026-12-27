@@ -9,7 +9,7 @@ using DarkwoodExtraction.Domain.Raids;
 
 namespace DarkwoodExtraction.Domain.Services
 {
-    /// <summary>A door or window of the house that leads outside: how much it takes, and what watches it.</summary>
+    /// <summary>A door or window of the house: how much it takes, and what watches it.</summary>
     public sealed class DefenseOpening
     {
         public string Id { get; set; } = string.Empty;
@@ -18,9 +18,10 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>The middle of it.</summary>
         public float X { get; set; }
         public float Z { get; set; }
-        /// <summary>One step to the outside.</summary>
+        /// <summary>One step to the outside. Zero for a door between two rooms.</summary>
         public float OutX { get; set; }
         public float OutZ { get; set; }
+        public bool IsInside => OutX == 0f && OutZ == 0f;
         public HideoutFortificationRecord Record { get; set; }
         public int MaxBarricadeHealth { get; set; }
         /// <summary>Men whose post has it in view, from either side.</summary>
@@ -62,7 +63,8 @@ namespace DarkwoodExtraction.Domain.Services
         private const float CameraClear = 20f;
 
         /// <summary>The ways in, with what they are worth now.</summary>
-        public static List<DefenseOpening> Openings(FurnitureCatalogConfig config, CampaignProfile profile)
+        /// <param name="inside">Also the doors between the rooms.</param>
+        public static List<DefenseOpening> Openings(FurnitureCatalogConfig config, CampaignProfile profile, bool inside = false)
         {
             var hideout = profile?.Hideout;
             var result = new List<DefenseOpening>();
@@ -71,7 +73,7 @@ namespace DarkwoodExtraction.Domain.Services
             var grid = new HideoutPlanGrid(HideoutStructurePolicy.PlanOf(profile));
             var multiplier = Multiplier(profile);
             var sides = grid.PerimeterSides();
-            foreach (var side in sides)
+            foreach (var side in inside ? sides.Concat(grid.Openings.Where(o => !sides.Exists(s => ReferenceEquals(s.Key, o))).Select(o => new KeyValuePair<HideoutPlanOpening, int>(o, 0))) : sides)
             {
                 var opening = side.Key;
                 var id = HideoutPlanGeometry.FixtureId(opening);
@@ -363,7 +365,7 @@ namespace DarkwoodExtraction.Domain.Services
 
         private DefenseOpening Find(CampaignProfile profile, string fixtureId)
         {
-            return HideoutDefensePolicy.Openings(_catalog.Furniture, profile).Find(o => o.Id == fixtureId);
+            return HideoutDefensePolicy.Openings(_catalog.Furniture, profile, true).Find(o => o.Id == fixtureId);
         }
 
         private int Owned(CampaignProfile profile, string typeId)

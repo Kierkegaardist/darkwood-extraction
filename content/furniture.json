@@ -21,31 +21,43 @@
     { "points": 45, "health": 1.15, "rest": 1, "finds": 1 }
   ],
   "roomKinds": [
-    { "id": "kitchen", "displayName": "KITCHEN", "health": 5, "meals": 15, "needs": [
+    { "id": "kitchen", "displayName": "KITCHEN", "health": 5, "meals": 20, "maxBeds": 0, "needs": [
       { "label": "STOVE", "types": [ "decor_stove", "decor_oven" ] },
       { "label": "TABLE", "types": [ "decor_table", "decor_table_lace", "decor_table_oval", "decor_table_dining" ] },
-      { "label": "SEAT", "types": [ "decor_stool", "decor_chair", "decor_armchair", "decor_bench" ], "count": 3 } ] },
-    { "id": "armory", "displayName": "ARMORY", "aim": 10, "needs": [
-      { "label": "WEAPON RACK", "kinds": [ "weapons" ], "count": 2 },
-      { "label": "STORAGE", "kinds": [ "storage" ] } ] },
-    { "id": "training", "displayName": "TRAINING ROOM", "training": 1, "needs": [
+      { "label": "SEAT", "seats": true, "count": 3 } ],
+      "limits": [ { "label": "SEAT", "seats": true, "count": 4 } ] },
+    { "id": "cafeteria", "displayName": "CAFETERIA", "health": 5, "meals": 10, "maxBeds": 0, "needs": [
+      { "label": "STOVE", "types": [ "decor_stove", "decor_oven" ] },
+      { "label": "TABLE", "types": [ "decor_table", "decor_table_lace", "decor_table_oval", "decor_table_dining" ] },
+      { "label": "SEAT", "seats": true, "count": 5 } ] },
+    { "id": "training", "displayName": "TRAINING ROOM", "training": 1, "maxBeds": 0, "needs": [
       { "label": "DUMMY", "kinds": [ "training" ], "count": 2 },
       { "label": "BENCH", "types": [ "decor_bench" ] } ] },
-    { "id": "control", "displayName": "CONTROL ROOM", "deviceFuel": 50, "needs": [
+    { "id": "control", "displayName": "CONTROL ROOM", "deviceFuel": 50, "maxBeds": 0, "needs": [
       { "label": "DEVICE", "kinds": [ "device" ], "count": 2 },
       { "label": "DESK", "types": [ "decor_desk" ] },
-      { "label": "SEAT", "types": [ "decor_stool", "decor_chair", "decor_armchair" ] } ] },
+      { "label": "SEAT", "seats": true } ] },
+    { "id": "bedroom", "displayName": "BEDROOM", "sleep": 25, "rest": 2, "stamina": 20, "needs": [
+      { "label": "BED", "kinds": [ "bed" ] },
+      { "label": "SEAT", "seats": true },
+      { "label": "LAMP", "kinds": [ "lamp" ] } ],
+      "limits": [ { "label": "BED", "kinds": [ "bed" ] } ] },
+    { "id": "barracks", "displayName": "BARRACKS", "sleep": 5, "rest": 1, "stamina": 5, "maxBeds": 4, "needs": [
+      { "label": "BED", "kinds": [ "bed" ], "count": 2 },
+      { "label": "SEAT", "seats": true },
+      { "label": "LAMP", "kinds": [ "lamp" ] } ] },
+    { "id": "rec", "displayName": "REC ROOM", "health": 5, "healing": 50, "needs": [
+      { "label": "SOFA", "types": [ "decor_sofa", "decor_sofa_blanket" ], "count": 2 },
+      { "label": "TABLE", "types": [ "decor_table", "decor_table_lace", "decor_table_oval", "decor_table_dining" ], "count": 2 },
+      { "label": "SEAT", "seats": true, "count": 8 },
+      { "label": "LAMP", "kinds": [ "lamp" ], "count": 2 } ] },
     { "id": "living", "displayName": "LIVING ROOM", "healing": 25, "needs": [
       { "label": "SOFA", "types": [ "decor_sofa", "decor_sofa_blanket" ] },
       { "label": "TABLE", "types": [ "decor_table", "decor_table_lace", "decor_table_oval", "decor_table_dining" ] },
-      { "label": "SEAT", "types": [ "decor_stool", "decor_chair", "decor_armchair", "decor_bench" ], "count": 2 },
+      { "label": "SEAT", "seats": true, "count": 3 },
       { "label": "LAMP", "kinds": [ "lamp" ] } ] },
-    { "id": "bedroom", "displayName": "BEDROOM", "rest": 1, "needs": [
-      { "label": "BED", "kinds": [ "bed" ] },
-      { "label": "SEAT", "types": [ "decor_stool", "decor_chair", "decor_armchair", "decor_bench" ] },
-      { "label": "LAMP", "kinds": [ "lamp" ] } ] },
-    { "id": "store", "displayName": "STORE ROOM", "finds": 1, "needs": [
-      { "label": "STORAGE", "kinds": [ "storage" ], "count": 4 },
+    { "id": "store", "displayName": "STORE ROOM", "finds": 1, "maxBeds": 0, "needs": [
+      { "label": "STORAGE", "kinds": [ "storage", "weapons" ], "count": 4 },
       { "label": "LAMP", "kinds": [ "lamp" ] } ] }
   ],
   "starters": [
@@ -63,6 +75,7 @@
     "door": { "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 3 } ] },
     "window": { "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ] },
     "scenery": [
+      { "label": "WORKBENCH", "machineId": "fixture/workbench", "x0": -529, "z0": 512, "x1": -379, "z1": 592 },
       { "label": "TABLE SAW", "machineId": "fixture/saw", "x0": -570, "z0": 628, "x1": -395, "z1": 715 },
       { "label": "GENERATOR", "machineId": "fixture/generator", "x0": 226, "z0": -500, "x1": 338, "z1": -355 },
       { "label": "MERCHANT CAMP", "x0": 180, "z0": 700, "x1": 540, "z1": 930 }
@@ -179,12 +192,12 @@
     },
     {
       "typeId": "decor_stove", "kind": "decor", "displayName": "STOVE", "prefab": "furnitures/epilog/stove_epilog_01",
-      "width": 66, "depth": 64, "maxCount": 2, "workbenchLevel": 2, "credits": 50, "comfort": 3, "used": true,
+      "width": 66, "depth": 64, "maxCount": 6, "workbenchLevel": 2, "credits": 50, "comfort": 3, "used": true,
       "materials": [ { "typeId": "junk", "amount": 2 }, { "typeId": "wood", "amount": 1 } ]
     },
     {
       "typeId": "decor_oven", "kind": "decor", "displayName": "KITCHEN STOVE", "prefab": "furnitures/cottage/oven",
-      "width": 128, "depth": 56, "maxCount": 2, "workbenchLevel": 2, "credits": 70, "comfort": 4, "used": true,
+      "width": 128, "depth": 56, "maxCount": 6, "workbenchLevel": 2, "credits": 70, "comfort": 4, "used": true,
       "materials": [ { "typeId": "junk", "amount": 2 }, { "typeId": "wood", "amount": 1 } ]
     },
     {
@@ -328,6 +341,10 @@
       "width": 82, "depth": 154, "home": [ -149, 315, 0 ]
     },
     {
+      "typeId": "essence_lab", "kind": "upgrade", "upgradeId": "essence_stove", "displayName": "ESSENCE LAB", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
+      "width": 152, "depth": 78, "home": [ -44, 265, 270 ]
+    },
+    {
       "typeId": "crate_wood", "displayName": "WOODEN CRATE", "prefab": "loot_containers/_locations/lootcontainer_woodencrate_1b",
       "width": 84, "depth": 32, "slots": 12, "maxCount": 4, "workbenchLevel": 1, "credits": 50,
       "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 2 } ]
@@ -355,7 +372,7 @@
     {
       "typeId": "weapon_rack", "kind": "weapons", "displayName": "WEAPON RACK", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
       "scaleX": 1.42, "scaleZ": 1.12,
-      "width": 170, "depth": 56, "slots": 6, "maxCount": 2, "workbenchLevel": 1, "credits": 105,
+      "width": 170, "depth": 56, "slots": 6, "aim": 5, "mends": 25, "maxCount": 3, "workbenchLevel": 1, "credits": 105,
       "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 3 } ],
       "parts": [
         { "prefab": "furnitures/cottage/table_3", "x": 2, "z": -3, "scaleX": 1.52, "scaleZ": 0.66 },
@@ -416,6 +433,16 @@
   ],
   "rooms": [
     {
+      "displayName": "BEDROOM", "width": 4, "depth": 4,
+      "openings": [ { "kind": "door_small", "line": 0, "start": 0 }, { "kind": "window", "line": 4, "start": 1 } ],
+      "pieces": [
+        { "typeId": "bed_mattress", "x": -52, "z": 26, "yaw": 90 },
+        { "typeId": "decor_armchair", "x": 70, "z": 73, "yaw": 0 },
+        { "typeId": "rug_mat", "x": 36, "z": -10, "yaw": 90 },
+        { "typeId": "lamp_floor", "x": 84, "z": -84, "yaw": 0 }
+      ]
+    },
+    {
       "displayName": "BUNK ROOM", "width": 5, "depth": 5,
       "openings": [ { "kind": "door_small", "line": 0, "start": 1 }, { "kind": "window", "line": 5, "start": 1 } ],
       "pieces": [
@@ -450,19 +477,8 @@
         { "typeId": "shelf", "x": -50, "z": 124, "yaw": 0 },
         { "typeId": "shelf", "x": 124, "z": -20, "yaw": 90 },
         { "typeId": "crate_wood", "x": 94, "z": 124, "yaw": 0 },
-        { "typeId": "crate_wood", "x": -124, "z": 50, "yaw": 270 },
-        { "typeId": "crate_wood", "x": -124, "z": -46, "yaw": 270 },
+        { "typeId": "weapon_rack", "x": -110, "z": 4, "yaw": 270 },
         { "typeId": "lamp_floor", "x": -118, "z": -118, "yaw": 0 }
-      ]
-    },
-    {
-      "displayName": "ARMORY", "width": 5, "depth": 4,
-      "openings": [ { "kind": "door_small", "line": 0, "start": 1 } ],
-      "pieces": [
-        { "typeId": "weapon_rack", "x": -55, "z": 80, "yaw": 0 },
-        { "typeId": "weapon_rack", "x": 112, "z": 18, "yaw": 90 },
-        { "typeId": "crate_wood", "x": -124, "z": 8, "yaw": 270 },
-        { "typeId": "lamp_floor", "x": -118, "z": -86, "yaw": 0 }
       ]
     },
     {
@@ -537,7 +553,6 @@
     { "id": "med_hideout_04/container_test@176,67", "typeId": "crate_wood", "x": 176, "z": 67 }
   ],
   "reserved": [
-    { "label": "PASSAGE", "x0": -140, "z0": -60, "x1": -52, "z1": 80 },
-    { "label": "WORKBENCH", "x0": -522, "z0": 445, "x1": -378, "z1": 590 }
+    { "label": "PASSAGE", "x0": -140, "z0": -60, "x1": -52, "z1": 80 }
   ]
 }

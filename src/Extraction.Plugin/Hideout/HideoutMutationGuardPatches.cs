@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using DarkwoodExtraction.Domain.Services;
 using System.Collections;
 using System.Linq;
 using System.Reflection;
@@ -323,6 +325,30 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _hits = 0;
         }
 
+        /// <summary>What this mod asks for, or gives back.</summary>
+        internal static void ShowPrice(ConstructionIcon icon)
+        {
+            var fixtureId = PluginServices.Fortifications?.ResolveFixtureId(ConstructionMenu.Instance.selectedObject);
+            var opening = HideoutDefensePolicy.Openings(PluginServices.Catalog?.Furniture, PluginServices.CampaignStore?.Current, true).Find(o => o.Id == fixtureId);
+            if (opening == null)
+                return;
+            var isRefund = icon.type == "dismantle";
+            var price = isRefund ? HideoutDefensePolicy.Refund(opening) : HideoutDefensePolicy.Price(icon.type == "door" ? DefenseWork.Rebuild : DefenseWork.Barricade);
+            icon.requirements.Clear();
+            foreach (var material in price ?? new List<KeyValuePair<string, int>>())
+                icon.requirements.Add(new ConstructionRequirement(material.Value, 0f, material.Key) { reclaim = isRefund, met = isRefund || CountOwned(material.Key) >= material.Value });
+        }
+
+        /// <summary>In the storage and on the player.</summary>
+        internal static int CountOwned(string typeId)
+        {
+            string unstable;
+            var bridge = PluginServices.InventoryBridge;
+            var home = bridge != null && bridge.IsInventoryStateStable(out unstable) ? bridge.CaptureHomeInventory() : null;
+            return InventoryOperations.CountItems(InventoryOperations.EnumerateItems(home ?? PluginServices.CampaignStore?.Current?.HomeInventory)
+                .Where(item => !InventoryOperations.IsIssued(item)), typeId);
+        }
+
         private static HideoutActionKind ActionFor(string icon)
         {
             switch (icon)
@@ -364,6 +390,37 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private static bool Prefix(Transform __0)
         {
             return !HideoutRules.Active || HideoutConstruction.CanOpenMenu(__0);
+        }
+    }
+
+    /// <summary>The native menu shows the prices of the base game, and only counts what the player carries.</summary>
+    [HarmonyPatch(typeof(ConstructionIcon), "initialize", new[] { typeof(string) })]
+    internal static class ConstructionIconPricePatch
+    {
+        private static void Postfix(ConstructionIcon __instance)
+        {
+            if (!HideoutRules.Active)
+                return;
+            try { HideoutConstruction.ShowPrice(__instance); }
+            catch (Exception ex) { InteractionSupport.Report("construction price", ex); }
+        }
+    }
+
+    [HarmonyPatch(typeof(ConstructionPopupItem), "initialize", new[] { typeof(string), typeof(float), typeof(float) })]
+    internal static class ConstructionPopupItemPatch
+    {
+        private static void Postfix(ConstructionPopupItem __instance, string itemType, float needsResources)
+        {
+            if (!HideoutRules.Active || __instance.haveResources == null)
+                return;
+            try
+            {
+                int owned = HideoutConstruction.CountOwned(itemType);
+                __instance.haveResources.text = Language.Get("youHave", "UI") + ": " + owned;
+                __instance.haveResources.color = owned >= needsResources ? Color.white : new Color(0.75f, 0.22f, 0.22f, 1f);
+                __instance.haveResources.Commit();
+            }
+            catch (Exception ex) { InteractionSupport.Report("construction materials", ex); }
         }
     }
 
@@ -658,7 +715,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private static bool Prefix() { return !PluginServices.IsInExtractionMode; }
     }
 
-    /// <summary>Eating raw mushrooms would spend XP on native skills instead of feeding the Essence Oven.</summary>
+    /// <summary>Eating raw mushrooms would spend XP on native skills instead of feeding the essence lab.</summary>
     [HarmonyPatch(typeof(InvItemClass), "consumeExp", new Type[0])]
     internal static class InvItemConsumeExpPatch
     {
@@ -666,7 +723,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             if (!PluginServices.IsInExtractionMode)
                 return true;
-            HideoutRules.Say("Cook organic specimens in the Essence Oven at your hideout.");
+            HideoutRules.Say("COOK AT ESSENCE LAB");
             return false;
         }
     }

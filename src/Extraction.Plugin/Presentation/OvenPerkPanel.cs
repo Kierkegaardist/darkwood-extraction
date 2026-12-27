@@ -11,7 +11,7 @@ using UButton = UnityEngine.UI.Button;
 
 namespace DarkwoodExtraction.Plugin.Presentation
 {
-    /// <summary>The Essence Oven styled after Darkwood's native leveling/skill screens with real perk icons and animated portrait.</summary>
+    /// <summary>The essence lab, styled after Darkwood's native leveling/skill screens with real perk icons.</summary>
     internal sealed class OvenPerkPanel
     {
         private const float Width = 1200f;
@@ -22,14 +22,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float CardHeight = 176f;
         private const float PollSeconds = 0.25f;
         private const int MaxBatch = 3;
-        private const string PortraitOnPath = "DialoguePortraits/oven_on";
-        private const string PortraitOffPath = "DialoguePortraits/oven_off";
 
         private static readonly string[] Numerals = { "0", "I", "II", "III" };
         private static readonly HideoutPerkBranch[] Branches = { HideoutPerkBranch.Survivor, HideoutPerkBranch.Scavenger, HideoutPerkBranch.Engineer };
 
         private readonly GameObject _root;
-        private readonly DarkwoodPortraitView _portrait;
+        private readonly RawImage _picture;
         private readonly Text _raw;
         private readonly Text _cooked;
         private readonly Text _power;
@@ -45,12 +43,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal OvenPerkPanel(Transform parent, Action onClose)
         {
-            var card = SovietUiStyle.CreateDocumentCard("Oven", parent, new Vector2(Width, Height), "ESSENCE OVEN", string.Empty);
+            var card = SovietUiStyle.CreateDocumentCard("Oven", parent, new Vector2(Width, Height), "ESSENCE LAB", string.Empty);
             _root = card.gameObject;
             _close = HideoutPower.CreateCloseButton(card, onClose);
 
-            // Top banner: animated oven portrait + 3 stat plates + cooking strip.
-            _portrait = DarkwoodPortraitView.Create(card, "Portrait", 24f, 64f, 128f, 96f);
+            // Top banner: picture of the lab + 3 stat plates + cooking strip.
+            _picture = BuilderArt.AddImage(card, "essence_vat.png", 40f, 64f, 96f);
 
             const float rightX = 166f;
             const float rightW = Width - 24f - rightX;
@@ -113,7 +111,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal void Hide()
         {
-            _portrait.StopPortrait();
             _root.SetActive(false);
         }
 
@@ -134,7 +131,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             catch (Exception ex)
             {
                 _nextPoll = Time.unscaledTime + 2f;
-                _feedback.Set("OVEN UNAVAILABLE", false);
+                _feedback.Set("ESSENCE LAB UNAVAILABLE", false);
                 PluginServices.Diagnostics?.LogError("[Oven] Refresh failed: " + ex);
             }
         }
@@ -170,7 +167,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _shown = signature;
 
             bool on = HideoutPower.IsOn(profile);
-            _portrait.ShowPortrait(on ? PortraitOnPath : PortraitOffPath);
+            _picture.color = on ? Color.white : new Color(0.35f, 0.35f, 0.35f);
             _raw.text = "SPECIMENS: +" + specimens + "  \u2022  RAW: " + Raw(profile);
             _cooked.text = "COOKED ESSENCE: " + Cooked(profile);
             _cooked.color = SovietUiStyle.Ember;

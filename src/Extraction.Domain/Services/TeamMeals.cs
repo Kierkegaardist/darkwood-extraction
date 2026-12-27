@@ -19,13 +19,48 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>More health from a meal in this house, in percent. 0 without a working kitchen.</summary>
         public static int MealHealth(FurnitureCatalogConfig config, CampaignProfile profile)
         {
-            return HideoutRoomPolicy.RoomsOf(config, profile).Where(r => r.Works).Select(r => Math.Max(0, r.Kind.Meals)).DefaultIfEmpty(0).Max();
+            return MealPlaces(config, profile).DefaultIfEmpty(0).First();
+        }
+
+        /// <summary>For every seat in a working kitchen the health a meal there gives, the best first.</summary>
+        public static List<int> MealPlaces(FurnitureCatalogConfig config, CampaignProfile profile)
+        {
+            return HideoutRoomPolicy.RoomsOf(config, profile).Where(r => r.Works && r.Gives.Meals > 0).SelectMany(r => Enumerable.Repeat(r.Gives.Meals, r.Places)).OrderByDescending(m => m).ToList();
+        }
+
+        /// <summary>The health that each of so many men gets from a meal now, in percent. Whoever finds no seat eats standing up,
+        /// which is half as good as the worst seat. Empty without a working kitchen.</summary>
+        public static List<int> MealFor(ContentCatalog catalog, CampaignProfile profile, int men, out int standing)
+        {
+            var places = MealPlaces(catalog.Furniture, profile);
+            standing = 0;
+            if (places.Count == 0)
+                return new List<int>();
+            // Those who ate before may still sit there.
+            var free = places.Skip(Members(profile).Count(p => !TripPolicy.IsAway(p) && p.FedHealth > 0)).Take(men).ToList();
+            standing = men - free.Count;
+            free.AddRange(Enumerable.Repeat(Math.Max(1, places.Last() / 2), standing));
+            var variety = PlanMeal(catalog, profile, men)?.Count > 1 ? Math.Max(0, catalog.Team.VarietyHealth) : 0;
+            return free.ConvertAll(h => h + variety);
+        }
+
+        /// <summary>For example "3 MEN +20% HP, 1 MAN +5% HP, 1 WITHOUT SEAT".</summary>
+        public static string MealText(List<int> health, int standing)
+        {
+            return string.Join(", ", health.GroupBy(h => h).OrderByDescending(g => g.Key).Select(g => g.Count() + (g.Count() == 1 ? " MAN" : " MEN") + " +" + g.Key + "% HP").ToArray())
+                + (standing > 0 ? ", " + standing + " WITHOUT SEAT" : string.Empty);
         }
 
         /// <summary>The men at home who have not eaten since the last raid or siege.</summary>
         public static List<Person> Hungry(CampaignProfile profile)
         {
             return Members(profile).FindAll(p => !TripPolicy.IsAway(p) && p.FedHealth <= 0);
+        }
+
+        /// <summary>The food in storage, by type.</summary>
+        public static List<KeyValuePair<string, int>> FoodIn(ContentCatalog catalog, CampaignProfile profile)
+        {
+            return catalog.Team.Foods.Select(f => new KeyValuePair<string, int>(f.TypeId, ProfileTransaction.CountOwnedInStorage(profile.HomeInventory, f.TypeId, catalog))).Where(f => f.Value > 0).ToList();
         }
 
         /// <summary>How many men the food in storage is enough for.</summary>
@@ -61,7 +96,13 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Factor on his health: the house, and what he has eaten.</summary>
         public static float HealthFactor(FurnitureCatalogConfig config, CampaignProfile profile, Person person)
         {
-            return HideoutRoomPolicy.TeamHealth(config, profile) + Math.Max(0, person?.FedHealth ?? 0) / 100f;
+            return HideoutRoomPolicy.TeamHealth(config, profile) + (Math.Max(0, person?.FedHealth ?? 0) + SleepOf(config, profile, person)) / 100f;
+        }
+
+        /// <summary>More health from the room he sleeps in, in percent.</summary>
+        public static int SleepOf(FurnitureCatalogConfig config, CampaignProfile profile, Person person)
+        {
+            return person != null && AssignBeds(config, profile).TryGetValue(person.Id, out var bed) ? HideoutRoomPolicy.SleepAt(config, profile, bed.FurnitureId) : 0;
         }
 
         internal static void EndMeals(CampaignProfile profile)
@@ -81,8 +122,7 @@ namespace DarkwoodExtraction.Domain.Services
                 return ProfileTransaction.Fail(null, "No campaign is loaded.");
             if (profile.ActiveRun != null || profile.ActiveSiege != null)
                 return ProfileTransaction.Fail(profile, BusyMessage);
-            var health = TeamPolicy.MealHealth(_catalog.Furniture, profile);
-            if (health == 0)
+            if (TeamPolicy.MealHealth(_catalog.Furniture, profile) == 0)
                 return ProfileTransaction.Fail(profile, "NEEDS KITCHEN");
             var updated = profile.Clone();
             var men = TeamPolicy.Hungry(updated);
@@ -93,11 +133,10 @@ namespace DarkwoodExtraction.Domain.Services
                 return ProfileTransaction.Fail(profile, "FOOD FOR " + TeamPolicy.CountPortions(_catalog, profile) + " OF " + men.Count + " IN STORAGE");
             foreach (var food in meal)
                 ProfileTransaction.TakeOwnedFromStorage(updated.HomeInventory, food.Key, food.Value, _catalog);
-            if (meal.Count > 1)
-                health += Math.Max(0, _catalog.Team.VarietyHealth);
-            foreach (var man in men)
-                man.FedHealth = health;
-            return ProfileTransaction.Commit(_store, profile, updated, men.Count + (men.Count == 1 ? " MAN" : " MEN") + " FED: +" + health + "% HP  \u2022  "
+            var health = TeamPolicy.MealFor(_catalog, profile, men.Count, out var standing);
+            for (var i = 0; i < men.Count; i++)
+                men[i].FedHealth = health[i];
+            return ProfileTransaction.Commit(_store, profile, updated, "FED: " + TeamPolicy.MealText(health, standing) + "  \u2022  "
                 + TeamPolicy.Amounts(_catalog, meal.ToDictionary(m => m.Key, m => m.Value)).ToUpperInvariant());
         }
     }

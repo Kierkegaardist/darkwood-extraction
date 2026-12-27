@@ -425,7 +425,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.Stretch(sketch.rectTransform, 5f, 5f, 5f, 5f);
             sketch.raycastTarget = false;
             sketch.Set(room, config);
-            var kind = HideoutRoomPolicy.KindOf(config, room.Pieces.ConvertAll(p => config.Find(p.TypeId)), out var missing);
+            var pieces = room.Pieces.ConvertAll(p => config.Find(p.TypeId));
+            var kind = HideoutRoomPolicy.KindOf(config, pieces, out var missing);
+            if (HideoutRoomPolicy.IsCrowded(kind, pieces))
+                kind = kind.Half();
             if (_builder.Furnished && kind != null && missing.Count == 0)
             {
                 var strip = SovietUiStyle.CreatePanel("Effect", back.transform, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.85f), false);
@@ -634,11 +637,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return definition.Outdoors ? "OUTDOORS, NEEDS GENERATOR" : "NEEDS GENERATOR";
             if (HideoutBuildPolicy.IsUpgrade(definition))
                 return "NOT PLACED";
+            if (HideoutRoomPolicy.IsStove(PluginServices.Catalog.Furniture, definition))
+                return "COOKS IN KITCHEN";
             if (definition.Comfort > 0)
                 return "+" + HideoutBuildPolicy.ComfortOfNext(PluginServices.Catalog.Furniture, profile, definition) + " COMFORT";
             if (!HideoutBuildPolicy.StoresItems(definition))
                 return string.Empty;
-            return definition.Slots + (HideoutBuildPolicy.IsKind(definition, FurnitureDefinition.KindWeapons) ? " WEAPONS" : " SLOTS");
+            return HideoutBuildPolicy.IsKind(definition, FurnitureDefinition.KindWeapons) ? definition.Slots + " WEAPONS, +" + definition.Mends + "% REPAIR, AIM +" + definition.Aim + "%" : definition.Slots + " SLOTS";
         }
 
         private static string DeviceText(FurnitureDefinition definition)

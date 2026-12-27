@@ -48,6 +48,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private GeneratorPanel _generator;
         private OvenPerkPanel _oven;
         private SawPanel _saw;
+        private KitchenPanel _kitchen;
         private TeamPanel _team;
         private SquadHud _squad;
         private SquadKeys _squadKeys;
@@ -96,7 +97,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             get
             {
                 return _deploy.IsVisible || _quartermaster.IsVisible || _pouch.IsVisible
-                    || _generator.IsVisible || _oven.IsVisible || _saw.IsVisible || _team.IsVisible;
+                    || _generator.IsVisible || _oven.IsVisible || _saw.IsVisible || _kitchen.IsVisible || _team.IsVisible;
             }
         }
 
@@ -127,6 +128,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _generator.Hide();
             _oven.Hide();
             _saw.Hide();
+            _kitchen.Hide();
             _team.Hide();
             CloseBuilder();
             ShowModal("DeployBriefing", () =>
@@ -158,6 +160,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _generator.Hide();
             _oven.Hide();
             _saw.Hide();
+            _kitchen.Hide();
             _team.Hide();
             CloseBuilder();
             ShowModal("Quartermaster", () =>
@@ -190,6 +193,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _generator.Hide();
             _oven.Hide();
             _saw.Hide();
+            _kitchen.Hide();
             _team.Hide();
             CloseBuilder();
             _pouchPhase = phase;
@@ -220,6 +224,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _pouch.Hide();
             _oven.Hide();
             _saw.Hide();
+            _kitchen.Hide();
             _team.Hide();
             CloseBuilder();
             ShowModal("Generator", () =>
@@ -246,6 +251,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _pouch.Hide();
             _generator.Hide();
             _saw.Hide();
+            _kitchen.Hide();
             _team.Hide();
             CloseBuilder();
             ShowModal("Oven", () =>
@@ -272,6 +278,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _pouch.Hide();
             _generator.Hide();
             _oven.Hide();
+            _kitchen.Hide();
             CloseBuilder();
             ShowModal("Saw", () =>
             {
@@ -285,7 +292,29 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (_root == null)
                 return;
             _saw.Hide();
+            _kitchen.Hide();
             _team.Hide();
+            SyncModal();
+        }
+
+        internal void ShowKitchen(string stoveId)
+        {
+            if (IsSiegeLocked() || _coordinator.Phase != SessionPhase.Hideout || !Build() || _debrief.IsVisible)
+                return;
+            HideHideoutModals();
+            CloseBuilder();
+            ShowModal("Kitchen", () =>
+            {
+                _kitchen.Show(stoveId);
+                SelectForPad(_kitchen.FirstSelected);
+            }, _kitchen.Hide);
+        }
+
+        private void HideKitchen()
+        {
+            if (_root == null)
+                return;
+            _kitchen.Hide();
             SyncModal();
         }
 
@@ -394,6 +423,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _generator.RefreshIfOpen();
                 _oven.RefreshIfOpen();
                 _saw.RefreshIfOpen();
+                _kitchen.RefreshIfOpen();
                 _team.RefreshIfOpen();
                 _builderBar.Refresh();
             }
@@ -531,6 +561,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _generator.Hide();
             _oven.Hide();
             _saw.Hide();
+            _kitchen.Hide();
             _team.Hide();
             CloseBuilder();
         }
@@ -606,6 +637,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _generator = new GeneratorPanel(_modalCanvas, HideGenerator);
                 _oven = new OvenPerkPanel(_modalCanvas, HideOven);
                 _saw = new SawPanel(_modalCanvas, HideSaw);
+                _kitchen = new KitchenPanel(_modalCanvas, HideKitchen);
                 _team = new TeamPanel(_modalCanvas, HideTeam);
                 _builderBar = new BuilderBar(SovietUiStyle.CreateCanvas("Builder", root.transform, 4840, true).transform, _builder, HideBuild);
                 _debrief = new RaidDebriefPanel(_modalCanvas);
@@ -758,6 +790,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                         HideOven();
                     else if (_saw.IsVisible)
                         HideSaw();
+                    else if (_kitchen.IsVisible)
+                        HideKitchen();
                     else if (_team.IsVisible)
                         HideTeam();
                 }
@@ -856,6 +890,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _generator.Hide();
                 _oven.Hide();
                 _saw.Hide();
+                _kitchen.Hide();
                 _team.Hide();
                 CloseBuilder();
                 SetHideoutChromeVisible(false);

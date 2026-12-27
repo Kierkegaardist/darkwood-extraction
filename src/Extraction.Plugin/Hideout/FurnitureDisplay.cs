@@ -104,7 +104,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         /// <summary>The level whose pictures a station shows. Before it is bought, those of the first.</summary>
         internal static int LevelShown(FurnitureDefinition definition)
         {
-            return Mathf.Max(1, HideoutVisualPolicy.LevelOf(PluginServices.CampaignStore?.Current?.Upgrades, definition.UpgradeId));
+            return Mathf.Max(1, HideoutVisualPolicy.LevelOf(PluginServices.CampaignStore?.Current, definition.UpgradeId));
         }
 
         /// <summary>The pictures of an upgrade, laid out around its home and turned with the station. Its own art stays unseen.</summary>
@@ -127,15 +127,38 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     UObject.DestroyImmediate(body);
                 HideoutVisualPolicy.TryGetLayerHeight(piece.Layer, out var height);
                 var spot = new Vector2(piece.X - definition.Home[0], piece.Z - definition.Home[1]);
-                art.transform.rotation = Quaternion.Euler(0f, piece.Yaw, 0f) * prefab.transform.rotation;
+                art.transform.rotation = Quaternion.Euler(0f, piece.Yaw, 0f) * (piece.Image.Length > 0 ? Lying : prefab.transform.rotation);
+                Dress(art, piece);
                 art.transform.position = new Vector3(spot.x, height + order++ * 0.02f, spot.y);
-                HideoutProjectionService.FitInto(art, spot, piece.Size);
+                HideoutProjectionService.FitInto(art, spot, piece.Size, piece.Enlarge);
                 art.transform.SetParent(holder.transform, true);
             }
             holder.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             holder.transform.position = new Vector3(center.x, 0f, center.y);
             holder.transform.SetParent(furniture.transform, true);
             holder.AddComponent<FurnitureDisplay>()._definition = definition;
+        }
+
+        /// <summary>The own picture, the piece of the native one and the color that the content asks for.</summary>
+        private static void Dress(GameObject art, HideoutVisualPiece piece)
+        {
+            var main = art.GetComponent<tk2dBaseSprite>();
+            if (main != null && piece.Image.Length > 0)
+            {
+                Repaint(art, piece.Image);
+                art.transform.localScale = main.scale = Vector3.one;
+            }
+            else if (main != null && piece.Cut.Count > 2)
+            {
+                var sheet = CutOut(piece.Prefab, piece.Cut, main.Collection, main.spriteId);
+                foreach (var part in art.GetComponentsInChildren<Renderer>(true))
+                    part.enabled = part.gameObject == art;
+                main.SetSprite(sheet, 0);
+            }
+            if (piece.Tint == null || piece.Tint.Length < 3)
+                return;
+            foreach (var sprite in art.GetComponentsInChildren<tk2dBaseSprite>(true))
+                sprite.color *= new Color(piece.Tint[0], piece.Tint[1], piece.Tint[2], 1f);
         }
 
         /// <summary>The upgrade has a new level.</summary>
@@ -175,7 +198,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var own = !string.IsNullOrEmpty(part.Image);
             if (own || part.Cut.Count > 2)
             {
-                sheet = own ? OwnPicture(part.Image, sheet, still) : CutOut(part, sheet, still);
+                sheet = own ? OwnPicture(part.Image, sheet, still) : CutOut(part.Prefab, part.Cut, sheet, still);
                 if (sheet == null)
                     return null;
                 still = 0;
@@ -212,9 +235,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
         }
 
         /// <summary>A sheet with one picture, which is the given piece of another one.</summary>
-        private static tk2dSpriteCollectionData CutOut(FurniturePart part, tk2dSpriteCollectionData collection, int spriteId)
+        private static tk2dSpriteCollectionData CutOut(string prefab, List<float[]> cut, tk2dSpriteCollectionData collection, int spriteId)
         {
-            var key = part.Prefab + "/" + spriteId + "/" + string.Join(" ", part.Cut.Select(c => c[0] + "," + c[1]));
+            var key = prefab + "/" + spriteId + "/" + string.Join(" ", cut.Select(c => c[0] + "," + c[1]));
             if (CutSheets.TryGetValue(key, out var sheet) && sheet != null)
                 return sheet;
 
@@ -226,8 +249,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var uvOrigin = whole.uvs[0];
             var uvRight = whole.uvs[1] - uvOrigin;
             var uvUp = whole.uvs[2] - uvOrigin;
-            return CutSheets[key] = SheetOf(part.Cut.Select(c => origin + right * c[0] + up * c[1]).ToArray(),
-                part.Cut.Select(c => uvOrigin + uvRight * c[0] + uvUp * c[1]).ToArray(), PolygonCut.Triangles(part.Cut), whole.material, whole.texelSize, collection.version);
+            return CutSheets[key] = SheetOf(cut.Select(c => origin + right * c[0] + up * c[1]).ToArray(),
+                cut.Select(c => uvOrigin + uvRight * c[0] + uvUp * c[1]).ToArray(), PolygonCut.Triangles(cut), whole.material, whole.texelSize, collection.version);
         }
 
         /// <summary>Shows a picture of the mod itself instead of the native one.</summary>

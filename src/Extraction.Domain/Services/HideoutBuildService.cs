@@ -123,6 +123,8 @@ namespace DarkwoodExtraction.Domain.Services
         public int Cover { get; set; }
         /// <summary>By how much less the shots of a man behind it stray, in percent.</summary>
         public int Aim { get; set; }
+        /// <summary>By how much a rack mends the weapons on it with every raid, in percent.</summary>
+        public int Mends { get; set; }
         /// <summary>What a device does, or empty for everything else.</summary>
         public string Device { get; set; } = string.Empty;
         /// <summary>How far a device works.</summary>
@@ -284,7 +286,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>The stations of upgrades that are bought but stand nowhere yet.</summary>
         public static List<FurnitureDefinition> Unplaced(FurnitureCatalogConfig config, CampaignProfile profile)
         {
-            return (config?.Pieces ?? new List<FurnitureDefinition>()).Where(p => IsUpgrade(p) && HideoutVisualPolicy.LevelOf(profile?.Upgrades, p.UpgradeId) > 0
+            return (config?.Pieces ?? new List<FurnitureDefinition>()).Where(p => IsUpgrade(p) && HideoutVisualPolicy.LevelOf(profile, p.UpgradeId) > 0
                 && CountKind(config, profile, d => d == p) == 0).ToList();
         }
 
@@ -462,6 +464,43 @@ namespace DarkwoodExtraction.Domain.Services
         public static bool Accepts(FurnitureDefinition definition, ItemCatalogEntry item)
         {
             return StoresItems(definition) && (!IsKind(definition, FurnitureDefinition.KindWeapons) || IsWeapon(item));
+        }
+
+        private static IEnumerable<KeyValuePair<FurnitureDefinition, SerializedInventory>> Racks(FurnitureCatalogConfig config, CampaignProfile profile)
+        {
+            var containers = profile?.HomeInventory?.FurnitureContainers ?? new List<HideoutContainerSnapshot>();
+            foreach (var record in profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>())
+            {
+                var definition = config?.Find(record?.TypeId);
+                var inventory = IsKind(definition, FurnitureDefinition.KindWeapons)
+                    ? containers.Find(c => string.Equals(c?.ContainerId, record.FurnitureId, StringComparison.OrdinalIgnoreCase))?.Inventory : null;
+                if (inventory?.Slots != null)
+                    yield return new KeyValuePair<FurnitureDefinition, SerializedInventory>(definition, inventory);
+            }
+        }
+
+        /// <summary>By how much less the shots of the team stray, in percent. A rack has to hold a weapon.</summary>
+        public static int RackAim(FurnitureCatalogConfig config, CampaignProfile profile)
+        {
+            return Racks(config, profile).Where(r => r.Value.Slots.Exists(s => s?.Item != null && s.Item.Amount > 0)).Sum(r => Math.Max(0, r.Key.Aim));
+        }
+
+        /// <summary>The weapons on the racks after a raid. Returns how many are better than before.</summary>
+        internal static int MendRacks(ContentCatalog catalog, CampaignProfile profile)
+        {
+            var mended = 0;
+            foreach (var rack in Racks(catalog.Furniture, profile).ToList())
+            {
+                foreach (var item in rack.Value.Slots.Select(s => s?.Item).Where(i => i != null && i.Durability >= 0f))
+                {
+                    var full = catalog.FindItem(item.TypeId)?.NominalDurability ?? 0f;
+                    if (item.Durability >= full || rack.Key.Mends <= 0)
+                        continue;
+                    item.Durability = Math.Min(full, item.Durability + full * rack.Key.Mends / 100f);
+                    mended++;
+                }
+            }
+            return mended;
         }
 
         /// <summary>Marks an upgrade whose station the player puts down, under the furniture that has been given out.</summary>
@@ -717,7 +756,7 @@ namespace DarkwoodExtraction.Domain.Services
             if ((profile.Upgrades?.WorkbenchLevel ?? 1) < definition.WorkbenchLevel)
                 return $"Workbench level {definition.WorkbenchLevel} needed.";
             if (HideoutBuildPolicy.IsUpgrade(definition))
-                return HideoutVisualPolicy.LevelOf(profile.Upgrades, definition.UpgradeId) == 0 ? "Upgrade not bought." : CountOf(profile, typeId) > 0 ? "One only." : string.Empty;
+                return HideoutVisualPolicy.LevelOf(profile, definition.UpgradeId) == 0 ? "Upgrade not bought." : CountOf(profile, typeId) > 0 ? "One only." : string.Empty;
             if (definition.Personal)
                 return "One only.";
             var trophy = HideoutBuildPolicy.IsTrophy(definition);

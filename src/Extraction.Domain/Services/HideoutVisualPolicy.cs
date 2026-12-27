@@ -15,6 +15,14 @@ namespace DarkwoodExtraction.Domain.Services
         public float Yaw { get; set; }
         /// <summary>The longest side is shrunk to this. 0 keeps the native size.</summary>
         public float Size { get; set; }
+        /// <summary>Smaller art is enlarged to the size as well.</summary>
+        public bool Enlarge { get; set; }
+        /// <summary>A picture of the mod itself from content/art. The prefab only lends its light and place.</summary>
+        public string Image { get; set; } = string.Empty;
+        /// <summary>Red, green and blue on top of the native color.</summary>
+        public float[] Tint { get; set; }
+        /// <summary>Only this piece of the main picture, as for the parts of furniture.</summary>
+        public List<float[]> Cut { get; set; } = new List<float[]>();
         public string Layer { get; set; } = "furniture";
         /// <summary>decor: only a picture. solid: blocks the way. station: also what the player clicks.</summary>
         public string Role { get; set; } = "decor";
@@ -61,6 +69,7 @@ namespace DarkwoodExtraction.Domain.Services
         public const string RoleSolid = "solid";
         public const string RoleStation = "station";
         public const string StashUpgradeId = "smuggler_stash";
+        public const string EssenceStoveId = "essence_stove";
 
         public static bool HasBody(HideoutVisualPiece piece)
         {
@@ -91,6 +100,19 @@ namespace DarkwoodExtraction.Domain.Services
                 case "high": height = 12f; return true;
                 default: height = 6f; return false;
             }
+        }
+
+        /// <summary>Also for the essence stove, which gets better with the skills that are cooked on it.</summary>
+        public static int LevelOf(CampaignProfile profile, string upgradeId)
+        {
+            return Is(upgradeId, EssenceStoveId) ? EssenceLook(profile) : LevelOf(profile?.Upgrades, upgradeId);
+        }
+
+        /// <summary>From 1. The last look takes every skill.</summary>
+        public static int EssenceLook(CampaignProfile profile)
+        {
+            const int skillsPerLook = 3;
+            return 1 + (profile?.Hideout?.PerkRanks?.Values.Sum(rank => Math.Max(0, rank)) ?? 0) / skillsPerLook;
         }
 
         public static int LevelOf(HideoutUpgradeState upgrades, string upgradeId)

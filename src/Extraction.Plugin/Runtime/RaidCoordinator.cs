@@ -1704,6 +1704,18 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Present(p => p.ShowSaw(CurrentProfile));
         }
 
+        private void RequestOpenKitchen(string stoveId)
+        {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            CommitBeforePanel();
+            LastError = string.Empty;
+            Present(p => (p as RaidPresentationController)?.ShowKitchen(stoveId));
+        }
+
         public void RequestOpenMedStation()
         {
             if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
@@ -2515,6 +2527,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                         RequestOpenOven();
                     else if (kind == InteractionKind.HideoutSaw)
                         RequestOpenSaw();
+                    else if (kind == InteractionKind.Stove)
+                        RequestOpenKitchen(targetId);
                     else if (kind == InteractionKind.HideoutFieldRadio)
                     {
                         CommitBeforePanel();

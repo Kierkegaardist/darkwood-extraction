@@ -115,6 +115,9 @@ namespace DarkwoodExtraction.Domain.Services
                 }
                 if (catalog != null)
                     lines.AddRange(TeamPolicy.RepairWhileAway(catalog, profile));
+                var mended = catalog != null ? HideoutBuildPolicy.MendRacks(catalog, profile) : 0;
+                if (mended > 0)
+                    lines.Add("WEAPON RACKS: " + mended + " REPAIRED");
                 if (catalog != null)
                     TeamPolicy.Train(catalog, profile);
                 if (catalog != null)

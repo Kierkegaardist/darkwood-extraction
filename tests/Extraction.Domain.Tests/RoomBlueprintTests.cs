@@ -185,7 +185,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.True(fed.Success, fed.Message);
             Assert.Equal(1, house.Count("bread"));
             var man = TeamPolicy.Members(house.Now)[0];
-            Assert.Equal(plain + 0.15f, TeamPolicy.HealthFactor(Catalog.Furniture, house.Now, man), 3);
+            Assert.Equal(plain + 0.2f, TeamPolicy.HealthFactor(Catalog.Furniture, house.Now, man), 3);
             Assert.Equal("ALL FED", service.Feed().Message);
 
             var raid = house.Now.Clone();
@@ -215,6 +215,113 @@ namespace DarkwoodExtraction.Domain.Tests
             var bed = HideoutBuildPolicy.TeamBeds(Catalog.Furniture, bunk.Now)[0];
             Assert.Equal(1, HideoutRoomPolicy.RestAt(Catalog.Furniture, bunk.Now, bed.FurnitureId));
             Assert.Equal(0, HideoutRoomPolicy.RestAt(Catalog.Furniture, bunk.Now, "other"));
+        }
+
+        private static RoomKind KindOf(params string[] types)
+        {
+            var kind = HideoutRoomPolicy.KindOf(Catalog.Furniture, types.Select(Catalog.Furniture.Find).ToList(), out var missing);
+            return missing.Count == 0 ? kind : null;
+        }
+
+        [Fact]
+        public void MoreOfTheSameTurnsARoomIntoAnother()
+        {
+            Assert.Equal("bedroom", KindOf("bed_mattress", "decor_sofa", "lamp_floor").Id);
+            Assert.Equal("barracks", KindOf("bed_mattress", "bed_mattress", "decor_sofa", "lamp_floor").Id);
+            Assert.Equal("kitchen", KindOf("decor_stove", "decor_table", "decor_chair", "decor_chair", "decor_chair", "decor_chair").Id);
+            Assert.Equal("cafeteria", KindOf("decor_oven", "decor_table", "decor_chair", "decor_chair", "decor_chair", "decor_chair", "decor_chair").Id);
+            var living = new[] { "decor_sofa", "decor_table", "decor_armchair", "lamp_floor" };
+            Assert.Equal("living", KindOf(living).Id);
+            var rec = KindOf(living.Concat(living).Concat(new[] { "decor_sofa", "decor_sofa" }).ToArray());
+            Assert.Equal("rec", rec.Id);
+            Assert.True(rec.Healing > KindOf(living).Healing);
+            Assert.True(KindOf("bed_mattress", "decor_chair", "lamp_floor").Sleep > 3 * KindOf("bed_mattress", "bed_mattress", "decor_chair", "lamp_floor").Sleep);
+        }
+
+        [Fact]
+        public void TooManyBedsHalveARoomButNeverALivingRoom()
+        {
+            bool Crowded(string id, int beds)
+            {
+                return HideoutRoomPolicy.IsCrowded(Catalog.Furniture.RoomKinds.Single(k => k.Id == id), Enumerable.Repeat(Catalog.Furniture.Find("bed_mattress"), beds).ToList());
+            }
+            Assert.False(Crowded("barracks", 4));
+            Assert.True(Crowded("barracks", 5));
+            Assert.True(Crowded("kitchen", 1));
+            Assert.False(Crowded("living", 6) || Crowded("rec", 6));
+            Assert.Equal(10, Catalog.Furniture.RoomKinds.Single(k => k.Id == "kitchen").Half().Meals);
+        }
+
+        [Fact]
+        public void ABedroomHelpsWhoeverSleepsInIt()
+        {
+            var house = Make_();
+            house.Do(() => house.Rooms.Build(Room("BEDROOM"), 18, -12, 0, true));
+            var config = Catalog.Furniture;
+            var bed = HideoutBuildPolicy.TeamBeds(config, house.Now)[0];
+            Assert.Equal((25, 2), (HideoutRoomPolicy.SleepAt(config, house.Now, bed.FurnitureId), HideoutRoomPolicy.RestAt(config, house.Now, bed.FurnitureId)));
+            Assert.Equal(0, HideoutRoomPolicy.StaminaOf(config, house.Now));
+            Change(house, p => p.Hideout.BuiltFurniture.Find(b => b.FurnitureId == bed.FurnitureId).TypeId = "bed_own");
+            Assert.Equal(20, HideoutRoomPolicy.StaminaOf(config, house.Now));
+        }
+
+        [Fact]
+        public void SeveralKitchensSeatMoreMenAndTheRestEatStanding()
+        {
+            var house = Make_();
+            Assert.Empty(TeamPolicy.MealFor(Catalog, house.Now, 2, out _));
+            house.Do(() => house.Rooms.Build(Room("KITCHEN"), 18, -12, 0, true));
+            var seats = TeamPolicy.MealPlaces(Catalog.Furniture, house.Now).Count;
+            Assert.InRange(seats, 3, 4);
+            var health = TeamPolicy.MealFor(Catalog, house.Now, seats + 1, out var standing);
+            Assert.Equal((1, 20, 10), (standing, health[0], health[seats]));
+            Assert.Equal(seats + " MEN +20% HP, 1 MAN +10% HP, 1 WITHOUT SEAT", TeamPolicy.MealText(health, standing));
+            house.Do(() => house.Rooms.Build(Room("KITCHEN"), 18, -20, 0, true));
+            Assert.Equal(2 * seats, TeamPolicy.MealPlaces(Catalog.Furniture, house.Now).Count);
+            TeamPolicy.MealFor(Catalog, house.Now, seats + 1, out standing);
+            Assert.Equal(0, standing);
+        }
+
+        [Fact]
+        public void ARackMendsItsWeaponsAndSteadiesTheTeam()
+        {
+            var house = Make_();
+            house.Do(() => house.Rooms.Build(Room("STORE ROOM"), 18, -12, 0, true));
+            var config = Catalog.Furniture;
+            Assert.Equal(0, HideoutBuildPolicy.RackAim(config, house.Now));
+            var rack = house.Now.Hideout.BuiltFurniture.Single(b => b.TypeId == "weapon_rack");
+            var full = Catalog.FindItem("axe").NominalDurability;
+            var axe = Make.Item("axe");
+            axe.Durability = full * 0.5f;
+            Change(house, p =>
+            {
+                var slots = SerializedInventory.Empty(6);
+                InventoryOperations.AddItem(slots, axe, Catalog);
+                p.HomeInventory.FurnitureContainers.RemoveAll(c => c.ContainerId == rack.FurnitureId);
+                p.HomeInventory.FurnitureContainers.Add(new HideoutContainerSnapshot { ContainerId = rack.FurnitureId, Inventory = slots });
+            });
+            Assert.Equal(5, HideoutBuildPolicy.RackAim(config, house.Now));
+            Assert.Equal(5, HideoutRoomPolicy.BonusOf(config, house.Now).Aim);
+            var after = house.Now.Clone();
+            PeopleRoster.EnsureInitialized(after);
+            PeopleRoster.AfterRaid(after, new CapturedRaidFacts(), "r", true, Catalog);
+            Assert.Equal(full * 0.75f, after.HomeInventory.FurnitureContainers.Single(c => c.ContainerId == rack.FurnitureId).Inventory.Slots.Single(s => s.Item != null).Item.Durability, 2);
+        }
+
+        [Fact]
+        public void TheEssenceLabLooksBetterWithEveryThirdSkill()
+        {
+            var profile = Make.NewCampaign(0);
+            var looks = new List<string>();
+            foreach (var skills in new[] { 0, 2, 3, 6, 9 })
+            {
+                profile.Hideout.PerkRanks = new Dictionary<string, int> { ["a"] = skills };
+                var pieces = HideoutVisualPolicy.PiecesAt(Catalog.HideoutVisuals, HideoutVisualPolicy.EssenceStoveId, HideoutVisualPolicy.LevelOf(profile, HideoutVisualPolicy.EssenceStoveId));
+                Assert.Single(pieces, HideoutVisualPolicy.IsStation);
+                looks.Add(string.Join(",", pieces.Select(p => p.Name)));
+            }
+            Assert.Equal(looks[0], looks[1]);
+            Assert.Equal(4, looks.Distinct().Count());
         }
 
         private static House Make_(int each = 200, int workbench = 3)

@@ -300,6 +300,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
             image.uvRect = new Rect(0f, 0f, width / zoom / Mathf.Max(16f, finish.Length), 1f);
         }
 
+        /// <summary>One of the mod's own pictures as a square.</summary>
+        internal static RawImage AddImage(Transform parent, string file, float x, float y, float size)
+        {
+            var image = SovietUiStyle.NewRect("Picture", parent).gameObject.AddComponent<RawImage>();
+            SovietUiStyle.TopLeft(image.rectTransform, x, y, size, size);
+            image.raycastTarget = false;
+            image.texture = Load(file);
+            return image;
+        }
+
         private const float HideoutPlanCells = 3f;
 
         private static Texture2D Load(string file)

@@ -546,7 +546,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     continue;
                 var item = hit.GetComponentInParent<Item>();
                 var machine = HideoutFurnitureService.IsMachine(item);
-                found.Add(Obstacle(hit.GetComponentInParent<Character>() != null ? "PERSON" : machine ? HideoutFurnitureService.NameOf(item) : item != null ? "FURNITURE" : "TREE", hit.bounds, item != null && !machine));
+                found.Add(Obstacle(hit.GetComponentInParent<Character>() != null ? "PERSON" : machine ? HideoutFurnitureService.NameOf(item) : item != null ? "FURNITURE" : "TREE", hit.bounds, item != null && (!machine || HideoutFurnitureService.IsBench(item))));
             }
             return found;
         }

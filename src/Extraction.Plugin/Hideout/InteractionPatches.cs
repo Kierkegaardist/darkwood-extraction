@@ -63,7 +63,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 {
                     if (player.cursor.actionText != null)
                         player.cursor.actionText.text = Language.Get("Disarm", "UI");
-                    player.cursor.doAction("Open", "Hand", !UiInput.ControllerMode);
+                    ShowIcon(player.cursor, selected, "Hand");
                 }
                 return;
             }
@@ -86,7 +86,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 cursor.hasItemMenu = false;
                 if (cursor.actionText != null)
                     cursor.actionText.text = Language.Get(action, "UI");
-                cursor.doAction("Open", icon, !UiInput.ControllerMode);
+                ShowIcon(cursor, selected, icon);
             }
 
             // The native name label would print the raw localization key of a generated Item.
@@ -94,6 +94,29 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 player.MouseText.SetActive(false);
 
             PluginServices.Presentation?.SetInteractionPrompt(interactable.PromptText);
+        }
+
+        // A little less than the native opening takes, or it would start once more.
+        private const float OpenSeconds = 0.18f;
+        private static Transform _iconFor;
+        private static string _icon;
+        private static float _iconSince;
+        private static int _iconFrame;
+
+        /// <summary>This runs every frame. The icon opens once and then stays: opened again and again it flickers.</summary>
+        private static void ShowIcon(global::Cursor cursor, Transform selected, string icon)
+        {
+            if (_iconFor != selected || _icon != icon || Time.frameCount - _iconFrame > 2)
+            {
+                _iconFor = selected;
+                _icon = icon;
+                _iconSince = Time.unscaledTime;
+            }
+            _iconFrame = Time.frameCount;
+            // Also draws the text.
+            cursor.doAction("Open", icon, !UiInput.ControllerMode);
+            if (Time.unscaledTime - _iconSince >= OpenSeconds)
+                cursor.doAction("Idle", icon, !UiInput.ControllerMode);
         }
 
         private static bool IsHideoutFixture(InteractionKind kind)
@@ -112,6 +135,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 case InteractionKind.Bed:
                 case InteractionKind.Teammate:
                 case InteractionKind.Farm:
+                case InteractionKind.Stove:
                     return true;
                 default:
                     return false;
