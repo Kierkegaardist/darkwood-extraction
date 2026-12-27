@@ -67,10 +67,19 @@ namespace DarkwoodExtraction.Plugin.Raid
         public Vector3 Detour;
         public float DetourUntil;
         public Vector3 LastPosition;
+        /// <summary>Where he last got ahead, and when.</summary>
+        public Vector3 Anchor;
+        public float AnchorAt;
+        /// <summary>Furniture he squeezes past, and until when.</summary>
+        public readonly System.Collections.Generic.List<Collider> Passed = new System.Collections.Generic.List<Collider>();
+        public float PassUntil;
         public float LeftBehindFor;
         public float ClosestToPlayer = float.PositiveInfinity;
         public float NextErrandAt;
         public Vector3 View;
+        /// <summary>Where he looks while he stands. Darkwood only turns those who walk.</summary>
+        public Vector3 Facing;
+        public float FacingUntil;
         /// <summary>At home: the spot he is on his way to or cleans.</summary>
         public HideoutMessView.Pile Mess;
         /// <summary>He is bent over what is at WorkAt.</summary>
@@ -89,6 +98,13 @@ namespace DarkwoodExtraction.Plugin.Raid
         public string RepairId;
         public float NextRepairAt;
         public float NextHammerAt;
+        /// <summary>On guard: the next post on his round.</summary>
+        public int Post = -1;
+        public float LeavePostAt;
+        /// <summary>The dummy he trains at.</summary>
+        public string DummyId;
+        public float NextBlowAt;
+        public float NextTrainingAt;
         public float NextGlanceAt;
         public float Glance;
         public float NextChoiceAt;
@@ -116,6 +132,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         public Transform Watches;
 
         private const float TurnSpeed = 420f;
+        private const float CalmTurnSpeed = 200f;
         private const float SweepAngle = 16f;
         private const float SweepsPerSecond = 0.65f;
         /// <summary>One blow staggers him, but the next ones in this time do not, or he would never get to strike back.</summary>
@@ -160,6 +177,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                     case MateOrder.Hold: return "HOLDING";
                     case MateOrder.Loot: return "SEARCHING";
                     case MateOrder.Home when RepairId != null: return "REPAIRING";
+                    case MateOrder.Home when DummyId != null: return "TRAINING";
+                    case MateOrder.Home when Post >= 0: return "ON GUARD";
                     case MateOrder.Home when Mess != null: return "CLEANING";
                     default: return "DEFENDING";
                 }
@@ -246,13 +265,16 @@ namespace DarkwoodExtraction.Plugin.Raid
                 transform.rotation = Quaternion.Euler(90f, yaw, 0f);
                 return;
             }
-            if (Watches == null || Character == null || !IsUp || Character.dontRotate || Character.inBearTrap || Time.timeScale <= 0f)
+            if (Character == null || !IsUp || Lying || Character.dontRotate || Character.inBearTrap || Time.timeScale <= 0f)
                 return;
-            Vector3 way = Watches.position - transform.position;
+            bool stands = Watches == null && Time.time < FacingUntil && Character.behaviour == Character.Behaviour.idle;
+            if (Watches == null && !stands)
+                return;
+            Vector3 way = stands ? Facing : Watches.position - transform.position;
             way.y = 0f;
             if (way.sqrMagnitude < 1f)
                 return;
-            Quaternion rotation = Quaternion.Euler(90f, Mathf.MoveTowardsAngle(transform.eulerAngles.y, Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, TurnSpeed * Time.deltaTime), 0f);
+            Quaternion rotation = Quaternion.Euler(90f, Mathf.MoveTowardsAngle(transform.eulerAngles.y, Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, (stands ? CalmTurnSpeed : TurnSpeed) * Time.deltaTime), 0f);
             transform.rotation = rotation;
             Rigidbody body = Character.GetComponent<Rigidbody>();
             if (body != null)

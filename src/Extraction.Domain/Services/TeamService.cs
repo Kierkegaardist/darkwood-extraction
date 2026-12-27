@@ -107,6 +107,16 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>For one barricade, while the player is at home.</summary>
         public float RepairSeconds { get; set; } = 8f;
 
+        /// <summary>By which a man on guard lowers the heat of a raid.</summary>
+        public int GuardHeat { get; set; } = 4;
+        /// <summary>More than these make no difference.</summary>
+        public int MaxGuards { get; set; } = 2;
+        public int ExperiencePerTraining { get; set; } = 2;
+        /// <summary>Men who can train at one dummy.</summary>
+        public int MenPerDummy { get; set; } = 2;
+        /// <summary>The rank, from 0, beyond which only raids help.</summary>
+        public int MaxTrainedRank { get; set; } = 2;
+
         public int BagOf(Person person)
         {
             return Math.Max(0, BagStacks) + (person != null && person.Has(PeopleRoster.Carrier) ? Math.Max(0, CarrierBagStacks) : 0);
@@ -125,8 +135,10 @@ namespace DarkwoodExtraction.Domain.Services
         public const string DutyClean = "clean";
         public const string DutyScavenge = "scavenge";
         public const string DutyRepair = "repair";
+        public const string DutyGuard = "guard";
+        public const string DutyTrain = "train";
         /// <summary>In the order in which the panel goes through them. The first is none.</summary>
-        public static readonly IReadOnlyList<string> Duties = new[] { string.Empty, DutyClean, DutyScavenge, DutyRepair };
+        public static readonly IReadOnlyList<string> Duties = new[] { string.Empty, DutyClean, DutyScavenge, DutyRepair, DutyGuard, DutyTrain };
 
         public static string NextDuty(string duty)
         {
@@ -140,12 +152,44 @@ namespace DarkwoodExtraction.Domain.Services
 
         public static string LabelOf(string duty)
         {
-            return duty == DutyClean ? "CLEANING" : duty == DutyScavenge ? "SCAVENGING" : duty == DutyRepair ? "REPAIRS" : "OFF DUTY";
+            return duty == DutyClean ? "CLEANING" : duty == DutyScavenge ? "SCAVENGING" : duty == DutyRepair ? "REPAIRS" : duty == DutyGuard ? "GUARD" : duty == DutyTrain ? "TRAINING" : "OFF DUTY";
         }
 
         public static int ExperienceOf(TeamConfig config, Person person)
         {
-            return person == null ? 0 : Math.Max(0, person.Raids) * Math.Max(0, config?.ExperiencePerRaid ?? 0) + Math.Max(0, person.Kills);
+            return person == null ? 0 : Math.Max(0, person.Raids) * Math.Max(0, config?.ExperiencePerRaid ?? 0) + Math.Max(0, person.Kills) + Math.Max(0, person.Training);
+        }
+
+        /// <summary>The men at home and in good health who have this duty.</summary>
+        public static List<Person> OnDuty(CampaignProfile profile, string duty)
+        {
+            return Members(profile).FindAll(p => p.Duty == duty && !p.InSquad && p.WoundedFor == 0);
+        }
+
+        /// <summary>How much less heat a raid brings.</summary>
+        public static int GuardRelief(TeamConfig config, CampaignProfile profile)
+        {
+            return config == null ? 0 : Math.Min(OnDuty(profile, DutyGuard).Count, Math.Max(0, config.MaxGuards)) * Math.Max(0, config.GuardHeat);
+        }
+
+        /// <summary>The men who have a place at a dummy, in the order they joined.</summary>
+        public static List<Person> Trainees(ContentCatalog catalog, CampaignProfile profile)
+        {
+            var places = HideoutBuildPolicy.CountKind(catalog.Furniture, profile, HideoutBuildPolicy.IsTraining) * Math.Max(0, catalog.Team.MenPerDummy);
+            return OnDuty(profile, DutyTrain).FindAll(p => TrainingLeft(catalog.Team, p) > 0).Take(places).ToList();
+        }
+
+        /// <summary>The experience he can still get from training.</summary>
+        public static int TrainingLeft(TeamConfig config, Person person)
+        {
+            var rank = config?.Ranks?.ElementAtOrDefault(config.MaxTrainedRank);
+            return rank == null ? 0 : Math.Max(0, rank.Experience - ExperienceOf(config, person));
+        }
+
+        internal static void Train(ContentCatalog catalog, CampaignProfile profile)
+        {
+            foreach (var man in Trainees(catalog, profile))
+                man.Training += Math.Min(TrainingLeft(catalog.Team, man), Math.Max(0, catalog.Team.ExperiencePerTraining));
         }
 
         /// <summary>His place in the list of ranks, from 0.</summary>
@@ -201,7 +245,7 @@ namespace DarkwoodExtraction.Domain.Services
         internal static List<string> RepairWhileAway(ContentCatalog catalog, CampaignProfile profile)
         {
             var lines = new List<string>();
-            foreach (var man in Members(profile).Where(p => p.Duty == DutyRepair && !p.InSquad && p.WoundedFor == 0))
+            foreach (var man in OnDuty(profile, DutyRepair))
             {
                 var done = 0;
                 foreach (var barricade in HideoutBuildPolicy.Damaged(catalog.Furniture, profile))
@@ -308,6 +352,7 @@ namespace DarkwoodExtraction.Domain.Services
             person.Bandages = 0;
             person.Raids = 0;
             person.Kills = 0;
+            person.Training = 0;
             return true;
         }
     }

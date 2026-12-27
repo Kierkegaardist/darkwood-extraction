@@ -34,6 +34,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         /// <summary>Raids he came home from.</summary>
         public int Raids { get; set; }
         public int Kills { get; set; }
+        /// <summary>Experience from the training dummy.</summary>
+        public int Training { get; set; }
 
         public bool Has(string trait)
         {

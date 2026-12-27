@@ -359,6 +359,7 @@ namespace DarkwoodExtraction.Domain.Services
             var hideout = updated.Hideout;
             // The gain itself; HeatAfter shows what was left of it at the limit.
             report.HeatDelta = HeatFor(run.SectorId, facts) + Math.Max(0, run.ConditionHeatBonus);
+            report.HeatDelta -= Math.Min(Math.Max(0, report.HeatDelta), TeamPolicy.GuardRelief(catalog.Team, updated));
             hideout.Heat = Math.Min(MaxHeat, hideout.Heat + report.HeatDelta);
             if (hideout.Heat < MaxHeat || hideout.PendingSiege != null)
                 return;

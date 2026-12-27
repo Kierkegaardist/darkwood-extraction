@@ -379,8 +379,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>The enemies the men are fighting, for the marks at the edge of the screen.</summary>
         public IEnumerable<Character> Contacts()
         {
-            return _mates.Where(mate => mate != null && mate.IsUp && !mate.Down && mate.Character.target != null && IsFighting(mate.Character))
-                .Select(mate => mate.Character.target.GetComponent<Character>()).Where(one => one != null && one.alive).Distinct();
+            IEnumerable<Character> fought = _mates.Where(mate => mate != null && mate.IsUp && !mate.Down && mate.Character.target != null && IsFighting(mate.Character))
+                .Select(mate => mate.Character.target.GetComponent<Character>());
+            return fought.Concat(Spotted()).Where(one => one != null && one.alive).Distinct();
         }
 
         /// <summary>Whoever stands guard looks about.</summary>

@@ -407,6 +407,48 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void GuardsAtHomeLowerTheHeatOfARaid()
+        {
+            var expected = new List<int>();
+            for (var guards = 0; guards <= 3; guards++)
+            {
+                var profile = Campaign(4, 4);
+                var men = TeamPolicy.Members(profile);
+                men.Take(guards).ToList().ForEach(m => m.Duty = TeamPolicy.DutyGuard);
+                men[3].Duty = TeamPolicy.DutyGuard;
+                men[3].InSquad = true;
+                var run = Make.WithRun(profile, RunOutcomeKind.Extracted, new LoadoutSnapshot());
+                var after = RaidSettlementCalculator.Settle(run, run.ActiveRun.RunId, Catalog, out var report);
+                Assert.Equal(after.Hideout.Heat - profile.Hideout.Heat, report.HeatDelta);
+                Assert.True(report.HeatDelta >= 0);
+                expected.Add(report.HeatDelta);
+            }
+            Assert.Equal(expected[0] - Catalog.Team.GuardHeat, expected[1]);
+            Assert.Equal(expected[1] - Catalog.Team.GuardHeat, expected[2]);
+            Assert.Equal(expected[2], expected[3]);
+        }
+
+        [Fact]
+        public void TrainingNeedsAPlaceAtADummyAndEndsAtItsRank()
+        {
+            var profile = Campaign(4, 4);
+            var men = TeamPolicy.Members(profile);
+            men.ForEach(m => m.Duty = TeamPolicy.DutyTrain);
+            PeopleRoster.AfterRaid(profile, Facts(), "run0", true, Catalog, true);
+            Assert.All(men, m => Assert.Equal(0, m.Training));
+            AddBed(profile, Catalog.Furniture.Pieces.Single(HideoutBuildPolicy.IsTraining).TypeId);
+            Assert.Equal(4, TeamPolicy.FreeBeds(Catalog.Furniture, profile) + men.Count);
+            men[0].WoundedFor = 9;
+            var lines = new List<string>();
+            for (var run = 1; run < 30; run++)
+                lines.AddRange(PeopleRoster.AfterRaid(profile, Facts(), "run" + run, true, Catalog, true));
+            var limit = Catalog.Team.Ranks[Catalog.Team.MaxTrainedRank];
+            Assert.All(men, m => Assert.InRange(TeamPolicy.ExperienceOf(Catalog.Team, m), 1, limit.Experience));
+            Assert.Equal(limit.Experience, men[1].Training);
+            Assert.Contains(men[1].Name + ": " + limit.Label, lines);
+        }
+
+        [Fact]
         public void TheDutiesFollowEachOther()
         {
             var duty = string.Empty;

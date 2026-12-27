@@ -182,6 +182,15 @@
       "materials": [ { "typeId": "rag", "amount": 5 } ]
     },
     {
+      "typeId": "training_dummy", "kind": "training", "displayName": "TRAINING DUMMY", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
+      "width": 56, "depth": 50, "maxCount": 2, "workbenchLevel": 1, "credits": 80, "scaleX": 0.1, "scaleZ": 0.06,
+      "materials": [ { "typeId": "wood", "amount": 4 }, { "typeId": "rag", "amount": 3 }, { "typeId": "nail", "amount": 4 } ],
+      "parts": [
+        { "prefab": "objects/hay_small_01", "x": 0, "z": -4, "scaleX": 0.36, "scaleZ": 0.36 },
+        { "prefab": "characters/npc/scarecrow", "x": 0, "z": 0 }
+      ]
+    },
+    {
       "typeId": "barricade_logs", "kind": "barricade", "displayName": "LOG BARRICADE", "prefab": "objects/woodlogs/wood_logs_1",
       "wreckPrefab": "objects/woodlogs/wood_logs_5", "wreckScale": 0.8,
       "width": 150, "depth": 42, "health": 180, "maxCount": 8, "workbenchLevel": 1, "credits": 40,

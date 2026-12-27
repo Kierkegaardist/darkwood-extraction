@@ -45,6 +45,10 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float StuckSeconds = 2.5f;
         private const float LostSeconds = 8f;
         private const float DetourSeconds = 1.8f;
+        private const float PacingSeconds = 6f;
+        private const float PacingReach = 100f;
+        private const float PassSeconds = 4f;
+        private const float PassReach = 70f;
         private const float DetourStep = 70f;
         private const int MaxDetours = 3;
         private const float RejoinDistance = 520f;
@@ -831,6 +835,44 @@ namespace DarkwoodExtraction.Plugin.Raid
             return found == Vector3.zero ? otherwise : found;
         }
 
+        /// <summary>He walks up and down in a gap that is on the map but too narrow for him: he squeezes past the furniture.</summary>
+        private static void Squeeze(TeamMate mate, Vector3 here)
+        {
+            if (mate.Passed.Count > 0 && Time.time >= mate.PassUntil)
+                SetPassing(mate, false);
+            if (mate.Settled || RaidWorldUtil.FlatDistance(here, mate.Anchor) > PacingReach)
+            {
+                mate.Anchor = here;
+                mate.AnchorAt = Time.time;
+                return;
+            }
+
+            if (Time.time - mate.AnchorAt < PacingSeconds)
+                return;
+            mate.AnchorAt = Time.time;
+            SetPassing(mate, false);
+            foreach (Collider one in Physics.OverlapSphere(here, PassReach, 1 << LayerMask.NameToLayer("Furniture"), QueryTriggerInteraction.Ignore))
+                mate.Passed.Add(one);
+            mate.PassUntil = Time.time + PassSeconds;
+            SetPassing(mate, true);
+        }
+
+        private static void SetPassing(TeamMate mate, bool passes)
+        {
+            Collider[] own = mate.GetComponentsInChildren<Collider>();
+            foreach (Collider one in mate.Passed)
+            {
+                foreach (Collider body in own)
+                {
+                    if (one != null && one.enabled && body.enabled)
+                        Physics.IgnoreCollision(body, one, passes);
+                }
+            }
+
+            if (!passes)
+                mate.Passed.Clear();
+        }
+
         private void Walk(TeamMate mate, Vector3 spot, Vector3 view, bool run, float elapsed, Vector3 player)
         {
             Character character = mate.Character;
@@ -841,6 +883,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (mate.Waypoint == null)
                 return;
 
+            Squeeze(mate, here);
             if (distance <= ArriveReach || mate.Settled && distance < Slack)
             {
                 if (!mate.Settled && character.behaviour != Character.Behaviour.idle)
@@ -850,10 +893,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 mate.LeftBehindFor = 0f;
                 mate.LastPosition = here;
                 view.y = 0f;
-                if (view.sqrMagnitude > 1f && character.AIpath != null && character.behaviour == Character.Behaviour.idle)
+                if (view.sqrMagnitude > 1f && character.behaviour == Character.Behaviour.idle)
                 {
-                    character.AIpath.hasCustomRotation = true;
-                    character.AIpath.customRotation = Quaternion.Euler(90f, Mathf.Atan2(view.x, view.z) * Mathf.Rad2Deg, 0f);
+                    mate.Facing = view;
+                    mate.FacingUntil = Time.time + TickSeconds * 3f;
                 }
 
                 return;

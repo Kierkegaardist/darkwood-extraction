@@ -240,6 +240,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.SetButtonLabel(_duty, "HOME: " + TeamPolicy.LabelOf(man.Duty) + "  \u2022  " + (man.Duty == TeamPolicy.DutyScavenge
                 ? (config.ScavengeFinds + TeamPolicy.RankOf(config, man) + (man.Has(PeopleRoster.Carrier) ? 1 : 0)) + " FINDS  \u2022  "
                     + Mathf.RoundToInt((float)(man.Weapon == null ? config.ScavengeUnarmedWoundChance : config.ScavengeWoundChance) * 100f) + "% WOUND"
+                : man.Duty == TeamPolicy.DutyGuard ? "-" + config.GuardHeat + " HEAT / RAID  \u2022  MAX " + config.MaxGuards
+                : man.Duty == TeamPolicy.DutyTrain ? HideoutBuildPolicy.CountKind(furniture, profile, HideoutBuildPolicy.IsTraining) == 0 ? "NEEDS DUMMY"
+                    : TeamPolicy.TrainingLeft(config, man) == 0 ? "MAX" : "+" + config.ExperiencePerTraining + " XP / RAID"
                 : man.Duty == TeamPolicy.DutyRepair ? HideoutBuildPolicy.Damaged(furniture, profile).Count + " DAMAGED"
                 : "HOUSE " + HideoutMessPolicy.PercentClean(mess, profile) + "% CLEAN"));
             SovietUiStyle.SetButtonChosen(_duty, !string.IsNullOrEmpty(man.Duty));

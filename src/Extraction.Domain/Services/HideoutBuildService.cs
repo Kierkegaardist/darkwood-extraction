@@ -64,6 +64,8 @@ namespace DarkwoodExtraction.Domain.Services
         public const string KindLamp = "lamp";
         /// <summary>Furniture and rugs that only make the house a home.</summary>
         public const string KindDecor = "decor";
+        /// <summary>The men train at it.</summary>
+        public const string KindTraining = "training";
 
         /// <summary>Storage takes anything, a weapon rack weapons only. The other kinds hold no items.</summary>
         public string Kind { get; set; } = KindStorage;
@@ -198,6 +200,11 @@ namespace DarkwoodExtraction.Domain.Services
             return IsKind(definition, FurnitureDefinition.KindLamp);
         }
 
+        public static bool IsTraining(FurnitureDefinition definition)
+        {
+            return IsKind(definition, FurnitureDefinition.KindTraining);
+        }
+
         public static bool IsDecor(FurnitureDefinition definition)
         {
             return IsKind(definition, FurnitureDefinition.KindDecor);
@@ -288,7 +295,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Can be pushed around by hand. The rest moves through build mode.</summary>
         public static bool IsDraggable(FurnitureDefinition definition)
         {
-            return StoresItems(definition) || IsLamp(definition) || IsDecor(definition) && !definition.Flat;
+            return StoresItems(definition) || IsLamp(definition) || IsTraining(definition) || IsDecor(definition) && !definition.Flat;
         }
 
         public static bool IsWeapon(ItemCatalogEntry item)

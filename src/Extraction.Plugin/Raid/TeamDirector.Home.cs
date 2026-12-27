@@ -25,6 +25,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float BedChance = 0.25f;
         private const float FurnitureChance = 0.6f;
         private const float FurnitureGap = 30f;
+        private const float GreetDistance = 130f;
         private const float HomeLeash = 160f;
         private const float CleanReach = 44f;
         /// <summary>In a siege they fight from the house and do not run out after anyone.</summary>
@@ -231,6 +232,14 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
             if (mate.RepairId != null)
                 mate.StopRepairing();
+            if (!_siege && (TryTrain(mate) || TryGuard(mate)))
+            {
+                spot = mate.Spot;
+                view = mate.Post >= 0 ? LookAbout(mate, mate.View) : mate.View;
+                return;
+            }
+            mate.DummyId = null;
+            mate.Post = -1;
             if (Time.time >= mate.NextErrandAt)
             {
                 if (_siege)
@@ -241,6 +250,10 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             spot = mate.Spot;
             view = mate.View;
+            // He turns to the player who walks up to him.
+            Vector3 player = Player.Instance.transform.position;
+            if (!_siege && mate.Settled && RaidWorldUtil.FlatDistance(player, mate.transform.position) < GreetDistance)
+                view = player - mate.transform.position;
         }
 
         /// <summary>Whoever has that duty goes from spot to spot until none is left.</summary>
@@ -367,6 +380,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 mate.Fire = FireRule.Free;
                 mate.WasDown = false;
                 mate.StopRepairing();
+                mate.DummyId = null;
+                mate.Post = -1;
                 mate.OwnBandage = true;
                 mate.Bandages = mate.Person.Bandages;
                 mate.BandagesUsed = 0;

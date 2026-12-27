@@ -111,6 +111,8 @@ namespace DarkwoodExtraction.Domain.Services
                 if (catalog != null)
                     lines.AddRange(TeamPolicy.RepairWhileAway(catalog, profile));
                 if (catalog != null)
+                    TeamPolicy.Train(catalog, profile);
+                if (catalog != null)
                     lines.AddRange(TeamPolicy.Scavenge(catalog, profile, scavengers, new Random(Hash((runId ?? string.Empty) + "/scavenge"))));
             }
 
