@@ -25,7 +25,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         // A gunman fights like the Redneck02 he stands in for, so only his looks differ.
         private const float GunmanHealth = 30f;
-        private const int GunmanFistDamage = 10;
+        internal const int GunmanFistDamage = 10;
         private const float GunmanSightSeconds = 3.5f;
         private const string GunSensorName = "extraction_gun";
         private const float GunClipFps = 15f;
@@ -459,7 +459,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             character.accuracy *= spread;
         }
 
-        private static List<Character.SensorType> CloneSensors(Character character)
+        internal static List<Character.SensorType> CloneSensors(Character character)
         {
             List<Character.SensorType> copy = new List<Character.SensorType>();
             if (character.sensorTypes == null)

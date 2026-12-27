@@ -85,6 +85,14 @@ namespace DarkwoodExtraction.Domain.Services
         public float DownSeconds { get; set; } = 45f;
         /// <summary>Share of his health he gets up with.</summary>
         public float RevivedHealth { get; set; } = 0.4f;
+        /// <summary>In which a man gets back all of his health on his own, on a raid as well. 0 for never.</summary>
+        public float HealSeconds { get; set; } = 300f;
+        /// <summary>Of that speed, during a fight.</summary>
+        public float FightHealing { get; set; } = 0.25f;
+        /// <summary>Share of his health that a bandage gives back at once.</summary>
+        public float BandagedHealth { get; set; } = 0.5f;
+        /// <summary>In which it heals the rest.</summary>
+        public float BandageSeconds { get; set; } = 25f;
         public int ExperiencePerRaid { get; set; } = 2;
         /// <summary>From the lowest up.</summary>
         public List<TeamRank> Ranks { get; set; } = new List<TeamRank>();
@@ -236,7 +244,7 @@ namespace DarkwoodExtraction.Domain.Services
                     for (var left = pair.Value; left > 0; left -= stack)
                         TeamService.Store(profile, new SerializedItem { TypeId = pair.Key, Amount = Math.Min(stack, left), Durability = -1f }, catalog);
                 }
-                var hurt = rng.NextDouble() < (man.Weapon == null ? config.ScavengeUnarmedWoundChance : config.ScavengeWoundChance);
+                var hurt = rng.NextDouble() < (IsUnarmed(man) ? config.ScavengeUnarmedWoundChance : config.ScavengeWoundChance);
                 if (hurt)
                     man.WoundedFor = PeopleRoster.WoundedRaids;
                 lines.Add(man.Name + ": " + string.Join(", ", found.Select(f => "+" + f.Value + " " + (catalog.FindItem(f.Key)?.DisplayName ?? f.Key).ToUpperInvariant()))
@@ -325,10 +333,44 @@ namespace DarkwoodExtraction.Domain.Services
                 + Math.Max(0, HideoutBuildPolicy.ComfortNow(config, profile).Rest);
         }
 
+        /// <summary>His gun, or null.</summary>
+        public static TeamWeapon GunOf(TeamConfig config, Person person)
+        {
+            var weapon = config?.Find(person?.Weapon?.TypeId);
+            return weapon != null && weapon.IsGun ? weapon : null;
+        }
+
+        public static SerializedItem MeleeItemOf(TeamConfig config, Person person)
+        {
+            return person?.Melee ?? (person?.Weapon != null && GunOf(config, person) == null ? person.Weapon : null);
+        }
+
+        /// <summary>His melee weapon, or null for bare hands.</summary>
+        public static TeamWeapon MeleeOf(TeamConfig config, Person person)
+        {
+            return config?.Find(MeleeItemOf(config, person)?.TypeId);
+        }
+
+        public static bool IsUnarmed(Person person)
+        {
+            return person == null || person.Weapon == null && person.Melee == null;
+        }
+
         /// <summary>The model he goes out with. Without a weapon he has his fists.</summary>
         public static string ModelFor(TeamConfig config, Person person)
         {
-            return config?.Find(person?.Weapon?.TypeId)?.Model ?? PeopleRoster.GunmanModel;
+            return (GunOf(config, person) ?? MeleeOf(config, person))?.Model ?? PeopleRoster.GunmanModel;
+        }
+
+        /// <summary>The health he gains in this time.</summary>
+        /// <param name="mending">A bandage is at work.</param>
+        public static float Healing(TeamConfig config, float maxHealth, float seconds, bool fights, bool mending)
+        {
+            if (config == null || maxHealth <= 0f || seconds <= 0f)
+                return 0f;
+            if (mending && config.BandageSeconds > 0f)
+                return maxHealth * Math.Max(0f, 1f - config.BandagedHealth) * seconds / config.BandageSeconds;
+            return config.HealSeconds <= 0f ? 0f : maxHealth * seconds / config.HealSeconds * (fights ? config.FightHealing : 1f);
         }
 
         public static int PriceOf(TeamConfig config, Person person, bool helped)
@@ -360,8 +402,12 @@ namespace DarkwoodExtraction.Domain.Services
             person.JoinedNumber = Members(profile).Where(p => p != person).Select(p => p.JoinedNumber).DefaultIfEmpty(0).Max() + 1;
             person.InSquad = false;
             person.Weapon = null;
+            person.Melee = null;
             person.Rounds = 0;
             person.Bandages = 0;
+            person.Fire = FireRule.Free;
+            person.GunTargets = FirePolicy.DefaultTargets;
+            person.LastResort = true;
             person.Raids = 0;
             person.Kills = 0;
             person.Training = 0;
@@ -391,9 +437,13 @@ namespace DarkwoodExtraction.Domain.Services
                 .OrderByDescending(i => _catalog.Team.Find(i.TypeId).IsGun).ThenByDescending(i => _catalog.FindItem(i.TypeId)?.BaseBuyPrice ?? 0).ToList();
         }
 
-        /// <summary>Hands him a weapon from home. What he had goes back, with its ammo if the new one takes another kind.</summary>
+        /// <summary>
+        /// Hands him a weapon from home, on top of the other kind. What he had of the same kind goes back, a gun with
+        /// its ammo if the new one takes another kind.
+        /// </summary>
         public TradeResult Arm(string personId, string itemInstanceId)
         {
+            SerializedItem given = null;
             return Change(personId, (updated, person) =>
             {
                 SerializedItem item = null;
@@ -410,38 +460,90 @@ namespace DarkwoodExtraction.Domain.Services
                 }
                 if (item == null)
                     return "That weapon is no longer there.";
-                var before = _catalog.Team.Find(person.Weapon?.TypeId);
+                given = item;
+                Sort(person);
                 var weapon = _catalog.Team.Find(item.TypeId);
-                var keep = before != null && before.IsGun && before.AmmoTypeId == weapon.AmmoTypeId && before.RoundsPerItem == weapon.RoundsPerItem;
+                item.Amount = 1;
+                if (!weapon.IsGun)
+                {
+                    ReturnMelee(updated, person, _catalog);
+                    person.Melee = item;
+                    return string.Empty;
+                }
+                var before = TeamPolicy.GunOf(_catalog.Team, person);
+                var keep = before != null && before.AmmoTypeId == weapon.AmmoTypeId && before.RoundsPerItem == weapon.RoundsPerItem;
                 var rounds = keep ? person.Rounds : 0;
                 if (keep)
                     person.Rounds = 0;
-                Disarm(updated, person);
+                ReturnGun(updated, person, _catalog);
                 person.Weapon = item;
                 // Whatever is loaded counts as his ammo.
-                person.Rounds = weapon.IsGun ? rounds + Math.Max(0, item.Ammo) : 0;
+                person.Rounds = rounds + Math.Max(0, item.Ammo);
                 item.Ammo = 0;
-                item.Amount = 1;
                 return string.Empty;
-            }, person => person.Name + ": " + ItemName(person.Weapon.TypeId) + ".");
+            }, person => person.Name + ": " + ItemName(given.TypeId) + ".");
         }
 
-        public TradeResult Unarm(string personId)
+        /// <summary>Takes back his gun with its ammo, or his melee weapon.</summary>
+        public TradeResult Unarm(string personId, bool melee = false)
         {
             return Change(personId, (updated, person) =>
             {
-                if (person.Weapon == null)
-                    return "He has no weapon.";
-                Disarm(updated, person);
+                Sort(person);
+                if ((melee ? person.Melee : person.Weapon) == null)
+                    return melee ? "He has no melee weapon." : "He has no gun.";
+                if (melee)
+                    ReturnMelee(updated, person, _catalog);
+                else
+                    ReturnGun(updated, person, _catalog);
                 return string.Empty;
-            }, person => person.Name + ": unarmed.");
+            }, person => person.Name + (TeamPolicy.IsUnarmed(person) ? ": unarmed." : melee ? ": no melee weapon." : ": no gun."));
+        }
+
+        /// <summary>In older campaigns a melee weapon lies where the gun belongs.</summary>
+        private void Sort(Person person)
+        {
+            if (person.Weapon == null || TeamPolicy.GunOf(_catalog.Team, person) != null || person.Melee != null)
+                return;
+            person.Melee = person.Weapon;
+            person.Weapon = null;
+            person.Rounds = 0;
+        }
+
+        /// <summary>When he fights, and on whom he spends his rounds.</summary>
+        public TradeResult SetRules(string personId, FireRule fire, GunTargets targets, bool lastResort)
+        {
+            return Change(personId, (updated, person) =>
+            {
+                person.Fire = Enum.IsDefined(typeof(FireRule), fire) ? fire : FireRule.Free;
+                person.GunTargets = targets & FirePolicy.AllTargets;
+                person.LastResort = lastResort;
+                return string.Empty;
+            }, person => person.Name + ": rules set.");
+        }
+
+        /// <summary>Gives everyone else the rules of this man, those who are away as well.</summary>
+        public TradeResult CopyRules(string personId)
+        {
+            var men = 0;
+            return Change(personId, (updated, person) =>
+            {
+                foreach (var man in TeamPolicy.Members(updated).Where(p => p.Id != person.Id))
+                {
+                    man.Fire = person.Fire;
+                    man.GunTargets = person.GunTargets;
+                    man.LastResort = person.LastResort;
+                    men++;
+                }
+                return men == 0 ? "No other men." : string.Empty;
+            }, person => "Rules of " + person.Name + " for " + men + " more.");
         }
 
         /// <summary>How many items of ammo he can still take.</summary>
         public int RoomForAmmo(Person person)
         {
-            var weapon = _catalog.Team.Find(person?.Weapon?.TypeId);
-            return weapon == null || !weapon.IsGun ? 0 : Math.Max(0, (weapon.MaxRounds - person.Rounds) / Math.Max(1, weapon.RoundsPerItem));
+            var weapon = TeamPolicy.GunOf(_catalog.Team, person);
+            return weapon == null ? 0 : Math.Max(0, (weapon.MaxRounds - person.Rounds) / Math.Max(1, weapon.RoundsPerItem));
         }
 
         /// <summary>Gives him up to this many items of the ammo his weapon takes, as far as there are any.</summary>
@@ -450,8 +552,8 @@ namespace DarkwoodExtraction.Domain.Services
             var given = 0;
             return Change(personId, (updated, person) =>
             {
-                var weapon = _catalog.Team.Find(person.Weapon?.TypeId);
-                if (weapon == null || !weapon.IsGun)
+                var weapon = TeamPolicy.GunOf(_catalog.Team, person);
+                if (weapon == null)
                     return "He has no gun.";
                 var room = RoomForAmmo(person);
                 if (room == 0)
@@ -530,7 +632,7 @@ namespace DarkwoodExtraction.Domain.Services
         {
             return Change(personId, (updated, person) =>
             {
-                Disarm(updated, person);
+                ReturnGear(updated, person, _catalog);
                 ReturnBandages(updated, person, _catalog);
                 person.FactionId = string.Empty;
                 person.InSquad = false;
@@ -556,16 +658,23 @@ namespace DarkwoodExtraction.Domain.Services
             return refusal.Length > 0 ? ProfileTransaction.Fail(profile, refusal) : ProfileTransaction.Commit(_store, profile, updated, describe(person));
         }
 
-        private void Disarm(CampaignProfile profile, Person person)
+        /// <summary>Weapons and ammo go back home, or wait with the unclaimed items if there is no room.</summary>
+        internal static void ReturnGear(CampaignProfile profile, Person person, ContentCatalog catalog)
         {
-            ReturnGear(profile, person, _catalog);
+            ReturnGun(profile, person, catalog);
+            ReturnMelee(profile, person, catalog);
         }
 
-        /// <summary>
-        /// Weapon and ammo go back home, or wait with the unclaimed items if there is no room. Rounds of an opened
-        /// magazine go into the weapon as far as they fit.
-        /// </summary>
-        internal static void ReturnGear(CampaignProfile profile, Person person, ContentCatalog catalog)
+        private static void ReturnMelee(CampaignProfile profile, Person person, ContentCatalog catalog)
+        {
+            var item = person.Melee;
+            person.Melee = null;
+            if (item != null)
+                Store(profile, item, catalog);
+        }
+
+        /// <summary>Rounds of an opened magazine go into the weapon as far as they fit.</summary>
+        private static void ReturnGun(CampaignProfile profile, Person person, ContentCatalog catalog)
         {
             var item = person.Weapon;
             var weapon = catalog.Team.Find(item?.TypeId);

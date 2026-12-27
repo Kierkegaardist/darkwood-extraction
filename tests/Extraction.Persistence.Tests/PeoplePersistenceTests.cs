@@ -60,6 +60,10 @@ namespace DarkwoodExtraction.Persistence.Tests
                 man.JoinedNumber = 1;
                 man.InSquad = true;
                 man.Rounds = 7;
+                man.Melee = new SerializedItem { TypeId = "axe", Amount = 1, Durability = 50f };
+                man.Fire = FireRule.Hold;
+                man.GunTargets = GunTargets.Gunmen;
+                man.LastResort = false;
                 man.Weapon = new SerializedItem { TypeId = "weapon_shotgun_02_pumpAction", Amount = 1, Durability = 50f };
                 return profile;
             }, _open.Current.CampaignRevision);
@@ -67,6 +71,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             Assert.Equal(saved, JsonConvert.SerializeObject(Open().Current.Population));
             var loaded = Assert.Single(TeamPolicy.Squad(_open.Current));
             Assert.Equal(("weapon_shotgun_02_pumpAction", 7), (loaded.Weapon.TypeId, loaded.Rounds));
+            Assert.Equal(("axe", FireRule.Hold, GunTargets.Gunmen, false), (loaded.Melee.TypeId, loaded.Fire, loaded.GunTargets, loaded.LastResort));
             Assert.False(_open.RecoveredFromBackup);
         }
 

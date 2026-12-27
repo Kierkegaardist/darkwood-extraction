@@ -46,6 +46,7 @@ namespace DarkwoodExtraction.Domain.Services
         private const float RankStrength = 0.4f;
         private const float MeleeStrength = 0.7f;
         private const float GunStrength = 2f;
+        private const float SecondWeaponShare = 0.5f;
         private const float BandageStrength = 0.3f;
         private const float ToughStrength = 0.4f;
         private const float MostWounds = 0.75f;
@@ -78,9 +79,10 @@ namespace DarkwoodExtraction.Domain.Services
 
         public static float StrengthOf(TeamConfig config, Person person)
         {
-            var weapon = config?.Find(person.Weapon?.TypeId);
+            var gun = TeamPolicy.GunOf(config, person) == null ? 0f : GunStrength * Math.Min(1f, person.Rounds / (float)RoundsPerRaid);
+            var melee = TeamPolicy.MeleeOf(config, person) == null ? 0f : MeleeStrength;
             return ManStrength + RankStrength * TeamPolicy.RankOf(config, person)
-                + (weapon == null ? 0f : !weapon.IsGun ? MeleeStrength : GunStrength * Math.Min(1f, person.Rounds / (float)RoundsPerRaid))
+                + Math.Max(gun, melee) + SecondWeaponShare * Math.Min(gun, melee)
                 + (person.Bandages > 0 ? BandageStrength : 0f) + (person.Has(PeopleRoster.Tough) ? ToughStrength : 0f);
         }
 
@@ -139,8 +141,7 @@ namespace DarkwoodExtraction.Domain.Services
             var home = new List<Person>();
             foreach (var man in party)
             {
-                var weapon = config.Find(man.Weapon?.TypeId);
-                if (weapon != null && weapon.IsGun)
+                if (TeamPolicy.GunOf(config, man) != null)
                     man.Rounds = Math.Max(0, man.Rounds - rng.Next(RoundsPerRaid * trip.Raids / 2, RoundsPerRaid * trip.Raids + 1));
                 if (rng.NextDouble() < odds.Missing)
                 {

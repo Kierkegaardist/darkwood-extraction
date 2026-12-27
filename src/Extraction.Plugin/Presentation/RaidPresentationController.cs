@@ -49,6 +49,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private SawPanel _saw;
         private TeamPanel _team;
         private SquadHud _squad;
+        private SquadKeys _squadKeys;
         private CleanHud _clean;
         private SquadMarks _marks;
         private readonly HideoutBuilder _builder = new HideoutBuilder(new HideoutBuildMode());
@@ -573,6 +574,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _hud = new RaidHudOverlay(hudCanvas.transform);
                 _marks = new SquadMarks(hudCanvas.transform);
                 _squad = new SquadHud(hudCanvas.transform);
+                _squadKeys = new SquadKeys(new CommandWheel(hudCanvas.transform));
                 _clean = new CleanHud(hudCanvas.transform);
                 var chromeCanvas = SovietUiStyle.CreateCanvas("HideoutChrome", root.transform, 4850, true);
                 _hideoutChrome = chromeCanvas.gameObject;
@@ -785,11 +787,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 || player == null || !player.alive || player.dying || player.inMenu() || (player.Inventory != null && player.Inventory.open);
             PluginServices.Team?.TickAid(!refused, !refused && CleanInput.Held);
             if (refused)
+            {
+                _squadKeys.Cancel();
                 return;
+            }
+            _squadKeys.Tick(PluginServices.Team);
             if (SquadInput.Down(SquadInput.FireKey))
                 PluginServices.Team.NextFireRule();
-            if (SquadInput.Down(SquadInput.SendKey))
-                PluginServices.Team.OrderTo(SquadInput.Point);
             if (SquadInput.Down(SquadInput.HoldKey))
                 PluginServices.Team.ToggleHold();
             if (SquadInput.Down(SquadInput.ShapeKey))

@@ -24,7 +24,6 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float MateAidDistance = 1000f;
         private const float MateAidReach = 62f;
         private const float AidStandStill = 25f;
-        private const float AidedHealth = 0.85f;
         private const float ForgetDistance = 1600f;
         private static readonly string[] Bandages = { "bandages", "bandages_alcohol" };
         private static readonly System.Reflection.MethodInfo Interrupt = AccessTools.Method(typeof(Character), "getInterrupted");
@@ -248,6 +247,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.UseBandage();
             mate.StopHelping();
             GetUp(saved, "UP  \u2022  " + mate.Person.Name);
+            saved.MendFor = Config.BandageSeconds;
             return false;
         }
 
@@ -299,12 +299,11 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (patient.Down)
             {
                 GetUp(patient, "UP");
+                patient.MendFor = Config.BandageSeconds;
                 return;
             }
 
-            patient.Hurt = false;
-            patient.QuietFor = 0f;
-            patient.Character.health = Mathf.Max(patient.Character.health, patient.Character.maxHealth * AidedHealth);
+            Dress(patient);
             PluginServices.Coordinator?.NotifyContractToast(patient.Person.Name + ": BANDAGED");
         }
 
@@ -334,20 +333,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Free fire, only at whoever attacks, or not at all. For everyone whom orders go to.</summary>
         public void NextFireRule()
         {
-            List<TeamMate> men = Ordered().ToList();
-            if (men.Count == 0)
-                return;
-            FireRule next = (FireRule)(((int)men[0].Fire + 1) % 3);
-            foreach (TeamMate mate in men)
-            {
-                mate.Fire = next;
-                if (next != FireRule.Hold || mate.Order == MateOrder.Attack || !IsFighting(mate.Character))
-                    continue;
-                CeaseFire(mate);
-            }
-
-            foreach (TeamMate mate in men)
-                UpdateRelations(mate);
+            TeamMate first = Ordered().FirstOrDefault();
+            if (first != null)
+                SetFireRule((FireRule)(((int)first.Fire + 1) % 3));
         }
 
         private static void CeaseFire(TeamMate mate)
@@ -364,7 +352,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private static bool Restrained(TeamMate mate)
         {
-            return mate.Fire != FireRule.Free && mate.Order != MateOrder.Attack;
+            return RuleOf(mate) != FireRule.Free && mate.Order != MateOrder.Attack;
         }
     }
 }

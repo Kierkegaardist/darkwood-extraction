@@ -5,6 +5,10 @@
   "health": 110,
   "downSeconds": 45,
   "revivedHealth": 0.4,
+  "healSeconds": 300,
+  "fightHealing": 0.25,
+  "bandagedHealth": 0.5,
+  "bandageSeconds": 25,
   "experiencePerRaid": 2,
   "ranks": [
     { "label": "ROOKIE", "experience": 0, "health": 1, "spread": 1, "interval": 1 },

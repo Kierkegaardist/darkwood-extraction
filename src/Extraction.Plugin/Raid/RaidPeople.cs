@@ -89,6 +89,12 @@ namespace DarkwoodExtraction.Plugin.Raid
                 FactionCombatAdapter.SetPeaceful(character);
         }
 
+        /// <summary>By which he multiplies the damage of a melee weapon.</summary>
+        public static float MeleeSkill(Person person)
+        {
+            return person != null && person.Has(PeopleRoster.Brawler) ? BrawlerDamage : 1f;
+        }
+
         public static int ExtraStacks(RaidEncounterIdentity identity)
         {
             return identity != null && identity.Person != null && identity.Person.Has(PeopleRoster.Carrier) ? CarrierStacks : 0;

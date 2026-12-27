@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Inventory;
+using DarkwoodExtraction.Domain.Services;
 
 namespace DarkwoodExtraction.Domain.Campaign
 {
@@ -21,13 +22,20 @@ namespace DarkwoodExtraction.Domain.Campaign
         public bool Grateful { get; set; }
 
         // The rest is for the player's own men.
-        /// <summary>Null for bare hands.</summary>
+        /// <summary>His gun, or null. In older campaigns also his only melee weapon: ask TeamPolicy.GunOf and MeleeOf.</summary>
         public SerializedItem Weapon { get; set; }
+        /// <summary>On top of the gun.</summary>
+        public SerializedItem Melee { get; set; }
         public int Rounds { get; set; }
         /// <summary>On top of the one he always has.</summary>
         public int Bandages { get; set; }
         /// <summary>Comes along on the next raid.</summary>
         public bool InSquad { get; set; }
+        /// <summary>How he starts every raid and siege.</summary>
+        public FireRule Fire { get; set; }
+        public GunTargets GunTargets { get; set; } = FirePolicy.DefaultTargets;
+        /// <summary>Badly hurt, or without a melee weapon and in reach of an attacker, he fires at anyone.</summary>
+        public bool LastResort { get; set; } = true;
         public int JoinedNumber { get; set; }
         /// <summary>What he does at home. Empty for nothing.</summary>
         public string Duty { get; set; } = string.Empty;
@@ -53,6 +61,7 @@ namespace DarkwoodExtraction.Domain.Campaign
             var copy = (Person)MemberwiseClone();
             copy.Traits = new List<string>(Traits ?? new List<string>());
             copy.Weapon = Weapon?.Clone();
+            copy.Melee = Melee?.Clone();
             return copy;
         }
     }

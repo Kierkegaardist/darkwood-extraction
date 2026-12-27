@@ -24,15 +24,6 @@ namespace DarkwoodExtraction.Plugin.Raid
         Home
     }
 
-    internal enum FireRule
-    {
-        Free,
-        /// <summary>Only at whoever attacks the player or one of his men.</summary>
-        Return,
-        /// <summary>Only when an attacker is right in front of him.</summary>
-        Hold
-    }
-
     /// <summary>One of the player's men in the scene, with the weapon and the rounds he carries.</summary>
     internal sealed class TeamMate : MonoBehaviour
     {
@@ -43,8 +34,16 @@ namespace DarkwoodExtraction.Plugin.Raid
         public Character Character;
         public RaidEncounterIdentity Identity;
         public Person Person;
-        /// <summary>Null for bare hands, and for a recruit on his first raid, who fights with what he brought.</summary>
+        /// <summary>His gun. Null without one, and for a recruit on his first raid, who fights with what he brought.</summary>
         public TeamWeapon Weapon;
+        /// <summary>Null for bare hands.</summary>
+        public TeamWeapon Melee;
+        public GunTargets Targets = FirePolicy.DefaultTargets;
+        public bool LastResort = true;
+        /// <summary>For the attack he has been ordered to make.</summary>
+        public AttackWith With;
+        public float UnleashedUntil;
+        public float LastFoeAt = float.NegativeInfinity;
         public int Rounds;
         public int Shots;
         public int Kills;
@@ -134,6 +133,13 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Too badly hurt to go on: he stays behind the player until he has seen to it.</summary>
         public bool Hurt;
         public float QuietFor;
+        /// <summary>A bandage heals him for so long.</summary>
+        public float MendFor;
+        /// <summary>He has been told to bandage himself.</summary>
+        public bool WantsBandage;
+        /// <summary>He has been told to bandage the player.</summary>
+        public bool Nurses;
+        private float _healthBefore;
         /// <summary>On the ground, and dead when his time is up.</summary>
         public bool Down;
         public bool WasDown;
@@ -166,6 +172,13 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>One blow staggers him, but the next ones in this time do not, or he would never get to strike back.</summary>
         private const float SteadySeconds = 2.5f;
 
+        private const float DrawPauseSeconds = 0.7f;
+
+        private WeaponStance _gun;
+        private WeaponStance _hands;
+        private bool _gunDrawn;
+        private float _nextDrawAt;
+
         private bool _staggered;
         private float _steadyUntil;
 
@@ -194,6 +207,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                     return "DOWN  " + Mathf.CeilToInt(Mathf.Max(0f, PluginServices.Catalog.Team.DownSeconds - DownFor)) + "s";
                 if (Patient != null)
                     return "HELPING " + Patient.Person.Name;
+                if (Nurses)
+                    return "BANDAGE: YOU";
                 if (EscapeTo.HasValue)
                     return Settled ? "BANDAGING" : "TAKING COVER";
                 if (Lying || Hurt)
@@ -283,6 +298,47 @@ namespace DarkwoodExtraction.Plugin.Raid
         public bool HasLoadedGun
         {
             get { return Weapon != null && Weapon.IsGun && Rounds > 0; }
+        }
+
+        /// <summary>His gun is loaded and in his hands.</summary>
+        public bool AimsGun
+        {
+            get { return _gunDrawn && HasLoadedGun; }
+        }
+
+        public bool CanChangeWeapon
+        {
+            get { return _gun != null && _hands != null; }
+        }
+
+        /// <summary>He is a gunman now, and strikes like this when he puts the gun away.</summary>
+        public void Carry(WeaponStance hands)
+        {
+            _gun = Character.hasRangedAttack ? WeaponStance.Of(Character) : null;
+            _hands = hands;
+            _gunDrawn = _gun != null;
+            if (CanChangeWeapon && Rounds <= 0)
+                Draw(false);
+        }
+
+        /// <summary>Takes the gun or the melee weapon in his hands, but not in the middle of a blow.</summary>
+        public void Draw(bool gun)
+        {
+            if (!CanChangeWeapon || gun == _gunDrawn || Time.time < _nextDrawAt || Down || Lying || !IsUp || Character.attacking || Character.gettingHit
+                || Character.inBearTrap || _burstLeft > 0)
+                return;
+            _nextDrawAt = Time.time + DrawPauseSeconds;
+            _gunDrawn = gun;
+            Steady(0);
+            (gun ? _gun : _hands).Apply(Character);
+        }
+
+        /// <summary>True when he has lost health since the last time.</summary>
+        public bool WasHit()
+        {
+            bool hit = Character.health < _healthBefore - 0.5f;
+            _healthBefore = Character.health;
+            return hit;
         }
 
         public static TeamMate Of(Component part)
@@ -378,7 +434,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             Say("NO AMMO", SpeechSeconds);
             _burstLeft = 0;
-            ArmedScavConfigurator.PutGunAway(Character);
+            if (!CanChangeWeapon)
+                ArmedScavConfigurator.PutGunAway(Character);
             PluginServices.Coordinator?.NotifyContractToast(Person.Name + ": NO AMMO");
         }
 

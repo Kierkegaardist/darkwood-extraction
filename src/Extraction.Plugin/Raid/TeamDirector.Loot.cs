@@ -238,7 +238,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 .OrderByDescending(one => EconomyCalculator.GetStackSellValue(one.Value, PluginServices.Catalog)))
             {
                 SerializedItem item = pair.Value;
-                if (mate.HasLoadedGun && !mate.Recruited && string.Equals(item.TypeId, mate.Weapon.AmmoTypeId, StringComparison.OrdinalIgnoreCase))
+                if (mate.Weapon != null && mate.Weapon.IsGun && !mate.Recruited && string.Equals(item.TypeId, mate.Weapon.AmmoTypeId, StringComparison.OrdinalIgnoreCase))
                 {
                     int per = Mathf.Max(1, mate.Weapon.RoundsPerItem);
                     int items = Mathf.Clamp((mate.Weapon.MaxRounds - mate.Rounds) / per, 0, item.Amount);
@@ -375,7 +375,11 @@ namespace DarkwoodExtraction.Plugin.Raid
             else if (enemy.target != null && TeamMate.Of(enemy.target) == mate)
                 distance *= 0.75f;
             int others = _mates.Count(one => one != null && one != mate && one.IsUp && !one.Down && one.Character.target == enemy.transform);
-            return distance * Mathf.Pow(mate.HasLoadedGun ? 0.9f : 1.3f, others);
+            bool shoots = MayShoot(mate, enemy);
+            // Someone else has the right weapon for that one.
+            if (mate.HasLoadedGun && !shoots)
+                distance *= 1.4f;
+            return distance * Mathf.Pow(shoots ? 0.9f : 1.3f, others);
         }
 
         /// <summary>The enemies the men are fighting, for the marks at the edge of the screen.</summary>

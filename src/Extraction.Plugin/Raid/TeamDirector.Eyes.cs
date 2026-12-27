@@ -47,6 +47,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _news.Clear();
             _nextLookAt = 0f;
             _nextReportAt = 0f;
+            _playerShotAt = float.NegativeInfinity;
         }
 
         private bool IsSighted(Character one)
@@ -72,6 +73,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 _opened.Remove(gone);
             }
 
+            KeepOpen();
             _news.RemoveAll(one => !IsSighted(one));
             TeamMate caller = null;
             float share = PluginServices.Coordinator != null && PluginServices.Coordinator.LightPhase == LightPhase.Night ? NightSight : 1f;

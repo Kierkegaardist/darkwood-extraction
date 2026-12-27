@@ -16,13 +16,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
     internal sealed class TeamPanel
     {
         private const float Width = 940f;
-        private const float Height = 640f;
+        private const float Height = 830f;
         private const float ListWidth = 290f;
         private const float ManHeight = 58f;
         private const float WeaponHeight = 48f;
         private const float RightX = 24f + ListWidth + 16f;
         private const float RightWidth = Width - RightX - 24f;
         private const float UnitsPerMetre = 20f;
+        private const float GearHeight = 214f;
+        private const float RulesHeight = 128f;
+        private static readonly FireRule[] Rules = { FireRule.Free, FireRule.Return, FireRule.Hold };
 
         private readonly GameObject _root;
         private readonly UButton _close;
@@ -41,6 +44,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly UButton _ammoOne;
         private readonly UButton _ammoFill;
         private readonly UButton _unarm;
+        private readonly RectTransform _meleeIcon;
+        private readonly Text _melee;
+        private readonly Text _meleeStats;
+        private readonly UButton _meleeBack;
+        private readonly UButton[] _fire = new UButton[3];
+        private readonly UButton[] _targets = new UButton[4];
+        private readonly UButton _lastResort;
+        private readonly UButton _copyRules;
         private readonly Text _bandages;
         private readonly UButton _bandageGive;
         private readonly UButton _bandageTake;
@@ -91,35 +102,72 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.TopLeft((RectTransform)_duty.transform, RightWidth - 290f, 44f, 290f, 34f);
 
             Image plate = SovietUiStyle.CreatePanel("Gear", detail, SovietUiStyle.SurfaceInset, false);
-            SovietUiStyle.TopLeft(plate.rectTransform, 0f, 90f, RightWidth, 176f);
+            SovietUiStyle.TopLeft(plate.rectTransform, 0f, 90f, RightWidth, GearHeight);
             SovietUiStyle.CreateFrame("Rule", plate.transform, SovietUiStyle.BorderMid);
             _weaponIcon = SovietUiStyle.NewRect("Icon", plate.transform);
-            SovietUiStyle.TopLeft(_weaponIcon, 12f, 12f, 64f, 64f);
+            SovietUiStyle.TopLeft(_weaponIcon, 12f, 10f, 56f, 56f);
             _weapon = SovietUiStyle.CreateHeading("Weapon", plate.transform, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
-            SovietUiStyle.TopLeft(_weapon.rectTransform, 90f, 10f, RightWidth - 220f, 26f);
+            SovietUiStyle.TopLeft(_weapon.rectTransform, 82f, 6f, RightWidth - 212f, 24f);
             SovietUiStyle.FitText(_weapon, 11);
-            _weaponStats = Line(plate.transform, "Stats", 12, SovietUiStyle.Ash, 90f, 36f, RightWidth - 220f, 20f);
-            _rounds = Line(plate.transform, "Rounds", 13, SovietUiStyle.Bone, 90f, 56f, RightWidth - 220f, 20f);
+            _weaponStats = Line(plate.transform, "Stats", 12, SovietUiStyle.Ash, 82f, 28f, RightWidth - 212f, 18f);
+            _rounds = Line(plate.transform, "Rounds", 13, SovietUiStyle.Bone, 82f, 47f, RightWidth - 212f, 20f);
             _unarm = SovietUiStyle.CreateButton("Unarm", plate.transform, "TAKE BACK", 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone,
                 () => Change("take back a weapon", s => s.Unarm(_chosen)));
             SovietUiStyle.TopLeft((RectTransform)_unarm.transform, RightWidth - 122f, 12f, 110f, 34f);
             _roundsBar = SovietUiStyle.CreateProgressBar("RoundsBar", plate.transform, BarStyle.Neutral);
-            SovietUiStyle.TopLeft(_roundsBar, 12f, 88f, RightWidth - 24f - 272f, 30f);
+            SovietUiStyle.TopLeft(_roundsBar, 12f, 77f, RightWidth - 24f - 272f, 26f);
             _ammoOne = SovietUiStyle.CreateButton("AmmoOne", plate.transform, "+1", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => GiveAmmo(1));
-            SovietUiStyle.TopLeft((RectTransform)_ammoOne.transform, RightWidth - 274f, 84f, 80f, 38f);
+            SovietUiStyle.TopLeft((RectTransform)_ammoOne.transform, RightWidth - 274f, 73f, 80f, 34f);
             _ammoFill = SovietUiStyle.CreateButton("AmmoFill", plate.transform, "FILL", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => GiveAmmo(int.MaxValue));
-            SovietUiStyle.TopLeft((RectTransform)_ammoFill.transform, RightWidth - 186f, 84f, 174f, 38f);
+            SovietUiStyle.TopLeft((RectTransform)_ammoFill.transform, RightWidth - 186f, 73f, 174f, 34f);
 
-            _bandages = Line(plate.transform, "Bandages", 13, SovietUiStyle.Bone, 12f, 130f, RightWidth - 24f - 272f, 38f);
+            SovietUiStyle.CreateDivider(plate.transform, 12f, 113f, RightWidth - 24f, 1f, SovietUiStyle.BorderMid);
+            _meleeIcon = SovietUiStyle.NewRect("MeleeIcon", plate.transform);
+            SovietUiStyle.TopLeft(_meleeIcon, 12f, 120f, 44f, 44f);
+            _melee = SovietUiStyle.CreateHeading("Melee", plate.transform, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
+            SovietUiStyle.TopLeft(_melee.rectTransform, 82f, 119f, RightWidth - 212f, 24f);
+            SovietUiStyle.FitText(_melee, 11);
+            _meleeStats = Line(plate.transform, "MeleeStats", 12, SovietUiStyle.Ash, 82f, 142f, RightWidth - 212f, 18f);
+            _meleeBack = SovietUiStyle.CreateButton("MeleeBack", plate.transform, "TAKE BACK", 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone,
+                () => Change("take back a weapon", s => s.Unarm(_chosen, true)));
+            SovietUiStyle.TopLeft((RectTransform)_meleeBack.transform, RightWidth - 122f, 125f, 110f, 34f);
+            SovietUiStyle.CreateDivider(plate.transform, 12f, 169f, RightWidth - 24f, 1f, SovietUiStyle.BorderMid);
+
+            _bandages = Line(plate.transform, "Bandages", 13, SovietUiStyle.Bone, 12f, 174f, RightWidth - 24f - 272f, 34f);
             _bandageGive = SovietUiStyle.CreateButton("BandageGive", plate.transform, "+1", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone,
                 () => Change("hand over a bandage", s => s.GiveBandage(_chosen, false)));
-            SovietUiStyle.TopLeft((RectTransform)_bandageGive.transform, RightWidth - 274f, 130f, 80f, 38f);
+            SovietUiStyle.TopLeft((RectTransform)_bandageGive.transform, RightWidth - 274f, 174f, 80f, 34f);
             _bandageTake = SovietUiStyle.CreateButton("BandageTake", plate.transform, "TAKE BACK", 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone,
                 () => Change("take back a bandage", s => s.GiveBandage(_chosen, true)));
-            SovietUiStyle.TopLeft((RectTransform)_bandageTake.transform, RightWidth - 186f, 130f, 174f, 38f);
+            SovietUiStyle.TopLeft((RectTransform)_bandageTake.transform, RightWidth - 186f, 174f, 174f, 34f);
 
-            _storage = Line(detail, "Storage", 12, SovietUiStyle.Ember, 0f, 274f, RightWidth, 22f);
-            _weapons = SovietUiStyle.CreateScrollArea("Weapons", detail, 0f, 298f, RightWidth, Height - 64f - 78f - 298f, 3f);
+            Image rules = SovietUiStyle.CreatePanel("Rules", detail, SovietUiStyle.SurfaceInset, false);
+            SovietUiStyle.TopLeft(rules.rectTransform, 0f, 90f + GearHeight + 8f, RightWidth, RulesHeight);
+            SovietUiStyle.CreateFrame("Rule", rules.transform, SovietUiStyle.BorderMid);
+            Line(rules.transform, "RuleLabel", 12, SovietUiStyle.Ember, 12f, 8f, 92f, 32f).text = "RULE";
+            float third = (RightWidth - 24f - 92f - 12f) / 3f;
+            for (int i = 0; i < _fire.Length; i++)
+            {
+                FireRule rule = Rules[i];
+                _fire[i] = SovietUiStyle.CreateButton("Fire" + i, rules.transform, FirePolicy.LabelOf(rule), 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => SetRules(man => man.Fire = rule));
+                SovietUiStyle.TopLeft((RectTransform)_fire[i].transform, 104f + i * (third + 6f), 8f, third, 32f);
+            }
+            Line(rules.transform, "TargetLabel", 12, SovietUiStyle.Ember, 12f, 46f, 92f, 32f).text = "SHOOT AT";
+            float fourth = (RightWidth - 24f - 92f - 18f) / 4f;
+            for (int i = 0; i < _targets.Length; i++)
+            {
+                GunTargets kind = FirePolicy.Kinds[i];
+                _targets[i] = SovietUiStyle.CreateButton("Target" + i, rules.transform, FirePolicy.LabelOf(kind), 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => SetRules(man => man.GunTargets ^= kind));
+                SovietUiStyle.TopLeft((RectTransform)_targets[i].transform, 104f + i * (fourth + 6f), 46f, fourth, 32f);
+            }
+            _lastResort = SovietUiStyle.CreateButton("LastResort", rules.transform, "LAST RESORT: SHOOT ANYTHING WHEN BADLY HURT", 11, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => SetRules(man => man.LastResort = !man.LastResort));
+            SovietUiStyle.TopLeft((RectTransform)_lastResort.transform, 12f, 86f, RightWidth - 24f - 136f, 32f);
+            _copyRules = SovietUiStyle.CreateButton("CopyRules", rules.transform, "COPY TO ALL", 12, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => Change("copy the rules", s => s.CopyRules(_chosen)));
+            SovietUiStyle.TopLeft((RectTransform)_copyRules.transform, RightWidth - 142f, 86f, 130f, 32f);
+            float below = 90f + GearHeight + 8f + RulesHeight + 6f;
+
+            _storage = Line(detail, "Storage", 12, SovietUiStyle.Ember, 0f, below, RightWidth, 22f);
+            _weapons = SovietUiStyle.CreateScrollArea("Weapons", detail, 0f, below + 24f, RightWidth, Height - 64f - 78f - below - 24f, 3f);
 
             _feedback = new HideoutFeedback(card, "Team", 24f, Height - 66f, Width - 48f, 42f);
             _root.SetActive(false);
@@ -223,8 +271,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.Stretch(state.rectTransform, 12f, 30f, 70f, 6f);
             state.text = man.MissingFor > 0 ? "MISSING  \u2022  " + TripView.Raids(man.MissingFor) + " LEFT"
                 : man.TripRaids > 0 ? TripPolicy.SectorName(PluginServices.Catalog, man.TripSector) + "  \u2022  " + TripView.Raids(man.TripRaids) : StateOf(man) + "  \u2022  " + GearOf(man);
-            if (man.Weapon != null)
-                SovietUiStyle.CreateItemSlot(button.transform, man.Weapon.TypeId, ListWidth - 21f - 52f, 7f, 44f);
+            string[] items = new[] { TeamPolicy.MeleeItemOf(PluginServices.Catalog.Team, man), TeamPolicy.GunOf(PluginServices.Catalog.Team, man) != null ? man.Weapon : null }
+                .Where(item => item != null).Select(item => item.TypeId).ToArray();
+            for (int i = 0; i < items.Length; i++)
+                SovietUiStyle.CreateItemSlot(button.transform, items[i], ListWidth - 21f - 8f - (items.Length - i) * 38f, 11f, 36f);
+            SovietUiStyle.Stretch(name.rectTransform, 12f, 5f, 26f + items.Length * 38f, 28f);
+            SovietUiStyle.Stretch(state.rectTransform, 12f, 30f, 26f + items.Length * 38f, 6f);
         }
 
         private static string StateOf(Person man)
@@ -243,14 +295,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private static string GearOf(Person man)
         {
-            TeamWeapon weapon = PluginServices.Catalog.Team.Find(man.Weapon?.TypeId);
-            return weapon == null ? "UNARMED" : weapon.IsGun ? man.Rounds + " RDS" : "MELEE";
+            return TeamPolicy.GunOf(PluginServices.Catalog.Team, man) != null ? man.Rounds + " RDS" : TeamPolicy.IsUnarmed(man) ? "UNARMED" : "MELEE";
         }
 
         private static string StatsOf(TeamWeapon weapon)
         {
             if (weapon == null)
-                return "FISTS";
+                return "FISTS  \u2022  DMG " + Raid.ArmedScavConfigurator.GunmanFistDamage;
             string damage = "DMG " + weapon.Damage + (weapon.Shotgun ? " x PELLETS" : weapon.Burst > 1 ? " x " + weapon.Burst : string.Empty);
             return weapon.IsGun ? damage + "  \u2022  RANGE " + Mathf.RoundToInt(weapon.Range / UnitsPerMetre) + "m  \u2022  " + ItemText.Name(weapon.AmmoTypeId).ToUpperInvariant() : damage;
         }
@@ -268,7 +319,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             MessConfig mess = PluginServices.Catalog.Mess;
             SovietUiStyle.SetButtonLabel(_duty, "HOME: " + TeamPolicy.LabelOf(man.Duty) + "  \u2022  " + (man.Duty == TeamPolicy.DutyScavenge
                 ? (config.ScavengeFinds + TeamPolicy.RankOf(config, man) + (man.Has(PeopleRoster.Carrier) ? 1 : 0)) + " FINDS  \u2022  "
-                    + Mathf.RoundToInt((float)(man.Weapon == null ? config.ScavengeUnarmedWoundChance : config.ScavengeWoundChance) * 100f) + "% WOUND"
+                    + Mathf.RoundToInt((float)(TeamPolicy.IsUnarmed(man) ? config.ScavengeUnarmedWoundChance : config.ScavengeWoundChance) * 100f) + "% WOUND"
                 : man.Duty == TeamPolicy.DutyGuard ? "-" + config.GuardHeat + " HEAT / RAID  \u2022  MAX " + config.MaxGuards
                 : man.Duty == TeamPolicy.DutyTrain ? HideoutBuildPolicy.CountKind(furniture, profile, HideoutBuildPolicy.IsTraining) == 0 ? "NEEDS DUMMY"
                     : TeamPolicy.TrainingLeft(config, man) == 0 ? "MAX" : "+" + config.ExperiencePerTraining + " XP / RAID"
@@ -277,13 +328,32 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.SetButtonChosen(_duty, !string.IsNullOrEmpty(man.Duty));
             SovietUiStyle.SetButtonLabel(_dismiss, _dismissArmed ? "CONFIRM" : "DISMISS");
 
-            TeamWeapon weapon = config.Find(man.Weapon?.TypeId);
+            TeamWeapon weapon = TeamPolicy.GunOf(config, man);
+            bool gun = weapon != null;
             SovietUiStyle.Clear(_weaponIcon);
-            SovietUiStyle.CreateItemSlot(_weaponIcon, man.Weapon?.TypeId, 0f, 0f, 64f, man.Weapon != null);
-            _weapon.text = man.Weapon != null ? ItemText.Name(man.Weapon.TypeId).ToUpperInvariant() : "UNARMED";
-            _weaponStats.text = StatsOf(weapon);
-            _unarm.interactable = home && man.Weapon != null;
-            bool gun = weapon != null && weapon.IsGun;
+            SovietUiStyle.CreateItemSlot(_weaponIcon, gun ? man.Weapon.TypeId : null, 0f, 0f, 56f, gun);
+            _weapon.text = gun ? ItemText.Name(man.Weapon.TypeId).ToUpperInvariant() : "NO GUN";
+            _weaponStats.text = gun ? StatsOf(weapon) : string.Empty;
+            _unarm.interactable = home && gun;
+            SerializedItem melee = TeamPolicy.MeleeItemOf(config, man);
+            SovietUiStyle.Clear(_meleeIcon);
+            SovietUiStyle.CreateItemSlot(_meleeIcon, melee?.TypeId, 0f, 0f, 44f, melee != null);
+            _melee.text = melee != null ? ItemText.Name(melee.TypeId).ToUpperInvariant() : "NO MELEE WEAPON";
+            _meleeStats.text = StatsOf(TeamPolicy.MeleeOf(config, man));
+            _meleeBack.interactable = home && melee != null;
+            for (int i = 0; i < _fire.Length; i++)
+            {
+                SovietUiStyle.SetButtonChosen(_fire[i], man.Fire == Rules[i]);
+                _fire[i].interactable = home;
+            }
+            for (int i = 0; i < _targets.Length; i++)
+            {
+                SovietUiStyle.SetButtonChosen(_targets[i], (man.GunTargets & FirePolicy.Kinds[i]) != 0);
+                _targets[i].interactable = home;
+            }
+            SovietUiStyle.SetButtonChosen(_lastResort, man.LastResort);
+            _lastResort.interactable = home;
+            _copyRules.interactable = home && TeamPolicy.Members(profile).Count > 1;
             _rounds.gameObject.SetActive(gun);
             _roundsBar.gameObject.SetActive(gun);
             _ammoOne.gameObject.SetActive(gun);
@@ -389,6 +459,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Person man = TeamPolicy.Find(Profile, _chosen);
             if (man != null)
                 Change("give him a duty", s => s.SetDuty(_chosen, TeamPolicy.NextDuty(man.Duty)));
+        }
+
+        private void SetRules(Action<Person> change)
+        {
+            Person man = TeamPolicy.Find(Profile, _chosen)?.Clone();
+            if (man == null)
+                return;
+            change(man);
+            Change("set his rules", s => s.SetRules(_chosen, man.Fire, man.GunTargets, man.LastResort));
         }
 
         private void GiveAmmo(int items)

@@ -81,12 +81,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         public void NextShape()
         {
-            Shape = (SquadShape)(((int)Shape + 1) % 4);
-            foreach (TeamMate mate in _mates)
-            {
-                if (mate != null && mate.Order == MateOrder.Follow)
-                    mate.Settled = false;
-            }
+            SetShape((SquadShape)(((int)Shape + 1) % 4));
         }
 
         private float RunsFrom
@@ -211,7 +206,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             if (Time.time < mate.BackUntil)
                 return true;
-            if (!clear || !mate.HasLoadedGun || mate.Character.attacking || mate.Order == MateOrder.Hold || Time.time < mate.NextStepBackAt || distance > StepBackDistance)
+            if (!clear || !mate.AimsGun || mate.Character.attacking || mate.Order == MateOrder.Hold || Time.time < mate.NextStepBackAt || distance > StepBackDistance)
                 return false;
             float left = mate.LastShotAt + mate.Weapon.Interval - Time.time;
             Character enemy = mate.Character.target.GetComponent<Character>();

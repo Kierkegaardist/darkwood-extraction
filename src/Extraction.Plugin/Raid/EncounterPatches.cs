@@ -216,8 +216,10 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             private static void Postfix(Vector3 _pos, bool gunshot)
             {
-                if (gunshot)
-                    EncounterDirector.ReportGunfire(_pos);
+                if (!gunshot)
+                    return;
+                EncounterDirector.ReportGunfire(_pos);
+                PluginServices.Team?.OnShotHeard(_pos);
             }
         }
 

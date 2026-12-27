@@ -89,7 +89,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 if (__result || TeamMate.All.Count == 0 && !PluginServices.IsInSiege || !__instance.hasRangedAttack || __instance.target == null)
                     return;
                 TeamMate mate = TeamMate.Of(__instance);
-                if (mate == null ? !PluginServices.IsInSiege : !mate.HasLoadedGun)
+                if (mate == null ? !PluginServices.IsInSiege : !mate.AimsGun)
                     return;
                 Vector3 way = __instance.target.position - __instance.transform.position;
                 if (way.magnitude < __instance.wantToRangedAttackDistance && Vector3.Angle(way, __instance.transform.up) < __instance.fieldOfViewRange)

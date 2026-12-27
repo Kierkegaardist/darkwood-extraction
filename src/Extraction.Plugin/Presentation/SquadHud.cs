@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Raid;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
@@ -24,10 +25,83 @@ namespace DarkwoodExtraction.Plugin.Presentation
             get { return global::Core.mouseWorldPosition(true); }
         }
 
+        internal static Vector2 Screen
+        {
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            get { return Input.mousePosition; }
+        }
+
+        internal static bool Clicked
+        {
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            get { return Input.GetMouseButtonDown(0); }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static bool Held(KeyCode key)
+        {
+            return Input.GetKey(key);
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static bool Down(KeyCode key)
         {
             return Input.GetKeyDown(key);
+        }
+    }
+
+    /// <summary>The send key: a tap gives the order that fits the place, holding it opens the wheel.</summary>
+    internal sealed class SquadKeys
+    {
+        private const float HoldSeconds = 0.2f;
+
+        private readonly CommandWheel _wheel;
+        private float _downAt = -1f;
+        private Vector3 _point;
+        private Vector2 _screen;
+
+        internal SquadKeys(CommandWheel wheel)
+        {
+            _wheel = wheel;
+        }
+
+        internal void Cancel()
+        {
+            _downAt = -1f;
+            if (_wheel.IsOpen)
+                _wheel.Close();
+        }
+
+        internal void Tick(TeamDirector team)
+        {
+            bool held = SquadInput.Held(SquadInput.SendKey);
+            if (_wheel.IsOpen)
+            {
+                _wheel.Tick(SquadInput.Screen, SquadInput.Clicked);
+                if (!held)
+                    _wheel.Release();
+                return;
+            }
+
+            if (SquadInput.Down(SquadInput.SendKey))
+            {
+                _downAt = Time.unscaledTime;
+                _point = SquadInput.Point;
+                _screen = SquadInput.Screen;
+            }
+
+            if (_downAt < 0f)
+                return;
+            if (!held)
+            {
+                _downAt = -1f;
+                team.OrderTo(_point);
+            }
+            else if (Time.unscaledTime - _downAt >= HoldSeconds)
+            {
+                _downAt = -1f;
+                _wheel.Open(_point, _screen);
+            }
         }
     }
 
@@ -111,7 +185,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (used == 0)
                 return;
             bool anyone = men.Any(mate => mate != null && mate.IsUp && !mate.Missing);
-            Set(_keys, !anyone ? string.Empty : "[" + SquadInput.SendKey + "] " + team.DescribeOrder(SquadInput.Point) + "  [" + SquadInput.HoldKey + "] HOLD/FOLLOW  [" + SquadInput.FireKey + "] FIRE  [" + SquadInput.ShapeKey + "] " + team.Shape.ToString().ToUpperInvariant() + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty));
+            Set(_keys, !anyone ? string.Empty : "[" + SquadInput.SendKey + "] " + team.DescribeOrder(SquadInput.Point) + "  HOLD [" + SquadInput.SendKey + "] ALL ORDERS  [" + SquadInput.HoldKey + "] HOLD/FOLLOW" + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty));
             ((RectTransform)_root.transform).anchoredPosition = new Vector2(Left, PluginServices.IsInSiege ? -SiegeTop : -Top);
             _keys.rectTransform.anchoredPosition = new Vector2(2f, -used * (RowHeight + 4f));
         }
@@ -124,12 +198,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Set(row.Name, mate.Person.Name);
             bool gun = mate.Weapon != null && mate.Weapon.IsGun;
             Set(row.Ammo, gun ? mate.Rounds + " RDS" : string.Empty);
-            row.Ammo.color = mate.Rounds > 0 ? SovietUiStyle.Bone : SovietUiStyle.BloodBright;
+            // Dim while the gun is on his back.
+            row.Ammo.color = mate.Rounds <= 0 ? SovietUiStyle.BloodBright : mate.AimsGun ? SovietUiStyle.Bone : SovietUiStyle.AshDim;
             bool restrained = !mate.Down && mate.Fire != FireRule.Free;
             bool speaks = mate.Speech.Length > 0;
-            Set(row.Order, (speaks ? mate.Speech : mate.StateText) + (restrained ? "  \u2022  " + (mate.Fire == FireRule.Hold ? "HOLD FIRE" : "RETURN FIRE") : string.Empty)
+            Set(row.Order, (speaks ? mate.Speech : mate.StateText) + (restrained ? "  \u2022  " + FirePolicy.LabelOf(mate.Fire) : string.Empty)
                 + (mate.Identity.Carried.Count > 0 ? "  \u2022  " + TeamDirector.BagText(mate) : string.Empty));
             row.Order.color = mate.Down ? SovietUiStyle.BloodBright : restrained || speaks ? SovietUiStyle.Ember : SovietUiStyle.Ash;
+            row.Health.Find("Fill").GetComponent<Image>().color = mate.MendFor > 0f ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright;
             SovietUiStyle.SetProgress(row.Health, mate.Character.health / Mathf.Max(1f, mate.Character.maxHealth));
         }
 

@@ -65,12 +65,13 @@ namespace DarkwoodExtraction.Plugin.Raid
                 HideoutBuiltFurnitureRecord bed;
                 beds.TryGetValue(person.Id, out bed);
                 bool lies = person.WoundedFor > 0 && bed != null;
-                if (mate != null && !mate.Down && mate.Lying == lies && (!lies || IsOnBed(mate, bed)) && mate.Person.Weapon?.TypeId == person.Weapon?.TypeId && mate.HasLoadedGun == HasLoadedGun(person))
+                if (mate != null && !mate.Down && mate.Lying == lies && (!lies || IsOnBed(mate, bed)) && HasSameWeapons(mate.Person, person))
                 {
                     mate.Person = person;
                     mate.Identity.Person = person;
                     mate.Rounds = person.Rounds;
                     mate.Bandages = person.Bandages;
+                    TakeRules(mate);
                     continue;
                 }
 
@@ -110,10 +111,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             return null;
         }
 
-        private static bool HasLoadedGun(Person person)
+        private static bool HasSameWeapons(Person one, Person other)
         {
-            TeamWeapon weapon = Config.Find(person.Weapon?.TypeId);
-            return weapon != null && weapon.IsGun && person.Rounds > 0;
+            return TeamPolicy.GunOf(Config, one) == TeamPolicy.GunOf(Config, other) && TeamPolicy.MeleeOf(Config, one) == TeamPolicy.MeleeOf(Config, other);
         }
 
         private static bool IsOnBed(TeamMate mate, HideoutBuiltFurnitureRecord bed)
@@ -379,7 +379,10 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 mate.Order = MateOrder.Home;
                 mate.NextErrandAt = 0f;
-                mate.Fire = FireRule.Free;
+                TakeRules(mate);
+                // Nobody waits for the player while the doors break.
+                if (mate.Fire == FireRule.Hold)
+                    mate.Fire = FireRule.Return;
                 mate.WasDown = false;
                 mate.StopRepairing();
                 mate.DummyId = null;
@@ -431,20 +434,20 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.Settled = false;
         }
 
-        private bool StraysFromHome(TeamMate mate, Vector3 here, Vector3 target, float toTarget)
+        private bool StraysFromHome(TeamMate mate, Character foe, Vector3 here, Vector3 target, float toTarget)
         {
             if (PluginServices.StructureView == null || !PluginServices.StructureView.IsActive)
                 return false;
             if (_siege && mate.PostId != null)
                 // From his sandbags he shoots at whoever is in range, but he does not run after anyone.
-                return toTarget > 150f && (RaidWorldUtil.FlatDistance(here, mate.Spot) > PostLeash || !mate.HasLoadedGun || toTarget > mate.Weapon.Range
+                return toTarget > 150f && (RaidWorldUtil.FlatDistance(here, mate.Spot) > PostLeash || !MayShoot(mate, foe) || toTarget > mate.Weapon.Range
                     || Physics.Linecast(here, target, EncounterDirector.WallLayerMask, QueryTriggerInteraction.Ignore));
             if (toTarget > 150f && !PluginServices.StructureView.Bounds(_siege ? SiegeLeash : HomeLeash).Contains(new Vector2(here.x, here.z)))
                 return true;
             if (!_siege || !IsInside(here) || IsInside(target))
                 return false;
             // The enemy comes to him anyway, unless he can be shot from here. At a window he would only be struck through it.
-            return !mate.HasLoadedGun || toTarget > mate.Weapon.Range
+            return !MayShoot(mate, foe) || toTarget > mate.Weapon.Range
                 || Physics.Linecast(here, target, EncounterDirector.WallLayerMask, QueryTriggerInteraction.Ignore);
         }
     }
