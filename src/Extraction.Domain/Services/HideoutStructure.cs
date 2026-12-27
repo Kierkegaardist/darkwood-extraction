@@ -34,6 +34,20 @@ namespace DarkwoodExtraction.Domain.Services
         public int UpgradeLevels { get; set; }
     }
 
+    /// <summary>What a wall looks like from inside: a strip along its foot. The plan saves its place in the list as well.</summary>
+    public sealed class WallFinish
+    {
+        public string DisplayName { get; set; } = string.Empty;
+        /// <summary>A picture that repeats along the wall, with the wall at its top. Empty for the bare wall.</summary>
+        public string Image { get; set; } = string.Empty;
+        /// <summary>World units along the wall before it repeats.</summary>
+        public float Length { get; set; } = 256f;
+        public float Depth { get; set; } = 18f;
+        /// <summary>For tiles of wall, seen from one side.</summary>
+        public StructurePrice Price { get; set; } = new StructurePrice();
+        public int UpgradeLevels { get; set; }
+    }
+
     public sealed class StructureConfig
     {
         public int MaxFloor { get; set; } = 600;
@@ -51,6 +65,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Native things that only walls and rooms have to keep away from.</summary>
         public List<ReservedFloor> Scenery { get; set; } = new List<ReservedFloor>();
         public List<FloorStyle> FloorStyles { get; set; } = new List<FloorStyle>();
+        public List<WallFinish> WallFinishes { get; set; } = new List<WallFinish>();
     }
 
     public enum HideoutPlanTool
@@ -61,6 +76,8 @@ namespace DarkwoodExtraction.Domain.Services
         Floor,
         /// <summary>The style of a whole room, up to its walls and doors, from the cell X0, Z0.</summary>
         FloorRoom,
+        /// <summary>The finish of all walls of the room around the cell X0, Z0, in Style.</summary>
+        Finish,
         /// <summary>Along Line, from From, Length edges.</summary>
         Wall,
         SmallDoor,
@@ -223,6 +240,13 @@ namespace DarkwoodExtraction.Domain.Services
             return levels < needed ? "UPGRADES " + levels + "/" + needed : string.Empty;
         }
 
+        public static string FindFinishRefusal(FurnitureCatalogConfig config, CampaignProfile profile, int finish)
+        {
+            var needed = config?.Structure?.WallFinishes?.ElementAtOrDefault(finish)?.UpgradeLevels ?? 0;
+            var levels = HideoutVisualPolicy.TotalLevels(profile?.Upgrades);
+            return levels < needed ? "UPGRADES " + levels + "/" + needed : string.Empty;
+        }
+
         /// <summary>The result of one stroke, without looking at what the player owns.</summary>
         public static HideoutPlanChange Preview(FurnitureCatalogConfig config, CampaignProfile profile, HideoutPlanEdit edit, IEnumerable<PlanObstacle> scenery = null)
         {
@@ -233,7 +257,8 @@ namespace DarkwoodExtraction.Domain.Services
             if (scenery != null)
                 obstacles.AddRange(scenery.Where(o => o != null));
 
-            var problem = edit.Tool == HideoutPlanTool.Room || edit.Tool == HideoutPlanTool.Floor || edit.Tool == HideoutPlanTool.FloorRoom ? FindStyleRefusal(config, profile, edit.Style) : string.Empty;
+            var problem = edit.Tool == HideoutPlanTool.Room || edit.Tool == HideoutPlanTool.Floor || edit.Tool == HideoutPlanTool.FloorRoom ? FindStyleRefusal(config, profile, edit.Style)
+                : edit.Tool == HideoutPlanTool.Finish ? FindFinishRefusal(config, profile, edit.Style) : string.Empty;
             if (problem.Length == 0)
                 problem = Draw(rules, grid, edit, obstacles);
             if (problem.Length == 0 && HideoutMessPolicy.Of(profile).SelectMany(m => HideoutMessPolicy.CellsUnder(m.X, m.Z))
@@ -262,7 +287,7 @@ namespace DarkwoodExtraction.Domain.Services
         private static bool IsOtherStyle(HideoutPlan before, HideoutPlanGrid after)
         {
             var old = new HideoutPlanGrid(before);
-            return after.Cells().Any(c => old.HasFloor(c[0], c[1]) && old.StyleAt(c[0], c[1]) != c[2]);
+            return after.Cells().Any(c => old.HasFloor(c[0], c[1]) && (old.StyleAt(c[0], c[1]) != c[2] || old.FinishAt(c[0], c[1]) != after.FinishAt(c[0], c[1])));
         }
 
         private static bool IsOtherOpening(HideoutPlan before, HideoutPlanGrid after)
@@ -277,7 +302,8 @@ namespace DarkwoodExtraction.Domain.Services
             var limit = Math.Min(rules.MaxLine, HideoutPlanGrid.HardLimit);
             if (edit.Tool == HideoutPlanTool.Blueprint)
                 return Stamp(rules, grid, edit.Stamp, limit, obstacles);
-            var area = edit.Tool == HideoutPlanTool.Room || edit.Tool == HideoutPlanTool.Floor || edit.Tool == HideoutPlanTool.FloorRoom || edit.Tool == HideoutPlanTool.DemolishArea;
+            var area = edit.Tool == HideoutPlanTool.Room || edit.Tool == HideoutPlanTool.Floor || edit.Tool == HideoutPlanTool.FloorRoom || edit.Tool == HideoutPlanTool.Finish
+                || edit.Tool == HideoutPlanTool.DemolishArea;
             if (area ? x0 < -limit || x1 >= limit || z0 < -limit || z1 >= limit
                 : Math.Abs(edit.Line) > limit || edit.From < -limit || edit.Length < 1 || edit.Length > 2 * limit || edit.From + edit.Length > limit)
                 return "TOO FAR OUT";
@@ -301,6 +327,12 @@ namespace DarkwoodExtraction.Domain.Services
                         return "NO ROOM HERE";
                     foreach (var cell in grid.RoomAt(edit.X0, edit.Z0))
                         grid.SetFloor(cell[0], cell[1], StyleIn(rules, edit.Style));
+                    break;
+                case HideoutPlanTool.Finish:
+                    if (!grid.HasFloor(edit.X0, edit.Z0))
+                        return "NO ROOM HERE";
+                    foreach (var cell in grid.RoomAt(edit.X0, edit.Z0))
+                        grid.SetFinish(cell[0], cell[1], Math.Max(0, Math.Min(edit.Style, (rules.WallFinishes?.Count ?? 0) - 1)));
                     break;
                 case HideoutPlanTool.Wall:
                     grid.AddWall(edit.Vertical, edit.Line, edit.From, edit.Length);
@@ -332,7 +364,10 @@ namespace DarkwoodExtraction.Domain.Services
             if (bounds[0] < -limit || bounds[1] < -limit || bounds[2] > limit || bounds[3] > limit)
                 return "TOO FAR OUT";
             foreach (var cell in room.Cells().Where(c => !grid.HasFloor(c[0], c[1])))
+            {
                 grid.SetFloor(cell[0], cell[1], StyleIn(rules, cell[2]));
+                grid.SetFinish(cell[0], cell[1], Math.Min(room.FinishAt(cell[0], cell[1]), Math.Max(0, (rules.WallFinishes?.Count ?? 0) - 1)));
+            }
             foreach (var vertical in new[] { false, true })
             {
                 foreach (var edge in room.Edges(vertical))
@@ -418,6 +453,8 @@ namespace DarkwoodExtraction.Domain.Services
             // The look is paid on top of the floor. The first style is free.
             foreach (var style in after.Cells().Where(c => !old.HasFloor(c[0], c[1]) || old.StyleAt(c[0], c[1]) != c[2]).GroupBy(c => c[2]))
                 Charge(cost, (rules.FloorStyles ?? new List<FloorStyle>()).ElementAtOrDefault(style.Key)?.Price, style.Count());
+            foreach (var finish in after.Cells().Where(c => old.FinishAt(c[0], c[1]) != after.FinishAt(c[0], c[1])).GroupBy(c => after.FinishAt(c[0], c[1])))
+                Charge(cost, (rules.WallFinishes ?? new List<WallFinish>()).ElementAtOrDefault(finish.Key)?.Price, finish.Sum(c => after.WallsAround(c[0], c[1])));
 
             foreach (var vertical in new[] { false, true })
             {
@@ -674,7 +711,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (ReferenceEquals(a, b))
                 return true;
             bool Same(List<HideoutPlanRun> x, List<HideoutPlanRun> y) => x.Count == y.Count
-                && x.Zip(y, (p, q) => p.Line == q.Line && p.Start == q.Start && p.Length == q.Length && p.Style == q.Style).All(s => s);
+                && x.Zip(y, (p, q) => p.Line == q.Line && p.Start == q.Start && p.Length == q.Length && p.Style == q.Style && p.Finish == q.Finish).All(s => s);
             return Same(a.Floor, b.Floor) && Same(a.WallsX, b.WallsX) && Same(a.WallsZ, b.WallsZ)
                 && a.Openings.Select(HideoutPlanGeometry.FixtureId).SequenceEqual(b.Openings.Select(HideoutPlanGeometry.FixtureId));
         }

@@ -14,6 +14,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         Select,
         Room,
         Floor,
+        /// <summary>The look of all walls of a room.</summary>
+        Finish,
         Wall,
         SmallDoor,
         Door,
@@ -59,6 +61,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         internal bool IsActive { get; private set; }
         internal BuilderTool Tool { get; private set; }
         internal int FloorStyle { get; private set; }
+        internal int WallFinish { get; private set; }
         /// <summary>The type of furniture on the pointer, or an empty string.</summary>
         internal string Placing { get; private set; } = string.Empty;
         /// <summary>What the current stroke does and costs, or null.</summary>
@@ -126,6 +129,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (Tool != BuilderTool.Room && Tool != BuilderTool.Floor)
                 Pick(BuilderTool.Floor);
             Revision++;
+        }
+
+        internal void PickFinish(int finish)
+        {
+            WallFinish = finish;
+            Pick(BuilderTool.Finish);
         }
 
         internal void PickFurniture(string typeId)
@@ -494,6 +503,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             Hint = Tool == BuilderTool.Demolish
                 ? "[LMB] DEMOLISH   [DRAG] AREA OR WALL   REFUND " + (PluginServices.Catalog.Furniture.Structure.RefundPercent) + "%   [RMB] CANCEL"
+: Tool == BuilderTool.Finish ? "[LMB] WALLS OF THE ROOM   [CTRL+Z] UNDO   [RMB] CANCEL"
                 : "[DRAG] DRAW " + Tool.ToString().ToUpperInvariant() + (Tool == BuilderTool.Floor ? "   [SHIFT] WHOLE ROOM" : string.Empty) + "   [CTRL+Z] UNDO   [RMB] CANCEL";
             if (press)
             {
@@ -572,6 +582,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     : new HideoutPlanEdit { Tool = _demolish, Vertical = vertical, Line = line, From = Math.Min(cell, end), Length = Math.Abs(end - cell) + 1 };
                 var opening = PluginServices.StructureView.Grid.OpeningAt(vertical, line, cell);
                 Label = opening == null ? "WALL  " + edit.Length : opening.Kind == HideoutPlanOpening.KindWindow ? "WINDOW" : "DOOR";
+            }
+            else if (Tool == BuilderTool.Finish)
+            {
+                var grid = PluginServices.StructureView.Grid;
+                var room = grid.RoomAt(x1, z1);
+                if (room.Count > 0)
+                    edit = new HideoutPlanEdit { Tool = HideoutPlanTool.Finish, X0 = x1, X1 = x1, Z0 = z1, Z1 = z1, Style = WallFinish };
+                Label = room.Count > 0 ? "ROOM  " + room.Sum(c => grid.WallsAround(c[0], c[1])) + " WALL TILES" : string.Empty;
             }
             else if (Tool == BuilderTool.Floor && (BuilderInput.GetKey(KeyCode.LeftShift) || BuilderInput.GetKey(KeyCode.RightShift)))
             {

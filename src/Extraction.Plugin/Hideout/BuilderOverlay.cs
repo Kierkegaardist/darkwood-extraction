@@ -201,7 +201,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private void Compare(HideoutPlanGrid before, HideoutPlanGrid after, bool isPossible)
         {
-            foreach (var c in after.Cells().Where(c => !before.HasFloor(c[0], c[1]) || before.StyleAt(c[0], c[1]) != c[2]))
+            foreach (var c in after.Cells().Where(c => !before.HasFloor(c[0], c[1]) || before.StyleAt(c[0], c[1]) != c[2]
+                || before.FinishAt(c[0], c[1]) != after.FinishAt(c[0], c[1])))
                 Cell(c, isPossible ? Good : Bad);
             foreach (var c in before.Cells().Where(c => !after.HasFloor(c[0], c[1])))
                 Cell(c, Bad);

@@ -18,6 +18,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private enum Tab
         {
             Structure,
+            Walls,
             Rooms,
             Storage,
             Living,
@@ -73,10 +74,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             foreach (Tab tab in Enum.GetValues(typeof(Tab)))
             {
                 var chosen = tab;
-                var button = SovietUiStyle.CreateButton("Tab" + tab, bar.transform, tab.ToString().ToUpperInvariant(), 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => Open(chosen));
-                SovietUiStyle.TopLeft((RectTransform)button.transform, x, -44f, 113f, 42f);
+                var button = SovietUiStyle.CreateButton("Tab" + tab, bar.transform, tab.ToString().ToUpperInvariant(), 13, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => Open(chosen));
+                SovietUiStyle.TopLeft((RectTransform)button.transform, x, -44f, 100f, 42f);
                 _tabs[tab] = button;
-                x += 116f;
+                x += 103f;
             }
             var counts = SovietUiStyle.CreatePanel("Counts", bar.transform, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.93f), false);
             SovietUiStyle.TopLeft(counts.rectTransform, x + 2f, -44f, 322f, 42f);
@@ -222,6 +223,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 DrawStructure(profile, config.Structure);
                 return;
             }
+            if (_tab == Tab.Walls)
+            {
+                _count.text = "WALLS " + PluginServices.StructureView.Grid.WallCount;
+                DrawPages(Enumerable.Range(0, config.Structure.WallFinishes.Count).ToList(), 0f, (finish, x, width) => DrawFinish(finish, profile, config, x, width));
+                return;
+            }
             if (_tab == Tab.Rooms)
             {
                 _count.text = "FLOOR " + PluginServices.StructureView.Grid.FloorCount + "/" + config.Structure.MaxFloor
@@ -265,6 +272,23 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var shown = _pages > 1 ? pieces.Skip(_page * perPage).Take(perPage).ToList() : pieces;
             for (var i = 0; i < shown.Count; i++)
                 draw(shown[i], left + i * (width + gap), width);
+        }
+
+        private void DrawFinish(int index, CampaignProfile profile, FurnitureCatalogConfig config, float x, float width)
+        {
+            var finish = config.Structure.WallFinishes[index];
+            var active = _builder.WallFinish == index && _builder.Tool == BuilderTool.Finish;
+            var refusal = HideoutStructurePolicy.FindFinishRefusal(config, profile, index);
+            var card = Card(x, width, active, refusal.Length == 0, () => _builder.PickFinish(index));
+            var art = SovietUiStyle.CreatePanel("Frame", card, SovietUiStyle.SurfaceDeep, false);
+            SovietUiStyle.TopLeft(art.rectTransform, 9f, 9f, width - 18f, 98f);
+            BuilderArt.AddFinish(art.transform, finish, config.Structure.FloorStyles[0], width - 18f);
+            SovietUiStyle.CreateFrame("Rule", art.transform, active ? SovietUiStyle.Ember : SovietUiStyle.BorderDim);
+            Line(card, finish.DisplayName, 12, SovietUiStyle.Bone, 5f, 112f, width - 10f, 22f);
+            if (refusal.Length > 0)
+                Line(card, refusal, 12, SovietUiStyle.BloodBright, 4f, 138f, width - 8f, 28f);
+            else
+                DrawPrice(card, Sum(finish.Price), profile, width, 138f);
         }
 
         private void DrawRooms(CampaignProfile profile, FurnitureCatalogConfig config)

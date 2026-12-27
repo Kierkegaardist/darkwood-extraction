@@ -28,6 +28,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         // The painted floor of the house is at -80, clean boards of the old rooms at -79.
         private const float NewFloorY = -79.5f;
         private const float StyledFloorY = -78.5f;
+        // Above every floor and below furniture and rugs.
+        private const float FinishY = -78.2f;
         private const float GroundColliderY = -60f;
 
         /// <summary>How far the player may walk from the outermost wall.</summary>
@@ -53,7 +55,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private readonly List<GameObject> _shell = new List<GameObject>();
         private readonly List<GameObject> _grass = new List<GameObject>();
         private readonly Dictionary<string, GameObject> _openings = new Dictionary<string, GameObject>(StringComparer.Ordinal);
-        private readonly Dictionary<int, Material> _materials = new Dictionary<int, Material>();
+        private readonly Dictionary<string, Material> _materials = new Dictionary<string, Material>(StringComparer.Ordinal);
         private readonly HashSet<long> _grassSpots = new HashSet<long>();
         private Transform _location;
         private Transform _tiles;
@@ -125,6 +127,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _shell.Clear();
             Guard("floor", LayFloors);
             Guard("walls", RaiseWalls);
+            Guard("wall finishes", FinishWalls);
             Guard("doors and windows", HangOpenings);
             Guard("grass", GrowGrass);
             Guard("location", CoverGrounds);
@@ -304,12 +307,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 }
                 triangles.AddRange(new[] { first, first + 2, first + 1, first + 1, first + 2, first + 3 });
             }
-            return CreateMesh(name, prefab.layer, vertices, uvs, triangles, color, own ? OwnMaterial(style, rule.Image, definition.material) : definition.material, y);
+            return CreateMesh(name, prefab.layer, vertices, uvs, triangles, color, own ? OwnMaterial(rule.Image, definition.material) : definition.material, y);
         }
 
-        private Material OwnMaterial(int style, string file, Material native)
+        private Material OwnMaterial(string file, Material native)
         {
-            if (_materials.TryGetValue(style, out var known) && known != null)
+            if (_materials.TryGetValue(file, out var known) && known != null)
                 return known;
             var path = Path.Combine(PluginServices.PluginDirectory, "content", "art", Path.GetFileName(file));
             var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = file, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Repeat };
@@ -318,7 +321,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 UObject.Destroy(texture);
                 throw new InvalidOperationException("no picture at " + path);
             }
-            return _materials[style] = new Material(native) { mainTexture = texture };
+            return _materials[file] = new Material(native) { mainTexture = texture };
         }
 
         // ---- walls -----------------------------------------------------------------------
@@ -381,6 +384,65 @@ namespace DarkwoodExtraction.Plugin.Hideout
             go.transform.position = vertical ? new Vector3(across, isInner ? InnerWallY : OuterWallY, middle) : new Vector3(middle, isInner ? InnerWallY : OuterWallY, across);
             go.AddComponent<BoxCollider>().size = vertical ? new Vector3(body * 2f, WallHeight, length) : new Vector3(length, WallHeight, body * 2f);
             go.SetActive(true);
+        }
+
+        /// <summary>A strip along the foot of each wall, on the side of the rooms that have a finish.</summary>
+        private void FinishWalls()
+        {
+            var native = Resources.Load<GameObject>("Prefabs/" + PluginServices.Catalog?.HideoutVisuals?.FloorPrefab);
+            var sprite = native != null ? native.GetComponent<tk2dBaseSprite>() : null;
+            var material = sprite != null && sprite.Collection != null ? sprite.Collection.spriteDefinitions[sprite.spriteId].material : null;
+            foreach (var group in Grid.Cells().Where(c => Grid.FinishAt(c[0], c[1]) > 0).GroupBy(c => Grid.FinishAt(c[0], c[1])))
+            {
+                var finish = Rules.WallFinishes.ElementAtOrDefault(group.Key);
+                if (string.IsNullOrEmpty(finish?.Image) || material == null)
+                    continue;
+                foreach (var vertical in new[] { false, true })
+                {
+                    var vertices = new List<Vector3>();
+                    var uvs = new List<Vector2>();
+                    var triangles = new List<int>();
+                    foreach (var cell in group)
+                    {
+                        for (var far = 0; far < 2; far++)
+                            AddStrip(finish, vertical, cell[0], cell[1], far == 1, vertices, uvs, triangles);
+                    }
+                    if (vertices.Count > 0)
+                        _shell.Add(CreateMesh("Finish_" + group.Key, native.layer, vertices, uvs, triangles, Color.white, OwnMaterial(finish.Image, material), FinishY + (vertical ? 0.1f : 0f)));
+                }
+            }
+        }
+
+        private void AddStrip(WallFinish finish, bool vertical, int x, int z, bool far, List<Vector3> vertices, List<Vector2> uvs, List<int> triangles)
+        {
+            int line = (vertical ? x : z) + (far ? 1 : 0), at = vertical ? z : x;
+            if (!Grid.HasWall(vertical, line, at))
+                return;
+            var opening = Grid.OpeningAt(vertical, line, at);
+            if (opening != null && opening.Kind != HideoutPlanOpening.KindWindow && opening.Start + 1 == at)
+                return;
+            var visible = Grid.IsInnerWall(vertical, line, at) ? 10f : 20f;
+            var into = far ? -1f : 1f;
+            // Where the wall turns away from the room, the strip goes around the corner.
+            float Past(int next, int corner)
+            {
+                var turnsAway = !Grid.HasWall(vertical, line, next) && !Grid.HasWall(!vertical, corner, far ? line - 1 : line);
+                return turnsAway && Grid.HasWall(!vertical, corner, far ? line : line - 1) ? visible + finish.Depth : 0f;
+            }
+            float from = HideoutPlanGrid.ToWorld(at) - Past(at - 1, at), to = HideoutPlanGrid.ToWorld(at + 1) + Past(at + 1, at + 1);
+            float wall = HideoutPlanGrid.ToWorld(line) + into * (visible - 2f), room = wall + into * finish.Depth;
+            var first = vertices.Count;
+            foreach (var across in new[] { room, wall })
+            {
+                foreach (var along in new[] { from, to })
+                {
+                    vertices.Add(vertical ? new Vector3(across, 0f, along) : new Vector3(along, 0f, across));
+                    uvs.Add(new Vector2((along - HideoutPlanGrid.Offset) / finish.Length, across == wall ? 1f : 0f));
+                }
+            }
+            // Seen from above in either direction.
+            var isTurned = vertical ? !far : far;
+            triangles.AddRange(isTurned ? new[] { first, first + 1, first + 2, first + 1, first + 3, first + 2 } : new[] { first, first + 2, first + 1, first + 1, first + 2, first + 3 });
         }
 
         /// <summary>How far a wall sticks out past its last tile: into a door frame, or as much as fills a corner.</summary>

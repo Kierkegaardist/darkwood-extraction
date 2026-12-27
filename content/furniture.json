@@ -40,6 +40,16 @@
       { "displayName": "PARQUET", "upgradeLevels": 8, "image": "floor_parquet.png", "size": 256, "price": { "per": 15, "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ] } },
       { "displayName": "CONCRETE", "upgradeLevels": 4, "image": "floor_concrete.png", "size": 512, "price": { "per": 15, "materials": [ { "typeId": "stone", "amount": 1 } ] } },
       { "displayName": "TILES", "upgradeLevels": 6, "image": "floor_tiles.png", "size": 256, "price": { "per": 15, "materials": [ { "typeId": "stone", "amount": 1 } ] } }
+    ],
+    "wallFinishes": [
+      { "displayName": "BARE" },
+      { "displayName": "PLASTER", "upgradeLevels": 1, "image": "wall_plaster.png", "price": { "per": 15, "materials": [ { "typeId": "stone", "amount": 1 } ] } },
+      { "displayName": "PLANKS", "upgradeLevels": 1, "image": "wall_planks.png", "price": { "per": 15, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
+      { "displayName": "DARK PANELS", "upgradeLevels": 3, "image": "wall_panels.png", "price": { "per": 10, "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ] } },
+      { "displayName": "BRICK", "upgradeLevels": 4, "image": "wall_brick.png", "price": { "per": 10, "materials": [ { "typeId": "stone", "amount": 1 } ] } },
+      { "displayName": "WALLPAPER", "upgradeLevels": 5, "image": "wall_paper.png", "price": { "per": 15, "materials": [ { "typeId": "rag", "amount": 1 } ] } },
+      { "displayName": "TILES", "upgradeLevels": 6, "image": "wall_tiles.png", "price": { "per": 10, "materials": [ { "typeId": "stone", "amount": 1 } ] } },
+      { "displayName": "SHEET METAL", "upgradeLevels": 7, "image": "wall_metal.png", "price": { "per": 10, "materials": [ { "typeId": "junk", "amount": 1 } ] } }
     ]
   },
   "pieces": [

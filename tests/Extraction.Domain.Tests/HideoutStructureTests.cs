@@ -68,6 +68,43 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void ARoomGetsItsWallsPaintedPaidAndUndone()
+        {
+            var finishes = Catalog.Furniture.Structure.WallFinishes;
+            Assert.True(finishes.Count > 1 && finishes[0].Image.Length == 0);
+            Assert.All(finishes.Skip(1), f => Assert.True(f.Image.Length > 0 && f.Depth > 0f && f.Length > 0f && f.Price.Materials.TrueForAll(m => Catalog.FindItem(m.TypeId) != null), f.DisplayName));
+
+            var (store, service) = Rich();
+            var planks = finishes.FindIndex(f => f.DisplayName == "PLANKS");
+            var paint = Area(HideoutPlanTool.Finish, 0, 6, 0, 6, planks);
+            Assert.StartsWith("UPGRADES", service.Preview(store.Current, paint).Problem);
+            store.Current.Upgrades.SmugglerStashLevel = 3;
+            Assert.Equal("NO ROOM HERE", service.Preview(store.Current, Area(HideoutPlanTool.Finish, 25, 20, 25, 20, planks)).Problem);
+
+            var before = Owned(store);
+            var room = Grid(store).RoomAt(0, 6);
+            var tiles = room.Sum(c => Grid(store).WallsAround(c[0], c[1]));
+            Assert.True(service.Apply(paint).Success);
+            Assert.Equal((before.Wood - (tiles + 14) / 15, before.Nails), Owned(store));
+            Assert.All(room, c => Assert.Equal(planks, Grid(store).FinishAt(c[0], c[1])));
+            Assert.Equal(room.Count, Grid(store).Cells().Count(c => Grid(store).FinishAt(c[0], c[1]) > 0));
+            Assert.Equal("NOTHING TO CHANGE", service.Preview(store.Current, paint).Problem);
+
+            var copy = Newtonsoft.Json.JsonConvert.DeserializeObject<HideoutPlan>(Newtonsoft.Json.JsonConvert.SerializeObject(store.Current.Hideout.Plan));
+            Assert.True(HideoutStructureService.SamePlan(store.Current.Hideout.Plan, copy) && HideoutPlanGrid.FindError(copy).Length == 0);
+            var blueprint = RoomBlueprint.Copy(Catalog.Furniture, store.Current, 0, 6);
+            for (var turn = 0; turn < 4; turn++)
+            {
+                var turned = new HideoutPlanGrid(blueprint.Turned(turn).Plan);
+                Assert.All(turned.Cells(), c => Assert.Equal(planks, turned.FinishAt(c[0], c[1])));
+            }
+
+            Assert.True(service.Undo().Success);
+            Assert.Equal(before, Owned(store));
+            Assert.Equal(0, Grid(store).FinishAt(0, 6));
+        }
+
+        [Fact]
         public void ThePlanSurvivesBeingWrittenAndRead()
         {
             var plan = HideoutPlan.Default;

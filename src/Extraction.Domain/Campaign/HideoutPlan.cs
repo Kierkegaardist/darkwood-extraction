@@ -36,6 +36,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int Length { get; set; }
         /// <summary>Floor only.</summary>
         public int Style { get; set; }
+        /// <summary>Floor only: what the walls around it look like from this side.</summary>
+        public int Finish { get; set; }
 
         public HideoutPlanRun Clone()
         {
@@ -129,6 +131,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         private const int Bias = 64;
 
         private readonly Dictionary<int, int> _floor = new Dictionary<int, int>();
+        /// <summary>Only cells with one other than the first.</summary>
+        private readonly Dictionary<int, int> _finish = new Dictionary<int, int>();
         private readonly HashSet<int> _wallsX = new HashSet<int>();
         private readonly HashSet<int> _wallsZ = new HashSet<int>();
 
@@ -142,7 +146,10 @@ namespace DarkwoodExtraction.Domain.Campaign
             foreach (var run in plan.Floor)
             {
                 for (var i = 0; i < run.Length; i++)
+                {
                     _floor[Key(run.Start + i, run.Line)] = run.Style;
+                    SetFinish(run.Start + i, run.Line, run.Finish);
+                }
             }
             foreach (var run in plan.WallsX)
                 AddWall(false, run.Line, run.Start, run.Length);
@@ -194,6 +201,18 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int StyleAt(int x, int z)
         {
             return _floor.TryGetValue(Key(x, z), out var style) ? style : 0;
+        }
+
+        /// <summary>How the walls look from this cell.</summary>
+        public int FinishAt(int x, int z)
+        {
+            return _finish.TryGetValue(Key(x, z), out var finish) ? finish : 0;
+        }
+
+        /// <summary>Walls along the four sides of a cell.</summary>
+        public int WallsAround(int x, int z)
+        {
+            return (HasWall(true, x, z) ? 1 : 0) + (HasWall(true, x + 1, z) ? 1 : 0) + (HasWall(false, z, x) ? 1 : 0) + (HasWall(false, z + 1, x) ? 1 : 0);
         }
 
         /// <summary>Vertical: line is X and at is Z. Otherwise line is Z and at is X. Doors and windows are in walls, so they count.</summary>
@@ -251,8 +270,17 @@ namespace DarkwoodExtraction.Domain.Campaign
             _floor[Key(x, z)] = style;
         }
 
+        public void SetFinish(int x, int z, int finish)
+        {
+            if (finish > 0)
+                _finish[Key(x, z)] = finish;
+            else
+                _finish.Remove(Key(x, z));
+        }
+
         public void RemoveFloor(int x, int z)
         {
+            _finish.Remove(Key(x, z));
             _floor.Remove(Key(x, z));
         }
 
@@ -534,10 +562,10 @@ namespace DarkwoodExtraction.Domain.Campaign
                 HideoutPlanRun run = null;
                 foreach (var cell in row.OrderBy(c => X(c.Key)))
                 {
-                    if (run != null && run.Start + run.Length == X(cell.Key) && run.Style == cell.Value)
+                    if (run != null && run.Start + run.Length == X(cell.Key) && run.Style == cell.Value && run.Finish == FinishAt(X(cell.Key), row.Key))
                         run.Length++;
                     else
-                        plan.Floor.Add(run = new HideoutPlanRun { Line = row.Key, Start = X(cell.Key), Length = 1, Style = cell.Value });
+                        plan.Floor.Add(run = new HideoutPlanRun { Line = row.Key, Start = X(cell.Key), Length = 1, Style = cell.Value, Finish = FinishAt(X(cell.Key), row.Key) });
                 }
             }
             plan.WallsX = Runs(_wallsX);
@@ -570,7 +598,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 return string.Empty;
             if (plan.Floor == null || plan.WallsX == null || plan.WallsZ == null || plan.Openings == null)
                 return "floor plan is incomplete";
-            if (plan.Floor.Concat(plan.WallsX).Concat(plan.WallsZ).Any(r => r == null || r.Style < 0 || !InRange(r)))
+            if (plan.Floor.Concat(plan.WallsX).Concat(plan.WallsZ).Any(r => r == null || r.Style < 0 || r.Finish < 0 || !InRange(r)))
                 return "floor plan has an invalid run";
             if (plan.Openings.Any(o => o == null || o.Kind != HideoutPlanOpening.KindDoor && o.Kind != HideoutPlanOpening.KindSmallDoor && o.Kind != HideoutPlanOpening.KindWindow
                 || Math.Abs((long)o.Line) > HardLimit || Math.Abs((long)o.Start) > HardLimit))

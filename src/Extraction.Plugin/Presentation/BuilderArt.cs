@@ -280,6 +280,26 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 new[] { At(0.4f, 0.4f), At(0.62f, 0.4f), At(0.4f, 0.62f), At(0.62f, 0.62f) }, Enumerable.Repeat(new Color32(255, 255, 255, 255), 4).ToArray(), new[] { 0, 2, 1, 1, 2, 3 }, Vector2.one);
         }
 
+        /// <summary>A wall from above with floor in front of it, three times as large as in the hideout.</summary>
+        internal static void AddFinish(Transform parent, WallFinish finish, FloorStyle floor, float width)
+        {
+            const float zoom = 3f;
+            parent.gameObject.AddComponent<RectMask2D>();
+            // Square, as the picture of the boards keeps its shape.
+            var ground = SovietUiStyle.NewRect("Ground", parent);
+            SovietUiStyle.TopLeft(ground, 0f, 0f, width, width);
+            AddFloor(ground, floor);
+            var wall = SovietUiStyle.CreatePanel("Wall", parent, Color.black, false);
+            SovietUiStyle.TopLeft(wall.rectTransform, 0f, 0f, width, 26f);
+            if (string.IsNullOrEmpty(finish.Image))
+                return;
+            var image = SovietUiStyle.NewRect("Strip", parent).gameObject.AddComponent<RawImage>();
+            SovietUiStyle.TopLeft(image.rectTransform, 0f, 26f, width, finish.Depth * zoom);
+            image.raycastTarget = false;
+            image.texture = Load(finish.Image);
+            image.uvRect = new Rect(0f, 0f, width / zoom / Mathf.Max(16f, finish.Length), 1f);
+        }
+
         private const float HideoutPlanCells = 3f;
 
         private static Texture2D Load(string file)

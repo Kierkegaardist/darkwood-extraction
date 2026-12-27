@@ -57,7 +57,10 @@ namespace DarkwoodExtraction.Domain.Services
             var old = new HideoutPlanGrid(Plan);
             var grid = new HideoutPlanGrid(new HideoutPlan());
             foreach (var c in old.Cells())
+            {
                 grid.SetFloor(c[1], Width - 1 - c[0], c[2]);
+                grid.SetFinish(c[1], Width - 1 - c[0], old.FinishAt(c[0], c[1]));
+            }
             foreach (var e in old.Edges(false))
                 grid.AddWall(true, e[0], Width - 1 - e[1], 1);
             foreach (var e in old.Edges(true))
@@ -110,7 +113,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (Plan.Floor == null || Plan.WallsX == null || Plan.WallsZ == null || Plan.Openings == null || Plan.Openings.Any(o => o == null || o.Kind != HideoutPlanOpening.KindDoor
                 && o.Kind != HideoutPlanOpening.KindSmallDoor && o.Kind != HideoutPlanOpening.KindWindow))
                 return "invalid plan";
-            bool Fits(HideoutPlanRun r, int lines, int length) => r != null && r.Style >= 0 && r.Line >= 0 && r.Line <= lines && r.Start >= 0 && r.Length > 0 && r.Length <= length - r.Start;
+            bool Fits(HideoutPlanRun r, int lines, int length) => r != null && r.Style >= 0 && r.Finish >= 0 && r.Line >= 0 && r.Line <= lines && r.Start >= 0 && r.Length > 0 && r.Length <= length - r.Start;
             return Plan.Floor.All(r => Fits(r, Depth - 1, Width)) && Plan.WallsX.All(r => Fits(r, Depth, Width)) && Plan.WallsZ.All(r => Fits(r, Width, Depth))
                 ? string.Empty : "plan is larger than the room";
         }
@@ -128,6 +131,7 @@ namespace DarkwoodExtraction.Domain.Services
             {
                 int cx = c[0] - x0, cz = c[1] - z0;
                 room.SetFloor(cx, cz, from.StyleAt(c[0], c[1]));
+                room.SetFinish(cx, cz, from.FinishAt(c[0], c[1]));
                 for (var side = 0; side < 2; side++)
                 {
                     if (from.HasWall(true, c[0] + side, c[1]))
@@ -218,6 +222,8 @@ namespace DarkwoodExtraction.Domain.Services
             var placement = new RoomPlacement { Edit = new HideoutPlanEdit { Tool = HideoutPlanTool.Blueprint, Stamp = room.At(x, z) } };
             foreach (var run in placement.Edit.Stamp.Floor.Where(r => HideoutStructurePolicy.FindStyleRefusal(_catalog.Furniture, profile, r.Style).Length > 0))
                 run.Style = 0;
+            foreach (var run in placement.Edit.Stamp.Floor.Where(r => HideoutStructurePolicy.FindFinishRefusal(_catalog.Furniture, profile, r.Finish).Length > 0))
+                run.Finish = 0;
             var things = (scenery ?? new List<PlanObstacle>()).Where(o => o != null).ToList();
             if (furnished)
                 placement.Pieces.AddRange(room.Pieces.Zip(FindRefusals(profile, room.Pieces), (piece, refusal) => new RoomPieceState
