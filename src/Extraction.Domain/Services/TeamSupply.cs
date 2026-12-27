@@ -15,6 +15,8 @@ namespace DarkwoodExtraction.Domain.Services
         /// </summary>
         /// <param name="keepAmmo">Of each kind of ammo this many items stay at home.</param>
         /// <param name="keepBandages">The same for bandages.</param>
+        private const int LeastToOpen = 5;
+
         internal static Dictionary<string, int> Supply(ContentCatalog catalog, CampaignProfile profile, int keepAmmo, int keepBandages)
         {
             var given = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -35,9 +37,27 @@ namespace DarkwoodExtraction.Domain.Services
                 foreach (var man in men)
                 {
                     var gun = GunOf(config, man);
-                    if (gun != null && man.Rounds + gun.RoundsPerItem <= gun.MaxRounds && Hand(gun.AmmoTypeId, keepAmmo))
+                    var room = gun == null ? 0 : gun.MaxRounds - man.Rounds;
+                    if (gun != null && gun.UsesMagazines && room > 0)
                     {
-                        man.Rounds += gun.RoundsPerItem;
+                        var loose = 0;
+                        while (loose < Math.Min(room, gun.RoundsPerItem) && Hand(gun.LooseTypeId, 0))
+                            loose++;
+                        man.Rounds += loose;
+                        room -= loose;
+                        more |= loose > 0;
+                        // Not for the last few rounds.
+                        if (loose == 0 && room >= LeastToOpen && Hand(gun.AmmoTypeId, keepAmmo))
+                        {
+                            var rounds = Math.Min(room, gun.RoundsPerItem);
+                            man.Rounds += rounds;
+                            AmmoPolicy.StoreLoose(profile, catalog, gun, gun.RoundsPerItem - rounds);
+                            more = true;
+                        }
+                    }
+                    else if (room >= 1 && Hand(gun.AmmoTypeId, keepAmmo))
+                    {
+                        man.Rounds++;
                         more = true;
                     }
                     if (man.Bandages < config.MaxBandages && Hand(config.BandageTypeId, keepBandages))

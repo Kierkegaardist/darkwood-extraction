@@ -25,6 +25,12 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             { "key_bunker_01_maskFamily_desc", "" }
         };
 
+        private static readonly Dictionary<string, string> Added = new Dictionary<string, string>
+        {
+            { SmallRound.TypeId + "_name", SmallRound.Name },
+            { SmallRound.TypeId + "_desc", "" }
+        };
+
         private static readonly Dictionary<string, string> Originals = new Dictionary<string, string>();
         private static Dictionary<string, string> _table;
 
@@ -43,6 +49,8 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                 Originals[pair.Key] = original;
                 table[pair.Key] = pair.Value;
             }
+            foreach (var pair in Added)
+                table[pair.Key] = pair.Value;
         }
 
         public static void Restore()
@@ -51,6 +59,8 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                 return;
             foreach (var pair in Originals)
                 _table[pair.Key] = pair.Value;
+            foreach (var key in Added.Keys)
+                _table.Remove(key);
             Originals.Clear();
             _table = null;
         }

@@ -19,6 +19,20 @@ namespace DarkwoodExtraction.Domain.Services
         public string AmmoTypeId { get; set; } = string.Empty;
         /// <summary>What one item of ammo is worth: 1 for loose rounds, more for a magazine.</summary>
         public int RoundsPerItem { get; set; } = 1;
+        /// <summary>For guns with magazines: the loose rounds that fit as well.</summary>
+        public string LooseTypeId { get; set; } = string.Empty;
+
+        public bool UsesMagazines
+        {
+            get { return !string.IsNullOrEmpty(LooseTypeId) && RoundsPerItem > 1; }
+        }
+
+        /// <summary>The item that is a single round.</summary>
+        public string RoundTypeId
+        {
+            get { return UsesMagazines ? LooseTypeId : AmmoTypeId; }
+        }
+
         public int MaxRounds { get; set; }
         /// <summary>Per hit, bullet or pellet.</summary>
         public int Damage { get; set; }
@@ -509,6 +523,9 @@ namespace DarkwoodExtraction.Domain.Services
                 // Whatever is loaded counts as his ammo.
                 person.Rounds = rounds + Math.Max(0, item.Ammo);
                 item.Ammo = 0;
+                // The other gun may have held more than he can carry for this one.
+                AmmoPolicy.StoreLoose(updated, _catalog, weapon, person.Rounds - weapon.MaxRounds);
+                person.Rounds = Math.Min(person.Rounds, weapon.MaxRounds);
                 return string.Empty;
             }, person => person.Name + ": " + ItemName(given.TypeId) + ".");
         }
@@ -568,15 +585,15 @@ namespace DarkwoodExtraction.Domain.Services
             }, person => "Rules of " + person.Name + " for " + men + " more.");
         }
 
-        /// <summary>How many items of ammo he can still take.</summary>
+        /// <summary>How many rounds he can still take.</summary>
         public int RoomForAmmo(Person person)
         {
             var weapon = TeamPolicy.GunOf(_catalog.Team, person);
-            return weapon == null ? 0 : Math.Max(0, (weapon.MaxRounds - person.Rounds) / Math.Max(1, weapon.RoundsPerItem));
+            return weapon == null ? 0 : Math.Max(0, weapon.MaxRounds - person.Rounds);
         }
 
-        /// <summary>Gives him up to this many items of the ammo his weapon takes, as far as there are any.</summary>
-        public TradeResult GiveAmmo(string personId, int items)
+        /// <summary>Gives him up to this many rounds for his weapon, as far as there are any.</summary>
+        public TradeResult GiveAmmo(string personId, int rounds)
         {
             var given = 0;
             return Change(personId, (updated, person) =>
@@ -587,14 +604,12 @@ namespace DarkwoodExtraction.Domain.Services
                 var room = RoomForAmmo(person);
                 if (room == 0)
                     return "He carries all he can.";
-                given = Math.Min(Math.Min(items, room), ProfileTransaction.CountOwned(updated.HomeInventory, weapon.AmmoTypeId, _catalog));
+                given = AmmoPolicy.TakeRounds(updated, _catalog, weapon, Math.Min(rounds, room));
                 if (given <= 0)
                     return "No " + ItemName(weapon.AmmoTypeId) + " at home.";
-                if (!ProfileTransaction.TakeOwned(updated.HomeInventory, weapon.AmmoTypeId, given, _catalog))
-                    return "The ammo is no longer there.";
-                person.Rounds += given * weapon.RoundsPerItem;
+                person.Rounds += given;
                 return string.Empty;
-            }, person => person.Name + ": +" + given + " " + ItemName(_catalog.Team.Find(person.Weapon.TypeId).AmmoTypeId) + ".");
+            }, person => person.Name + ": +" + given + " rounds.");
         }
 
         /// <summary>One bandage more for him, or one back into the stash.</summary>
@@ -702,7 +717,6 @@ namespace DarkwoodExtraction.Domain.Services
                 Store(profile, item, catalog);
         }
 
-        /// <summary>Rounds of an opened magazine go into the weapon as far as they fit.</summary>
         private static void ReturnGun(CampaignProfile profile, Person person, ContentCatalog catalog)
         {
             var item = person.Weapon;
@@ -712,17 +726,8 @@ namespace DarkwoodExtraction.Domain.Services
             person.Rounds = 0;
             if (item == null)
                 return;
-            if (weapon != null && weapon.IsGun)
-            {
-                var per = Math.Max(1, weapon.RoundsPerItem);
-                var loose = rounds % per;
-                var loaded = Math.Min(per > 1 ? loose : rounds, Math.Max(0, catalog.FindItem(item.TypeId)?.MaxAmmo ?? 0));
-                item.Ammo = loaded;
-                var items = per > 1 ? rounds / per : rounds - loaded;
-                var stack = Math.Max(1, catalog.FindItem(weapon.AmmoTypeId)?.MaxStack ?? 1);
-                for (; items > 0; items -= stack)
-                    Store(profile, new SerializedItem { TypeId = weapon.AmmoTypeId, Amount = Math.Min(stack, items), Durability = -1f }, catalog);
-            }
+            foreach (var ammo in AmmoPolicy.Unload(catalog, weapon, rounds, item))
+                Store(profile, ammo, catalog);
             Store(profile, item, catalog);
         }
 

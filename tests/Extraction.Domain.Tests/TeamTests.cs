@@ -207,10 +207,48 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.False(service.GiveAmmo(id, 1).Success);
             Assert.True(service.Arm(id, gun).Success);
             var weapon = Catalog.Team.Find(Smg);
-            Assert.True(service.GiveAmmo(id, 99).Success);
+            Assert.True(service.GiveAmmo(id, 7).Success);
+            Assert.Equal((7, 8, 13), (TeamPolicy.Find(store.Current, id).Rounds, Home(store, Magazine), Home(store, "ammo_single_smallCal")));
+            Assert.True(service.GiveAmmo(id, 999).Success);
             Assert.Equal(weapon.MaxRounds, TeamPolicy.Find(store.Current, id).Rounds);
             Assert.Equal(9 - weapon.MaxRounds / weapon.RoundsPerItem, Home(store, Magazine));
+            Assert.Equal(0, Home(store, "ammo_single_smallCal"));
             Assert.False(service.GiveAmmo(id, 1).Success);
+        }
+
+        [Fact]
+        public void AGunThatHoldsLessLeavesTheRestAtHome()
+        {
+            var profile = Campaign(1, 1);
+            var smg = Stash(profile, Smg, ammo: 3);
+            var pistol = Stash(profile, "weapon_pistol_02_semi", ammo: 2);
+            for (var i = 0; i < 5; i++)
+                Stash(profile, Magazine);
+            var store = new MemoryStore(profile);
+            var service = new TeamService(store, Catalog);
+            var id = TeamPolicy.Members(profile)[0].Id;
+            service.Arm(id, smg);
+            service.GiveAmmo(id, 999);
+            Assert.True(service.Arm(id, pistol).Success);
+            var max = Catalog.Team.Find("weapon_pistol_02_semi").MaxRounds;
+            Assert.Equal(max, TeamPolicy.Find(store.Current, id).Rounds);
+            Assert.Equal(105 - max, Home(store, Magazine) * 20 + Home(store, "ammo_single_smallCal"));
+        }
+
+        [Fact]
+        public void SupplyUsesLooseRoundsAndOpensMagazines()
+        {
+            var profile = Campaign(1, 1);
+            var man = TeamPolicy.Members(profile)[0];
+            man.Weapon = Make.Item("weapon_pistol_02_semi");
+            man.Rounds = 3;
+            Stash(profile, "ammo_single_smallCal", 9);
+            Stash(profile, Magazine, 2);
+            var store = new MemoryStore(profile);
+            Assert.True(new TeamService(store, Catalog).SupplyAll().Success);
+            var max = Catalog.Team.Find("weapon_pistol_02_semi").MaxRounds;
+            Assert.Equal(max, TeamPolicy.Members(store.Current)[0].Rounds);
+            Assert.Equal(52 - max, Home(store, Magazine) * 20 + Home(store, "ammo_single_smallCal"));
         }
 
         [Fact]

@@ -668,6 +668,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     icon.sprite = iconSprite;
                     icon.preserveAspect = true;
                     float pad = Mathf.Clamp(size * 0.12f, 2f, 5f);
+                    if (typeId == Darkwood.Inventory.SmallRound.TypeId)
+                    {
+                        icon.color = Darkwood.Inventory.SmallRound.IconColor;
+                        pad += (size - 2f * pad) * (1f - Darkwood.Inventory.SmallRound.IconScale) / 2f;
+                    }
                     Stretch(icon.rectTransform, pad, pad, pad, pad);
                 }
             }

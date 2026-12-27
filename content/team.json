@@ -145,13 +145,13 @@
     { "typeId": "axe", "model": "Villager3_plank", "damage": 30 },
     { "typeId": "weapon_pistol_01_pellet", "model": "Villager", "ammoTypeId": "ammo_single_pellet", "roundsPerItem": 1, "maxRounds": 50, "damage": 14, "range": 480, "minRange": 55, "spread": 6, "recover": 1.4, "interval": 2.8 },
     { "typeId": "weapon_pistol_03_oneShot", "model": "Villager", "ammoTypeId": "ammo_single_shotgun", "roundsPerItem": 1, "maxRounds": 20, "damage": 30, "range": 480, "minRange": 55, "spread": 5, "recover": 1.6, "interval": 3.4 },
-    { "typeId": "weapon_pistol_02_semi", "model": "Villager", "ammoTypeId": "ammo_clip_smallCal", "roundsPerItem": 8, "maxRounds": 32, "damage": 18, "range": 520, "minRange": 55, "spread": 5, "recover": 0.9, "interval": 1.5 },
+    { "typeId": "weapon_pistol_02_semi", "model": "Villager", "ammoTypeId": "ammo_clip_smallCal", "looseTypeId": "ammo_single_smallCal", "roundsPerItem": 20, "maxRounds": 40, "damage": 18, "range": 520, "minRange": 55, "spread": 5, "recover": 0.9, "interval": 1.5 },
     { "typeId": "weapon_shotgun_03_singleShot", "model": "Villager", "ammoTypeId": "ammo_single_shotgun", "roundsPerItem": 1, "maxRounds": 20, "damage": 9, "range": 380, "minRange": 55, "spread": 5, "recover": 1.6, "interval": 3.4, "shotgun": true },
     { "typeId": "weapon_shotgun_01_breakAction_Double", "model": "Villager", "ammoTypeId": "ammo_single_shotgun", "roundsPerItem": 1, "maxRounds": 20, "damage": 11, "range": 400, "minRange": 55, "spread": 5, "recover": 1.4, "interval": 2.6, "shotgun": true },
     { "typeId": "weapon_shotgun_02_pumpAction", "model": "Villager", "ammoTypeId": "ammo_single_shotgun", "roundsPerItem": 1, "maxRounds": 24, "damage": 11, "range": 420, "minRange": 55, "spread": 5, "recover": 1.1, "interval": 1.9, "shotgun": true },
     { "typeId": "weapon_rifle_01_pellet", "model": "Villager", "ammoTypeId": "ammo_single_pellet", "roundsPerItem": 1, "maxRounds": 50, "damage": 20, "range": 640, "minRange": 70, "spread": 3, "recover": 1.6, "interval": 3 },
     { "typeId": "weapon_rifle_02_boltAction", "model": "Villager", "ammoTypeId": "ammo_single_mediumCal", "roundsPerItem": 1, "maxRounds": 30, "damage": 48, "range": 740, "minRange": 70, "spread": 2, "recover": 1.8, "interval": 3.2 },
-    { "typeId": "weapon_submachine_01_full", "model": "Villager", "ammoTypeId": "ammo_clip_smallCal", "roundsPerItem": 20, "maxRounds": 100, "damage": 9, "range": 460, "minRange": 55, "spread": 8, "recover": 1, "interval": 1.8, "burst": 4 },
-    { "typeId": "weapon_assault_01_burst", "model": "Villager", "ammoTypeId": "ammo_clip_mediumCal", "roundsPerItem": 20, "maxRounds": 80, "damage": 14, "range": 600, "minRange": 55, "spread": 5, "recover": 1, "interval": 1.8, "burst": 3 }
+    { "typeId": "weapon_submachine_01_full", "model": "Villager", "ammoTypeId": "ammo_clip_smallCal", "looseTypeId": "ammo_single_smallCal", "roundsPerItem": 20, "maxRounds": 100, "damage": 9, "range": 460, "minRange": 55, "spread": 8, "recover": 1, "interval": 1.8, "burst": 4 },
+    { "typeId": "weapon_assault_01_burst", "model": "Villager", "ammoTypeId": "ammo_clip_mediumCal", "looseTypeId": "ammo_single_mediumCal", "roundsPerItem": 20, "maxRounds": 80, "damage": 14, "range": 600, "minRange": 55, "spread": 5, "recover": 1, "interval": 1.8, "burst": 3 }
   ]
 }

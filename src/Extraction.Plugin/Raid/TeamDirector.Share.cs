@@ -1,5 +1,6 @@
 using System.Linq;
 using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Darkwood.Inventory;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 
@@ -129,7 +130,10 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (!mate.IsUp || mate.Down || mate.Lying || mate.Missing || mate.Recruited || mate.Weapon == null || !mate.Weapon.IsGun
                 || TeamSharing.Handful(mate.Weapon, mate.Rounds, int.MaxValue) <= 0)
                 return 0;
-            return TeamSharing.Handful(mate.Weapon, mate.Rounds, player.Inventory.getAllItemsInPlayer(mate.Weapon.AmmoTypeId).Sum(item => item.amount));
+            int owned = LiveAmmo.Carried(mate.Weapon.AmmoTypeId);
+            if (mate.Weapon.UsesMagazines)
+                owned = owned * mate.Weapon.RoundsPerItem + LiveAmmo.Carried(mate.Weapon.LooseTypeId);
+            return TeamSharing.Handful(mate.Weapon, mate.Rounds, owned);
         }
 
         /// <summary>Nobody close by could be bandaged, but someone could do with rounds.</summary>
@@ -146,8 +150,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         private static void HandRounds(TeamMate mate, Player player)
         {
             int items = HandfulFor(mate, player);
+            var magazine = mate.Weapon != null && mate.Weapon.UsesMagazines ? LiveAmmo.Magazine(mate.Weapon.AmmoTypeId) : null;
             if (items > 0)
-                items = player.Inventory.removeItemAmountFromPlayer(mate.Weapon.AmmoTypeId, items, false);
+                items = magazine != null ? LiveAmmo.Draw(magazine, items) : player.Inventory.removeItemAmountFromPlayer(mate.Weapon.AmmoTypeId, items, false);
             if (items > 0)
                 Load(mate, items, string.Empty);
         }

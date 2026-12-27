@@ -14,7 +14,7 @@ namespace DarkwoodExtraction.Domain.Services
 
         /// <summary>
         /// How many items of ammo one man gives another, so that he keeps at least as many rounds as the other then has.
-        /// One item can be worth more in one gun than in another.
+        /// Magazines are opened for it, so for guns that use them an item is a round.
         /// </summary>
         public static int ItemsToShare(TeamWeapon from, int fromRounds, TeamWeapon to, int toRounds)
         {
@@ -41,7 +41,7 @@ namespace DarkwoodExtraction.Domain.Services
 
         public static int PerItem(TeamWeapon weapon)
         {
-            return Math.Max(1, weapon.RoundsPerItem);
+            return weapon.UsesMagazines ? 1 : Math.Max(1, weapon.RoundsPerItem);
         }
     }
 }

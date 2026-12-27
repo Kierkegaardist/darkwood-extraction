@@ -34,6 +34,9 @@ namespace DarkwoodExtraction.Domain.Economy
         public int MaxStack { get; set; } = 1;
         public bool Sellable { get; set; } = true;
         public int EssenceValue { get; set; }
+        /// <summary>For a magazine: its rounds, and what they are when it is opened.</summary>
+        public int MagazineRounds { get; set; }
+        public string LooseTypeId { get; set; } = string.Empty;
     }
 
     public sealed class ItemCatalogConfig

@@ -9,18 +9,19 @@
 
     { "typeId": "weapon_pistol_03_oneShot", "displayName": "Single Shot Pistol", "category": "firearm", "baseBuyPrice": 420, "baseSellPrice": 200, "hasAmmo": true, "maxAmmo": 1, "ammoValueEach": 30, "nominalDurability": 100, "maxStack": 1, "sellable": true },
     { "typeId": "weapon_pistol_01_pellet", "displayName": "Homemade Pellet Pistol", "category": "firearm", "baseBuyPrice": 340, "baseSellPrice": 160, "hasAmmo": true, "maxAmmo": 1, "ammoValueEach": 13, "nominalDurability": 100, "maxStack": 1, "sellable": true },
-    { "typeId": "weapon_pistol_02_semi", "displayName": "Semi-Auto Pistol", "category": "firearm", "baseBuyPrice": 1050, "baseSellPrice": 460, "hasAmmo": true, "maxAmmo": 8, "ammoValueEach": 22, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "weapon_pistol_02_semi", "displayName": "Semi-Auto Pistol", "category": "firearm", "baseBuyPrice": 1050, "baseSellPrice": 460, "hasAmmo": true, "maxAmmo": 8, "ammoValueEach": 7, "nominalDurability": 100, "maxStack": 1, "sellable": true },
     { "typeId": "weapon_shotgun_03_singleShot", "displayName": "Single-Shot Shotgun", "category": "firearm", "baseBuyPrice": 680, "baseSellPrice": 320, "hasAmmo": true, "maxAmmo": 1, "ammoValueEach": 30, "nominalDurability": 100, "maxStack": 1, "sellable": true },
     { "typeId": "weapon_shotgun_01_breakAction_Double", "displayName": "Double-Barrel Shotgun", "category": "firearm", "baseBuyPrice": 1150, "baseSellPrice": 540, "hasAmmo": true, "maxAmmo": 2, "ammoValueEach": 30, "nominalDurability": 100, "maxStack": 1, "sellable": true },
     { "typeId": "weapon_shotgun_02_pumpAction", "displayName": "Pump-Action Shotgun", "category": "firearm", "baseBuyPrice": 1850, "baseSellPrice": 820, "hasAmmo": true, "maxAmmo": 8, "ammoValueEach": 30, "nominalDurability": 100, "maxStack": 1, "sellable": true },
     { "typeId": "weapon_rifle_01_pellet", "displayName": "Pellet Rifle", "category": "firearm", "baseBuyPrice": 620, "baseSellPrice": 295, "hasAmmo": true, "maxAmmo": 1, "ammoValueEach": 13, "nominalDurability": 100, "maxStack": 1, "sellable": true },
-    { "typeId": "weapon_rifle_02_boltAction", "displayName": "Hunting Rifle", "category": "firearm", "baseBuyPrice": 2100, "baseSellPrice": 980, "hasAmmo": true, "maxAmmo": 1, "ammoValueEach": 38, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "weapon_rifle_02_boltAction", "displayName": "Hunting Rifle", "category": "firearm", "baseBuyPrice": 2100, "baseSellPrice": 980, "hasAmmo": true, "maxAmmo": 1, "ammoValueEach": 14, "nominalDurability": 100, "maxStack": 1, "sellable": true },
 
     { "typeId": "ammo_single_pellet", "displayName": "Pellet Round", "category": "ammo", "baseBuyPrice": 28, "baseSellPrice": 13, "ignoreDurabilityInValue": true, "maxStack": 50, "sellable": true },
     { "typeId": "ammo_single_shotgun", "displayName": "Shotgun Shell", "category": "ammo", "baseBuyPrice": 65, "baseSellPrice": 30, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
-    { "typeId": "ammo_single_mediumCal", "displayName": "Medium Caliber Round", "category": "ammo", "baseBuyPrice": 80, "baseSellPrice": 38, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
-    { "typeId": "ammo_clip_smallCal", "displayName": "Small Cal. Magazine", "category": "ammo", "baseBuyPrice": 240, "baseSellPrice": 115, "ignoreDurabilityInValue": true, "maxStack": 2, "sellable": true },
-    { "typeId": "ammo_clip_mediumCal", "displayName": "Medium Cal. Magazine", "category": "ammo", "baseBuyPrice": 340, "baseSellPrice": 165, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true },
+    { "typeId": "ammo_single_mediumCal", "displayName": "Medium Caliber Round", "category": "ammo", "baseBuyPrice": 34, "baseSellPrice": 14, "ignoreDurabilityInValue": true, "maxStack": 10, "sellable": true },
+    { "typeId": "ammo_single_smallCal", "displayName": "Small Caliber Round", "category": "ammo", "baseBuyPrice": 18, "baseSellPrice": 7, "ignoreDurabilityInValue": true, "maxStack": 20, "sellable": true },
+    { "typeId": "ammo_clip_smallCal", "displayName": "Small Cal. Magazine", "category": "ammo", "baseBuyPrice": 300, "baseSellPrice": 140, "ignoreDurabilityInValue": true, "maxStack": 2, "sellable": true, "magazineRounds": 20, "looseTypeId": "ammo_single_smallCal" },
+    { "typeId": "ammo_clip_mediumCal", "displayName": "Medium Cal. Magazine", "category": "ammo", "baseBuyPrice": 560, "baseSellPrice": 280, "ignoreDurabilityInValue": true, "maxStack": 1, "sellable": true, "magazineRounds": 20, "looseTypeId": "ammo_single_mediumCal" },
 
     { "typeId": "bandages", "displayName": "Bandage", "category": "medical", "baseBuyPrice": 48, "baseSellPrice": 20, "ignoreDurabilityInValue": true, "maxStack": 3, "sellable": true },
     { "typeId": "bandages_alcohol", "displayName": "Alcohol Bandage", "category": "medical", "baseBuyPrice": 135, "baseSellPrice": 62, "ignoreDurabilityInValue": true, "maxStack": 3, "sellable": true },
@@ -82,7 +83,7 @@
 
     { "typeId": "pitchfork", "displayName": "Pitchfork", "category": "melee", "baseBuyPrice": 440, "baseSellPrice": 210, "nominalDurability": 1000, "isMeleeWeapon": true, "maxStack": 1, "sellable": true },
     { "typeId": "sickle", "displayName": "Sickle", "category": "melee", "baseBuyPrice": 380, "baseSellPrice": 185, "nominalDurability": 800, "isMeleeWeapon": true, "maxStack": 1, "sellable": true },
-    { "typeId": "weapon_submachine_01_full", "displayName": "Submachine Gun", "category": "firearm", "baseBuyPrice": 2600, "baseSellPrice": 1220, "hasAmmo": true, "maxAmmo": 20, "ammoValueEach": 10, "nominalDurability": 100, "maxStack": 1, "sellable": true },
+    { "typeId": "weapon_submachine_01_full", "displayName": "Submachine Gun", "category": "firearm", "baseBuyPrice": 2600, "baseSellPrice": 1220, "hasAmmo": true, "maxAmmo": 20, "ammoValueEach": 7, "nominalDurability": 100, "maxStack": 1, "sellable": true },
     { "typeId": "weapon_assault_01_burst", "displayName": "Assault Rifle", "category": "firearm", "baseBuyPrice": 3200, "baseSellPrice": 1500, "hasAmmo": true, "maxAmmo": 20, "ammoValueEach": 14, "nominalDurability": 100, "maxStack": 1, "sellable": true },
     { "typeId": "gasBomb", "displayName": "Gas Bottle", "category": "utility", "baseBuyPrice": 220, "baseSellPrice": 100, "ignoreDurabilityInValue": true, "maxStack": 3, "sellable": true },
 

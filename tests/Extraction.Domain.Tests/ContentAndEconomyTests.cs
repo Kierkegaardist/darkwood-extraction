@@ -329,13 +329,13 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void DetectsCraftedFirearmsArrivingLoaded()
         {
-            // 560 of ingredients; the pistol sells for 529 empty and 731 with the magazine native crafting puts in.
+            // 560 of ingredients; the pistol sells for 529 empty and 593 with the magazine native crafting puts in.
             _catalog.Recipes.Recipes.Add(new RecipeWhitelistEntry
             {
                 OutputTypeId = "weapon_pistol_02_semi",
                 Ingredients = { new RecipeIngredientSpec { TypeId = "axe" } }
             });
-            AssertIssue("RecipeResale", 171);
+            AssertIssue("RecipeResale", 33);
         }
 
         [Fact]

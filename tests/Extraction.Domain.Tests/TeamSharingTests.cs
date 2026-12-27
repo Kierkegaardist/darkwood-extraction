@@ -23,12 +23,12 @@ namespace DarkwoodExtraction.Domain.Tests
         [InlineData(Shotgun, 6, Shotgun, 4, 0)]
         [InlineData(Shotgun, 5, Shotgun, 0, 0)]
         [InlineData(Shotgun, 12, Pistol, 0, 0)]
-        // One magazine is 20 rounds in the one gun and 8 in the other.
-        [InlineData(Smg, 40, Pistol, 0, 1)]
-        [InlineData(Pistol, 32, Smg, 0, 1)]
-        [InlineData(Smg, 100, Pistol, 4, 3)]
-        [InlineData(Smg, 20, Smg, 0, 0)]
-        [InlineData(Smg, 40, Smg, 0, 1)]
+        // Magazines are opened, so these are rounds as well.
+        [InlineData(Smg, 40, Pistol, 0, 20)]
+        [InlineData(Pistol, 32, Smg, 0, 16)]
+        [InlineData(Smg, 100, Pistol, 4, 36)]
+        [InlineData(Smg, 5, Smg, 0, 0)]
+        [InlineData(Smg, 20, Smg, 0, 10)]
         [InlineData(Axe, 0, Axe, 0, 0)]
         public void AManGivesNoMoreThanLeavesHimAsMuch(string from, int has, string to, int left, int items)
         {
@@ -41,8 +41,9 @@ namespace DarkwoodExtraction.Domain.Tests
         [InlineData(Shotgun, 12, 20, 0)]
         [InlineData(Shotgun, 0, 2, 2)]
         [InlineData(Shotgun, 0, 0, 0)]
-        [InlineData(Smg, 39, 3, 1)]
-        [InlineData(Smg, 40, 3, 0)]
+        [InlineData(Smg, 11, 20, 6)]
+        [InlineData(Smg, 12, 20, 0)]
+        [InlineData(Smg, 0, 3, 3)]
         [InlineData(Axe, 0, 9, 0)]
         public void ThePlayerHandsOverAHandful(string to, int left, int owned, int items)
         {

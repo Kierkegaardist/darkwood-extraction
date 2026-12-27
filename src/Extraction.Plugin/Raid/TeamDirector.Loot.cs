@@ -238,9 +238,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 .OrderByDescending(one => EconomyCalculator.GetStackSellValue(one.Value, PluginServices.Catalog)))
             {
                 SerializedItem item = pair.Value;
-                if (mate.Weapon != null && mate.Weapon.IsGun && !mate.Recruited && string.Equals(item.TypeId, mate.Weapon.AmmoTypeId, StringComparison.OrdinalIgnoreCase))
+                bool loose = mate.Weapon != null && string.Equals(item.TypeId, mate.Weapon.RoundTypeId, StringComparison.OrdinalIgnoreCase);
+                if (mate.Weapon != null && mate.Weapon.IsGun && !mate.Recruited && (loose || string.Equals(item.TypeId, mate.Weapon.AmmoTypeId, StringComparison.OrdinalIgnoreCase)))
                 {
-                    int per = Mathf.Max(1, mate.Weapon.RoundsPerItem);
+                    int per = loose ? 1 : Mathf.Max(1, mate.Weapon.RoundsPerItem);
                     int items = Mathf.Clamp((mate.Weapon.MaxRounds - mate.Rounds) / per, 0, item.Amount);
                     mate.Rounds += items * per;
                     mate.FoundRounds += items * per;

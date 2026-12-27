@@ -39,6 +39,7 @@
     { "typeId": "flashlight_02", "minStanding": 3, "bundleAmount": 1, "note": "" },
     { "typeId": "weapon_shotgun_01_breakAction_Double", "minStanding": 3, "bundleAmount": 1, "initialAmmo": 0, "note": "" },
     { "typeId": "weapon_pistol_02_semi", "minStanding": 4, "bundleAmount": 1, "initialAmmo": 0, "note": "" },
+    { "typeId": "ammo_single_smallCal", "minStanding": 3, "bundleAmount": 5, "note": "" },
     { "typeId": "ammo_clip_smallCal", "minStanding": 4, "bundleAmount": 1, "note": "" },
     { "typeId": "weapon_shotgun_02_pumpAction", "minStanding": 5, "bundleAmount": 1, "initialAmmo": 0, "note": "" },
     { "typeId": "weapon_rifle_02_boltAction", "minStanding": 5, "bundleAmount": 1, "initialAmmo": 0, "note": "" },

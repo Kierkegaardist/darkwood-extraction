@@ -313,13 +313,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return gear;
             SerializedItem weapon = mate.Person.Weapon.Clone();
             gear.Add(weapon);
-            int per = Mathf.Max(1, mate.Weapon.RoundsPerItem);
-            int capacity = Mathf.Max(0, PluginServices.Catalog.FindItem(weapon.TypeId)?.MaxAmmo ?? 0);
-            weapon.Ammo = Mathf.Min(capacity, per > 1 ? mate.Rounds % per : mate.Rounds);
-            int items = per > 1 ? mate.Rounds / per : mate.Rounds - weapon.Ammo;
-            int stack = Mathf.Max(1, PluginServices.Catalog.FindItem(mate.Weapon.AmmoTypeId)?.MaxStack ?? 1);
-            for (; items > 0; items -= stack)
-                gear.Add(new SerializedItem { InstanceId = Guid.NewGuid().ToString("N"), TypeId = mate.Weapon.AmmoTypeId, Amount = Mathf.Min(stack, items), Durability = -1f });
+            gear.AddRange(AmmoPolicy.Unload(PluginServices.Catalog, mate.Weapon, mate.Rounds, weapon));
             return gear;
         }
 

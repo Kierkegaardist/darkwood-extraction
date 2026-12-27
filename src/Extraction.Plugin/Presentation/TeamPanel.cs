@@ -15,6 +15,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
     /// <summary>The player's men: who comes along, and what they carry.</summary>
     internal sealed class TeamPanel
     {
+        private const int AmmoStep = 5;
         private const float Width = 940f;
         private const float Height = 830f;
         private const float ListWidth = 290f;
@@ -127,7 +128,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.TopLeft((RectTransform)_unarm.transform, RightWidth - 122f, 12f, 110f, 34f);
             _roundsBar = SovietUiStyle.CreateProgressBar("RoundsBar", plate.transform, BarStyle.Neutral);
             SovietUiStyle.TopLeft(_roundsBar, 12f, 77f, RightWidth - 24f - 272f, 26f);
-            _ammoOne = SovietUiStyle.CreateButton("AmmoOne", plate.transform, "+1", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => GiveAmmo(1));
+            _ammoOne = SovietUiStyle.CreateButton("AmmoOne", plate.transform, "+" + AmmoStep, 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => GiveAmmo(AmmoStep));
             SovietUiStyle.TopLeft((RectTransform)_ammoOne.transform, RightWidth - 274f, 73f, 80f, 34f);
             _ammoFill = SovietUiStyle.CreateButton("AmmoFill", plate.transform, "FILL", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => GiveAmmo(int.MaxValue));
             SovietUiStyle.TopLeft((RectTransform)_ammoFill.transform, RightWidth - 186f, 73f, 174f, 34f);
@@ -378,13 +379,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _ammoFill.gameObject.SetActive(gun);
             if (gun)
             {
-                int owned = InventoryOperations.CountItems(InventoryOperations.EnumerateItems(profile.HomeInventory).Where(i => !InventoryOperations.IsIssued(i)), weapon.AmmoTypeId);
-                int fill = Mathf.Min(owned, PluginServices.TeamGear.RoomForAmmo(man));
-                _rounds.text = "ROUNDS " + man.Rounds + "/" + weapon.MaxRounds + "  \u2022  " + Supplies(profile, weapon.AmmoTypeId, weapon.RoundsPerItem);
+                int fill = Mathf.Min(AmmoPolicy.CountRounds(profile, PluginServices.Catalog, weapon), PluginServices.TeamGear.RoomForAmmo(man));
+                _rounds.text = "ROUNDS " + man.Rounds + "/" + weapon.MaxRounds + "  \u2022  " + (weapon.UsesMagazines ? Supplies(profile, weapon.AmmoTypeId, weapon.RoundsPerItem, weapon.LooseTypeId) : Supplies(profile, weapon.AmmoTypeId, 1));
                 _rounds.color = man.Rounds > 0 ? SovietUiStyle.Bone : SovietUiStyle.BloodBright;
                 SovietUiStyle.SetProgress(_roundsBar, man.Rounds / (float)Mathf.Max(1, weapon.MaxRounds));
-                SovietUiStyle.SetButtonLabel(_ammoOne, "+" + weapon.RoundsPerItem);
-                SovietUiStyle.SetButtonLabel(_ammoFill, "FILL (+" + fill * weapon.RoundsPerItem + ")");
+                SovietUiStyle.SetButtonLabel(_ammoOne, "+" + Mathf.Clamp(fill, 1, AmmoStep));
+                SovietUiStyle.SetButtonLabel(_ammoFill, "FILL (+" + fill + ")");
                 _ammoOne.interactable = _ammoFill.interactable = home && fill > 0;
             }
 
@@ -491,16 +491,24 @@ namespace DarkwoodExtraction.Plugin.Presentation
         }
 
         /// <summary>"STORAGE 5  •  ON YOU 2"</summary>
-        private static string Supplies(CampaignProfile profile, string typeId, int each)
+        /// <param name="loose">Counted as well, one by one.</param>
+        private static string Supplies(CampaignProfile profile, string typeId, int each, string loose = null)
         {
             int all = InventoryOperations.CountItems(InventoryOperations.EnumerateItems(profile.HomeInventory).Where(i => !InventoryOperations.IsIssued(i)), typeId);
             int stored = InventoryOperations.CountItems(InventoryOperations.EnumerateStorageInventories(profile.HomeInventory).SelectMany(InventoryOperations.EnumerateItems).Where(i => !InventoryOperations.IsIssued(i)), typeId);
-            return "STORAGE " + stored * each + (all > stored ? "  \u2022  ON YOU " + (all - stored) * each : string.Empty);
+            all *= each;
+            stored *= each;
+            if (loose != null)
+            {
+                all += InventoryOperations.CountItems(InventoryOperations.EnumerateItems(profile.HomeInventory).Where(i => !InventoryOperations.IsIssued(i)), loose);
+                stored += InventoryOperations.CountItems(InventoryOperations.EnumerateStorageInventories(profile.HomeInventory).SelectMany(InventoryOperations.EnumerateItems).Where(i => !InventoryOperations.IsIssued(i)), loose);
+            }
+            return "STORAGE " + stored + (all > stored ? "  \u2022  ON YOU " + (all - stored) : string.Empty);
         }
 
-        private void GiveAmmo(int items)
+        private void GiveAmmo(int rounds)
         {
-            Change("hand over ammo", s => s.GiveAmmo(_chosen, items));
+            Change("hand over ammo", s => s.GiveAmmo(_chosen, rounds));
         }
 
         private void Dismiss()
