@@ -560,6 +560,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             Measure(player, elapsed);
             LeaveTrail(player);
             LookOut(player);
+            TickMeal();
             bool relations = _relationTimer >= RelationSeconds;
             if (relations)
                 _relationTimer = 0f;

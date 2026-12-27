@@ -37,6 +37,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private const float BonusSeconds = 3f;
         private static RoomKind _houseBonus = new RoomKind();
+        private static List<HouseRoom> _workingRooms = new List<HouseRoom>();
         private static float _nextBonusAt = float.NegativeInfinity;
 
         /// <summary>What the rooms at home give the men, looked up every few seconds.</summary>
@@ -44,13 +45,29 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             get
             {
-                if (Time.time >= _nextBonusAt || Time.time < _nextBonusAt - BonusSeconds)
-                {
-                    _nextBonusAt = Time.time + BonusSeconds;
-                    _houseBonus = HideoutRoomPolicy.BonusOf(PluginServices.Catalog.Furniture, PluginServices.Coordinator?.CurrentProfile);
-                }
+                LookAtRooms();
                 return _houseBonus;
             }
+        }
+
+        /// <summary>The rooms at home whose furniture is complete.</summary>
+        private static List<HouseRoom> WorkingRooms
+        {
+            get
+            {
+                LookAtRooms();
+                return _workingRooms;
+            }
+        }
+
+        private static void LookAtRooms()
+        {
+            if (Time.time < _nextBonusAt && Time.time >= _nextBonusAt - BonusSeconds)
+                return;
+            _nextBonusAt = Time.time + BonusSeconds;
+            CampaignProfile profile = PluginServices.Coordinator?.CurrentProfile;
+            _houseBonus = HideoutRoomPolicy.BonusOf(PluginServices.Catalog.Furniture, profile);
+            _workingRooms = HideoutRoomPolicy.RoomsOf(PluginServices.Catalog.Furniture, profile).FindAll(room => room.Works);
         }
 
         private static bool IsTaken(FiringPost post, TeamMate except)

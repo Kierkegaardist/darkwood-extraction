@@ -45,6 +45,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _welcomes = _wasOut;
             _wasOut = false;
             ShowHome(profile);
+            EndMeal();
             if (_welcomes)
                 Welcome(Player.Instance.transform.position);
             _welcomes = false;
@@ -252,6 +253,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
             mate.DummyId = null;
             mate.Post = -1;
+            if (!_siege && !welcomes && TickCook(mate))
+            {
+                spot = mate.Spot;
+                view = mate.View;
+                return;
+            }
             if (!_siege && TickRest(mate))
             {
                 spot = mate.Spot;
@@ -268,6 +275,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             spot = mate.Spot;
             view = mate.View;
+            TendErrand(mate);
             // He turns to the player who walks up to him.
             Vector3 player = Player.Instance.transform.position;
             if (!_siege && mate.Settled && RaidWorldUtil.FlatDistance(player, mate.transform.position) < GreetDistance)
@@ -319,6 +327,9 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private void ChooseErrand(TeamMate mate)
         {
+            mate.Errand = null;
+            if (TryJoinMeal(mate) || TryUseRoom(mate))
+                return;
             if (mate.Person.Duty != TeamPolicy.DutyGuard && TryRest(mate))
                 return;
             mate.NextErrandAt = Time.time + Random.Range(MinStaySeconds, MaxStaySeconds);
@@ -368,19 +379,26 @@ namespace DarkwoodExtraction.Plugin.Raid
                 .FindAll(b => b != null && config.Find(b.TypeId)?.Used == true && config.Find(b.TypeId).Seats.Count == 0);
             for (int i = 0; i < 6 && pieces.Count > 0; i++)
             {
-                Rect area = PluginServices.Furniture.AreaOf(pieces[Random.Range(0, pieces.Count)].FurnitureId);
-                if (area.width <= 0f)
-                    continue;
-                Vector2 side = new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right }[Random.Range(0, 4)];
-                Vector2 along = new Vector2(side.y, side.x) * Random.Range(-0.3f, 0.3f);
-                Vector2 at = area.center + new Vector2(side.x * (area.width * 0.5f + FurnitureGap) + along.x * area.width, side.y * (area.height * 0.5f + FurnitureGap) + along.y * area.height);
-                spot = new Vector3(at.x, Core.getYpos(PosType.character, false), at.y);
-                view = new Vector3(-side.x, 0f, -side.y);
-                if (IsInside(spot) && IsFree(spot, mate))
+                if (TryFindSideOf(pieces[Random.Range(0, pieces.Count)].FurnitureId, Random.Range(0, 4), mate, out spot, out view))
                     return true;
             }
 
             return false;
+        }
+
+        /// <summary>Beside this piece, on one of its four sides, with his face to it.</summary>
+        private static bool TryFindSideOf(string furnitureId, int number, TeamMate mate, out Vector3 spot, out Vector3 view)
+        {
+            spot = view = Vector3.zero;
+            Rect area = PluginServices.Furniture.AreaOf(furnitureId);
+            if (area.width <= 0f)
+                return false;
+            Vector2 side = new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right }[number % 4];
+            Vector2 along = new Vector2(side.y, side.x) * Random.Range(-0.3f, 0.3f);
+            Vector2 at = area.center + new Vector2(side.x * (area.width * 0.5f + FurnitureGap) + along.x * area.width, side.y * (area.height * 0.5f + FurnitureGap) + along.y * area.height);
+            spot = new Vector3(at.x, Core.getYpos(PosType.character, false), at.y);
+            view = new Vector3(-side.x, 0f, -side.y);
+            return IsInside(spot) && IsFree(spot, mate);
         }
 
         // ---- siege ----
@@ -391,6 +409,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             _siege = true;
             Planning = false;
+            EndMeal();
             foreach (TeamMate mate in _mates)
             {
                 mate.StopCleaning();

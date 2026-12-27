@@ -155,6 +155,13 @@ namespace DarkwoodExtraction.Plugin.Raid
         public tk2dSpriteAnimation StandLibrary;
         public Coroutine Resting;
         public float NextNapAt;
+        /// <summary>What he is busy with in one of the special rooms, and where. Null for nothing.</summary>
+        public string Errand;
+        public Vector3 ErrandAt;
+        public float ErrandBy;
+        /// <summary>He makes the meal the others sit down for.</summary>
+        public bool Cooks;
+        public bool Eats;
         public float NextBreakAt;
         /// <summary>There is a dummy for him. He only takes breaks.</summary>
         public bool DummyFound;
@@ -269,7 +276,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                     case MateOrder.Home when DummyId != null: return "TRAINING";
                     case MateOrder.Home when Post >= 0: return "ON GUARD";
                     case MateOrder.Home when Mess != null: return "CLEANING";
+                    case MateOrder.Home when Cooks: return "COOKING";
+                    case MateOrder.Home when AtRest && Eats: return "EATING";
                     case MateOrder.Home when AtRest: return Rest == RestKind.Nap ? "SLEEPING" : "SITTING";
+                    case MateOrder.Home when !Besieged && Errand != null: return Errand;
                     case MateOrder.Home when !Besieged: return "AT HOME";
                     default: return "DEFENDING";
                 }

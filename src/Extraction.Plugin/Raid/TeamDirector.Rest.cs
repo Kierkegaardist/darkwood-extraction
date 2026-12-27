@@ -82,10 +82,11 @@ namespace DarkwoodExtraction.Plugin.Raid
             return true;
         }
 
-        private bool TryChooseSeat(TeamMate mate)
+        private bool TryChooseSeat(TeamMate mate, HouseRoom within = null)
         {
-            // Rather beside someone than alone.
-            foreach (Seat seat in Seats().Where(one => !IsTaken(one.At, mate)).OrderBy(one => Random.value - (HasCompany(one.At, mate) ? 0.6f : 0f)).Take(6))
+            // Rather beside someone than alone, and rather in a room made for it.
+            foreach (Seat seat in Seats().Where(one => !IsTaken(one.At, mate) && (within == null || within.Pieces.Contains(one.Piece.FurnitureId)))
+                .OrderBy(one => Random.value - (HasCompany(one.At, mate) ? 0.6f : 0f) - (IsInWorkingRoom(one.Piece) ? RoomPull : 0f)).Take(6))
             {
                 Vector3 stand;
                 if (!TryFindStandAt(mate, seat.At, seat.Front, 45f, out stand))
@@ -100,6 +101,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private static void Head(TeamMate mate, RestKind kind, HideoutBuiltFurnitureRecord piece, Vector3 at, float yaw, Vector3 stand)
         {
             mate.Rest = kind;
+            mate.Eats = false;
+            mate.Errand = null;
             mate.RestPiece = piece;
             mate.RestAt = at;
             mate.RestYaw = yaw;
@@ -254,6 +257,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.AtRest = true;
             mate.GetsUp = false;
             mate.RestUntil = Time.time + (mate.Rest == RestKind.Nap ? Random.Range(MinNapSeconds, MaxNapSeconds) : Random.Range(MinSitSeconds, MaxSitSeconds));
+            if (mate.Eats)
+                mate.RestUntil = Mathf.Max(Time.time + MinRestSeconds, _mealUntil + Random.Range(0f, MealLeaveSeconds));
             mate.RestSince = Time.time;
             mate.StandAt = mate.transform.position;
             mate.StandLibrary = animator.Library;
