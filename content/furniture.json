@@ -6,6 +6,7 @@
   "repairPercent": 60,
   "maxBeds": 6,
   "maxLamps": 12,
+  "maxDevices": 8,
   "comfortCopies": 2,
   "comfortLevels": [
     { "points": 10, "health": 1.05 },
@@ -201,6 +202,36 @@
       "wreckPrefab": "objects/baricades_wooden_barbedwire_medium_add_1", "wreckScale": 0.62, "scaleX": 0.62, "scaleZ": 0.62,
       "width": 150, "depth": 64, "health": 280, "thorns": 8, "maxCount": 6, "workbenchLevel": 2, "credits": 120,
       "materials": [ { "typeId": "wood", "amount": 6 }, { "typeId": "nail", "amount": 8 }, { "typeId": "wire", "amount": 2 } ]
+    },
+    {
+      "typeId": "device_alarm", "kind": "device", "device": "alarm", "displayName": "ALARM", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
+      "width": 40, "depth": 12, "needsWall": true, "outdoors": true, "maxCount": 1, "workbenchLevel": 1, "credits": 200, "scaleX": 0.1, "scaleZ": 0.06,
+      "seconds": 8, "fuelPercent": 10, "lamp": [ -10, 1 ],
+      "materials": [ { "typeId": "junk", "amount": 3 }, { "typeId": "wire", "amount": 2 } ],
+      "parts": [ { "prefab": "objects/compressor_01", "image": "siren.png", "x": 0, "z": -26 } ]
+    },
+    {
+      "typeId": "device_camera", "kind": "device", "device": "camera", "displayName": "CAMERA", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
+      "width": 30, "depth": 12, "needsWall": true, "outdoors": true, "maxCount": 4, "workbenchLevel": 2, "credits": 250, "scaleX": 0.1, "scaleZ": 0.06,
+      "reach": 900, "angle": 100, "fuelPercent": 5, "lamp": [ -9, 2 ],
+      "materials": [ { "typeId": "junk", "amount": 3 }, { "typeId": "wire", "amount": 2 }, { "typeId": "nail", "amount": 2 } ],
+      "parts": [
+        { "prefab": "objects/compressor_01", "image": "camera_mount.png", "x": 0, "z": -10 },
+        { "prefab": "objects/compressor_01", "image": "camera_head.png", "x": 0, "z": -18, "swivels": true }
+      ]
+    },
+    {
+      "typeId": "device_winder", "kind": "device", "device": "winder", "displayName": "TRAP WINDER", "prefab": "objects/compressor_01",
+      "width": 66, "depth": 92, "outdoors": true, "maxCount": 2, "workbenchLevel": 2, "credits": 350, "straight": true,
+      "reach": 320, "seconds": 15, "fuelPercent": 15, "lamp": [ 22, -34 ],
+      "materials": [ { "typeId": "junk", "amount": 5 }, { "typeId": "wire", "amount": 2 }, { "typeId": "wood", "amount": 2 } ]
+    },
+    {
+      "typeId": "device_shock", "kind": "device", "device": "shock", "displayName": "SHOCK BOX", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
+      "width": 58, "depth": 44, "outdoors": true, "maxCount": 2, "workbenchLevel": 2, "credits": 350, "scaleX": 0.1, "scaleZ": 0.06,
+      "reach": 420, "shock": 20, "fuelPercent": 15, "lamp": [ 21, 1 ],
+      "materials": [ { "typeId": "junk", "amount": 4 }, { "typeId": "wire", "amount": 4 } ],
+      "parts": [ { "prefab": "objects/compressor_01", "image": "shock_box.png", "x": 0, "z": 0 } ]
     },
     {
       "typeId": "crate_wood", "displayName": "WOODEN CRATE", "prefab": "loot_containers/_locations/lootcontainer_woodencrate_1b",

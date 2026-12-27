@@ -2244,7 +2244,7 @@ namespace DarkwoodExtraction.Persistence
                     DeployedLoadout = home.ToLoadout(),
                     StartedCredits = profile.Credits,
                     GeneratorOnAtStart = profile.Hideout.GeneratorOn,
-                    FuelReserved = SiegeSettlementCalculator.ComputeFuelReserved(profile, pending),
+                    FuelReserved = SiegeSettlementCalculator.ComputeFuelReserved(profile, pending, _catalog?.Furniture),
                     RewardManifest = SiegeSettlementCalculator.BuildRewardManifest(pending, _catalog),
                     StartedUtc = now,
                     UpdatedUtc = now

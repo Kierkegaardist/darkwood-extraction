@@ -246,12 +246,24 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var character = attacker != null ? attacker.GetComponent<Character>() : null;
             if (barricade.Definition.Thorns > 0 && character != null && character.alive
                 && Vector2.Distance(new Vector2(attacker.position.x, attacker.position.z), new Vector2(position.x, position.z)) <= ThornReach)
+            {
                 character.getHit(barricade.Definition.Thorns, null, false, false, false);
+                var shock = barricade.Health > 0 && character.alive ? (PluginServices.SiegeDirector as HideoutSiegeDirector)?.Security.ShockAt(position) ?? 0 : 0;
+                if (shock > 0)
+                    // It also breaks off his attack.
+                    character.getHit(shock, null, false, false, true);
+            }
         }
 
         internal bool WasHitWithin(Transform target, float seconds)
         {
             return target != null && _all.Any(b => b.Item != null && b.Item.transform == target && b.Health > 0 && Time.time - b.HitAt <= seconds);
+        }
+
+        /// <summary>The middle of every standing barricade that hurts whoever hits it.</summary>
+        internal List<Vector3> Wires()
+        {
+            return _all.Where(b => b.Item != null && b.Health > 0 && b.Definition.Thorns > 0).Select(b => b.Area.center).ToList();
         }
 
         /// <summary>The standing barricade closest to the spot, or null.</summary>

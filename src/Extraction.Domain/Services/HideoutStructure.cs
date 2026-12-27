@@ -192,7 +192,7 @@ namespace DarkwoodExtraction.Domain.Services
                 found.Add(new PlanObstacle
                 {
                     Label = HideoutBuildPolicy.LabelOf(config, record), X0 = x - halfX, X1 = x + halfX, Z0 = z - halfZ, Z1 = z + halfZ,
-                    NeedsFloor = !HideoutBuildPolicy.IsBarricade(definition), OnWall = definition.NeedsWall
+                    NeedsFloor = !HideoutBuildPolicy.StandsOutdoors(definition), OnWall = definition.NeedsWall
                 });
             }
             foreach (var trap in profile?.Hideout?.PlacedTraps ?? new List<HideoutTrapRecord>())

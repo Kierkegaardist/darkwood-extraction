@@ -41,6 +41,8 @@ namespace DarkwoodExtraction.Domain.Services
         /// One pixel is as large as one of the native art.
         /// </summary>
         public string Image { get; set; } = string.Empty;
+        /// <summary>Turns from side to side while the piece has power. For the head of a camera.</summary>
+        public bool Swivels { get; set; }
         /// <summary>Sways slowly, like something in water.</summary>
         public bool Drifts { get; set; }
     }
@@ -66,6 +68,17 @@ namespace DarkwoodExtraction.Domain.Services
         public const string KindDecor = "decor";
         /// <summary>The men train at it.</summary>
         public const string KindTraining = "training";
+        /// <summary>Security that works in a siege for as long as the generator runs.</summary>
+        public const string KindDevice = "device";
+
+        /// <summary>Attackers come later, and each wave is marked when it appears.</summary>
+        public const string DeviceAlarm = "alarm";
+        /// <summary>Marks the attackers it sees.</summary>
+        public const string DeviceCamera = "camera";
+        /// <summary>Sets traps again that have gone off.</summary>
+        public const string DeviceWinder = "winder";
+        /// <summary>Electrifies wire barricades.</summary>
+        public const string DeviceShock = "shock";
 
         /// <summary>Storage takes anything, a weapon rack weapons only. The other kinds hold no items.</summary>
         public string Kind { get; set; } = KindStorage;
@@ -95,6 +108,22 @@ namespace DarkwoodExtraction.Domain.Services
         public int Health { get; set; }
         /// <summary>Damage to whoever hits the barricade with a melee attack.</summary>
         public int Thorns { get; set; }
+        /// <summary>What a device does, or empty for everything else.</summary>
+        public string Device { get; set; } = string.Empty;
+        /// <summary>How far a device works.</summary>
+        public float Reach { get; set; }
+        /// <summary>The width of what a camera sees, in degrees.</summary>
+        public float Angle { get; set; }
+        /// <summary>Head start of an alarm, or the time it takes to set one trap.</summary>
+        public float Seconds { get; set; }
+        /// <summary>Damage to whoever hits an electrified barricade, on top of its own.</summary>
+        public int Shock { get; set; }
+        /// <summary>By how much a siege burns more fuel.</summary>
+        public int FuelPercent { get; set; }
+        /// <summary>May also stand in the yard, like every barricade.</summary>
+        public bool Outdoors { get; set; }
+        /// <summary>Where the lamp of a device is, as [x, z] from its center.</summary>
+        public float[] Lamp { get; set; }
         /// <summary>The art of a barricade that has gone down. It blocks nobody.</summary>
         public string WreckPrefab { get; set; } = string.Empty;
         public float WreckScale { get; set; } = 1f;
@@ -152,6 +181,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Beds for the team, without the player's own.</summary>
         public int MaxBeds { get; set; }
         public int MaxLamps { get; set; }
+        public int MaxDevices { get; set; }
         /// <summary>How many pieces of the same type add to the comfort.</summary>
         public int ComfortCopies { get; set; } = 2;
         public List<ComfortLevel> ComfortLevels { get; set; } = new List<ComfortLevel>();
@@ -203,6 +233,42 @@ namespace DarkwoodExtraction.Domain.Services
         public static bool IsTraining(FurnitureDefinition definition)
         {
             return IsKind(definition, FurnitureDefinition.KindTraining);
+        }
+
+        public static bool IsDevice(FurnitureDefinition definition)
+        {
+            return IsKind(definition, FurnitureDefinition.KindDevice);
+        }
+
+        public static bool IsDevice(FurnitureDefinition definition, string device)
+        {
+            return IsDevice(definition) && string.Equals(definition.Device, device, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Needs no floor below it.</summary>
+        public static bool StandsOutdoors(FurnitureDefinition definition)
+        {
+            return IsBarricade(definition) || definition != null && definition.Outdoors;
+        }
+
+        /// <summary>By how much the devices of the house raise what a siege burns, in percent.</summary>
+        public static int DeviceFuelPercent(FurnitureCatalogConfig config, CampaignProfile profile)
+        {
+            return (profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>()).Select(b => config?.Find(b?.TypeId)).Where(IsDevice).Sum(d => Math.Max(0, d.FuelPercent));
+        }
+
+        /// <summary>
+        /// Whether a camera at this spot could see the point if nothing stood between them. It looks away from its wall,
+        /// which is towards -Z at yaw 0.
+        /// </summary>
+        public static bool IsInView(FurnitureDefinition camera, float x, float z, float yaw, float atX, float atZ)
+        {
+            if (camera == null)
+                return false;
+            double dx = atX - x, dz = atZ - z, far = Math.Sqrt(dx * dx + dz * dz), turn = yaw * Math.PI / 180.0;
+            if (far > camera.Reach)
+                return false;
+            return far < 1.0 || (-Math.Sin(turn) * dx - Math.Cos(turn) * dz) / far >= Math.Cos(camera.Angle * Math.PI / 360.0) - 1e-6;
         }
 
         public static bool IsDecor(FurnitureDefinition definition)
@@ -382,7 +448,7 @@ namespace DarkwoodExtraction.Domain.Services
             blocked = blocked ?? dirt?.FirstOrDefault(r => Overlaps(definition, x, z, yaw, r));
             if (blocked != null)
                 return blocked.Label;
-            if (IsBarricade(definition))
+            if (StandsOutdoors(definition))
             {
                 var yard = HideoutStructurePolicy.WorldBounds(grid, config?.Structure?.YardMargin ?? 0f);
                 if (!Corners(definition, x, z, yaw).All(c => c.X >= yard[0] && c.X <= yard[2] && c.Z >= yard[1] && c.Z <= yard[3]))
@@ -544,6 +610,9 @@ namespace DarkwoodExtraction.Domain.Services
             var lamps = HideoutBuildPolicy.CountKind(_catalog.Furniture, profile, HideoutBuildPolicy.IsLamp);
             if (HideoutBuildPolicy.IsLamp(definition) && lamps >= _catalog.Furniture.MaxLamps)
                 return $"Lamp limit reached: {lamps}/{_catalog.Furniture.MaxLamps}.";
+            var devices = HideoutBuildPolicy.CountKind(_catalog.Furniture, profile, HideoutBuildPolicy.IsDevice);
+            if (HideoutBuildPolicy.IsDevice(definition) && devices >= _catalog.Furniture.MaxDevices)
+                return $"Device limit reached: {devices}/{_catalog.Furniture.MaxDevices}.";
             var built = HideoutBuildPolicy.CountLimited(_catalog.Furniture, profile);
             if (HideoutBuildPolicy.StoresItems(definition) && built >= _catalog.Furniture.MaxPieces)
                 return $"Furniture limit reached: {built}/{_catalog.Furniture.MaxPieces}.";

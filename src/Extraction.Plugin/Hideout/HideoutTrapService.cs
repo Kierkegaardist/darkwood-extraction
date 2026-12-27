@@ -35,6 +35,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private readonly List<LiveTrap> _live = new List<LiveTrap>();
         // Saved traps without a live copy. They stay in every snapshot, or the next one would delete them.
         private readonly List<HideoutTrapRecord> _notShown = new List<HideoutTrapRecord>();
+        // Chain traps that went off in this siege. They are used up unless a machine sets them again.
+        private readonly List<HideoutTrapRecord> _spent = new List<HideoutTrapRecord>();
+        private bool _siege;
 
         public HideoutTrapService(IDiagnosticsService diagnostics)
         {
@@ -67,6 +70,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         public void SetSiegeArmed(bool armed)
         {
+            _siege = armed;
+            if (!armed)
+                _spent.Clear();
             foreach (var trap in _live)
             {
                 if (trap.Trigger != null && !trap.Record.Triggered && !trap.Trigger.triggered)
@@ -171,7 +177,40 @@ namespace DarkwoodExtraction.Plugin.Hideout
             trap.Record.Armed = false;
             // The game removes glass and chain traps itself once they have gone off.
             if (trap.Trigger == null || !trap.Trigger.staysAfterTriggering)
+            {
                 _live.Remove(trap);
+                if (_siege && trap.Record.TypeId == HideoutFortificationCatalog.TrapChainTrap)
+                    _spent.Add(trap.Record);
+            }
+        }
+
+        /// <summary>The spots of the metal traps. Glass cannot be set again.</summary>
+        internal List<Vector3> MetalTraps(bool onlySprung)
+        {
+            return _live.Where(t => t.Object != null).Select(t => t.Record).Concat(_spent)
+                .Where(r => r.TypeId != HideoutFortificationCatalog.TrapBrokenGlass && (r.Triggered || !onlySprung)).Select(SpotOf).ToList();
+        }
+
+        /// <summary>Sets the metal trap at this spot again. False if there is none that has gone off.</summary>
+        internal bool SetAgain(Vector3 spot)
+        {
+            var record = _live.Select(t => t.Record).Concat(_spent)
+                .FirstOrDefault(r => r.Triggered && r.TypeId != HideoutFortificationCatalog.TrapBrokenGlass && (SpotOf(r) - spot).sqrMagnitude < 1f);
+            if (record == null)
+                return false;
+            // The game strips a trap that has gone off, so it takes a new one.
+            RemoveTrapObject(record.TrapId);
+            _spent.Remove(record);
+            var ready = record.Clone();
+            ready.Triggered = false;
+            ready.Armed = true;
+            SpawnPlacedTrap(ready, _siege);
+            return true;
+        }
+
+        private static Vector3 SpotOf(HideoutTrapRecord record)
+        {
+            return new Vector3(record.WorldX, 0f, record.WorldZ);
         }
 
         public List<HideoutTrapRecord> SnapshotCurrentState()
@@ -185,6 +224,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 Destroy(trap);
             _live.Clear();
             _notShown.Clear();
+            _spent.Clear();
+            _siege = false;
             AcceptsPlacement = false;
         }
 

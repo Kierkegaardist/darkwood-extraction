@@ -425,6 +425,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     go.layer = LayerMask.NameToLayer("Furniture");
                     FitBody(go, definition, new Vector2(record.WorldX, record.WorldZ));
                 }
+                // Low enough to look and shoot over, as a barricade.
+                if (HideoutBuildPolicy.IsDevice(definition))
+                    go.layer = LayerMask.NameToLayer("Furniture");
                 if (go.GetComponent<Item>() == null)
                     AddItem(go, "dwx_" + definition.TypeId);
                 go.transform.SetParent(null, true);

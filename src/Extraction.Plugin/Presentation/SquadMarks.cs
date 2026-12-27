@@ -29,7 +29,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             internal Text SpotName;
         }
 
-        private const int MaxContacts = 4;
+        private const int MaxContacts = 8;
+        private const float ContactAbove = 34f;
+        private const float HotbarMargin = 135f;
         /// <summary>Below the clock and the compass.</summary>
         private const float ClockMargin = 100f;
 
@@ -104,7 +106,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             var team = PluginServices.Team;
             var men = team?.Mates;
-            var camera = visible && men != null && men.Count > 0 && CamMain.Instance != null ? CamMain.Instance.GetComponent<Camera>() : null;
+            var security = (PluginServices.SiegeDirector as Hideout.HideoutSiegeDirector)?.Security;
+            var camera = visible && men != null && (men.Count > 0 || security != null && security.IsWatching) && CamMain.Instance != null ? CamMain.Instance.GetComponent<Camera>() : null;
             if (_root.activeSelf != (camera != null))
                 _root.SetActive(camera != null);
             if (camera == null)
@@ -120,7 +123,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var used = 0;
             foreach (var enemy in team.Contacts())
             {
-                if (used < MaxContacts && PlaceContact(_contacts[used], enemy.transform.position, camera))
+                if (used < MaxContacts && PlaceContact(_contacts[used], enemy.transform.position, camera, security != null && security.Sees(enemy)))
                     used++;
             }
             for (var i = 0; i < MaxContacts; i++)
@@ -139,15 +142,27 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return screen / (_canvas.localScale.x > 0f ? _canvas.localScale.x : 1f);
         }
 
-        /// <summary>Only for an enemy off the screen: the men shout where he is.</summary>
-        private bool PlaceContact(RectTransform mark, Vector3 enemy, Camera camera)
+        /// <summary>For an enemy off the screen, as the men shout where he is. One that a device sees is marked on the screen as well.</summary>
+        private bool PlaceContact(RectTransform mark, Vector3 enemy, Camera camera, bool onScreen)
         {
             var at = OnCanvas(camera, enemy);
             var size = _canvas.rect.size;
             if (at.x > 0f && at.x < size.x && at.y > 0f && at.y < size.y)
-                return false;
-            mark.anchoredPosition = new Vector2(Mathf.Clamp(at.x, EdgeMargin, size.x - EdgeMargin), Mathf.Clamp(at.y, EdgeMargin, size.y - ClockMargin));
+            {
+                mark.anchoredPosition = at + new Vector2(0f, ContactAbove);
+                Name(mark, false);
+                return onScreen;
+            }
+            Name(mark, true);
+            // Health and hotbar are at the upper left.
+            var left = at.y > size.y * 0.5f ? HotbarMargin : EdgeMargin;
+            mark.anchoredPosition = new Vector2(Mathf.Clamp(at.x, left, size.x - EdgeMargin), Mathf.Clamp(at.y, EdgeMargin, size.y - ClockMargin));
             return true;
+        }
+
+        private static void Name(RectTransform mark, bool visible)
+        {
+            mark.GetComponentInChildren<Text>(true).enabled = visible;
         }
 
         private bool PlaceTag(Mark mark, TeamMate mate, bool selected, Camera camera)

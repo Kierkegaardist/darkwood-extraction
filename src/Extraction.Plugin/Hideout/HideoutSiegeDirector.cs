@@ -153,6 +153,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             get { return _active; }
         }
 
+        internal SiegeSecurity Security { get; } = new SiegeSecurity();
+
         public int ActiveHostileCount
         {
             get { return _hostiles.Count; }
@@ -214,11 +216,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 if (modifiers != null)
                     drain = modifiers.SiegeFuelDrainMultiplier;
             });
+            Guard("devices", () => drain *= 1f + HideoutBuildPolicy.DeviceFuelPercent(PluginServices.Catalog?.Furniture, profile) / 100f);
             _secondsPerUnit = SecondsPerFuelUnit / (drain > 0.01f ? drain : 1f);
 
             // Darkwood's hideout scene comes with an invisible player, whom nobody can attack.
             player.setInvisible(false);
             ChooseGround(player);
+            Guard("security", () => Security.Begin(_lightsOn));
             BuildWaves();
             Guard("siege alert baseline", () => PluginServices.Fortifications?.ResetSiegeAlertBaseline());
             Guard("barricades", () =>
@@ -315,6 +319,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         public void StopAndCleanup()
         {
             _active = false;
+            Security.End();
             DestroyHostiles();
 
             if (_blackout)
@@ -377,10 +382,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
             LaunchWaves();
             SpawnNext();
             WatchHostiles();
+            Guard("security", () =>
+            {
+                Security.Tick(deltaTime, _lightsOn, GetActiveHostileCharacters());
+                if (Security.TakeReport(out var report))
+                    ShowBanner(report, BannerUnderAttack);
+            });
             PollAlerts(deltaTime);
 
             if (IsWon())
             {
+                Guard("traps", Security.SetAllTraps);
                 _victoryNotified = true;
                 _diagnostics?.LogInfo(LogTag + "Held after " + Mathf.RoundToInt(ElapsedSeconds) + "s, defeated "
                     + EnemiesDefeated + ", lost track of " + _lostHostiles + ", fuel burned " + _fuelConsumed + ".");
@@ -529,7 +541,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private void AddWave(float startsAt, params List<string>[] groups)
         {
-            var wave = new Wave { StartsAt = startsAt };
+            var wave = new Wave { StartsAt = startsAt + Security.HeadStart };
             foreach (var group in groups)
                 wave.Prefabs.AddRange(group);
             _waves.Add(wave);
@@ -559,6 +571,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 foreach (string prefab in wave.Prefabs)
                     _pendingSpawns.Add(new PendingSpawn { Prefab = prefab });
                 _waveSpawning = true;
+                Guard("alarm", Security.OnWave);
                 if (_nextWave > 1)
                     ShowBanner(_nextWave == _waves.Count ? "FINAL WAVE" : "WAVE " + _nextWave);
                 _diagnostics?.LogInfo(LogTag + "Wave " + _nextWave + "/" + _waves.Count + " at "

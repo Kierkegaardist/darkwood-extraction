@@ -32,7 +32,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// The most fuel the generator can burn during the whole siege: 0 if it is off, and never more than is in
         /// the tank. Nothing is taken from the tank before settlement.
         /// </summary>
-        public static int ComputeFuelReserved(CampaignProfile profile, PendingSiegeRecord pending)
+        public static int ComputeFuelReserved(CampaignProfile profile, PendingSiegeRecord pending, FurnitureCatalogConfig furniture = null)
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             if (pending == null) throw new ArgumentNullException(nameof(pending));
@@ -41,7 +41,8 @@ namespace DarkwoodExtraction.Domain.Services
                 return 0;
 
             var duration = pending.Kind == SiegeKind.NightfallSwarm ? NightfallSwarmDurationSeconds : ScavengerRaidDurationSeconds;
-            var multiplier = new OvenPerkService().ResolveModifiers(profile).SiegeFuelDrainMultiplier;
+            var multiplier = new OvenPerkService().ResolveModifiers(profile).SiegeFuelDrainMultiplier
+                * (100 + HideoutBuildPolicy.DeviceFuelPercent(furniture, profile)) / 100.0;
             // Rounded first: 0.8f is slightly more than 0.8, which must not cost a whole extra unit (20 x 0.8 = 16).
             var needed = (int)Math.Ceiling(Math.Round((double)duration / BaseFuelSecondsPerUnit * multiplier, 3));
             return Math.Min(hideout.GeneratorFuelUnits, needed);

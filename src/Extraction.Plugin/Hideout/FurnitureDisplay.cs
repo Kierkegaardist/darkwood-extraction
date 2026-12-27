@@ -63,7 +63,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         internal static void Attach(GameObject furniture, FurnitureDefinition definition, Vector2 center, float yaw, global::Inventory inventory, bool ghost)
         {
             var isRack = HideoutBuildPolicy.IsKind(definition, FurnitureDefinition.KindWeapons) && inventory != null;
-            if (!isRack && definition.Parts.Count == 0)
+            var isDevice = HideoutBuildPolicy.IsDevice(definition) && !ghost;
+            if (!isRack && !isDevice && definition.Parts.Count == 0)
                 return;
             var holder = new GameObject("DWX_Display");
             holder.layer = furniture.layer;
@@ -74,11 +75,16 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var display = holder.AddComponent<FurnitureDisplay>();
             display._definition = definition;
             var order = 0;
+            Transform swivel = null;
             foreach (var part in definition.Parts)
             {
-                display.ShowPart(part, order, ghost);
+                var pivot = display.ShowPart(part, order, ghost);
+                if (part.Swivels)
+                    swivel = pivot;
                 order += 2;
             }
+            if (isDevice)
+                holder.AddComponent<SecurityDevice>().Begin(definition, swivel);
             if (!isRack)
                 return;
             display._inventory = inventory;
@@ -91,14 +97,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
             return Mathf.Max(Height, furniture.position.y + 1f);
         }
 
-        private void ShowPart(FurniturePart part, int order, bool ghost)
+        private Transform ShowPart(FurniturePart part, int order, bool ghost)
         {
             var prefab = Resources.Load<GameObject>("Prefabs/" + part.Prefab);
             var source = prefab != null ? prefab.GetComponent<tk2dBaseSprite>() : null;
             if (source == null || source.Collection == null)
             {
                 PluginServices.Diagnostics?.LogWarning("[Furniture] No art in " + part.Prefab);
-                return;
+                return null;
             }
             var frames = part.Frames.Select(f => source.Collection.GetSpriteIdByName(f, -1)).Where(id => id >= 0).ToArray();
             if (frames.Length < part.Frames.Count)
@@ -111,7 +117,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             {
                 sheet = own ? OwnPicture(part.Image, sheet, still) : CutOut(part, sheet, still);
                 if (sheet == null)
-                    return;
+                    return null;
                 still = 0;
             }
 
@@ -130,7 +136,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var offset = Vector3.zero;
             var from = OnPivot(pivot, sheet, still, color, ref offset, true);
             if (ghost || own || part.Cut.Count > 2 || frames.Length < 2 && !part.Drifts)
-                return;
+                return pivot;
             _drifters.Add(new Drifter
             {
                 Pivot = pivot,
@@ -142,6 +148,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 Color = color,
                 Phase = UnityEngine.Random.Range(0f, 100f)
             });
+            return pivot;
         }
 
         /// <summary>A sheet with one picture, which is the given piece of another one.</summary>

@@ -68,6 +68,11 @@ namespace DarkwoodExtraction.Plugin.Raid
             return new Vector3(Mathf.Lerp(house.xMin, house.xMax, x[post] * 0.5f), Core.getYpos(PosType.character, false), Mathf.Lerp(house.yMin, house.yMax, z[post] * 0.5f));
         }
 
+        private static Hideout.SiegeSecurity Security
+        {
+            get { return (PluginServices.SiegeDirector as Hideout.HideoutSiegeDirector)?.Security; }
+        }
+
         /// <summary>In a siege, whoever has guard duty sees the attackers coming.</summary>
         private IEnumerable<Character> Spotted()
         {

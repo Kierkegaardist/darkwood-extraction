@@ -22,6 +22,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private static readonly Color DirtFill = new Color(0.85f, 0.5f, 0.15f, 0.20f);
         private static readonly Color DirtLine = new Color(0.95f, 0.6f, 0.2f, 0.75f);
         private static readonly Color IdleLine = new Color(1f, 1f, 1f, 0.55f);
+        private static readonly Color ReachFill = new Color(0.45f, 0.8f, 1f, 0.10f);
+        private static readonly Color ReachLine = new Color(0.55f, 0.85f, 1f, 0.75f);
         private const float GridY = 0.5f;
         private const float StrokeY = 24f;
 
@@ -29,6 +31,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private GameObject _grid;
         private GameObject _stroke;
         private GameObject _dirt;
+        private GameObject _reach;
         private int _dirtCount;
         private readonly List<Vector3> _vertices = new List<Vector3>();
         private readonly List<Color> _colors = new List<Color>();
@@ -79,6 +82,47 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (_stroke != null)
                 Destroy(_stroke);
             _stroke = null;
+            ClearReach();
+        }
+
+        private void ClearReach()
+        {
+            if (_reach != null)
+                Destroy(_reach);
+            _reach = null;
+        }
+
+        /// <summary>The area that devices work in, and lines to what they work on.</summary>
+        internal void ShowReach(List<DeviceReach> devices)
+        {
+            ClearReach();
+            if (devices.Count == 0)
+                return;
+            Begin();
+            foreach (var device in devices)
+            {
+                var center = device.Center;
+                for (var i = 0; i + 1 < device.Edge.Count; i++)
+                {
+                    Vector3 a = device.Edge[i], b = device.Edge[i + 1];
+                    Corner(center, ReachFill);
+                    Corner(a, ReachFill);
+                    Corner(b, ReachFill);
+                    Corner(b, ReachFill);
+                    Line(a, b, 1.5f, ReachLine);
+                }
+                if (device.Edge.Count > 0 && !device.IsRound)
+                {
+                    Line(center, device.Edge[0], 1.5f, ReachLine);
+                    Line(center, device.Edge[device.Edge.Count - 1], 1.5f, ReachLine);
+                }
+                foreach (var target in device.Targets)
+                {
+                    Line(center, target, 2f, OpeningInk);
+                    Frame(new Rect(target.x - 26f, target.z - 26f, 52f, 52f), 2f, OpeningInk);
+                }
+            }
+            _reach = End("DWX_BuildReach", StrokeY - 1f);
         }
 
         internal void Destroy()
@@ -175,6 +219,21 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _vertices.Add(new Vector3(x1, 0f, z1));
             for (var i = 0; i < 4; i++)
                 _colors.Add(color);
+        }
+
+        private void Corner(Vector3 at, Color color)
+        {
+            _vertices.Add(new Vector3(at.x, 0f, at.z));
+            _colors.Add(color);
+        }
+
+        private void Line(Vector3 from, Vector3 to, float half, Color color)
+        {
+            var side = Vector3.Cross(Vector3.up, to - from).normalized * half;
+            Corner(from - side, color);
+            Corner(from + side, color);
+            Corner(to - side, color);
+            Corner(to + side, color);
         }
 
         private GameObject End(string name, float y)

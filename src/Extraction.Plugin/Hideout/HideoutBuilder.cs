@@ -245,7 +245,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 _hovered = found;
                 _confirmId = null;
                 if (found != null)
+                {
                     _overlay.ShowMark(PluginServices.Furniture.AreaOf(found.FurnitureId), true);
+                    var spot = PluginServices.Furniture.AreaOf(found.FurnitureId).center;
+                    ShowReach(PluginServices.Catalog.Furniture.Find(found.TypeId), spot, found.RotationY, found.FurnitureId);
+                }
                 else if (native != null)
                     _overlay.ShowMark(HideoutFurnitureService.AreaOf(native), true);
                 else
@@ -274,7 +278,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var definition = config.Find(_hovered.TypeId);
             var max = HideoutBuildPolicy.MaxHealth(definition, Profile);
             var damaged = HideoutBuildPolicy.IsBarricade(definition) && _hovered.Health < max;
-            Label = HideoutBuildPolicy.LabelOf(config, _hovered) + (HideoutBuildPolicy.IsBarricade(definition) ? "  " + _hovered.Health + "/" + max + " HP" : string.Empty);
+            Label = HideoutBuildPolicy.LabelOf(config, _hovered) + (HideoutBuildPolicy.IsBarricade(definition) ? "  " + _hovered.Health + "/" + max + " HP" : _reachText);
             var confirming = _confirmId == _hovered.FurnitureId && Time.unscaledTime < _confirmUntil;
             Hint = "[LMB] MOVE   " + (definition != null && !definition.Personal ? "[C] COPY   " : string.Empty) + "[X] " + (confirming ? "AGAIN TO SCRAP: +" + Amounts(HideoutBuildPolicy.Refund(config, _hovered, Profile)) : "SCRAP")
                 + (damaged ? "   [F] REPAIR: " + Amounts(PluginServices.Building.QuoteRepair(Profile, _hovered.FurnitureId)) : string.Empty);
@@ -327,12 +331,48 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Revision++;
         }
 
+        private FurnitureDefinition _reachShown;
+        private Vector2 _reachAt;
+        private float _reachYaw;
+        private string _reachText = string.Empty;
+
+        /// <summary>What a device covers from here. For wire, the boxes that would electrify it.</summary>
+        private void ShowReach(FurnitureDefinition definition, Vector2 spot, float yaw, string id)
+        {
+            _reachShown = definition;
+            _reachAt = spot;
+            _reachYaw = yaw;
+            var devices = new List<DeviceReach>();
+            _reachText = string.Empty;
+            var at = new Vector3(spot.x, 0f, spot.y);
+            if (HideoutBuildPolicy.IsDevice(definition) && definition.Reach > 0f)
+            {
+                devices.Add(DeviceReach.Of(definition, at, yaw));
+                _reachText = HideoutBuildPolicy.IsDevice(definition, FurnitureDefinition.DeviceWinder) ? "   TRAPS " + devices[0].Targets.Count
+                    : HideoutBuildPolicy.IsDevice(definition, FurnitureDefinition.DeviceShock) ? "   WIRE " + devices[0].Targets.Count : string.Empty;
+            }
+            else if (HideoutBuildPolicy.IsBarricade(definition) && definition.Thorns > 0)
+            {
+                foreach (var box in SecurityDevice.All.Where(d => d.Is(FurnitureDefinition.DeviceShock)))
+                {
+                    var reach = DeviceReach.Of(box.Definition, box.Position, 0f);
+                    reach.Targets.Clear();
+                    if (box.Reaches(at))
+                        reach.Targets.Add(at);
+                    devices.Add(reach);
+                }
+            }
+            _overlay.ShowReach(devices);
+        }
+
         // ---- furniture -------------------------------------------------------------------
 
         private void TickPlace(bool overUi)
         {
             Hint = UiInput.ControllerMode ? "[A] PLACE   [LB/RB] ROTATE   [B] CANCEL" : "[LMB] PLACE   [SHIFT] PLACE MORE   [R] ROTATE 90   [Q/E] ROTATE 15   [ALT] NO SNAP   [RMB] CANCEL";
-            Label = _furniture.Title;
+            if (_furniture.IsActive && (_reachShown != _furniture.Definition || _reachAt != _furniture.Spot || _reachYaw != _furniture.Yaw))
+                ShowReach(_furniture.Definition, _furniture.Spot, _furniture.Yaw, _furniture.MovedId);
+            Label = _furniture.Title + _reachText;
             Problem = _furniture.Problem;
             if (_furniture.IsActive && _furniture.Tick(overUi))
             {
@@ -573,6 +613,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Change = null;
             Problem = string.Empty;
             Label = string.Empty;
+            _reachShown = null;
+            _reachText = string.Empty;
             _overlay.ClearStroke();
         }
 

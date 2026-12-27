@@ -179,6 +179,50 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(0, store.Current.Hideout.BuiltFurniture.Last().Health);
         }
 
+        [Fact]
+        public void DevicesStandOutdoorsHaveTheirOwnLimitAndBurnFuel()
+        {
+            var (store, service) = Rich(3, 12);
+            var types = Catalog.Furniture.Pieces.Where(HideoutBuildPolicy.IsDevice).ToList();
+            Assert.Equal(new[] { "alarm", "camera", "shock", "winder" }, types.Select(t => t.Device).OrderBy(d => d));
+            Assert.All(types, t => Assert.True(t.FuelPercent > 0 && t.Outdoors && t.Lamp.Length == 2 && (t.Device == "alarm" || t.Reach > 0f), t.TypeId));
+            Assert.All(Catalog.Furniture.Pieces.Except(types), t => Assert.Equal((0, string.Empty), (t.FuelPercent, t.Device)));
+            Assert.Equal(string.Empty, Floor("device_winder", 300f, 700f));
+            Assert.Equal("OUTSIDE YARD", Floor("device_winder", 62f, 1200f));
+
+            var pending = new PendingSiegeRecord { Kind = SiegeKind.ScavengerRaid, ThreatTier = 1 };
+            store.ApplyProfileMutation(p => { p.Hideout.GeneratorOn = true; p.Hideout.GeneratorFuelUnits = 100; return p; }, store.Current.CampaignRevision);
+            Assert.Equal(20, SiegeSettlementCalculator.ComputeFuelReserved(store.Current, pending, Catalog.Furniture));
+            { var r = service.Build("device_alarm", 300f, 800f, 0f); Assert.True(r.Success, r.Message); }
+            Assert.False(service.Build("device_alarm", 62f, 700f, 0f).Success);
+            Assert.Equal(22, SiegeSettlementCalculator.ComputeFuelReserved(store.Current, pending, Catalog.Furniture));
+            Assert.Equal(20, SiegeSettlementCalculator.ComputeFuelReserved(store.Current, pending));
+            for (var i = 0; i < 2; i++)
+            {
+                { var r = service.Build("device_winder", 300f, 800f, 0f); Assert.True(r.Success, r.Message); }
+                { var r = service.Build("device_shock", 300f, 800f, 0f); Assert.True(r.Success, r.Message); }
+            }
+            for (var i = 0; i < 3; i++)
+                { var r = service.Build("device_camera", 300f, 800f, 0f); Assert.True(r.Success, r.Message); }
+            Assert.Equal("Device limit reached: 8/8.", service.Build("device_camera", 62f, 700f, 0f).Message);
+            Assert.Equal(85, HideoutBuildPolicy.DeviceFuelPercent(Catalog.Furniture, store.Current));
+            Assert.Equal(0, HideoutBuildPolicy.CountLimited(Catalog.Furniture, store.Current));
+        }
+
+        [Theory]
+        [InlineData(0f, 0f, -500f, true)]
+        [InlineData(0f, 0f, 500f, false)]
+        [InlineData(0f, 0f, -901f, false)]
+        [InlineData(0f, 500f, -500f, true)]
+        [InlineData(0f, 500f, -300f, false)]
+        [InlineData(90f, -500f, 0f, true)]
+        [InlineData(90f, 500f, 0f, false)]
+        [InlineData(180f, 100f, 500f, true)]
+        public void CamerasLookAwayFromTheirWall(float yaw, float x, float z, bool sees)
+        {
+            Assert.Equal(sees, HideoutBuildPolicy.IsInView(Catalog.Furniture.Find("device_camera"), 0f, 0f, yaw, x, z));
+        }
+
         private static void SetHealth(MemoryStore store, params int[] healths)
         {
             store.ApplyProfileMutation(p =>

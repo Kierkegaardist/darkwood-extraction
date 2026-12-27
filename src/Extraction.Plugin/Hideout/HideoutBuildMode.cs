@@ -59,6 +59,23 @@ namespace DarkwoodExtraction.Plugin.Hideout
         internal string Title { get; private set; } = string.Empty;
         internal string Problem { get; private set; } = string.Empty;
 
+        internal FurnitureDefinition Definition
+        {
+            get { return _definition; }
+        }
+
+        internal string MovedId
+        {
+            get { return _movedId; }
+        }
+
+        internal Vector2 Spot { get; private set; }
+
+        internal float Yaw
+        {
+            get { return _yaw; }
+        }
+
         internal void BeginBuild(FurnitureDefinition definition)
         {
             Begin(definition, null, definition.DisplayName, _lastYaw, null);
@@ -205,6 +222,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _ghost.transform.rotation = Quaternion.Euler(0f, _yaw, 0f) * _baseRotation;
             _ghost.transform.position = new Vector3(spot.x, GhostY, spot.y);
             HideoutProjectionService.CenterOn(_ghost, spot);
+            Spot = spot;
             Problem = FindProblem(spot);
             var color = Problem.Length == 0 ? Free : Blocked;
             foreach (var sprite in _sprites)
@@ -362,7 +380,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             return new PlanObstacle { Label = label, X0 = at.min.x, X1 = at.max.x, Z0 = at.min.z, Z1 = at.max.z, Movable = true, NeedsFloor = needsFloor };
         }
 
-        private static bool IsWall(Collider hit)
+        internal static bool IsWall(Collider hit)
         {
             return hit.GetComponentInParent<Item>() == null && hit.GetComponentInParent<Character>() == null && hit.GetComponentInParent<Player>() == null
                 && hit.GetComponentInParent<Door>() == null && hit.GetComponentInParent<Window>() == null;
