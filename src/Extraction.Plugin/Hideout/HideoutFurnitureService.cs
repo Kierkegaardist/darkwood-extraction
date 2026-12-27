@@ -51,6 +51,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
             public string Id;
             public Origin Origin;
             public bool Draggable;
+            /// <summary>The generator or the saw: too heavy to drag, but build mode moves it, indoors or in the yard.</summary>
+            public bool Machine;
+
+            public bool Movable
+            {
+                get { return Draggable || Machine; }
+            }
+
             public Quaternion BaseRotation;
             /// <summary>The body was added here and only moves while it is dragged.</summary>
             public bool OwnsBody;
@@ -127,6 +135,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             AssignIds(location, profile);
             if (CanBuild)
             {
+                AddMachines();
                 foreach (var record in BuiltIn(profile))
                 {
                     Guard("placing " + record.FurnitureId, () =>
@@ -154,6 +163,41 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             _diagnostics?.LogInfo(LogTag + "Storage: " + Names(storages) + ". Draggable: " + Names(_pieces.Where(p => p.Draggable)));
             _diagnostics?.RecordCheck("Hideout", "FurnitureBound", true, storages.Count + " storage, " + _pieces.Count(p => p.Draggable) + " draggable");
+        }
+
+        private const string GeneratorId = "fixture/generator";
+        private const string SawId = "fixture/saw";
+        private const float GeneratorShift = 14f;
+        // Their bodies are smaller than what is seen of them.
+        private static readonly Vector2 GeneratorSize = new Vector2(128f, 112f);
+        private static readonly Vector2 SawSize = new Vector2(176f, 88f);
+
+        private void AddMachines()
+        {
+            foreach (var item in UObject.FindObjectsOfType<Item>().Where(i => IsMachine(i) && _yard.Contains(Flat(i.transform.position))))
+            {
+                var id = item.GetComponent<Saw>() != null ? SawId : GeneratorId;
+                if (_pieces.Exists(p => p.Id == id))
+                    continue;
+                if (item.GetComponentsInChildren<Renderer>().Any(r => r.isPartOfStaticBatch))
+                {
+                    _diagnostics?.LogWarning(LogTag + item.name + " cannot be moved");
+                    continue;
+                }
+                if (!_origins.TryGetValue(item, out var origin))
+                {
+                    // The walls of the shed are thicker than the native ones it leans against.
+                    if (id == GeneratorId)
+                        item.transform.position += Vector3.left * GeneratorShift;
+                    _origins[item] = origin = new Origin { Position = item.transform.position, Rotation = item.transform.rotation };
+                }
+                _pieces.Add(new Piece { Item = item, Id = id, Origin = origin, Machine = true });
+            }
+        }
+
+        internal static bool IsMachine(Item item)
+        {
+            return item != null && (item.GetComponent<Generator>() != null || item.GetComponent<Saw>() != null);
         }
 
         private void BindLamps(CampaignProfile profile)
@@ -253,7 +297,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private static bool CanMoveNative(Piece piece)
         {
-            return piece.Draggable && piece.Item != null && !piece.Item.destroyed && ExtractionInteractable.Resolve(piece.Item) == null;
+            return piece.Machine ? piece.Item != null : piece.Draggable && piece.Item != null && !piece.Item.destroyed && ExtractionInteractable.Resolve(piece.Item) == null;
         }
 
         private static bool Contains(Bounds area, Vector2 spot)
@@ -279,6 +323,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         internal static string NameOf(Item item)
         {
+            if (IsMachine(item))
+                return item.GetComponent<Saw>() != null ? "TABLE SAW" : "GENERATOR";
             var name = DisplayName(item);
             return (name == "CONTAINER" && item.isLight ? "LAMP" : name).ToUpperInvariant();
         }
@@ -290,9 +336,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
             item.transform.rotation = Quaternion.AngleAxis(-YawOf(turned), Vector3.up) * turned;
             Physics.SyncTransforms();
             var size = BoundsOf(item).size;
+            if (IsMachine(item))
+            {
+                var seen = item.GetComponent<Saw>() != null ? SawSize : GeneratorSize;
+                size = new Vector3(seen.x, size.y, seen.y);
+            }
             item.transform.rotation = turned;
             Physics.SyncTransforms();
-            return new FurnitureDefinition { Kind = FurnitureDefinition.KindDecor, DisplayName = NameOf(item), Width = Mathf.Max(8f, size.x), Depth = Mathf.Max(8f, size.z) };
+            return new FurnitureDefinition { Kind = FurnitureDefinition.KindDecor, DisplayName = NameOf(item), Outdoors = IsMachine(item), Width = Mathf.Max(8f, size.x), Depth = Mathf.Max(8f, size.z) };
         }
 
         /// <summary>Puts everything that can be dragged where the campaign says it is.</summary>
@@ -300,7 +351,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             if (!CanBuild)
                 return;
-            foreach (var piece in _pieces.Where(p => p.Draggable && p.Item != null))
+            foreach (var piece in _pieces.Where(p => p.Movable && p.Item != null))
             {
                 var record = profile?.Hideout?.MovedFurniture?.Find(m => m != null && string.Equals(m.FurnitureId, piece.Id, StringComparison.OrdinalIgnoreCase));
                 var origin = piece.Origin.Position;
@@ -749,7 +800,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private void RestorePositions(CampaignProfile profile)
         {
-            foreach (var piece in _pieces.Where(p => p.Draggable))
+            foreach (var piece in _pieces.Where(p => p.Movable))
                 Place(piece, piece.Origin.Position.x, piece.Origin.Position.z, YawOf(piece.Origin.Rotation));
             Physics.SyncTransforms();
             var saved = profile?.Hideout?.MovedFurniture;
@@ -757,7 +808,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return;
 
             var stations = HideoutProjectionService.StandaloneStationSpots(profile.Upgrades);
-            var originals = _pieces.Where(p => p.Draggable).ToDictionary(p => p.Id, p => new FurnitureSpot
+            var originals = _pieces.Where(p => p.Movable).ToDictionary(p => p.Id, p => new FurnitureSpot
             {
                 Name = p.Item.gameObject.name,
                 X = p.Origin.Position.x,
@@ -765,7 +816,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 RotationY = YawOf(p.Origin.Rotation)
             });
             var shown = HideoutFurniturePolicy.ResolvePlacements(originals, saved, record => IsFree(record, stations));
-            foreach (var piece in _pieces.Where(p => p.Draggable))
+            foreach (var piece in _pieces.Where(p => p.Movable))
             {
                 if (!shown.TryGetValue(piece.Id, out var record))
                     continue;

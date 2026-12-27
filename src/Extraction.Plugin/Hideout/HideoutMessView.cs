@@ -24,9 +24,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const float PileY = -70f;
         private const float MeshStep = 32f;
         private const float EdgeSoftness = 90f;
-        private const string ShadeName = "Level_ao_med_cottage_tree_01";
-        /// <summary>This far from the walls their own shading is gone in a restored room.</summary>
-        private const float WallShade = 40f;
         private const float RevealPerSecond = 0.9f;
         private const float PlayerReach = 85f;
         private const float StandStill = 25f;
@@ -65,24 +62,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
             internal bool Moving;
         }
 
-        /// <summary>The native shading over the whole house. The gaps of the ruin are painted into it.</summary>
-        private sealed class Shade
-        {
-            internal Renderer Native;
-            internal Floor Over;
-            internal Mesh Mesh;
-            internal Vector2[] Points;
-            /// <summary>For each point the closest one of the floor below.</summary>
-            internal int[] Nearest;
-            internal Color[] Colors;
-            internal float Alpha;
-        }
-
         private readonly IDiagnosticsService _diagnostics;
         private readonly List<Pile> _piles = new List<Pile>();
         private readonly List<Floor> _floors = new List<Floor>();
         private readonly List<GameObject> _owned = new List<GameObject>();
-        private Shade _shade;
         private bool _active;
         private bool _treeFelled;
         private float _nextSweep;
@@ -121,26 +104,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
             {
                 foreach (var room in PluginServices.Catalog?.HideoutVisuals?.Rooms ?? new List<HideoutRoomRestoration>())
                     Guard("floor " + room.Room, () => Lay(room));
-                Guard("shading", LayShade);
                 _diagnostics?.LogInfo(LogTag + _piles.Count + " spots, " + HideoutMessPolicy.PercentClean(Config, profile) + "% clean");
             }
             var dirty = new HashSet<string>(wanted.Select(m => m.Id));
             foreach (var floor in _floors)
                 Aim(floor, dirty, first);
-            DrawShade();
         }
 
         internal void Cleanup()
         {
             foreach (var floor in _floors.Where(f => f.Mesh != null))
                 UObject.Destroy(floor.Mesh);
-            if (_shade != null)
-            {
-                UObject.Destroy(_shade.Mesh);
-                if (_shade.Native != null)
-                    _shade.Native.enabled = true;
-                _shade = null;
-            }
             foreach (var go in _owned.Where(g => g != null))
                 UObject.Destroy(go);
             _owned.Clear();
@@ -227,8 +201,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
             foreach (var floor in _floors.Where(f => f.Moving))
             {
                 Reveal(floor, Time.deltaTime);
-                if (_shade != null && _shade.Over == floor)
-                    DrawShade();
             }
 
             var helper = Config.HelperSpeed;
@@ -282,27 +254,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         // ---- floors ----------------------------------------------------------------------
 
-        /// <summary>Cuts a side at every line of a fine grid, on which the picture may also start again.</summary>
-        private static List<Vector2> Cuts(float from, float to)
-        {
-            var cuts = new List<Vector2>();
-            while (from < to - 0.01f)
-            {
-                var next = Mathf.Min(to, (Mathf.Floor(from / MeshStep + 0.001f) + 1f) * MeshStep);
-                cuts.Add(new Vector2(from, next));
-                from = next;
-            }
-            return cuts;
-        }
-
-        /// <summary>Where a point of one cut lies in the native picture, which is clear along its edges. The same as in the new rooms.</summary>
-        private static float InPicture(float at, Vector2 cut)
-        {
-            const float size = 1024f, inset = HideoutPlanGrid.CellSize, period = size - 2f * inset;
-            var middle = (cut.x + cut.y) / 2f;
-            return (inset + Mathf.Repeat(middle - HideoutPlanGrid.Offset, period) + at - middle) / size;
-        }
-
         /// <summary>The boards are cut from another native floor by world position and therefore run on from room to room.</summary>
         private void Lay(HideoutRoomRestoration room)
         {
@@ -310,116 +261,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var mess = Config.Rooms.Find(r => string.Equals(r.Room, room.Room, StringComparison.OrdinalIgnoreCase));
             if (mess == null)
                 return;
-            var prefab = Resources.Load<GameObject>("Prefabs/" + visuals.FloorPrefab);
-            var sprite = prefab != null ? prefab.GetComponent<tk2dBaseSprite>() : null;
-            var definition = sprite != null && sprite.Collection != null ? sprite.Collection.spriteDefinitions[sprite.spriteId] : null;
-            if (definition == null || definition.material == null || definition.positions.Length != 4 || definition.uvs.Length != 4)
-                throw new InvalidOperationException("no usable floor picture " + visuals.FloorPrefab);
-
             var tint = visuals.FloorTint != null && visuals.FloorTint.Count >= 3 ? new Color(visuals.FloorTint[0], visuals.FloorTint[1], visuals.FloorTint[2], 1f) : Color.white;
 
-            var vertices = new List<Vector3>();
-            var uvs = new List<Vector2>();
-            var triangles = new List<int>();
-            foreach (var rect in room.Rects)
-            {
-                foreach (var x in Cuts(rect.X0, rect.X1))
-                {
-                    foreach (var z in Cuts(rect.Z0, rect.Z1))
-                    {
-                        var first = vertices.Count;
-                        for (var i = 0; i < 4; i++)
-                        {
-                            float px = (i & 1) == 0 ? x.x : x.y, pz = i >> 1 == 0 ? z.x : z.y;
-                            float u = InPicture(px, x), v = InPicture(pz, z);
-                            vertices.Add(new Vector3(px, 0f, pz));
-                            uvs.Add(definition.uvs[0] + (definition.uvs[1] - definition.uvs[0]) * u + (definition.uvs[2] - definition.uvs[0]) * v);
-                        }
-                        triangles.AddRange(new[] { first, first + 2, first + 1, first + 1, first + 2, first + 3 });
-                    }
-                }
-            }
-            var go = HideoutStructureView.CreateMesh("Clean_" + room.Room, prefab.layer, vertices, uvs, triangles, new Color(tint.r, tint.g, tint.b, 0f), definition.material, CleanFloorY);
+            var boxes = room.Rects.Select(r => new PlanBox { X0 = r.X0, Z0 = r.Z0, X1 = r.X1, Z1 = r.Z1 }).ToList();
+            var go = HideoutStructureView.CreateFloor("Clean_" + room.Room, boxes, new Color(tint.r, tint.g, tint.b, 0f), CleanFloorY, null, MeshStep);
+            var vertices = go.GetComponent<MeshFilter>().sharedMesh.vertices;
             _owned.Add(go);
             _floors.Add(new Floor
             {
                 Room = mess, Rects = room, Mesh = go.GetComponent<MeshFilter>().sharedMesh, Points = vertices.Select(v => new Vector2(v.x, v.z)).ToArray(),
-                Shown = new float[vertices.Count], Wanted = new float[vertices.Count], Colors = Enumerable.Repeat(tint, vertices.Count).ToArray()
+                Shown = new float[vertices.Length], Wanted = new float[vertices.Length], Colors = Enumerable.Repeat(tint, vertices.Length).ToArray()
             });
-        }
-
-        /// <summary>Lays the native shading again as a fine grid, so that it can fade over the ruin alone.</summary>
-        private void LayShade()
-        {
-            var over = _floors.Find(f => f.Rects.ClearBranches);
-            var sprite = UObject.FindObjectsOfType<tk2dBaseSprite>().FirstOrDefault(s => s.name.StartsWith(ShadeName, StringComparison.Ordinal));
-            var native = sprite != null ? sprite.GetComponent<Renderer>() : null;
-            if (over == null || native == null || !native.enabled)
-                return;
-            var definition = sprite.CurrentSprite;
-            if (definition.positions.Length != 4 || definition.uvs.Length != 4)
-                return;
-            var corners = definition.positions.Select(p => sprite.transform.TransformPoint(Vector3.Scale(p, sprite.scale))).ToArray();
-            Vector3 along = corners[1] - corners[0], up = corners[2] - corners[0];
-            int columns = Mathf.CeilToInt(along.magnitude / (MeshStep / 2f)), rows = Mathf.CeilToInt(up.magnitude / (MeshStep / 2f));
-            var vertices = new List<Vector3>();
-            var uvs = new List<Vector2>();
-            var triangles = new List<int>();
-            for (var row = 0; row <= rows; row++)
-            {
-                for (var column = 0; column <= columns; column++)
-                {
-                    float s = (float)column / columns, t = (float)row / rows;
-                    var at = corners[0] + along * s + up * t;
-                    vertices.Add(new Vector3(at.x, 0f, at.z));
-                    uvs.Add(definition.uvs[0] + (definition.uvs[1] - definition.uvs[0]) * s + (definition.uvs[2] - definition.uvs[0]) * t);
-                    if (row == rows || column == columns)
-                        continue;
-                    var first = row * (columns + 1) + column;
-                    var above = first + columns + 1;
-                    triangles.AddRange(new[] { first, above, first + 1, first + 1, above, above + 1 });
-                }
-            }
-            var go = HideoutStructureView.CreateMesh("Shade", native.gameObject.layer, vertices, uvs, triangles, sprite.color, native.sharedMaterial, corners[0].y);
-            var copy = go.GetComponent<Renderer>();
-            copy.sortingLayerID = native.sortingLayerID;
-            copy.sortingOrder = native.sortingOrder;
-            _owned.Add(go);
-            _shade = new Shade
-            {
-                Native = native, Over = over, Mesh = go.GetComponent<MeshFilter>().sharedMesh, Alpha = sprite.color.a,
-                Points = vertices.Select(v => new Vector2(v.x, v.z)).ToArray(), Colors = Enumerable.Repeat(sprite.color, vertices.Count).ToArray()
-            };
-            _shade.Nearest = _shade.Points.Select(p => Closest(over.Points, p)).ToArray();
-            native.enabled = false;
-        }
-
-        private static int Closest(Vector2[] points, Vector2 to)
-        {
-            var best = 0;
-            for (var i = 1; i < points.Length; i++)
-            {
-                if ((points[i] - to).sqrMagnitude < (points[best] - to).sqrMagnitude)
-                    best = i;
-            }
-            return best;
-        }
-
-        private void DrawShade()
-        {
-            if (_shade == null || _shade.Mesh == null)
-                return;
-            var room = _shade.Over.Rects.Rects[0];
-            for (var i = 0; i < _shade.Points.Length; i++)
-            {
-                var point = _shade.Points[i];
-                var inside = Mathf.Min(Mathf.Min(point.x - room.X0, room.X1 - point.x), Mathf.Min(point.y - room.Z0, room.Z1 - point.y));
-                if (inside <= 0f)
-                    continue;
-                // Goes along with the floor coming into view.
-                _shade.Colors[i].a = _shade.Alpha * (1f - _shade.Over.Shown[_shade.Nearest[i]] * Mathf.SmoothStep(0f, 1f, inside / WallShade));
-            }
-            _shade.Mesh.colors = _shade.Colors;
         }
 
         private void Aim(Floor floor, HashSet<string> dirty, bool atOnce)

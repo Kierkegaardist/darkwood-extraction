@@ -82,6 +82,21 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void FurnitureThatStandsPartlyInAWallComesOut()
+        {
+            var profile = Make.NewCampaign(0);
+            var lamp = Catalog.Furniture.Find("lamp_floor");
+            // The west wall is 20 wide on its inside, and this lamp reaches 6 into it.
+            profile.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = "built/lamp_floor/1", TypeId = "lamp_floor", Number = 1, WorldX = -544f + 20f + 16f, WorldZ = 480f - 80f });
+            var store = new MemoryStore(profile);
+            var service = new HideoutBuildService(store, Catalog);
+            Assert.True(service.FreeFromWalls());
+            var spot = store.Current.Hideout.BuiltFurniture[0];
+            Assert.True(spot.WorldX - lamp.Width / 2f >= -524f - 2f && spot.WorldX < -490f, spot.WorldX.ToString());
+            Assert.False(service.FreeFromWalls());
+        }
+
+        [Fact]
         public void AStarterMakesDoWithAnotherSpotAndWaitsForRoom()
         {
             var profile = Make.NewCampaign(0);
@@ -423,7 +438,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var rug = Catalog.Furniture.Find("trophy_bear");
             var tub = Catalog.Furniture.Find("trophy_swamper");
             Assert.Equal("MED STATION", HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, tub, 470f, 290f, 0f));
-            Assert.Equal(string.Empty, HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, rug, 470f, 270f, 0f));
+            Assert.Equal(string.Empty, HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, rug, 470f, 262f, 0f));
             Assert.Equal("OUTSIDE HOUSE", HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, rug, 2000f, 100f, 0f));
         }
 

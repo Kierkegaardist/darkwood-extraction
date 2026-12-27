@@ -350,6 +350,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 Guarded("mushrooms.apply", Darkwood.Inventory.EdibleMushrooms.Apply);
 
                 Guarded("furniture.starters", () => PluginServices.Building?.PlaceStarters());
+                Guarded("furniture.walls", () => PluginServices.Building?.FreeFromWalls());
                 Guarded("mess.first", () => PluginServices.Mess?.EnsureSeeded());
 
                 // Register pouch instance IDs before applying home inventory so tracking sees them as reserved.

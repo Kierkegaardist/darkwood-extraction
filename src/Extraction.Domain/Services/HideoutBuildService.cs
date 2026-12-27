@@ -160,6 +160,8 @@ namespace DarkwoodExtraction.Domain.Services
     public sealed class ReservedFloor
     {
         public string Label { get; set; } = string.Empty;
+        /// <summary>For a native machine that build mode can move: under which id its place is saved.</summary>
+        public string MachineId { get; set; } = string.Empty;
         public float X0 { get; set; }
         public float Z0 { get; set; }
         public float X1 { get; set; }
@@ -867,6 +869,48 @@ namespace DarkwoodExtraction.Domain.Services
             }
             return updated.Hideout.StartersGiven.Count > given.Count && ProfileTransaction.Commit(_store, profile, updated, string.Empty).Success;
         }
+
+        /// <summary>
+        /// Walls are seen a little wider than furniture used to keep from them. Whatever stands partly in one comes out, if there is room.
+        /// False if there was nothing to do.
+        /// </summary>
+        public bool FreeFromWalls()
+        {
+            var profile = _store.Current;
+            if (profile?.Hideout == null || profile.ActiveRun != null || profile.ActiveSiege != null)
+                return false;
+            var plan = HideoutStructurePolicy.PlanOf(profile);
+            var updated = profile.Clone();
+            var moved = false;
+            foreach (var record in Built(updated))
+            {
+                var definition = _catalog.Furniture.Find(record.TypeId);
+                if (definition == null || definition.NeedsWall || HideoutBuildPolicy.IsBarricade(definition))
+                    continue;
+                var dragged = updated.Hideout.MovedFurniture.Find(m => m != null && Same(m.FurnitureId, record.FurnitureId));
+                float x = dragged?.WorldX ?? record.WorldX, z = dragged?.WorldZ ?? record.WorldZ, yaw = dragged?.RotationY ?? record.RotationY;
+                if (HideoutBuildPolicy.FindFloorError(_catalog.Furniture, plan, definition, x, z, yaw) != "WALL")
+                    continue;
+                var spot = Enumerable.Range(1, MostOutOfWall).SelectMany(d => new[] { new[] { d, 0 }, new[] { -d, 0 }, new[] { 0, d }, new[] { 0, -d }, new[] { d, d }, new[] { d, -d }, new[] { -d, d }, new[] { -d, -d } })
+                    .FirstOrDefault(d => HideoutBuildPolicy.FindFloorError(_catalog.Furniture, plan, definition, x + d[0], z + d[1], yaw).Length == 0);
+                if (spot == null)
+                    continue;
+                moved = true;
+                if (dragged != null)
+                {
+                    dragged.WorldX = x + spot[0];
+                    dragged.WorldZ = z + spot[1];
+                }
+                else
+                {
+                    record.WorldX = x + spot[0];
+                    record.WorldZ = z + spot[1];
+                }
+            }
+            return moved && ProfileTransaction.Commit(_store, profile, updated, string.Empty).Success;
+        }
+
+        private const int MostOutOfWall = 14;
 
         private float[] FindSpot(CampaignProfile profile, FurnitureDefinition definition, IEnumerable<float[]> wanted)
         {

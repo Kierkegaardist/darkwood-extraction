@@ -185,10 +185,10 @@ namespace DarkwoodExtraction.Domain.Campaign
             return (int)Math.Round((world - Offset) / CellSize);
         }
 
-        /// <summary>The native house and shed. Their floor is one painted picture, so it cannot be taken away.</summary>
+        /// <summary>The native house. Its floor and stations stay, so it cannot be taken away.</summary>
         public static bool IsFoundation(int x, int z)
         {
-            return x >= -9 && x <= 8 && z >= -2 && z <= 8 || x >= -1 && x <= 4 && z >= -10 && z <= -7;
+            return x >= -9 && x <= 8 && z >= -2 && z <= 8;
         }
 
         // ---- reading ---------------------------------------------------------------------

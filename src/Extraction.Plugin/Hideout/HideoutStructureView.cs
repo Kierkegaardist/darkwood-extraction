@@ -26,11 +26,22 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const float WallHeight = 50f;
         private const float OpeningOverlap = 10f;
         // The painted floor of the house is at -80, clean boards of the old rooms at -79.
+        private const float PatchY = -79.8f;
         private const float NewFloorY = -79.5f;
         private const float StyledFloorY = -78.5f;
         // Above every floor and below furniture and rugs.
         private const float FinishY = -78.2f;
+        // Above all of them and below whatever lies on the floor.
+        private const float ShadeY = -78.05f;
+        private const float ShadeReach = 95f;
+        private const float ShadeStrength = 0.62f;
+        private const int ShadeSteps = 4;
+        private const float PaintingY = -80f;
+        private const float PaintingStep = 32f;
         private const float GroundColliderY = -60f;
+        private const string WallLampName = "Lamp_wall_01_outside";
+        private const string PaintingName = "Level_med_cottage_tree_01";
+        private const string NativeShadeName = "Level_ao_med_cottage_tree_01";
 
         /// <summary>How far the player may walk from the outermost wall.</summary>
         internal const float WalkMargin = 600f;
@@ -55,8 +66,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private readonly List<GameObject> _shell = new List<GameObject>();
         private readonly List<GameObject> _grass = new List<GameObject>();
         private readonly Dictionary<string, GameObject> _openings = new Dictionary<string, GameObject>(StringComparer.Ordinal);
-        private readonly Dictionary<string, Material> _materials = new Dictionary<string, Material>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, Material> Materials = new Dictionary<string, Material>(StringComparer.Ordinal);
         private readonly HashSet<long> _grassSpots = new HashSet<long>();
+        private readonly List<Renderer> _painted = new List<Renderer>();
+        private List<PlanWall> _walls = new List<PlanWall>();
+        private GameObject _painting;
+        private Transform _wallLamp;
+        private Vector3 _wallLampAt;
         private Transform _location;
         private Transform _tiles;
 
@@ -88,6 +104,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (chunk != null)
                 _tiles = chunk;
             var removed = ClearNative();
+            Guard("painting", Repaint);
             IsActive = true;
             Show(profile);
             _diagnostics?.LogInfo(LogTag + removed + " native pieces cleared, " + Grid.FloorCount + " floor tiles, " + Grid.WallCount + " wall tiles, "
@@ -102,6 +119,18 @@ namespace DarkwoodExtraction.Plugin.Hideout
             // At once: the next visit may start in this frame and would take them for its own.
             foreach (var go in _openings.Values.Where(g => g != null))
                 UObject.DestroyImmediate(go);
+            foreach (var painted in _painted.Where(r => r != null))
+                painted.enabled = true;
+            _painted.Clear();
+            if (_painting != null)
+                UObject.Destroy(_painting);
+            _painting = null;
+            if (_wallLamp != null)
+            {
+                _wallLamp.position = _wallLampAt;
+                _wallLamp.gameObject.SetActive(true);
+            }
+            _wallLamp = null;
             _shell.Clear();
             _grass.Clear();
             _grassSpots.Clear();
@@ -127,6 +156,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _shell.Clear();
             Guard("floor", LayFloors);
             Guard("walls", RaiseWalls);
+            Guard("shade", CastShade);
+            Guard("wall lamp", HangWallLamp);
             Guard("wall finishes", FinishWalls);
             Guard("doors and windows", HangOpenings);
             Guard("grass", GrowGrass);
@@ -224,8 +255,114 @@ namespace DarkwoodExtraction.Plugin.Hideout
             get { return PluginServices.Catalog?.Furniture?.Structure ?? new StructureConfig(); }
         }
 
+        /// <summary>
+        /// Floor, walls, shed and rubble of the native house are one picture, and so is its shading. The picture is laid again
+        /// without the shed, which is a room like any other now, and the shading follows the walls that really stand.
+        /// </summary>
+        private void Repaint()
+        {
+            var sprites = _location.GetComponentsInChildren<tk2dBaseSprite>(true);
+            var picture = sprites.FirstOrDefault(s => s.name.StartsWith(PaintingName, StringComparison.Ordinal));
+            var definition = picture != null ? picture.CurrentSprite : null;
+            if (definition == null || definition.positions.Length != 4 || definition.uvs.Length != 4)
+                throw new InvalidOperationException("no usable house picture");
+            var corners = definition.positions.Select(c => picture.transform.TransformPoint(Vector3.Scale(c, picture.scale))).ToArray();
+            Vector3 along = corners[1] - corners[0], up = corners[2] - corners[0];
+            int columns = Mathf.CeilToInt(along.magnitude / PaintingStep), rows = Mathf.CeilToInt(up.magnitude / PaintingStep);
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var colors = new List<Color>();
+            var triangles = new List<int>();
+            for (var row = 0; row <= rows; row++)
+            {
+                for (var column = 0; column <= columns; column++)
+                {
+                    float s = (float)column / columns, t = (float)row / rows;
+                    var at = corners[0] + along * s + up * t;
+                    vertices.Add(new Vector3(at.x, 0f, at.z));
+                    uvs.Add(definition.uvs[0] + (definition.uvs[1] - definition.uvs[0]) * s + (definition.uvs[2] - definition.uvs[0]) * t);
+                    var color = picture.color;
+                    color.a *= PaintedAt(at.x, at.z);
+                    colors.Add(color);
+                    if (row == rows || column == columns)
+                        continue;
+                    int first = row * (columns + 1) + column, above = first + columns + 1;
+                    triangles.AddRange(new[] { first, above, first + 1, first + 1, above, above + 1 });
+                }
+            }
+            _painting = CreateMesh("House", picture.gameObject.layer, vertices, uvs, triangles, picture.color, picture.GetComponent<Renderer>().sharedMaterial, PaintingY);
+            _painting.GetComponent<MeshFilter>().sharedMesh.SetColors(colors);
+            foreach (var native in sprites.Where(s => s == picture || s.name.StartsWith(NativeShadeName, StringComparison.Ordinal)).Select(s => s.GetComponent<Renderer>()).Where(r => r != null && r.enabled))
+            {
+                native.enabled = false;
+                _painted.Add(native);
+            }
+        }
+
+        /// <summary>The shed, its rubble and the cable to it lie south of the house. The rubble of the house does not reach that far.</summary>
+        private static float PaintedAt(float x, float z)
+        {
+            var south = x > -90f ? -122f : -270f;
+            return Mathf.Clamp01((z - south) / PaintingStep + 1f);
+        }
+
+        /// <summary>The native lamp on the south wall of the shed. It goes and comes with that wall.</summary>
+        private void HangWallLamp()
+        {
+            if (_wallLamp == null)
+            {
+                _wallLamp = _location.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name.StartsWith(WallLampName, StringComparison.Ordinal));
+                if (_wallLamp == null)
+                    return;
+                _wallLampAt = _wallLamp.position;
+            }
+            int line = HideoutPlanGrid.ToLine(_wallLampAt.z), at = HideoutPlanGrid.ToCell(_wallLampAt.x);
+            var hangs = Grid.HasWall(false, line, at) && Grid.OpeningAt(false, line, at) == null && Grid.HasFloor(at, line);
+            _wallLamp.gameObject.SetActive(hangs);
+            if (hangs)
+                _wallLamp.position = _wallLampAt + new Vector3(0f, 0f, Grid.IsInnerWall(false, line, at) ? 0f : HideoutPlanSurface.OuterArt - HideoutPlanSurface.InnerArt);
+        }
+
+        /// <summary>The floor is darker at the foot of the walls, in old rooms and new ones alike.</summary>
+        private void CastShade()
+        {
+            var prefab = Resources.Load<GameObject>("Prefabs/" + PluginServices.Catalog?.HideoutVisuals?.FloorPrefab);
+            var definition = prefab.GetComponent<tk2dBaseSprite>().Collection.spriteDefinitions[prefab.GetComponent<tk2dBaseSprite>().spriteId];
+            var middle = definition.uvs.Aggregate(Vector2.zero, (sum, uv) => sum + uv) / definition.uvs.Length;
+            var vertices = new List<Vector3>();
+            var colors = new List<Color>();
+            var triangles = new List<int>();
+            const float step = HideoutPlanGrid.CellSize / ShadeSteps;
+            foreach (var cell in Grid.Cells())
+            {
+                float x = HideoutPlanGrid.ToWorld(cell[0]), z = HideoutPlanGrid.ToWorld(cell[1]);
+                var near = _walls.Where(w => w.Art.X0 < x + HideoutPlanGrid.CellSize + ShadeReach && w.Art.X1 > x - ShadeReach
+                    && w.Art.Z0 < z + HideoutPlanGrid.CellSize + ShadeReach && w.Art.Z1 > z - ShadeReach).ToList();
+                if (near.Count == 0)
+                    continue;
+                var first = vertices.Count;
+                for (var row = 0; row <= ShadeSteps; row++)
+                {
+                    for (var column = 0; column <= ShadeSteps; column++)
+                    {
+                        vertices.Add(new Vector3(x + column * step, 0f, z + row * step));
+                        colors.Add(new Color(0f, 0f, 0f, ShadeStrength * HideoutPlanSurface.ShadeAt(near, x + column * step, z + row * step, ShadeReach)));
+                        if (row == ShadeSteps || column == ShadeSteps)
+                            continue;
+                        int at = first + row * (ShadeSteps + 1) + column, above = at + ShadeSteps + 1;
+                        triangles.AddRange(new[] { at, above, at + 1, at + 1, above, above + 1 });
+                    }
+                }
+            }
+            var go = CreateMesh("Shade", prefab.layer, vertices, Enumerable.Repeat(middle, vertices.Count).ToList(), triangles, Color.black, definition.material, ShadeY);
+            go.GetComponent<MeshFilter>().sharedMesh.SetColors(colors);
+            _shell.Add(go);
+        }
+
         private void LayFloors()
         {
+            Guard("floor patches", () => _shell.Add(CreateFloor("Patches", HideoutPlanSurface.Patches(Grid), WornBoards, PatchY)));
+            Guard("thresholds", () => _shell.Add(CreateFloor("Thresholds", HideoutPlanSurface.Thresholds(Grid), CleanBoards, NewFloorY)));
             foreach (var style in Grid.Cells().Where(c => c[2] > 0 || !HideoutPlanGrid.IsFoundation(c[0], c[1])).GroupBy(c => c[2]))
             {
                 var cells = style.ToList();
@@ -266,14 +403,31 @@ namespace DarkwoodExtraction.Plugin.Hideout
         /// <summary>The same as in the old rooms once they are clean.</summary>
         private static readonly Color CleanBoards = new Color(1f, 0.93f, 0.78f);
 
+        /// <summary>Close to the painted floor of the house before it is cleaned.</summary>
+        private static readonly Color WornBoards = new Color(0.66f, 0.6f, 0.45f);
+
         private static Color TintOf(int style)
         {
             var tint = Rules.FloorStyles.ElementAtOrDefault(style)?.Tint;
             return tint != null && tint.Count >= 3 ? new Color(tint[0], tint[1], tint[2]) : Color.white;
         }
 
-        /// <summary>Boards come from a native floor, whose picture sits on a sheet with others and cannot repeat by itself.</summary>
         internal GameObject CreateFloor(string name, int style, List<int[]> cells, Color color, float y)
+        {
+            var rule = Rules.FloorStyles.ElementAtOrDefault(style);
+            var boxes = cells.Select(c => new PlanBox
+            {
+                X0 = HideoutPlanGrid.ToWorld(c[0]), Z0 = HideoutPlanGrid.ToWorld(c[1]), X1 = HideoutPlanGrid.ToWorld(c[0] + 1), Z1 = HideoutPlanGrid.ToWorld(c[1] + 1)
+            }).ToList();
+            return CreateFloor(name, boxes, color, y, string.IsNullOrEmpty(rule?.Image) ? null : rule);
+        }
+
+        /// <summary>
+        /// Boards come from a native floor, whose picture sits on a sheet with others and cannot repeat by itself. They are cut by
+        /// world position and therefore run on from room to room.
+        /// </summary>
+        /// <param name="own">With a picture of the mod itself instead.</param>
+        internal static GameObject CreateFloor(string name, List<PlanBox> boxes, Color color, float y, FloorStyle own = null, float step = HideoutPlanGrid.CellSize)
         {
             var visuals = PluginServices.Catalog?.HideoutVisuals;
             var prefab = Resources.Load<GameObject>("Prefabs/" + visuals?.FloorPrefab);
@@ -281,38 +435,53 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var definition = sprite != null && sprite.Collection != null ? sprite.Collection.spriteDefinitions[sprite.spriteId] : null;
             if (definition == null || definition.material == null || definition.positions.Length != 4 || definition.uvs.Length != 4)
                 throw new InvalidOperationException("no usable floor picture " + visuals?.FloorPrefab);
-            var rule = Rules.FloorStyles.ElementAtOrDefault(style);
-            var own = !string.IsNullOrEmpty(rule?.Image);
-            var size = own ? Mathf.Max(64f, rule.Size) : 1024f;
-            // The native picture is clear along its edges, so only the tiles in between repeat.
-            var period = own ? size : size - 2f * HideoutPlanGrid.CellSize;
-            var inset = own ? 0f : HideoutPlanGrid.CellSize;
+            var size = own != null ? Mathf.Max(64f, own.Size) : 1f;
 
             var vertices = new List<Vector3>();
             var uvs = new List<Vector2>();
             var triangles = new List<int>();
-            foreach (var cell in cells)
+            foreach (var box in boxes)
             {
-                float x = HideoutPlanGrid.ToWorld(cell[0]), z = HideoutPlanGrid.ToWorld(cell[1]);
-                // Grid lines lie on 32 + 64 k, so a cell never crosses the edge of the picture.
-                float u = (inset + Mathf.Repeat(x - HideoutPlanGrid.Offset, period)) / size, v = (inset + Mathf.Repeat(z - HideoutPlanGrid.Offset, period)) / size;
-                var step = HideoutPlanGrid.CellSize / size;
-                var first = vertices.Count;
-                for (var i = 0; i < 4; i++)
+                foreach (var x in Cuts(box.X0, box.X1, step))
                 {
-                    int right = i & 1, up = i >> 1;
-                    vertices.Add(new Vector3(x + right * HideoutPlanGrid.CellSize, 0f, z + up * HideoutPlanGrid.CellSize));
-                    float a = u + right * step, b = v + up * step;
-                    uvs.Add(own ? new Vector2(a, b) : definition.uvs[0] + (definition.uvs[1] - definition.uvs[0]) * a + (definition.uvs[2] - definition.uvs[0]) * b);
+                    foreach (var z in Cuts(box.Z0, box.Z1, step))
+                    {
+                        var first = vertices.Count;
+                        for (var i = 0; i < 4; i++)
+                        {
+                            float px = (i & 1) == 0 ? x.x : x.y, pz = i >> 1 == 0 ? z.x : z.y;
+                            vertices.Add(new Vector3(px, 0f, pz));
+                            if (own != null)
+                            {
+                                uvs.Add(new Vector2((px - HideoutPlanGrid.Offset) / size, (pz - HideoutPlanGrid.Offset) / size));
+                                continue;
+                            }
+                            float u = HideoutPlanSurface.InPicture(px, (x.x + x.y) / 2f, false), v = HideoutPlanSurface.InPicture(pz, (z.x + z.y) / 2f, true);
+                            uvs.Add(definition.uvs[0] + (definition.uvs[1] - definition.uvs[0]) * u + (definition.uvs[2] - definition.uvs[0]) * v);
+                        }
+                        triangles.AddRange(new[] { first, first + 2, first + 1, first + 1, first + 2, first + 3 });
+                    }
                 }
-                triangles.AddRange(new[] { first, first + 2, first + 1, first + 1, first + 2, first + 3 });
             }
-            return CreateMesh(name, prefab.layer, vertices, uvs, triangles, color, own ? OwnMaterial(rule.Image, definition.material) : definition.material, y);
+            return CreateMesh(name, prefab.layer, vertices, uvs, triangles, color, own != null ? OwnMaterial(own.Image, definition.material) : definition.material, y);
         }
 
-        private Material OwnMaterial(string file, Material native)
+        /// <summary>Cuts a side at every line of a grid that the floor tiles are on as well.</summary>
+        private static List<Vector2> Cuts(float from, float to, float step)
         {
-            if (_materials.TryGetValue(file, out var known) && known != null)
+            var cuts = new List<Vector2>();
+            while (from < to - 0.01f)
+            {
+                var next = Mathf.Min(to, (Mathf.Floor((from - HideoutPlanGrid.Offset) / step + 0.001f) + 1f) * step + HideoutPlanGrid.Offset);
+                cuts.Add(new Vector2(from, next));
+                from = next;
+            }
+            return cuts;
+        }
+
+        private static Material OwnMaterial(string file, Material native)
+        {
+            if (Materials.TryGetValue(file, out var known) && known != null)
                 return known;
             var path = Path.Combine(PluginServices.PluginDirectory, "content", "art", Path.GetFileName(file));
             var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = file, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Repeat };
@@ -321,7 +490,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 UObject.Destroy(texture);
                 throw new InvalidOperationException("no picture at " + path);
             }
-            return _materials[file] = new Material(native) { mainTexture = texture };
+            return Materials[file] = new Material(native) { mainTexture = texture };
         }
 
         // ---- walls -----------------------------------------------------------------------
@@ -334,56 +503,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 throw new InvalidOperationException("no wall picture");
             var ink = definition.uvs.Aggregate(Vector2.zero, (sum, uv) => sum + uv) / definition.uvs.Length;
 
-            var outer = new List<Rect>();
-            var inner = new List<Rect>();
-            foreach (var vertical in new[] { false, true })
+            _walls = HideoutPlanSurface.Walls(Grid);
+            foreach (var wall in _walls)
             {
-                foreach (var line in Grid.Edges(vertical).GroupBy(e => e[0]))
-                {
-                    var ats = line.Select(e => e[1]).OrderBy(a => a).ToList();
-                    var i = 0;
-                    while (i < ats.Count)
-                    {
-                        var from = ats[i];
-                        if (Grid.OpeningAt(vertical, line.Key, from) != null)
-                        {
-                            i++;
-                            continue;
-                        }
-                        var isInner = Grid.IsInnerWall(vertical, line.Key, from);
-                        var to = from + 1;
-                        i++;
-                        while (i < ats.Count && ats[i] == to && Grid.OpeningAt(vertical, line.Key, to) == null && Grid.IsInnerWall(vertical, line.Key, to) == isInner)
-                        {
-                            to++;
-                            i++;
-                        }
-                        AddWall(vertical, line.Key, from, to, isInner, isInner ? inner : outer);
-                    }
-                }
+                var body = wall.Body;
+                var go = Part("Wall", WallLayer); // WallName
+                go.transform.position = new Vector3((body.X0 + body.X1) / 2f, wall.Inner ? InnerWallY : OuterWallY, (body.Z0 + body.Z1) / 2f);
+                go.AddComponent<BoxCollider>().size = new Vector3(body.X1 - body.X0, WallHeight, body.Z1 - body.Z0);
+                go.SetActive(true);
             }
-            _shell.Add(CreateInk("WallsOuter", outer, ink, definition.material, OuterWallY));
-            _shell.Add(CreateInk("WallsInner", inner, ink, definition.material, InnerWallY));
-        }
-
-        private void AddWall(bool vertical, int line, int from, int to, bool isInner, List<Rect> art)
-        {
-            var body = isInner ? 8f : 16f;
-            var visible = isInner ? 10f : 20f;
-            float across = HideoutPlanGrid.ToWorld(line), start = HideoutPlanGrid.ToWorld(from), end = HideoutPlanGrid.ToWorld(to);
-            float before = Reach(vertical, line, from - 1, visible), after = Reach(vertical, line, to, visible);
-            art.Add(vertical
-                ? Rect.MinMaxRect(across - visible, start - before, across + visible, end + after)
-                : Rect.MinMaxRect(start - before, across - visible, end + after, across + visible));
-
-            var go = Part("Wall", WallLayer); // WallName
-            before = Reach(vertical, line, from - 1, body);
-            after = Reach(vertical, line, to, body);
-            var middle = (start - before + end + after) / 2f;
-            var length = end + after - start + before;
-            go.transform.position = vertical ? new Vector3(across, isInner ? InnerWallY : OuterWallY, middle) : new Vector3(middle, isInner ? InnerWallY : OuterWallY, across);
-            go.AddComponent<BoxCollider>().size = vertical ? new Vector3(body * 2f, WallHeight, length) : new Vector3(length, WallHeight, body * 2f);
-            go.SetActive(true);
+            _shell.Add(CreateInk("WallsOuter", _walls.Where(w => !w.Inner).Select(w => w.Art), ink, definition.material, OuterWallY));
+            _shell.Add(CreateInk("WallsInner", _walls.Where(w => w.Inner).Select(w => w.Art), ink, definition.material, InnerWallY));
         }
 
         /// <summary>A strip along the foot of each wall, on the side of the rooms that have a finish.</summary>
@@ -426,6 +556,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
             // Where the wall turns away from the room, the strip goes around the corner.
             float Past(int next, int corner)
             {
+                // A free end of a wall reaches past its last tile, and so does the strip.
+                if (!Grid.HasWall(vertical, line, next) && !Grid.HasWall(!vertical, corner, line) && !Grid.HasWall(!vertical, corner, line - 1))
+                    return visible;
                 var turnsAway = !Grid.HasWall(vertical, line, next) && !Grid.HasWall(!vertical, corner, far ? line - 1 : line);
                 return turnsAway && Grid.HasWall(!vertical, corner, far ? line : line - 1) ? visible + finish.Depth : 0f;
             }
@@ -445,22 +578,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
             triangles.AddRange(isTurned ? new[] { first, first + 1, first + 2, first + 1, first + 3, first + 2 } : new[] { first, first + 2, first + 1, first + 1, first + 2, first + 3 });
         }
 
-        /// <summary>How far a wall sticks out past its last tile: into a door frame, or as much as fills a corner.</summary>
-        private float Reach(bool vertical, int line, int next, float half)
-        {
-            if (!Grid.HasWall(vertical, line, next))
-                return half;
-            return Grid.OpeningAt(vertical, line, next) != null ? OpeningOverlap : 0f;
-        }
-
-        private GameObject CreateInk(string name, List<Rect> rects, Vector2 ink, Material material, float y)
+        private GameObject CreateInk(string name, IEnumerable<PlanBox> rects, Vector2 ink, Material material, float y)
         {
             var vertices = new List<Vector3>();
             var triangles = new List<int>();
             foreach (var r in rects)
             {
                 var first = vertices.Count;
-                vertices.AddRange(new[] { new Vector3(r.xMin, 0f, r.yMin), new Vector3(r.xMax, 0f, r.yMin), new Vector3(r.xMin, 0f, r.yMax), new Vector3(r.xMax, 0f, r.yMax) });
+                vertices.AddRange(new[] { new Vector3(r.X0, 0f, r.Z0), new Vector3(r.X1, 0f, r.Z0), new Vector3(r.X0, 0f, r.Z1), new Vector3(r.X1, 0f, r.Z1) });
                 triangles.AddRange(new[] { first, first + 2, first + 1, first + 1, first + 2, first + 3 });
             }
             return CreateMesh(name, WallLayer, vertices, Enumerable.Repeat(ink, vertices.Count).ToList(), triangles, Color.black, material, y);

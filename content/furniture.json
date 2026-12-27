@@ -50,10 +50,10 @@
   ],
   "starters": [
     { "key": "bed_own", "typeId": "bed_own", "spots": [ [ 1010, 530, 0 ], [ 1010, 40, 0 ], [ -880, 60, 0 ] ] },
-    { "key": "lamp_east", "typeId": "lamp_floor", "spots": [ [ 1080, 310, 0 ], [ 650, -60, 0 ] ] },
+    { "key": "lamp_east", "typeId": "lamp_floor", "spots": [ [ 1080, 310, 0 ], [ 650, -54, 0 ] ] },
     { "key": "lamp_north_east", "typeId": "lamp_floor", "spots": [ [ 650, 560, 0 ], [ 1080, 400, 0 ] ] },
-    { "key": "lamp_workshop", "typeId": "lamp_floor", "spots": [ [ -340, 570, 0 ], [ -480, 260, 0 ] ] },
-    { "key": "lamp_west", "typeId": "lamp_floor", "spots": [ [ -950, 120, 0 ], [ -950, -60, 0 ] ] }
+    { "key": "lamp_workshop", "typeId": "lamp_floor", "spots": [ [ -340, 566, 0 ], [ -480, 260, 0 ] ] },
+    { "key": "lamp_west", "typeId": "lamp_floor", "spots": [ [ -950, 120, 0 ], [ -950, -54, 0 ] ] }
   ],
   "structure": {
     "maxFloor": 600, "maxLine": 26, "minRoomSide": 3, "yardMargin": 450, "refundPercent": 50,
@@ -63,8 +63,8 @@
     "door": { "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 3 } ] },
     "window": { "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ] },
     "scenery": [
-      { "label": "TABLE SAW", "x0": -570, "z0": 628, "x1": -395, "z1": 715 },
-      { "label": "GENERATOR", "x0": 240, "z0": -500, "x1": 352, "z1": -355 },
+      { "label": "TABLE SAW", "machineId": "fixture/saw", "x0": -570, "z0": 628, "x1": -395, "z1": 715 },
+      { "label": "GENERATOR", "machineId": "fixture/generator", "x0": 226, "z0": -500, "x1": 338, "z1": -355 },
       { "label": "MERCHANT CAMP", "x0": 180, "z0": 700, "x1": 540, "z1": 930 }
     ],
     "floorStyles": [
@@ -399,50 +399,50 @@
       "displayName": "BUNK ROOM", "width": 5, "depth": 5,
       "openings": [ { "kind": "door_small", "line": 0, "start": 1 }, { "kind": "window", "line": 5, "start": 1 } ],
       "pieces": [
-        { "typeId": "bed_mattress", "x": -89, "z": 64, "yaw": 90 },
-        { "typeId": "bed_mattress", "x": 89, "z": 64, "yaw": 90 },
-        { "typeId": "lamp_floor", "x": 0, "z": 120, "yaw": 0 },
+        { "typeId": "bed_mattress", "x": -85, "z": 60, "yaw": 90 },
+        { "typeId": "bed_mattress", "x": 85, "z": 60, "yaw": 90 },
+        { "typeId": "lamp_floor", "x": 0, "z": 118, "yaw": 0 },
         { "typeId": "rug_mat", "x": 0, "z": -50, "yaw": 0 },
-        { "typeId": "decor_stool", "x": -120, "z": -42, "yaw": 0 },
-        { "typeId": "decor_stool", "x": 120, "z": -42, "yaw": 0 }
+        { "typeId": "decor_stool", "x": -119, "z": -42, "yaw": 0 },
+        { "typeId": "decor_stool", "x": 119, "z": -42, "yaw": 0 }
       ]
     },
     {
       "displayName": "SLEEPING HALL", "width": 8, "depth": 6,
       "openings": [ { "kind": "door_small", "line": 0, "start": 3 }, { "kind": "window", "line": 6, "start": 1 }, { "kind": "window", "line": 6, "start": 4 } ],
       "pieces": [
-        { "typeId": "bed_mattress", "x": -184, "z": 95, "yaw": 90 },
-        { "typeId": "bed_mattress", "x": -62, "z": 95, "yaw": 90 },
-        { "typeId": "bed_mattress", "x": 62, "z": 95, "yaw": 90 },
-        { "typeId": "bed_mattress", "x": 184, "z": 95, "yaw": 90 },
-        { "typeId": "decor_dresser", "x": -160, "z": -145, "yaw": 180 },
-        { "typeId": "decor_table", "x": 165, "z": -134, "yaw": 0 },
+        { "typeId": "bed_mattress", "x": -181, "z": 92, "yaw": 90 },
+        { "typeId": "bed_mattress", "x": -62, "z": 92, "yaw": 90 },
+        { "typeId": "bed_mattress", "x": 62, "z": 92, "yaw": 90 },
+        { "typeId": "bed_mattress", "x": 181, "z": 92, "yaw": 90 },
+        { "typeId": "decor_dresser", "x": -160, "z": -142, "yaw": 180 },
+        { "typeId": "decor_table", "x": 165, "z": -133, "yaw": 0 },
         { "typeId": "decor_chair", "x": 165, "z": -67, "yaw": 270 },
         { "typeId": "rug_striped", "x": 0, "z": -40, "yaw": 90 },
-        { "typeId": "lamp_floor", "x": -215, "z": -60, "yaw": 0 },
-        { "typeId": "lamp_floor", "x": 215, "z": -20, "yaw": 0 }
+        { "typeId": "lamp_floor", "x": -214, "z": -60, "yaw": 0 },
+        { "typeId": "lamp_floor", "x": 214, "z": -20, "yaw": 0 }
       ]
     },
     {
       "displayName": "STORE ROOM", "width": 5, "depth": 5,
       "openings": [ { "kind": "door_small", "line": 0, "start": 1 } ],
       "pieces": [
-        { "typeId": "shelf", "x": -50, "z": 126, "yaw": 0 },
-        { "typeId": "shelf", "x": 126, "z": -20, "yaw": 90 },
-        { "typeId": "crate_wood", "x": 94, "z": 126, "yaw": 0 },
-        { "typeId": "crate_wood", "x": -126, "z": 50, "yaw": 270 },
-        { "typeId": "crate_wood", "x": -126, "z": -46, "yaw": 270 },
-        { "typeId": "lamp_floor", "x": -120, "z": -120, "yaw": 0 }
+        { "typeId": "shelf", "x": -50, "z": 124, "yaw": 0 },
+        { "typeId": "shelf", "x": 124, "z": -20, "yaw": 90 },
+        { "typeId": "crate_wood", "x": 94, "z": 124, "yaw": 0 },
+        { "typeId": "crate_wood", "x": -124, "z": 50, "yaw": 270 },
+        { "typeId": "crate_wood", "x": -124, "z": -46, "yaw": 270 },
+        { "typeId": "lamp_floor", "x": -118, "z": -118, "yaw": 0 }
       ]
     },
     {
       "displayName": "ARMORY", "width": 5, "depth": 4,
       "openings": [ { "kind": "door_small", "line": 0, "start": 1 } ],
       "pieces": [
-        { "typeId": "weapon_rack", "x": -57, "z": 82, "yaw": 0 },
-        { "typeId": "weapon_rack", "x": 114, "z": 18, "yaw": 90 },
-        { "typeId": "crate_wood", "x": -126, "z": 8, "yaw": 270 },
-        { "typeId": "lamp_floor", "x": -120, "z": -88, "yaw": 0 }
+        { "typeId": "weapon_rack", "x": -55, "z": 80, "yaw": 0 },
+        { "typeId": "weapon_rack", "x": 112, "z": 18, "yaw": 90 },
+        { "typeId": "crate_wood", "x": -124, "z": 8, "yaw": 270 },
+        { "typeId": "lamp_floor", "x": -118, "z": -86, "yaw": 0 }
       ]
     },
     {
@@ -451,7 +451,7 @@
       "pieces": [
         { "typeId": "training_dummy", "x": 5, "z": 70, "yaw": 0 },
         { "typeId": "training_dummy", "x": 100, "z": 70, "yaw": 0 },
-        { "typeId": "decor_bench", "x": -114, "z": 0, "yaw": 270 },
+        { "typeId": "decor_bench", "x": -113, "z": 0, "yaw": 270 },
         { "typeId": "rug_mat", "x": 52, "z": 0, "yaw": 0 },
         { "typeId": "lamp_floor", "x": 118, "z": -118, "yaw": 0 }
       ]
@@ -460,14 +460,14 @@
       "displayName": "KITCHEN", "width": 6, "depth": 5,
       "openings": [ { "kind": "door_small", "line": 0, "start": 1 }, { "kind": "window", "vertical": true, "line": 6, "start": 1, "flip": true } ],
       "pieces": [
-        { "typeId": "decor_stove", "x": -140, "z": 110, "yaw": 0 },
-        { "typeId": "decor_oven", "x": -38, "z": 114, "yaw": 0 },
-        { "typeId": "decor_dresser", "x": 106, "z": 112, "yaw": 0 },
-        { "typeId": "decor_table", "x": 30, "z": -9, "yaw": 0 },
-        { "typeId": "decor_chair", "x": 30, "z": 56, "yaw": 270 },
-        { "typeId": "decor_chair", "x": 30, "z": -74, "yaw": 90 },
-        { "typeId": "decor_chair", "x": -54, "z": -9, "yaw": 180 },
-        { "typeId": "decor_chair", "x": 114, "z": -9, "yaw": 0 },
+        { "typeId": "decor_stove", "x": -139, "z": 108, "yaw": 0 },
+        { "typeId": "decor_oven", "x": -38, "z": 112, "yaw": 0 },
+        { "typeId": "decor_dresser", "x": 105, "z": 110, "yaw": 0 },
+        { "typeId": "decor_table", "x": 30, "z": -11, "yaw": 0 },
+        { "typeId": "decor_chair", "x": 30, "z": 54, "yaw": 270 },
+        { "typeId": "decor_chair", "x": 30, "z": -76, "yaw": 90 },
+        { "typeId": "decor_chair", "x": -54, "z": -11, "yaw": 180 },
+        { "typeId": "decor_chair", "x": 114, "z": -11, "yaw": 0 },
         { "typeId": "lamp_floor", "x": 150, "z": -118, "yaw": 0 }
       ]
     },

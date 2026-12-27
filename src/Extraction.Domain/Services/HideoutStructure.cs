@@ -157,8 +157,8 @@ namespace DarkwoodExtraction.Domain.Services
         internal const float Tolerance = 2f;
         internal const string NoDoorPlace = "NO PLACE FOR A DOOR";
         internal const string NothingToChange = "NOTHING TO CHANGE";
-        private const float InnerHalf = 8f;
-        private const float OuterHalf = 16f;
+        private const float InnerHalf = HideoutPlanSurface.InnerArt;
+        private const float OuterHalf = HideoutPlanSurface.OuterArt;
 
         private static readonly string[] LooseLabels = { "DOOR", "PASSAGE" };
 
@@ -201,7 +201,8 @@ namespace DarkwoodExtraction.Domain.Services
             var found = new List<PlanObstacle>();
             foreach (var r in (config?.Reserved ?? new List<ReservedFloor>()).Concat(config?.Structure?.Scenery ?? new List<ReservedFloor>()))
             {
-                if (r != null && !LooseLabels.Contains(r.Label))
+                // One that has been moved is where the scene has it.
+                if (r != null && !LooseLabels.Contains(r.Label) && (r.MachineId.Length == 0 || !HasMoved(profile, r.MachineId)))
                     found.Add(new PlanObstacle { Label = r.Label, X0 = r.X0, Z0 = r.Z0, X1 = r.X1, Z1 = r.Z1 });
             }
             var moved = profile?.Hideout?.MovedFurniture ?? new List<HideoutFurniturePlacementRecord>();
@@ -230,6 +231,11 @@ namespace DarkwoodExtraction.Domain.Services
             found.AddRange(HideoutMessPolicy.Reserved(profile)
                 .Select(r => new PlanObstacle { Label = r.Label, X0 = r.X0, Z0 = r.Z0, X1 = r.X1, Z1 = r.Z1, NeedsFloor = true }));
             return found;
+        }
+
+        private static bool HasMoved(CampaignProfile profile, string furnitureId)
+        {
+            return profile?.Hideout?.MovedFurniture?.Exists(m => m != null && string.Equals(m.FurnitureId, furnitureId, StringComparison.OrdinalIgnoreCase)) == true;
         }
 
         /// <summary>Why this floor cannot be laid yet, or an empty string.</summary>
