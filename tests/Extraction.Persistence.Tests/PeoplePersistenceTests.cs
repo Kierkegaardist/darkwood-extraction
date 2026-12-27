@@ -64,6 +64,8 @@ namespace DarkwoodExtraction.Persistence.Tests
                 man.Fire = FireRule.Hold;
                 man.GunTargets = GunTargets.Gunmen;
                 man.LastResort = false;
+                man.Station = new HomeStation { X = 12.5f, Z = -40f, Yaw = 270f };
+                man.BedId = "built/bed_cot/3";
                 man.Weapon = new SerializedItem { TypeId = "weapon_shotgun_02_pumpAction", Amount = 1, Durability = 50f };
                 return profile;
             }, _open.Current.CampaignRevision);
@@ -72,6 +74,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             var loaded = Assert.Single(TeamPolicy.Squad(_open.Current));
             Assert.Equal(("weapon_shotgun_02_pumpAction", 7), (loaded.Weapon.TypeId, loaded.Rounds));
             Assert.Equal(("axe", FireRule.Hold, GunTargets.Gunmen, false), (loaded.Melee.TypeId, loaded.Fire, loaded.GunTargets, loaded.LastResort));
+            Assert.Equal((12.5f, -40f, 270f, "built/bed_cot/3"), (loaded.Station.X, loaded.Station.Z, loaded.Station.Yaw, loaded.BedId));
             Assert.False(_open.RecoveredFromBackup);
         }
 

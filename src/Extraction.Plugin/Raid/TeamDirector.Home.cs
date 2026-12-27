@@ -411,6 +411,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 mate.DummyId = null;
                 mate.Post = -1;
                 mate.PostId = null;
+                mate.AtStation = false;
+                mate.LostStation = false;
                 mate.LostPosts.Clear();
                 mate.OwnBandage = true;
                 mate.Bandages = mate.Person.Bandages;
@@ -426,6 +428,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.NextErrandAt = Time.time + DefendTickSeconds;
             Vector3 here = mate.transform.position;
             IReadOnlyList<Character> hostiles = (PluginServices.SiegeDirector as HideoutSiegeDirector)?.GetActiveHostileCharacters();
+            if (TryKeepStation(mate, hostiles))
+                return;
             if (TryTakePost(mate, hostiles))
                 return;
             Character closest = hostiles?.OrderBy(one => RaidWorldUtil.FlatDistance(one.transform.position, here)).FirstOrDefault();
@@ -465,6 +469,14 @@ namespace DarkwoodExtraction.Plugin.Raid
                 // From his sandbags he shoots at whoever is in range, but he does not run after anyone.
                 return toTarget > 150f && (RaidWorldUtil.FlatDistance(here, mate.Spot) > PostLeash || !MayShoot(mate, foe) || toTarget > mate.Weapon.Range
                     || Physics.Linecast(here, target, EncounterDirector.WallLayerMask, QueryTriggerInteraction.Ignore));
+            if (_siege && mate.AtStation && mate.Person.Station != null)
+            {
+                Vector3 station = StationPoint(mate.Person.Station);
+                // He fights around his post. Further away he only shoots, if he can from where he is.
+                return toTarget > 150f && (RaidWorldUtil.FlatDistance(target, station) > StationReach || IsInside(target) != IsInside(station))
+                    && (RaidWorldUtil.FlatDistance(here, station) > PostLeash || !MayShoot(mate, foe) || toTarget > mate.Weapon.Range
+                        || Physics.Linecast(here, target, EncounterDirector.WallLayerMask, QueryTriggerInteraction.Ignore));
+            }
             if (toTarget > 150f && !PluginServices.StructureView.Bounds(_siege ? SiegeLeash : HomeLeash).Contains(new Vector2(here.x, here.z)))
                 return true;
             if (!_siege || !IsInside(here) || IsInside(target))

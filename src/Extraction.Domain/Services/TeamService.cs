@@ -150,7 +150,7 @@ namespace DarkwoodExtraction.Domain.Services
     }
 
     /// <summary>Pure rules for the men who live in the hideout and follow the player.</summary>
-    public static class TeamPolicy
+    public static partial class TeamPolicy
     {
         public const string TeamId = "team";
         public const string DutyClean = "clean";
@@ -330,12 +330,20 @@ namespace DarkwoodExtraction.Domain.Services
             return Math.Max(0, HideoutBuildPolicy.TeamBeds(config, profile).Count - Members(profile).Count);
         }
 
-        /// <summary>The wounded get the best beds, everyone else keeps to the order in which he joined.</summary>
+        /// <summary>First the beds the player gave away. Of the others the wounded get the best, everyone else keeps to the order in which he joined.</summary>
         public static Dictionary<string, HideoutBuiltFurnitureRecord> AssignBeds(FurnitureCatalogConfig config, CampaignProfile profile)
         {
             var beds = HideoutBuildPolicy.TeamBeds(config, profile).OrderByDescending(b => config.Find(b.TypeId).Rest).ToList();
-            var men = Members(profile).OrderByDescending(p => p.WoundedFor).ToList();
             var assigned = new Dictionary<string, HideoutBuiltFurnitureRecord>(StringComparer.Ordinal);
+            foreach (var man in Members(profile))
+            {
+                var own = string.IsNullOrEmpty(man.BedId) ? null : beds.Find(b => b.FurnitureId == man.BedId);
+                if (own == null)
+                    continue;
+                assigned[man.Id] = own;
+                beds.Remove(own);
+            }
+            var men = Members(profile).Where(p => !assigned.ContainsKey(p.Id)).OrderByDescending(p => p.WoundedFor).ToList();
             for (var i = 0; i < men.Count && i < beds.Count; i++)
                 assigned[men[i].Id] = beds[i];
             return assigned;
@@ -424,6 +432,8 @@ namespace DarkwoodExtraction.Domain.Services
             person.Fire = FireRule.Free;
             person.GunTargets = FirePolicy.DefaultTargets;
             person.LastResort = true;
+            person.Station = null;
+            person.BedId = string.Empty;
             person.Raids = 0;
             person.Kills = 0;
             person.Training = 0;

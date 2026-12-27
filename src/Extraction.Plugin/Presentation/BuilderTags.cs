@@ -1,0 +1,114 @@
+using System.Collections.Generic;
+using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Services;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace DarkwoodExtraction.Plugin.Presentation
+{
+    /// <summary>Labels in build mode: what each room is and gives or still needs, or who has which post and bed.</summary>
+    internal sealed class BuilderTags
+    {
+        private sealed class Tag
+        {
+            public RectTransform Rect;
+            public Text Name;
+            public Text State;
+            public Vector3 At;
+            public bool Used;
+        }
+
+        private const float RowHeight = 17f;
+        private const float TagBelow = 62f;
+
+        private readonly RectTransform _canvas;
+        private readonly RectTransform _root;
+        private readonly List<Tag> _tags = new List<Tag>();
+
+        internal BuilderTags(RectTransform canvas, Transform parent)
+        {
+            _canvas = canvas;
+            _root = SovietUiStyle.NewRect("Tags", parent);
+            SovietUiStyle.Stretch(_root, 0f, 0f, 0f, 0f);
+        }
+
+        internal void ShowRooms(FurnitureCatalogConfig config, CampaignProfile profile)
+        {
+            var rooms = HideoutRoomPolicy.RoomsOf(config, profile).Where(r => r.Kind != null).ToList();
+            Hide();
+            foreach (var room in rooms)
+            {
+                // In the middle of its longest row, so that it is inside of rooms with corners as well.
+                var row = room.Cells.GroupBy(c => c[1]).OrderByDescending(g => g.Count()).ThenBy(g => Mathf.Abs(g.Key - (float)room.Cells.Average(c => c[1]))).First();
+                Put(room.Kind.DisplayName, room.Works ? SovietUiStyle.Bone : SovietUiStyle.Ash, room.Works ? HideoutRoomPolicy.Effects(room.Kind) : HideoutRoomPolicy.MissingText(room),
+                    room.Works ? SovietUiStyle.MossBright : SovietUiStyle.Ember, new Vector3((HideoutPlanGrid.ToWorld(row.Min(c => c[0])) + HideoutPlanGrid.ToWorld(row.Max(c => c[0]) + 1)) / 2f, 0f, HideoutPlanGrid.ToWorld(row.Key) + HideoutPlanGrid.CellSize / 2f));
+            }
+        }
+
+        internal void ShowMen(FurnitureCatalogConfig config, CampaignProfile profile, string chosen)
+        {
+            Hide();
+            var beds = TeamPolicy.AssignBeds(config, profile);
+            foreach (var man in TeamPolicy.Members(profile))
+            {
+                var name = man.Id == chosen ? SovietUiStyle.Ember : SovietUiStyle.Bone;
+                var station = TeamPolicy.StationOf(config, profile, man);
+                if (station != null)
+                    Put(man.Name, name, "POST", SovietUiStyle.MossBright, new Vector3(station.X, 0f, station.Z - TagBelow));
+                if (beds.TryGetValue(man.Id, out var bed))
+                    Put(man.Name, name, bed.FurnitureId == man.BedId ? "OWN BED" : "ANY BED", bed.FurnitureId == man.BedId ? SovietUiStyle.MossBright : SovietUiStyle.Ash, new Vector3(bed.WorldX, 0f, bed.WorldZ));
+            }
+        }
+
+        private void Hide()
+        {
+            foreach (var tag in _tags)
+                tag.Used = false;
+        }
+
+        private void Put(string name, Color nameColor, string state, Color stateColor, Vector3 at)
+        {
+            var tag = _tags.Find(t => !t.Used);
+            if (tag == null)
+                _tags.Add(tag = Create());
+            tag.Used = true;
+            tag.At = at;
+            tag.Name.text = name;
+            tag.Name.color = nameColor;
+            tag.State.text = state;
+            tag.State.color = stateColor;
+            var width = Mathf.Max(tag.Name.preferredWidth, tag.State.preferredWidth) + 18f;
+            tag.Rect.sizeDelta = new Vector2(width, 2f * RowHeight + 6f);
+            SovietUiStyle.TopLeft(tag.Name.rectTransform, 0f, 3f, width, RowHeight);
+            SovietUiStyle.TopLeft(tag.State.rectTransform, 0f, 3f + RowHeight, width, RowHeight);
+        }
+
+        internal void Tick()
+        {
+            var camera = Camera.main;
+            var scale = _canvas.localScale.x > 0f ? _canvas.localScale.x : 1f;
+            foreach (var tag in _tags)
+            {
+                var shown = tag.Used && camera != null;
+                if (tag.Rect.gameObject.activeSelf != shown)
+                    tag.Rect.gameObject.SetActive(shown);
+                if (shown)
+                    tag.Rect.anchoredPosition = (Vector2)camera.WorldToScreenPoint(tag.At) / scale;
+            }
+        }
+
+        private Tag Create()
+        {
+            var back = SovietUiStyle.CreatePanel("Room", _root, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.72f), false);
+            back.raycastTarget = false;
+            var tag = new Tag { Rect = back.rectTransform };
+            tag.Rect.anchorMin = tag.Rect.anchorMax = Vector2.zero;
+            tag.Rect.pivot = new Vector2(0.5f, 0.5f);
+            tag.Name = SovietUiStyle.CreateText("Name", tag.Rect, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleCenter, FontStyle.Bold);
+            tag.State = SovietUiStyle.CreateText("State", tag.Rect, string.Empty, 12, SovietUiStyle.MossBright, TextAnchor.MiddleCenter, FontStyle.Bold);
+            tag.Name.raycastTarget = tag.State.raycastTarget = false;
+            return tag;
+        }
+    }
+}

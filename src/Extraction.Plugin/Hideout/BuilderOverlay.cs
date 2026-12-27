@@ -32,6 +32,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private GameObject _stroke;
         private GameObject _dirt;
         private GameObject _reach;
+        private GameObject _stations;
         private int _dirtCount;
         private readonly List<Vector3> _vertices = new List<Vector3>();
         private readonly List<Color> _colors = new List<Color>();
@@ -128,6 +129,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         internal void Destroy()
         {
             ClearStroke();
+            ShowStations(new List<KeyValuePair<Vector2, float>>());
             if (_grid != null)
                 Destroy(_grid);
             _grid = null;
@@ -179,6 +181,50 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Quad(area.xMin, area.yMin, area.xMax, area.yMax, new Color(1f, 1f, 1f, 0.10f));
             Frame(area, 2.5f, good ? GoodLine : BadLine);
             _stroke = End("DWX_BuildStroke", StrokeY);
+        }
+
+        /// <summary>Where a man stands, and which way he looks.</summary>
+        internal void ShowStation(Vector2 at, float yaw, bool good)
+        {
+            ClearStroke();
+            Begin();
+            Station(at, yaw, good ? Good : Bad, good ? GoodLine : BadLine);
+            _stroke = End("DWX_BuildStroke", StrokeY);
+        }
+
+        /// <summary>The posts of all men, for as long as they are asked for.</summary>
+        internal void ShowStations(List<KeyValuePair<Vector2, float>> stations)
+        {
+            if (_stations != null)
+                Destroy(_stations);
+            _stations = null;
+            if (stations.Count == 0)
+                return;
+            Begin();
+            foreach (var station in stations)
+                Station(station.Key, station.Value, ReachFill, ReachLine);
+            _stations = End("DWX_BuildStations", StrokeY - 1f);
+        }
+
+        private void Station(Vector2 at, float yaw, Color fill, Color line)
+        {
+            const int sides = 20;
+            const float radius = 26f;
+            var center = new Vector3(at.x, 0f, at.y);
+            Vector3 Around(float angle, float far) => center + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * far;
+            for (var i = 0; i < sides; i++)
+            {
+                Vector3 a = Around(i * 360f / sides, radius), b = Around((i + 1) * 360f / sides, radius);
+                Corner(center, fill);
+                Corner(a, fill);
+                Corner(b, fill);
+                Corner(b, fill);
+                Line(a, b, 1.8f, line);
+            }
+            var tip = Around(yaw, radius + 34f);
+            Line(Around(yaw, radius), tip, 2.5f, line);
+            Line(tip, tip + Quaternion.Euler(0f, yaw + 145f, 0f) * Vector3.forward * 18f, 2.5f, line);
+            Line(tip, tip + Quaternion.Euler(0f, yaw - 145f, 0f) * Vector3.forward * 18f, 2.5f, line);
         }
 
         /// <summary>The selected pieces, the one under the pointer, and the box that is being drawn. Empty boxes are left out.</summary>

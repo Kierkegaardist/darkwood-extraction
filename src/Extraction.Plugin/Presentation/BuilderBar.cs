@@ -25,7 +25,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Furniture,
             Rugs,
             Defense,
-            Trophies
+            Trophies,
+            Team
         }
 
         private const float Width = 1560f;
@@ -39,7 +40,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly RectTransform _canvas;
         private readonly RectTransform _cards;
         private readonly RectTransform _supplies;
-        private readonly RoomTags _rooms;
+        private readonly BuilderTags _tags;
         private readonly Text _hint;
         private readonly Text _count;
         private readonly UButton _undo;
@@ -67,7 +68,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var root = SovietUiStyle.NewRect("Builder", canvas);
             SovietUiStyle.Stretch(root, 0f, 0f, 0f, 0f);
             _root = root.gameObject;
-            _rooms = new RoomTags(_canvas, root);
+            _tags = new BuilderTags(_canvas, root);
 
             var bar = SovietUiStyle.CreatePanel("Bar", root, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.93f), true);
             SovietUiStyle.Anchor(bar.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(Width, Height));
@@ -77,9 +78,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 var chosen = tab;
                 var button = SovietUiStyle.CreateButton("Tab" + tab, bar.transform, tab.ToString().ToUpperInvariant(), 13, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => Open(chosen));
-                SovietUiStyle.TopLeft((RectTransform)button.transform, x, -44f, 100f, 42f);
+                SovietUiStyle.TopLeft((RectTransform)button.transform, x, -44f, 90f, 42f);
                 _tabs[tab] = button;
-                x += 103f;
+                x += 93f;
             }
             var counts = SovietUiStyle.CreatePanel("Counts", bar.transform, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.93f), false);
             SovietUiStyle.TopLeft(counts.rectTransform, x + 2f, -44f, 322f, 42f);
@@ -150,12 +151,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             if (_hint.text != _builder.Hint)
                 _hint.text = _builder.Hint;
-            _rooms.Tick();
+            _tags.Tick();
             TickTag();
         }
 
         private void Open(Tab tab)
         {
+            if (tab != Tab.Team && _builder.Tool == BuilderTool.Station)
+                _builder.Pick(BuilderTool.Select);
             _forgetting = null;
             _tab = tab;
             _page = 0;
@@ -220,8 +223,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.SetButtonLabel(_repair, "REPAIR ALL: " + HideoutBuilder.Amounts(repairs));
 
             DrawSupplies(profile, config);
-            _rooms.Set(config, profile);
             _pages = 1;
+            _builder.ShowStations(_tab == Tab.Team);
+            if (_tab == Tab.Team)
+            {
+                _tags.ShowMen(config, profile, _builder.ManId);
+                DrawTeam(profile, config);
+                return;
+            }
+            _tags.ShowRooms(config, profile);
             if (_tab == Tab.Structure)
             {
                 _count.text = "FLOOR " + PluginServices.StructureView.Grid.FloorCount + "/" + config.Structure.MaxFloor;
@@ -294,6 +304,38 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 Line(card, refusal, 12, SovietUiStyle.BloodBright, 4f, 138f, width - 8f, 28f);
             else
                 DrawPrice(card, Sum(finish.Price), profile, width, 138f);
+        }
+
+        private void DrawTeam(CampaignProfile profile, FurnitureCatalogConfig config)
+        {
+            var men = TeamPolicy.Members(profile);
+            _count.text = "BEDS " + Mathf.Min(men.Count, HideoutBuildPolicy.TeamBeds(config, profile).Count) + "/" + HideoutBuildPolicy.TeamBeds(config, profile).Count
+                + "   POSTS " + men.Count(m => TeamPolicy.StationOf(config, profile, m) != null) + "/" + men.Count;
+            if (men.Count == 0)
+                Line(_cards, "NO MEN", 15, SovietUiStyle.Ash, 0f, 0f, Width - 28f, CardHeight);
+            DrawPages(men, 0f, (man, x, width) => DrawMan(man, profile, config, x, width));
+        }
+
+        private void DrawMan(Person man, CampaignProfile profile, FurnitureCatalogConfig config, float x, float width)
+        {
+            var away = TripPolicy.IsAway(man);
+            var card = Card(x, width, _builder.ManId == man.Id, !away, () => _builder.PickMan(man.Id));
+            Line(card, man.Name, 14, SovietUiStyle.Bone, 4f, 8f, width - 8f, 22f);
+            Line(card, away ? "AWAY" : man.WoundedFor > 0 ? "WOUNDED" : TeamPolicy.Rank(PluginServices.Catalog.Team, man).Label, 11, away || man.WoundedFor > 0 ? SovietUiStyle.Ember : SovietUiStyle.Ash, 4f, 28f, width - 8f, 16f);
+            var gear = new[] { TeamPolicy.GunOf(PluginServices.Catalog.Team, man) != null ? man.Weapon : null, TeamPolicy.MeleeItemOf(PluginServices.Catalog.Team, man) }.Where(i => i != null).ToList();
+            for (var i = 0; i < gear.Count; i++)
+                AddIcon(card, gear[i].TypeId, width / 2f - gear.Count * 30f + i * 60f + 4f, 48f, 52f);
+            if (gear.Count == 0)
+                Line(card, "UNARMED", 12, SovietUiStyle.BloodBright, 4f, 60f, width - 8f, 22f);
+            var station = TeamPolicy.StationOf(config, profile, man);
+            var gun = TeamPolicy.PostAt(config, profile, station?.X ?? float.NaN, station?.Z ?? float.NaN) != null;
+            Line(card, station == null ? man.Station != null ? "POST GONE" : "NO POST" : gun ? "POST: SANDBAGS" : "POST: HOUSE", 12, station != null ? SovietUiStyle.MossBright : man.Station != null ? SovietUiStyle.BloodBright : SovietUiStyle.Ash, 4f, 108f, width - 8f, 20f);
+            TeamPolicy.AssignBeds(config, profile).TryGetValue(man.Id, out var bed);
+            Line(card, bed == null ? "NO BED" : HideoutBuildPolicy.LabelOf(config, bed) + (bed.FurnitureId == man.BedId ? "  (OWN)" : string.Empty), 12, bed == null ? SovietUiStyle.BloodBright : bed.FurnitureId == man.BedId ? SovietUiStyle.MossBright : SovietUiStyle.Ash, 4f, 128f, width - 8f, 20f);
+            if (man.Station == null || away)
+                return;
+            var clear = SovietUiStyle.CreateButton("Clear", card, "CLEAR POST", 11, SovietUiStyle.Blood, SovietUiStyle.Bone, () => _builder.ClearStation(man.Id));
+            SovietUiStyle.TopLeft((RectTransform)clear.transform, width / 2f - 48f, 151f, 96f, 22f);
         }
 
         private void DrawRooms(CampaignProfile profile, FurnitureCatalogConfig config)

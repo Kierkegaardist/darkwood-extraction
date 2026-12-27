@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Hideout;
 using DarkwoodExtraction.Plugin.Runtime;
@@ -9,6 +10,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 {
     using Character = global::Character;
     using Core = global::Core;
+    using PosType = global::PosType;
 
     /// <summary>Gunmen who defend the house from behind sandbags.</summary>
     internal sealed partial class TeamDirector
@@ -142,6 +144,68 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             ManPost(mate, best);
+            return true;
+        }
+
+        private const float StationReach = 350f;
+        private const float StationStuckSeconds = 12f;
+        private const float StationProgress = 90f;
+
+        private static Vector3 StationPoint(HomeStation station)
+        {
+            return new Vector3(station.X, Core.getYpos(PosType.character, false), station.Z);
+        }
+
+        /// <summary>Goes to where the player has posted him and stays there. False without a post, or if he cannot hold it.</summary>
+        private static bool TryKeepStation(TeamMate mate, IReadOnlyList<Character> hostiles)
+        {
+            HomeStation station = mate.LostStation ? null
+                : TeamPolicy.StationOf(PluginServices.Catalog.Furniture, PluginServices.Coordinator?.CurrentProfile, mate.Person);
+            bool had = mate.AtStation;
+            mate.AtStation = false;
+            if (station == null)
+                return false;
+            Vector3 spot = StationPoint(station);
+            Vector3 here = mate.transform.position;
+            // Outside he only stays for as long as he can fight there.
+            if (!IsInside(spot) && mate.Hurt)
+                return false;
+            float away = RaidWorldUtil.FlatDistance(here, spot);
+            // Time that he spends fighting on the way does not count, and neither does a long way around.
+            bool busy = Time.time - mate.StationTick > 2f * DefendTickSeconds;
+            mate.StationTick = Time.time;
+            if (!had || busy || away < PostReach || RaidWorldUtil.FlatDistance(here, mate.StationFrom) > StationProgress)
+            {
+                mate.StationSince = Time.time;
+                mate.StationFrom = here;
+            }
+            else if (Time.time - mate.StationSince > StationStuckSeconds)
+            {
+                mate.LostStation = true;
+                return false;
+            }
+
+            List<Vector3> enemies = (hostiles ?? new List<Character>()).Where(one => one != null && one.alive).Select(one => one.transform.position).ToList();
+            FiringPost post = FiringPosts().Find(one => RaidWorldUtil.FlatDistance(one.Stand, spot) < PostReach);
+            if (post != null && mate.HasLoadedGun)
+            {
+                if (IsOverrun(post, enemies))
+                    return false;
+                mate.AtStation = true;
+                ManPost(mate, post);
+                return true;
+            }
+
+            mate.AtStation = true;
+            mate.PostId = null;
+            Vector3 front = Quaternion.Euler(0f, station.Yaw, 0f) * Vector3.forward;
+            Vector3 near = enemies.OrderBy(one => RaidWorldUtil.FlatDistance(one, spot)).FirstOrDefault();
+            mate.View = enemies.Count > 0 && RaidWorldUtil.FlatDistance(near, spot) < StationReach ? near - spot : front;
+            if (RaidWorldUtil.FlatDistance(mate.Spot, spot) >= 1f)
+            {
+                mate.Spot = spot;
+                mate.Settled = false;
+            }
             return true;
         }
 

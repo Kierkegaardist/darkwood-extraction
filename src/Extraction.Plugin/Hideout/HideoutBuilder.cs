@@ -24,6 +24,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         /// <summary>A whole room hangs on the pointer.</summary>
         Blueprint,
         CopyRoom,
+        /// <summary>The post and the bed of one man.</summary>
+        Station,
         /// <summary>A piece of furniture hangs on the pointer.</summary>
         Place
     }
@@ -116,10 +118,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _furniture.Cancel();
             InputGate.Placing = true;
             Placing = string.Empty;
+            ManId = null;
             Tool = tool;
             if (tool != BuilderTool.Select && tool != BuilderTool.Place)
                 _picked.Clear();
-            _overlay.ShowGrid(tool != BuilderTool.Select && tool != BuilderTool.Place);
+            _overlay.ShowGrid(tool != BuilderTool.Select && tool != BuilderTool.Place && tool != BuilderTool.Station);
             Revision++;
         }
 
@@ -228,6 +231,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 case BuilderTool.CopyRoom:
                     TickCopyRoom(at, press, overUi);
                     break;
+                case BuilderTool.Station:
+                    TickStation(at, press, overUi);
+                    break;
                 case BuilderTool.SmallDoor:
                 case BuilderTool.Door:
                 case BuilderTool.Window:
@@ -243,6 +249,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             if (_drawing)
                 StopStroke();
+            else if (_turning)
+            {
+                _turning = false;
+                _stationShown = null;
+            }
             else if (Tool != BuilderTool.Select)
                 Pick(BuilderTool.Select);
             else if (_picked.Count > 0)

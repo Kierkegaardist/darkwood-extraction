@@ -757,7 +757,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             bool clear = TeamPatches.CanAttackTargetPatch.HasLineOfFire(character, character.target);
             // He does not leave his cover until someone is upon him.
-            character.dontMoveTemporary = mate.AimsGun && IsAtPost(mate) && distance > (clear ? mate.Weapon.MinRange : PostHoldDistance)
+            character.dontMoveTemporary = mate.AimsGun && (IsAtPost(mate) || mate.AtStation && mate.Order == MateOrder.Home && RaidWorldUtil.FlatDistance(here, mate.Spot) < PostReach) && distance > (clear ? mate.Weapon.MinRange : PostHoldDistance)
                 || StepsBack(mate, distance, clear)
                 || mate.AimsGun && clear && distance < mate.Weapon.Range * 0.8f && distance > mate.Weapon.MinRange + 60f;
             // On his way to a better spot he has to look where he goes.

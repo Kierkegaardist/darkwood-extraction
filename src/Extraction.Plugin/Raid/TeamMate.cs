@@ -111,6 +111,13 @@ namespace DarkwoodExtraction.Plugin.Raid
         public float LeavePostAt;
         /// <summary>The sandbags he fires from in a siege.</summary>
         public string PostId;
+        /// <summary>In a siege he is where the player posted him, or on his way there.</summary>
+        public bool AtStation;
+        /// <summary>He has not found a way there.</summary>
+        public bool LostStation;
+        public float StationSince;
+        public float StationTick;
+        public Vector3 StationFrom;
         /// <summary>When he set out for them, or last stood there.</summary>
         public float PostSince;
         /// <summary>Sandbags he could not get to.</summary>
@@ -244,6 +251,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     case MateOrder.Go: return "MOVING";
                     case MateOrder.Hold when PostId != null: return "AT SANDBAGS";
                     case MateOrder.Home when PostId != null: return Settled ? "AT SANDBAGS" : "TO SANDBAGS";
+                    case MateOrder.Home when AtStation: return Settled ? "AT POST" : "TO POST";
                     case MateOrder.Hold: return "HOLDING";
                     case MateOrder.Loot: return "SEARCHING";
                     case MateOrder.Home when RepairId != null: return "REPAIRING";

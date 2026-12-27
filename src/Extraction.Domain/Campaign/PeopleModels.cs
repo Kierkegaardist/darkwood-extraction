@@ -39,6 +39,10 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int JoinedNumber { get; set; }
         /// <summary>What he does at home. Empty for nothing.</summary>
         public string Duty { get; set; } = string.Empty;
+        /// <summary>Where he stands in a siege, or null to choose himself.</summary>
+        public HomeStation Station { get; set; }
+        /// <summary>The bed the player gave him. Empty for any.</summary>
+        public string BedId { get; set; } = string.Empty;
         /// <summary>Raids he came home from.</summary>
         public int Raids { get; set; }
         public int Kills { get; set; }
@@ -68,10 +72,19 @@ namespace DarkwoodExtraction.Domain.Campaign
             copy.Traits = new List<string>(Traits ?? new List<string>());
             copy.Weapon = Weapon?.Clone();
             copy.Melee = Melee?.Clone();
+            copy.Station = Station == null ? null : new HomeStation { X = Station.X, Z = Station.Z, Yaw = Station.Yaw };
             copy.TripGear = (TripGear ?? new List<SerializedItem>()).FindAll(item => item != null).ConvertAll(item => item.Clone());
             copy.TripsDone = new Dictionary<string, int>(TripsDone ?? new Dictionary<string, int>());
             return copy;
         }
+    }
+
+    /// <summary>A spot at home, and which way a man looks there: 0 is +Z, 90 is +X.</summary>
+    public sealed class HomeStation
+    {
+        public float X { get; set; }
+        public float Z { get; set; }
+        public float Yaw { get; set; }
     }
 
     /// <summary>Everyone alive. The dead are removed for good.</summary>
