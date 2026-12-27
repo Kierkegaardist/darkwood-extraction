@@ -57,10 +57,10 @@ namespace DarkwoodExtraction.Plugin.Raid
             List<HouseRoom> kitchens = Kitchens;
             if (kitchens.Count == 0)
                 return;
-            List<TeamMate> men = _mates.Where(IsIdleAtHome).OrderBy(_ => Random.value).ToList();
+            List<TeamMate> men = _mates.Where(IsIdleAtHome).OrderByDescending(mate => mate.Person.SeatFirst).ThenBy(_ => Random.value).ToList();
             if (men.Count < MinEaters)
                 return;
-            TeamMate cook = men.Find(mate => !mate.AtRest && kitchens.Exists(kitchen => TrySendToStove(mate, kitchen)));
+            TeamMate cook = men.FindLast(mate => !mate.AtRest && kitchens.Exists(kitchen => TrySendToStove(mate, kitchen)));
             if (cook == null)
                 return;
             // It begins when the last one has come through the house.

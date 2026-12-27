@@ -131,6 +131,8 @@ namespace DarkwoodExtraction.Domain.Services
         public List<FoodDefinition> Foods { get; set; } = new List<FoodDefinition>();
         /// <summary>More health on top if a meal has two kinds of food or more, in percent.</summary>
         public int VarietyHealth { get; set; }
+        /// <summary>More health from a meal without a seat, in percent.</summary>
+        public int StandingHealth { get; set; } = 5;
         /// <summary>Barricades that one man repairs during a raid. One more per rank.</summary>
         public int AwayRepairs { get; set; } = 1;
         /// <summary>For one barricade, while the player is at home.</summary>
@@ -456,6 +458,7 @@ namespace DarkwoodExtraction.Domain.Services
             person.LastResort = true;
             person.Station = null;
             person.BedId = string.Empty;
+            person.SeatFirst = false;
             person.Raids = 0;
             person.Kills = 0;
             person.Training = 0;

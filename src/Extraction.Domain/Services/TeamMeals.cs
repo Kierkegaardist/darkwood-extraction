@@ -28,8 +28,7 @@ namespace DarkwoodExtraction.Domain.Services
             return HideoutRoomPolicy.RoomsOf(config, profile).Where(r => r.Works && r.Gives.Meals > 0).SelectMany(r => Enumerable.Repeat(r.Gives.Meals, r.Places)).OrderByDescending(m => m).ToList();
         }
 
-        /// <summary>The health that each of so many men gets from a meal now, in percent. Whoever finds no seat eats standing up,
-        /// which is half as good as the worst seat. Empty without a working kitchen.</summary>
+        /// <summary>The health that each of so many men gets from a meal now, in percent. Whoever finds no seat eats standing up. Empty without a working kitchen.</summary>
         public static List<int> MealFor(ContentCatalog catalog, CampaignProfile profile, int men, out int standing)
         {
             var places = MealPlaces(catalog.Furniture, profile);
@@ -39,7 +38,7 @@ namespace DarkwoodExtraction.Domain.Services
             // Those who ate before may still sit there.
             var free = places.Skip(Members(profile).Count(p => !TripPolicy.IsAway(p) && p.FedHealth > 0)).Take(men).ToList();
             standing = men - free.Count;
-            free.AddRange(Enumerable.Repeat(Math.Max(1, places.Last() / 2), standing));
+            free.AddRange(Enumerable.Repeat(Math.Max(1, Math.Min(places.Last(), catalog.Team.StandingHealth)), standing));
             var variety = PlanMeal(catalog, profile, men)?.Count > 1 ? Math.Max(0, catalog.Team.VarietyHealth) : 0;
             return free.ConvertAll(h => h + variety);
         }
@@ -51,10 +50,11 @@ namespace DarkwoodExtraction.Domain.Services
                 + (standing > 0 ? ", " + standing + " WITHOUT SEAT" : string.Empty);
         }
 
-        /// <summary>The men at home who have not eaten since the last raid or siege.</summary>
+        /// <summary>The men at home who have not eaten since the last raid or siege, in the order in which they get seats:
+        /// those the player has picked, then the squad, then the others.</summary>
         public static List<Person> Hungry(CampaignProfile profile)
         {
-            return Members(profile).FindAll(p => !TripPolicy.IsAway(p) && p.FedHealth <= 0);
+            return Members(profile).Where(p => !TripPolicy.IsAway(p) && p.FedHealth <= 0).OrderByDescending(p => p.SeatFirst).ThenByDescending(p => p.InSquad).ToList();
         }
 
         /// <summary>The food in storage, by type.</summary>
@@ -114,6 +114,16 @@ namespace DarkwoodExtraction.Domain.Services
 
     public sealed partial class TeamService
     {
+        /// <summary>He gets a seat before the others from now on, or no longer.</summary>
+        public TradeResult ToggleSeat(string personId)
+        {
+            return Change(personId, (updated, person) =>
+            {
+                person.SeatFirst = !person.SeatFirst;
+                return string.Empty;
+            }, person => person.Name + (person.SeatFirst ? ": SEAT FIRST" : ": ANY SEAT"));
+        }
+
         /// <summary>Everyone at home eats, from storage. It lasts until the end of the next raid or siege.</summary>
         public TradeResult Feed()
         {

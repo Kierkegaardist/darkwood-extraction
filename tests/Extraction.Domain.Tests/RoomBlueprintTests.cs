@@ -274,12 +274,41 @@ namespace DarkwoodExtraction.Domain.Tests
             var seats = TeamPolicy.MealPlaces(Catalog.Furniture, house.Now).Count;
             Assert.InRange(seats, 3, 4);
             var health = TeamPolicy.MealFor(Catalog, house.Now, seats + 1, out var standing);
-            Assert.Equal((1, 20, 10), (standing, health[0], health[seats]));
-            Assert.Equal(seats + " MEN +20% HP, 1 MAN +10% HP, 1 WITHOUT SEAT", TeamPolicy.MealText(health, standing));
+            Assert.Equal((1, 20, 5), (standing, health[0], health[seats]));
+            Assert.Equal(seats + " MEN +20% HP, 1 MAN +5% HP, 1 WITHOUT SEAT", TeamPolicy.MealText(health, standing));
             house.Do(() => house.Rooms.Build(Room("KITCHEN"), 18, -20, 0, true));
             Assert.Equal(2 * seats, TeamPolicy.MealPlaces(Catalog.Furniture, house.Now).Count);
             TeamPolicy.MealFor(Catalog, house.Now, seats + 1, out standing);
             Assert.Equal(0, standing);
+        }
+
+        [Fact]
+        public void ThePlayerPicksWhoSitsAtAMeal()
+        {
+            var house = Make_();
+            house.Do(() => house.Rooms.Build(Room("KITCHEN"), 18, -12, 0, true));
+            var seats = TeamPolicy.MealPlaces(Catalog.Furniture, house.Now).Count;
+            Change(house, p =>
+            {
+                PeopleRoster.EnsureInitialized(p);
+                for (var i = 0; i < seats + 2; i++)
+                {
+                    p.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = "built/bed_mattress/" + (900 + i), TypeId = "bed_mattress" });
+                    Assert.True(TeamPolicy.Join(Catalog, p, p.Population.People.First(m => m.FactionId == string.Empty), 0));
+                }
+                InventoryOperations.AddItem(p.HomeInventory.Stash, Make.Item("bread", 5), Catalog);
+                TeamPolicy.Members(p)[seats].InSquad = true;
+            });
+            var men = TeamPolicy.Members(house.Now);
+            var service = new TeamService(house.Store, Catalog);
+            Assert.True(service.ToggleSeat(men[seats + 1].Id).Success);
+            Assert.Equal(new[] { men[seats + 1].Id, men[seats].Id, men[0].Id }, TeamPolicy.Hungry(house.Now).Take(3).Select(m => m.Id));
+            Assert.True(service.Feed().Success);
+            var fed = TeamPolicy.Members(house.Now);
+            Assert.Equal((20, 20, 20, 5), (fed[seats + 1].FedHealth, fed[seats].FedHealth, fed[0].FedHealth, fed[seats - 1].FedHealth));
+            Assert.True(service.ToggleSeat(men[0].Id).Success);
+            Assert.True(service.ToggleSeat(men[0].Id).Success);
+            Assert.False(TeamPolicy.Members(house.Now)[0].SeatFirst);
         }
 
         [Fact]

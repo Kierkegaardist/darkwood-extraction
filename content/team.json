@@ -24,6 +24,7 @@
   "autoKeepBandages": 3,
   "bandageTypeId": "bandages",
   "varietyHealth": 5,
+  "standingHealth": 5,
   "foods": [
     { "typeId": "exp_mushroom", "feeds": 1 }, { "typeId": "exp_bio2_mushroom_01", "feeds": 2 }, { "typeId": "potato_01", "feeds": 1 }, { "typeId": "chicken_egg", "feeds": 1 }, { "typeId": "bread", "feeds": 2 },
     { "typeId": "exp_bio3_mushroom_meat_01", "feeds": 3 }, { "typeId": "meat", "feeds": 3 }, { "typeId": "soup_01", "feeds": 4 }

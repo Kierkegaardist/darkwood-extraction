@@ -43,6 +43,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public HomeStation Station { get; set; }
         /// <summary>The bed the player gave him. Empty for any.</summary>
         public string BedId { get; set; } = string.Empty;
+        /// <summary>At a meal he gets a seat before the others.</summary>
+        public bool SeatFirst { get; set; }
         /// <summary>Raids he came home from.</summary>
         public int Raids { get; set; }
         public int Kills { get; set; }

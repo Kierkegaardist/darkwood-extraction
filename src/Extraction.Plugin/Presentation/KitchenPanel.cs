@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Services;
@@ -13,7 +14,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
     internal sealed class KitchenPanel
     {
         private const float Width = 680f;
-        private const float Height = 470f;
+        private const float Height = 680f;
+        private const float ListTop = 356f;
+        private const float ListHeight = 180f;
+        private const float RowHeight = 32f;
         private const float Inner = Width - 48f;
         private const float IconSize = 48f;
         private const float IconStep = 76f;
@@ -29,7 +33,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly UButton _cook;
         private readonly UButton _close;
         private readonly HideoutFeedback _feedback;
+        private readonly RectTransform _seats;
+        private readonly Dictionary<string, SeatRow> _rows = new Dictionary<string, SeatRow>();
         private string _stoveId;
+
+        private sealed class SeatRow
+        {
+            internal UButton Button;
+            internal Text First;
+            internal Text Gets;
+        }
 
         internal KitchenPanel(Transform parent, Action onClose)
         {
@@ -52,9 +65,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _men = CreateLine(plate.transform, "Men", 14, 14f, 122f, Inner - 28f, 24f);
             _status = CreateLine(plate.transform, "Status", 13, 14f, 150f, Inner - 28f, 24f);
 
+            var title = CreateLine(card, "Seats", 13, 24f, ListTop - 28f, Inner, 24f);
+            title.text = "MEN  \u2022  CLICK: SEAT FIRST";
+            title.color = SovietUiStyle.Ash;
+            _seats = SovietUiStyle.CreateScrollArea("SeatList", card, 24f, ListTop, Inner, ListHeight, 2f);
+
             _cook = SovietUiStyle.CreateButton("Cook", card, "COOK MEAL", 15, SovietUiStyle.Blood, SovietUiStyle.Bone, Cook, true);
-            SovietUiStyle.TopLeft((RectTransform)_cook.transform, 24f, 330f, Inner, 48f);
-            _feedback = new HideoutFeedback(card, "Kitchen", 24f, 398f, Inner, 42f);
+            SovietUiStyle.TopLeft((RectTransform)_cook.transform, 24f, ListTop + ListHeight + 14f, Inner, 48f);
+            _feedback = new HideoutFeedback(card, "Kitchen", 24f, ListTop + ListHeight + 76f, Inner, 42f);
             _root.SetActive(false);
         }
 
@@ -135,7 +153,60 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _status.text = refusal.Length > 0 ? refusal : TeamPolicy.MealText(health, standing);
             _status.color = refusal.Length == 0 ? SovietUiStyle.MossBright : hungry.Count == 0 ? SovietUiStyle.Ash : SovietUiStyle.BloodBright;
             _cook.interactable = refusal.Length == 0;
+            ShowSeats(profile, hungry, health, standing);
             HideoutPower.KeepPadSelection(FirstSelected);
+        }
+
+        /// <summary>Every man at home, and what a meal gives him now.</summary>
+        private void ShowSeats(CampaignProfile profile, List<Person> hungry, List<int> health, int standing)
+        {
+            var men = TeamPolicy.Members(profile).FindAll(p => !TripPolicy.IsAway(p));
+            if (men.Count != _rows.Count || !men.TrueForAll(m => _rows.ContainsKey(m.Id)))
+            {
+                SovietUiStyle.Clear(_seats);
+                _rows.Clear();
+                foreach (var man in men)
+                    _rows[man.Id] = AddRow(man);
+            }
+            foreach (var man in men)
+            {
+                var row = _rows[man.Id];
+                var place = hungry.FindIndex(p => p.Id == man.Id);
+                var seated = place < hungry.Count - standing;
+                SovietUiStyle.SetButtonChosen(row.Button, man.SeatFirst);
+                row.First.text = man.SeatFirst ? "SEAT FIRST" : man.InSquad ? "SQUAD" : string.Empty;
+                row.Gets.text = place < 0 ? "FED +" + man.FedHealth + "%" : place >= health.Count ? "NO KITCHEN" : (seated ? "SEAT +" : "STANDING +") + health[place] + "%";
+                row.Gets.color = place < 0 || place >= health.Count ? SovietUiStyle.Ash : seated ? SovietUiStyle.MossBright : SovietUiStyle.Ember;
+            }
+        }
+
+        private SeatRow AddRow(Person man)
+        {
+            var id = man.Id;
+            var rect = SovietUiStyle.CreateRow(_seats, RowHeight, Color.clear);
+            var button = SovietUiStyle.CreateButton("Man", rect, string.Empty, 13, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => ToggleSeat(id));
+            SovietUiStyle.Stretch((RectTransform)button.transform, 0f, 0f, 0f, 0f);
+            var name = CreateLine(button.transform, "Name", 14, 12f, 4f, 240f, 24f);
+            name.text = man.Name;
+            var row = new SeatRow { Button = button, First = CreateLine(button.transform, "First", 12, 262f, 4f, 140f, 24f), Gets = CreateLine(button.transform, "Gets", 13, 412f, 4f, 186f, 24f) };
+            row.Gets.alignment = TextAnchor.MiddleRight;
+            return row;
+        }
+
+        private void ToggleSeat(string personId)
+        {
+            var coordinator = PluginServices.Coordinator as RaidCoordinator;
+            var result = coordinator?.RequestTeamChange("choose who sits", s => s.ToggleSeat(personId));
+            if (result == null || !result.Success)
+            {
+                var text = result != null ? result.Message : coordinator?.LastError;
+                _feedback.Set((string.IsNullOrEmpty(text) ? "NOT POSSIBLE NOW" : text).ToUpperInvariant(), false);
+            }
+            else
+            {
+                _feedback.Clear();
+            }
+            Refresh();
         }
 
         private void Cook()

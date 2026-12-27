@@ -26,7 +26,7 @@
       { "label": "TABLE", "types": [ "decor_table", "decor_table_lace", "decor_table_oval", "decor_table_dining" ] },
       { "label": "SEAT", "seats": true, "count": 3 } ],
       "limits": [ { "label": "SEAT", "seats": true, "count": 4 } ] },
-    { "id": "cafeteria", "displayName": "CAFETERIA", "health": 5, "meals": 10, "maxBeds": 0, "needs": [
+    { "id": "cafeteria", "displayName": "CAFETERIA", "health": 5, "meals": 15, "maxBeds": 0, "needs": [
       { "label": "STOVE", "types": [ "decor_stove", "decor_oven" ] },
       { "label": "TABLE", "types": [ "decor_table", "decor_table_lace", "decor_table_oval", "decor_table_dining" ] },
       { "label": "SEAT", "seats": true, "count": 5 } ] },
