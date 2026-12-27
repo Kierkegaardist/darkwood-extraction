@@ -40,6 +40,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const float FirstWatchSeconds = 1f;
         private const float WatchIntervalSeconds = 4f;
         private const float StallDistance = 15f;
+        private const float PassReach = 110f;
+        private const float PassSeconds = 3f;
         private const float FixtureReach = 200f;
         private const float BarricadeReach = 170f;
         private const float FarBarricadeReach = 600f;
@@ -98,6 +100,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
             /// <summary>How often in a row it had to be sent after the player again.</summary>
             public int Roused;
             public bool HasBeenInside;
+            /// <summary>Furniture he climbs over, and until when.</summary>
+            public readonly List<Collider> Passed = new List<Collider>();
+            public float PassUntil;
         }
 
         private readonly IDiagnosticsService _diagnostics;
@@ -781,8 +786,58 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
         }
 
+        /// <summary>What stands behind a window would hold him in it for good, so he climbs over that too. Barricades still stop him.</summary>
+        private void PassFurniture(Hostile hostile)
+        {
+            var character = hostile.Character;
+            if (hostile.Passed.Count > 0)
+            {
+                if (character.jumping)
+                    hostile.PassUntil = Mathf.Max(hostile.PassUntil, ElapsedSeconds + PassSeconds * 0.5f);
+                if (ElapsedSeconds < hostile.PassUntil)
+                    return;
+                SetPassing(hostile, false);
+            }
+
+            if (!character.jumping && hostile.Roused <= RousesBeforeBarricade)
+                return;
+            foreach (var body in Physics.OverlapSphere(character.transform.position, PassReach, 1 << LayerMask.NameToLayer("Furniture"), QueryTriggerInteraction.Ignore))
+            {
+                var item = body.GetComponentInParent<Item>();
+                if (item != null && body.GetComponentInParent<Window>() == null && body.GetComponentInParent<Door>() == null && PluginServices.Furniture?.Barricades.Owns(item) != true)
+                    hostile.Passed.Add(body);
+            }
+
+            if (hostile.Passed.Count == 0)
+                return;
+            hostile.PassUntil = ElapsedSeconds + PassSeconds;
+            SetPassing(hostile, true);
+        }
+
+        private static void SetPassing(Hostile hostile, bool passes)
+        {
+            var own = hostile.Character.GetComponentsInChildren<Collider>();
+            foreach (var other in hostile.Passed)
+            {
+                foreach (var body in own)
+                {
+                    if (other != null && other.enabled && body.enabled)
+                        Physics.IgnoreCollision(body, other, passes);
+                }
+            }
+
+            if (!passes)
+                hostile.Passed.Clear();
+        }
+
         private void WatchHostiles()
         {
+            foreach (var hostile in _hostiles)
+            {
+                if (hostile.Character != null && hostile.Character.alive)
+                    PassFurniture(hostile);
+            }
+
             for (int i = _hostiles.Count - 1; i >= 0; i--)
             {
                 var hostile = _hostiles[i];

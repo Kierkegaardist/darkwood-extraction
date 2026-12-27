@@ -498,6 +498,8 @@ namespace DarkwoodExtraction.Plugin.Raid
     {
         private const float Speed = 2600f;
         private const float DefaultMaxTravel = 800f;
+        private const float LagSeconds = 0.3f;
+        private const float MaxLagDegrees = 14f;
         private const string MuzzleFlashPrefab = "FX/Muzzle/PistolFlash";
         private const float MuzzleFlashSeconds = 1f;
 
@@ -564,9 +566,28 @@ namespace DarkwoodExtraction.Plugin.Raid
             _mate = TeamMate.Of(shooter);
             _mate?.OnShot();
 
+            Lag(shooter);
             if (PelletCount > 1 && _bullet != null)
                 FirePellets(shooter);
             SetDirection();
+        }
+
+        /// <summary>Whoever crosses his sights fast is harder to hit, all the more so from close by.</summary>
+        private void Lag(Character shooter)
+        {
+            Rigidbody body = shooter != null && shooter.target != null ? shooter.target.GetComponentInParent<Rigidbody>() : null;
+            if (body == null)
+                return;
+            Vector3 way = body.position - shooter.transform.position;
+            way.y = 0f;
+            Vector3 speed = body.velocity;
+            speed.y = 0f;
+            float distance = way.magnitude;
+            if (distance < 1f)
+                return;
+            float across = Vector3.Cross(way / distance, speed).magnitude / distance * Mathf.Rad2Deg;
+            float lag = Mathf.Min(MaxLagDegrees, across * LagSeconds);
+            transform.rotation = Quaternion.Euler(0f, UnityEngine.Random.Range(-lag, lag), 0f) * transform.rotation;
         }
 
         private void SetDirection()

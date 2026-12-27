@@ -1291,7 +1291,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     if (confirmedOutside)
                     {
                         Occupancy = SectorOccupancy.BoundaryGrace;
-                        RaidWorldUtil.Say("I should turn back.");
+                        RaidWorldUtil.Say("SECTOR EDGE: TURN BACK");
                     }
                     break;
 
