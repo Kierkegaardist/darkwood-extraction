@@ -119,7 +119,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             // The marker sits on the character root, the click target may be a child of it.
             // Merchant prefabs differ in where they keep the NPC, so both directions count.
             // Fixtures such as the oven speak through an NPC of their own, but are used, not talked to.
-            bool isNpc = !IsHideoutFixture(interactable.Kind)
+            bool isPerson = interactable.Kind == InteractionKind.Talk;
+            bool isNpc = isPerson || !IsHideoutFixture(interactable.Kind)
                 && (interactable.GetComponentInChildren<NPC>(true) != null
                     || interactable.GetComponentInParent<NPC>() != null);
             string action = isNpc ? "Talk" : "Use";
@@ -134,11 +135,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 ShowIcon(cursor, selected, icon);
             }
 
-            // The native name label would print the raw localization key of a generated Item.
+            // The native name label would print the raw localization key of a generated Item. For people it shows the name.
             if (player.MouseText != null)
-                player.MouseText.SetActive(false);
+                player.MouseText.SetActive(isPerson);
 
-            PluginServices.Presentation?.SetInteractionPrompt(PromptOf(interactable, draggable));
+            PluginServices.Presentation?.SetInteractionPrompt(isPerson ? null : PromptOf(interactable, draggable));
         }
 
         private static string PromptOf(ExtractionInteractable interactable, bool draggable)
@@ -343,13 +344,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
         }
     }
 
-    /// <summary>The hideout is always known, so it shows no discovery popup. Raid locations keep theirs.</summary>
+    /// <summary>The hideout is always known, so it shows no discovery popup, and neither does what a base was built on. Raid locations keep theirs.</summary>
     [HarmonyPatch(typeof(Location), "discoverMe", new[] { typeof(bool), typeof(bool), typeof(bool) })]
     internal static class HideoutDiscoveryPopupPatch
     {
         private static void Prefix(ref bool showPopup)
         {
-            if (PluginServices.IsInExtractionHideout)
+            if (PluginServices.IsInExtractionHideout || Raid.FactionCompound.Current != null)
                 showPopup = false;
         }
     }
@@ -443,6 +444,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (interactable != null && (HideoutRules.Active
                 || interactable.Kind == InteractionKind.LockedVault
                 || interactable.Kind == InteractionKind.LastTransmissionCache
+                || interactable.Kind == InteractionKind.BaseArmory
+                || interactable.Kind == InteractionKind.BasePrisoner
+                || interactable.Kind == InteractionKind.Outpost
                 || interactable.Kind == InteractionKind.FieldStashCache))
             {
                 InteractionSupport.Dispatch(interactable);

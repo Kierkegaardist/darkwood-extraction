@@ -151,6 +151,12 @@ namespace DarkwoodExtraction.Domain.Campaign
         /// <summary>He follows the player and joins if both get out.</summary>
         public bool Recruited { get; set; }
         public int RecruitPrice { get; set; }
+        /// <summary>Sent along by his faction.</summary>
+        public bool Escort { get; set; }
+        /// <summary>He came through a battle over a base that the player's side has won.</summary>
+        public bool FoughtBeside { get; set; }
+        /// <summary>He was a prisoner, and the player has opened the door for him.</summary>
+        public bool Freed { get; set; }
         /// <summary>He was missing, and the player has found him.</summary>
         public bool Rescued { get; set; }
         /// <summary>Rounds he has used up.</summary>

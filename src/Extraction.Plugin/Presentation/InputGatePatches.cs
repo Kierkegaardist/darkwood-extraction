@@ -9,13 +9,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
     [HarmonyPatch(typeof(InputScript), "LateUpdate", new Type[0])]
     internal static class InputScriptLateUpdatePatch
     {
-        private static bool Prefix()
+        private static bool Prefix(ref bool ___lmbDown, ref bool ___clicked)
         {
             var gate = InputGate.Current;
             if (gate == null)
                 return true;
             gate.Tick();
-            return !CommandWheel.HoldsPad && !gate.ShouldSuppressNativeInput();
+            // The button can be let go while the wheel has the mouse. The game must not take it for a long click later.
+            if (CommandWheel.HoldsMouse)
+                ___lmbDown = ___clicked = false;
+            return !CommandWheel.HoldsPad && !CommandWheel.HoldsMouse && !gate.ShouldSuppressNativeInput();
         }
     }
 
@@ -53,6 +56,23 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return false;
             }
             return !CombatVulnerableInput.HoldsBackPlayer;
+        }
+
+        /// <summary>Pressed under the open wheel, the special attack would wait for its end.</summary>
+        private static void Postfix(Player __instance)
+        {
+            if (CommandWheel.HoldsMouse)
+                __instance.wantToSpecialAttack = false;
+        }
+    }
+
+    /// <summary>Not under the open wheel.</summary>
+    [HarmonyPatch(typeof(Player), "tryInitiateSpecialAttack", new Type[0])]
+    internal static class PlayerSpecialAttackPatch
+    {
+        private static bool Prefix()
+        {
+            return !CommandWheel.HoldsMouse;
         }
     }
 

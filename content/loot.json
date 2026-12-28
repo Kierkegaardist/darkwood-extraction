@@ -622,6 +622,69 @@
         { "typeId": "exp_bio3_mushroom_meat_01", "weight": 6, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "exp_bio3_meat_mutated", "weight": 5, "minAmount": 1, "maxAmount": 1 }
       ]
+    },
+    {
+      "tierId": "armory_couriers",
+      "minRolls": 3,
+      "maxRolls": 4,
+      "entries": [
+        { "typeId": "weapon_pistol_02_semi", "weight": 14, "minAmount": 1, "maxAmount": 1, "minAmmo": 2, "maxAmmo": 8, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 1.0 },
+        { "typeId": "weapon_shotgun_01_breakAction_Double", "weight": 12, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 2, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 1.0 },
+        { "typeId": "weapon_pistol_01_pellet", "weight": 8, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 1, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 1.0 },
+        { "typeId": "ammo_single_smallCal", "weight": 16, "minAmount": 3, "maxAmount": 7 },
+        { "typeId": "ammo_clip_smallCal", "weight": 12, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ammo_single_shotgun", "weight": 14, "minAmount": 2, "maxAmount": 4 },
+        { "typeId": "armor_light", "weight": 8, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
+        { "typeId": "bandages_alcohol", "weight": 8, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "flashlight_02", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 }
+      ]
+    },
+    {
+      "tierId": "armory_salvagers",
+      "minRolls": 3,
+      "maxRolls": 4,
+      "entries": [
+        { "typeId": "weapon_shotgun_03_singleShot", "weight": 18, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 1, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 1.0 },
+        { "typeId": "axe", "weight": 16, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
+        { "typeId": "ammo_single_shotgun", "weight": 16, "minAmount": 2, "maxAmount": 5 },
+        { "typeId": "ammo_single_mediumCal", "weight": 8, "minAmount": 2, "maxAmount": 3 },
+        { "typeId": "gasBomb", "weight": 12, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "molotov", "weight": 12, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "armor_light", "weight": 12, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
+        { "typeId": "toolbox", "weight": 8, "minAmount": 1, "maxAmount": 1 }
+      ]
+    },
+    {
+      "tierId": "armory_pack",
+      "minRolls": 3,
+      "maxRolls": 4,
+      "entries": [
+        { "typeId": "weapon_rifle_02_boltAction", "weight": 12, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 1, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 1.0 },
+        { "typeId": "weapon_shotgun_01_breakAction_Double", "weight": 12, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 2, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 1.0 },
+        { "typeId": "axe", "weight": 10, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
+        { "typeId": "sickle", "weight": 8, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
+        { "typeId": "pitchfork", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
+        { "typeId": "beartrap", "weight": 10, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ammo_single_mediumCal", "weight": 14, "minAmount": 2, "maxAmount": 4 },
+        { "typeId": "ammo_single_shotgun", "weight": 12, "minAmount": 2, "maxAmount": 4 },
+        { "typeId": "armor_light", "weight": 8, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
+        { "typeId": "pills_02", "weight": 8, "minAmount": 1, "maxAmount": 2 }
+      ]
+    },
+    {
+      "tierId": "armory_swampfolk",
+      "minRolls": 3,
+      "maxRolls": 4,
+      "entries": [
+        { "typeId": "weapon_shotgun_02_pumpAction", "weight": 12, "minAmount": 1, "maxAmount": 1, "minAmmo": 1, "maxAmmo": 4, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 1.0 },
+        { "typeId": "weapon_rifle_02_boltAction", "weight": 10, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 1, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 1.0 },
+        { "typeId": "ammo_single_shotgun", "weight": 14, "minAmount": 2, "maxAmount": 5 },
+        { "typeId": "ammo_single_mediumCal", "weight": 12, "minAmount": 2, "maxAmount": 4 },
+        { "typeId": "molotov", "weight": 14, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "gasBomb", "weight": 12, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "antidote_poison", "weight": 12, "minAmount": 1, "maxAmount": 3 },
+        { "typeId": "armor_light", "weight": 8, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 }
+      ]
     }
   ]
 }

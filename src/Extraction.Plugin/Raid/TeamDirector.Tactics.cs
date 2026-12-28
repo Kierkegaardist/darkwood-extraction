@@ -79,11 +79,6 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         public SquadShape Shape { get; private set; }
 
-        public void NextShape()
-        {
-            SetShape((SquadShape)(((int)Shape + 1) % 4));
-        }
-
         private float RunsFrom
         {
             get { return Shape == SquadShape.Close ? RunDistance : ShapeRunDistance; }

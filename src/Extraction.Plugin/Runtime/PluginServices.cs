@@ -31,6 +31,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
         public static HideoutStructureService Structure { get; set; }
         public static HideoutUndoService Undo { get; set; }
         public static HideoutDefenseService Defense { get; set; }
+        public static DiplomacyService Diplomacy { get; set; }
         public static RoomBlueprintService Rooms { get; set; }
         public static SavedRoomStore SavedRooms { get; set; }
         public static TeamService TeamGear { get; set; }

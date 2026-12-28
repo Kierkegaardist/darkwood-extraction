@@ -26,6 +26,7 @@ namespace DarkwoodExtraction.Domain.Services
                 }
 
                 CheckLandmarks(raid, where, report);
+                CheckTerritory(raid, where, report);
                 foreach (var wave in (raid.NightfallWaves ?? new List<NightfallWaveConfig>()).Where(w => w != null))
                 {
                     foreach (var prefab in (wave.EnemyPrefabs ?? new List<string>()).Where(NativeEncounterPolicy.IsHumanPrefab))
@@ -37,6 +38,29 @@ namespace DarkwoodExtraction.Domain.Services
                     if (!FactionStandingPolicy.IsKnownFaction(boss.AllyFactionId) && NativeEncounterPolicy.IsHumanPrefab(boss.BossPrefab))
                         report(Rule, $"{where} boss '{boss.BossName}' is human but has no known allyFactionId.");
                 }
+            }
+        }
+
+        private static void CheckTerritory(RaidDefinition raid, string where, Action<string, string> report)
+        {
+            var areas = (raid.Territory ?? new List<RaidAreaConfig>()).Where(a => a != null).ToList();
+            if (areas.Count == 0)
+                return;
+            where += " territory";
+            var bases = areas.Where(a => a.IsBase).ToList();
+            if (bases.Count != 1 || !string.Equals(bases[0].Holder, raid.HomeFactionId, StringComparison.OrdinalIgnoreCase))
+                report(Rule, $"{where} needs one base, held by '{raid.HomeFactionId}'.");
+            foreach (var id in areas.GroupBy(a => a.LandmarkId, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key))
+                report(Rule, $"{where} lists '{id}' twice.");
+            foreach (var area in areas)
+            {
+                // Only these are in every raid.
+                if (raid.MapLayout?.MajorLocationPool?.Contains(area.LandmarkId, StringComparer.OrdinalIgnoreCase) != true)
+                    report(Rule, $"{where} '{area.LandmarkId}' is not in majorLocationPool.");
+                if (!string.IsNullOrEmpty(area.Holder) && !WarPolicy.IsSide(area.Holder))
+                    report(Rule, $"{where} '{area.LandmarkId}' has the unknown holder '{area.Holder}'.");
+                if (string.IsNullOrEmpty(area.DisplayName) || area.Hold < 0 || area.Hold > WarPolicy.MaxHold)
+                    report(Rule, $"{where} '{area.LandmarkId}' has no name or an impossible hold.");
             }
         }
 

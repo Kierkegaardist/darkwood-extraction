@@ -602,6 +602,30 @@ namespace DarkwoodExtraction.Domain.Campaign
         public Dictionary<string, int> KillsByCategory { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, int> FactionKills { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         public List<PersonFate> People { get; set; } = new List<PersonFate>();
+        /// <summary>The dead of each side in each area, whoever killed them; see WarPolicy.LossKey.</summary>
+        public Dictionary<string, int> AreaLosses { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Those of <see cref="AreaLosses"/> that the player or the team killed.</summary>
+        public Dictionary<string, int> AreaKills { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Outposts the player has set on fire, as WarPolicy.LossKey of the area and its holder.</summary>
+        public List<string> BurnedOutposts { get; set; } = new List<string>();
+        /// <summary>Outposts the player has paid for, written the same way. The price is in <see cref="TradeCredits"/>.</summary>
+        public List<string> ReinforcedOutposts { get; set; } = new List<string>();
+        /// <summary>At the base of a faction that was not hostile at the time.</summary>
+        public bool BaseTheft { get; set; }
+        public bool BaseChiefKilled { get; set; }
+        public bool BaseArmoryOpened { get; set; }
+        /// <summary>An officer has taken what the armory of his own faction holds. Nobody minds.</summary>
+        public bool BaseArmoryIssued { get; set; }
+        /// <summary>The attack on that base is over, and the attackers have lost.</summary>
+        public bool BaseDefended { get; set; }
+        /// <summary>And the player killed the one who led the attack.</summary>
+        public bool AssaultLeaderKilled { get; set; }
+        /// <summary>The attackers have won: the chief or half the men fell, though not by the player's hand.</summary>
+        public bool BaseLost { get; set; }
+        /// <summary>Earned (or, below 0, spent) with the merchant of a base. Counts whatever the outcome.</summary>
+        public int TradeCredits { get; set; }
+        /// <summary>What the player sold there. It is neither lost nor insured any more.</summary>
+        public List<string> SoldInstanceIds { get; set; } = new List<string>();
 
         public CapturedRaidFacts Clone()
         {
@@ -621,8 +645,21 @@ namespace DarkwoodExtraction.Domain.Campaign
                 VaultIdsUnlocked = new List<string>(),
                 FieldCachesLooted = FieldCachesLooted,
                 TransmissionsLooted = TransmissionsLooted,
+                BurnedOutposts = new List<string>((BurnedOutposts ?? new List<string>()).Where(key => !string.IsNullOrEmpty(key))),
+                ReinforcedOutposts = new List<string>((ReinforcedOutposts ?? new List<string>()).Where(key => !string.IsNullOrEmpty(key))),
+                BaseTheft = BaseTheft,
+                BaseChiefKilled = BaseChiefKilled,
+                BaseArmoryOpened = BaseArmoryOpened,
+                BaseArmoryIssued = BaseArmoryIssued,
+                BaseDefended = BaseDefended,
+                AssaultLeaderKilled = AssaultLeaderKilled,
+                BaseLost = BaseLost,
+                TradeCredits = TradeCredits,
+                SoldInstanceIds = new List<string>((SoldInstanceIds ?? new List<string>()).Where(id => !string.IsNullOrEmpty(id))),
                 KillsByCategory = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
                 FactionKills = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
+                AreaLosses = new Dictionary<string, int>(AreaLosses ?? new Dictionary<string, int>(), StringComparer.OrdinalIgnoreCase),
+                AreaKills = new Dictionary<string, int>(AreaKills ?? new Dictionary<string, int>(), StringComparer.OrdinalIgnoreCase),
                 People = new List<PersonFate>((People ?? new List<PersonFate>()).Where(fate => fate != null).Select(fate => fate.Clone()))
             };
             if (VaultIdsUnlocked != null)
@@ -1008,6 +1045,11 @@ namespace DarkwoodExtraction.Domain.Campaign
         /// <summary>The part of <see cref="CreditsDelta"/> paid by rivals of the factions whose members were killed.</summary>
         public int FactionBountyCredits { get; set; }
         public Dictionary<string, int> FactionStandingDeltas { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        public int TradeCredits { get; set; }
+        /// <summary>A visit to a base, for which no time passed.</summary>
+        public bool IsVisit { get; set; }
+        /// <summary>One line for each area that changed hands or is newly fought over.</summary>
+        public List<string> WarUpdates { get; set; } = new List<string>();
         /// <summary>One line for each faction that lost or gained men.</summary>
         public List<string> PeopleUpdates { get; set; } = new List<string>();
         public List<SquadReportLine> Squad { get; set; } = new List<SquadReportLine>();
@@ -1072,6 +1114,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<InsuranceDelivery> InsuranceDeliveries { get; set; } = new List<InsuranceDelivery>();
         /// <summary>Null until the first deployment that knows about people; see PeopleRoster.</summary>
         public PeopleState Population { get; set; }
+        /// <summary>Null until the first deployment that knows about the war; see WarPolicy.</summary>
+        public WarState War { get; set; }
         public long ConditionEpoch { get; set; }
         public int TotalExtractions { get; set; }
         public int TotalDeaths { get; set; }
@@ -1108,6 +1152,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 Questlines = new List<MerchantQuestProgress>(),
                 InsuranceDeliveries = new List<InsuranceDelivery>(),
                 Population = Population?.Clone(),
+                War = War?.Clone(),
                 ConditionEpoch = ConditionEpoch,
                 TotalExtractions = TotalExtractions,
                 TotalDeaths = TotalDeaths,

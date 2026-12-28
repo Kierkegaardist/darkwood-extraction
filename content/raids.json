@@ -197,6 +197,14 @@
           "dropTierId": "mutant_drop"
         }
       ],
+      "territory": [
+        { "landmarkId": "med_cottage_tree_01", "displayName": "TREE COTTAGE", "holder": "trader", "hold": 75, "isBase": true },
+        { "landmarkId": "mini_tank_wreck_02", "displayName": "TANK WRECK", "holder": "trader", "hold": 60 },
+        { "landmarkId": "mini_tent_camp_01", "displayName": "TENT CAMP", "holder": "", "hold": 0 },
+        { "landmarkId": "big_burned_houses_01", "displayName": "BURNED HOUSES", "holder": "mutants", "hold": 60 },
+        { "landmarkId": "med_bunker_enter_01", "displayName": "BUNKER", "holder": "mutants", "hold": 60 },
+        { "landmarkId": "med_wolfman_camp_01", "displayName": "OLD CAMP", "holder": "wolfman", "hold": 45 }
+      ],
       "landmarkEncounters": {
         "enabled": true,
         "presenceChance": 0.45,
@@ -471,6 +479,14 @@
           "rangedArmed": false,
           "dropTierId": "mutant_drop"
         }
+      ],
+      "territory": [
+        { "landmarkId": "big_piotrek_01", "displayName": "WORKSHOP", "holder": "piotrek", "hold": 75, "isBase": true },
+        { "landmarkId": "mini_tent_camp_01", "displayName": "TENT CAMP", "holder": "piotrek", "hold": 60 },
+        { "landmarkId": "mini_tank_wreck_02", "displayName": "TANK WRECK", "holder": "", "hold": 0 },
+        { "landmarkId": "big_farm_02", "displayName": "FARM", "holder": "mutants", "hold": 60 },
+        { "landmarkId": "med_musicianHideout_01", "displayName": "SHACK", "holder": "mutants", "hold": 60 },
+        { "landmarkId": "med_wolfman_camp_02", "displayName": "OLD CAMP", "holder": "the_three", "hold": 45 }
       ],
       "landmarkEncounters": {
         "enabled": true,
@@ -798,6 +814,14 @@
           "dropTierId": "mutant_drop"
         }
       ],
+      "territory": [
+        { "landmarkId": "big_hideout_03", "displayName": "OLD HIDEOUT", "holder": "wolfman", "hold": 75, "isBase": true },
+        { "landmarkId": "big_hunter_01", "displayName": "HUNTER'S HOUSE", "holder": "wolfman", "hold": 60 },
+        { "landmarkId": "mini_tent_camp_01", "displayName": "TENT CAMP", "holder": "", "hold": 0 },
+        { "landmarkId": "big_church_ruins_01", "displayName": "CHURCH", "holder": "mutants", "hold": 60 },
+        { "landmarkId": "med_musican_house_01", "displayName": "MUSICIAN'S HOUSE", "holder": "mutants", "hold": 60 },
+        { "landmarkId": "big_burned_houses_01", "displayName": "BURNED HOUSES", "holder": "trader", "hold": 45 }
+      ],
       "landmarkEncounters": {
         "enabled": true,
         "presenceChance": 0.45,
@@ -1106,6 +1130,14 @@
           "rangedArmed": false,
           "dropTierId": "mutant_drop"
         }
+      ],
+      "territory": [
+        { "landmarkId": "med_junkyard_01", "displayName": "JUNKYARD", "holder": "the_three", "hold": 75, "isBase": true },
+        { "landmarkId": "med_mushroomGranny_01", "displayName": "MUSHROOM HOUSE", "holder": "the_three", "hold": 60 },
+        { "landmarkId": "big_swamp_lake_02", "displayName": "LAKE", "holder": "", "hold": 0 },
+        { "landmarkId": "med_hideout_05", "displayName": "OLD HIDEOUT", "holder": "mutants", "hold": 60 },
+        { "landmarkId": "med_maskFamily_01", "displayName": "MASK HOUSE", "holder": "mutants", "hold": 60 },
+        { "landmarkId": "med_wolfman_camp_01", "displayName": "OLD CAMP", "holder": "piotrek", "hold": 45 }
       ],
       "landmarkEncounters": {
         "enabled": true,

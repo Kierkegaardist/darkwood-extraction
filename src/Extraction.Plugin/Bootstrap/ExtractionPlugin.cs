@@ -26,7 +26,7 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
     {
         public const string PluginGuid = "com.darkwood.extraction";
         public const string PluginName = "Darkwood Extraction";
-        public const string PluginVersion = "0.7.5";
+        public const string PluginVersion = "0.8.0";
 
         private DiagnosticsService _diagnostics;
         private bool _databaseChecked;
@@ -123,6 +123,7 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
             PluginServices.Structure = new HideoutStructureService(PluginServices.CampaignStore, catalog);
             PluginServices.Undo = new HideoutUndoService(PluginServices.CampaignStore, catalog, PluginServices.Structure, PluginServices.Building);
             PluginServices.Defense = new HideoutDefenseService(PluginServices.CampaignStore, catalog);
+            PluginServices.Diplomacy = new DiplomacyService(PluginServices.CampaignStore, catalog);
             PluginServices.Rooms = new RoomBlueprintService(PluginServices.CampaignStore, catalog, PluginServices.Structure, PluginServices.Building);
             PluginServices.SavedRooms = new SavedRoomStore(System.IO.Path.Combine(SaveIsolationState.ExtractionRoot, "rooms.json"));
             PluginServices.Mess = new HideoutMessService(PluginServices.CampaignStore, catalog);

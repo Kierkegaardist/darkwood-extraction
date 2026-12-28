@@ -451,7 +451,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 throw new InvalidOperationException("the station is missing");
             switch (family)
             {
-                case Family.FieldRadio: MarkStation(go, InteractionKind.HideoutFieldRadio, "hideout_field_radio", "FIELD RADIO"); break;
+                case Family.FieldRadio: MarkStation(go, InteractionKind.HideoutFieldRadio, "hideout_field_radio", RadioCallSign.Label); RadioCallSign.Attach(go); break;
                 case Family.MedStation: MarkStation(go, InteractionKind.HideoutMedStation, "hideout_med_station", "MED STATION"); break;
                 case Family.SecureLockbox: MarkStation(go, InteractionKind.HideoutSecureBox, "hideout_secure_box", "SECURE LOCKBOX"); break;
             }

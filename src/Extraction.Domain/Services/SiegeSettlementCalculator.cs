@@ -13,6 +13,8 @@ namespace DarkwoodExtraction.Domain.Services
         public const float ScavengerRaidDurationSeconds = 100f;
         public const float NightfallSwarmDurationSeconds = 110f;
         public const float BaseFuelSecondsPerUnit = 5f;
+        public const int MaxFactionLosses = 3;
+        public const int DefeatedPerFactionLoss = 3;
         public const int VictoryCreditsPerTier = 240;
         public const int VictoryRawEssence = 2;
         public const int VictoryStanding = 1;
@@ -144,6 +146,15 @@ namespace DarkwoodExtraction.Domain.Services
             {
                 RaidInsurancePolicy.Tick(updated);
                 report.PeopleUpdates = PeopleRoster.AfterSiege(updated, siege.CapturedPeople, catalog, report.Squad);
+                var crew = BasePolicy.AfterSiege(updated, siege.CapturedPeople);
+                report.PeopleUpdates.AddRange(crew ?? new List<string>());
+                // Of attackers without a name a few stand for one man of the faction.
+                var fallen = crew != null || string.IsNullOrEmpty(siege.AttackerFactionId) || updated.Population == null ? 0
+                    : BasePolicy.LoseMen(updated, siege.AttackerFactionId, Math.Min(MaxFactionLosses, siege.EnemiesDefeated / DefeatedPerFactionLoss), new Random(PeopleRoster.Hash(siege.SiegeId ?? string.Empty)));
+                if (fallen > 0)
+                    report.PeopleUpdates.Add(WarPolicy.NameOf(siege.AttackerFactionId) + " " + PeopleRoster.CountMen(updated, siege.AttackerFactionId) + "/" + PeopleRoster.FactionSize + "  -" + fallen);
+                if (siege.CapturedOutcome == SiegeOutcomeKind.Victory && updated.War != null && FactionStandingPolicy.IsKnownFaction(siege.AttackerFactionId))
+                    report.PeopleUpdates.Add(BasePolicy.Beat(updated.War, siege.AttackerFactionId, BasePolicy.BeatenSiegeRaids));
                 HideoutMessPolicy.AddFromSiege(catalog.Mess, updated, siege.CapturedMess);
                 updated.ConditionEpoch++;
             }

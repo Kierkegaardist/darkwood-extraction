@@ -66,12 +66,13 @@ namespace DarkwoodExtraction.Plugin.Raid
             character.faction = native;
             SetRelation(character, Faction.player, hostileToPlayer, false);
             SetRelation(character, native, false, false);
-            for (int i = 0; i < AllCustomHumanFactions.Length; i++)
+            var war = Runtime.PluginServices.Coordinator?.CurrentProfile?.War;
+            foreach (FactionDescriptor other in FactionStandingPolicy.All)
             {
-                Faction other = AllCustomHumanFactions[i];
-                if (other != native)
-                    SetRelation(character, other, other != OutsiderFaction, false);
+                if (other != descriptor)
+                    SetRelation(character, (Faction)other.NativeFactionCode, !DiplomacyPolicy.AreAtPeace(war, descriptor.FactionId, other.FactionId), false);
             }
+            SetRelation(character, OutsiderFaction, false, false);
             SetRelation(character, Faction.army, true, false);
             SetRelation(character, Faction.mutant, true, false);
             SetRelation(character, Faction.animalAggressive, true, false);
@@ -107,7 +108,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>The faction's clothes, without its ties.</summary>
-        internal static void DressAs(Character character, string factionId)
+        internal static void DressAs(Component character, string factionId)
         {
             var descriptor = FactionStandingPolicy.Find(factionId);
             if (character != null && descriptor != null)
@@ -226,13 +227,16 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             switch ((factionId ?? string.Empty).ToLowerInvariant())
             {
-                case "trader": return new Color(1.00f, 0.91f, 0.74f, 1f);
-                case "piotrek": return new Color(0.76f, 0.88f, 1.00f, 1f);
-                case "wolfman": return new Color(1.00f, 0.76f, 0.72f, 1f);
-                case "the_three": return new Color(0.78f, 0.96f, 0.74f, 1f);
+                case "trader": return new Color(1.00f, 0.73f, 0.32f, 1f);
+                case "piotrek": return new Color(0.42f, 0.66f, 1.00f, 1f);
+                case "wolfman": return new Color(1.00f, 0.34f, 0.28f, 1f);
+                case "the_three": return new Color(0.44f, 0.80f, 0.36f, 1f);
                 default: return Color.white;
             }
         }
+
+        /// <summary>The player's own men: pale, which no faction wears.</summary>
+        internal static readonly Color OwnTint = new Color(1.35f, 1.27f, 1.06f, 1f);
 
         public static Color GetFactionAccentColor(string factionId)
         {

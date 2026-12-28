@@ -34,6 +34,7 @@ namespace DarkwoodExtraction.Domain.Services
                 Recipes = Load<RecipesWhitelistConfig>(contentDir, "recipes_whitelist.json"),
                 Loot = Load<LootTableConfig>(contentDir, "loot.json"),
                 Raids = Load<RaidsCatalogConfig>(contentDir, "raids.json"),
+                Bases = LoadIfPresent<RaidsCatalogConfig>(contentDir, "bases.json"),
                 Balance = Load<BalanceConfig>(contentDir, "balance.json"),
                 HideoutVisuals = LoadIfPresent<HideoutVisualsConfig>(contentDir, "hideout_visuals.json"),
                 Furniture = LoadIfPresent<FurnitureCatalogConfig>(contentDir, "furniture.json"),

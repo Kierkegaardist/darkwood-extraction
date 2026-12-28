@@ -282,7 +282,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                     if (unusedChunks.Remove(chunk))
                         usedChunks.Add(chunk);
                     reservations?.AddExclusion(position.x, position.z, ExclusionRadius, cacheId);
-                    SpawnGuards(raid.FieldCaches, cache, cacheFaction, rng, sector);
+                    // Only an extra stash belongs to someone from elsewhere.
+                    string holder = i < 2 ? (PluginServices.Encounters as EncounterDirector)?.HumanHolderAt(position) : null;
+                    SpawnGuards(raid.FieldCaches, cache, string.IsNullOrEmpty(holder) ? cacheFaction : holder, rng, sector);
                 }
             }
         }

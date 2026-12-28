@@ -315,11 +315,13 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         internal void OrderHold()
         {
+            Planning = false;
             Halt(true);
         }
 
         internal void OrderFollow()
         {
+            Planning = false;
             Halt(false);
         }
 

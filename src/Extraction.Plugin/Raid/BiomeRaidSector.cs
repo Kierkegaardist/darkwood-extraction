@@ -89,6 +89,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float DefaultChunkSize = 6000f;
         private const float SeamTolerance = 1f;
         private const float ForbiddenLocationMargin = 200f;
+        private const float KeptClearMargin = 150f;
         private const float MissingHiddenColliderExtent = 700f;
         private const float MissingSealedColliderExtent = 400f;
         private const int ApproachAngles = 16;
@@ -141,6 +142,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Everywhere the player may go.</summary>
         internal IReadOnlyList<SectorRect> WalkableChunks { get { return _walkableChunks; } }
         internal IReadOnlyList<SectorLocation> Locations { get { return _locations; } }
+        /// <summary>Nothing is placed here for now.</summary>
+        internal SectorRect? KeptClear;
         internal int AnchorCount { get { return _anchors.Count; } }
         internal Biome.Type BiomeType { get; private set; }
 
@@ -203,6 +206,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             layout.CacheLocations(generator, chunks, raid);
             layout.BuildAnchors();
             layout.MoveSealedLandmarksOutside();
+            if (raid.IsBase && FactionCompound.Current != null)
+                layout.KeptClear = FactionCompound.Current.Area;
             return layout;
         }
 
@@ -237,6 +242,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// </summary>
         internal bool IsInForbiddenLocation(float x, float z, float extraMargin = 0f)
         {
+            if (KeptClear.HasValue && KeptClear.Value.Contains(x, z, KeptClearMargin + extraMargin))
+                return true;
             foreach (SectorLocation location in _locations)
             {
                 if ((location.Hidden || location.Sealed) && location.HasBounds
@@ -783,6 +790,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Open ground and doors that open. No water, windows, barricades, traps, fire or locked doors.</summary>
         internal const int UnlockedWayTags = (1 << 0) | (1 << 1) | (1 << 3) | (1 << 7);
 
+        /// <summary>The same for those who break barricades.</summary>
+        internal const int ForcedWayTags = UnlockedWayTags | (1 << 5);
+
         private readonly IDiagnosticsService _diagnostics;
         private readonly List<GameEvent> _disabledEvents = new List<GameEvent>();
         private readonly List<EventTrigger> _disabledTriggers = new List<EventTrigger>();
@@ -896,6 +906,30 @@ namespace DarkwoodExtraction.Plugin.Raid
                 chunkCount + " chunks, " + (_layout.WalkableChunks.Count - chunkCount) + " border skirts, " + _layout.Locations.Count + " locations, " + _layout.AnchorCount + " walkable anchors, "
                 + _disabledEvents.Count + " exits and " + _disabledTriggers.Count + " entrance triggers sealed");
             return true;
+        }
+
+        internal IReadOnlyList<SectorRect> Chunks
+        {
+            get { return _layout != null ? _layout.Chunks : new List<SectorRect>(); }
+        }
+
+        internal int LocationsIn(SectorRect chunk)
+        {
+            int count = 0;
+            foreach (SectorLocation location in _layout.Locations)
+            {
+                if (chunk.Contains(location.Position.x, location.Position.z, 0f))
+                    count++;
+            }
+
+            return count;
+        }
+
+        /// <summary>Until it is lifted with null, neither the player nor an exit nor a patrol is put there.</summary>
+        internal void KeepClear(SectorRect? area)
+        {
+            if (_layout != null)
+                _layout.KeptClear = area;
         }
 
         public bool TryPickSpawnPoint(int seed, out float x, out float y, out float z)

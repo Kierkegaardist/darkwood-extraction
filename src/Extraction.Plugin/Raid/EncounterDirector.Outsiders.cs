@@ -381,50 +381,10 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         // ---- Recruits ----
 
-        private const float RecruitTickSeconds = 0.5f;
-        private readonly Dictionary<Character, ExtractionInteractable> _recruitPrompts = new Dictionary<Character, ExtractionInteractable>();
-        private float _recruitTimer;
-
-        /// <summary>Every outsider on his feet who has nothing against the player can be asked to join.</summary>
-        private void TickRecruits(float deltaTime)
+        /// <summary>He joins the player for the rest of the raid.</summary>
+        private void Recruit(Character character)
         {
-            _recruitTimer += deltaTime;
-            if (_recruitTimer < RecruitTickSeconds || PluginServices.Team == null)
-                return;
-            _recruitTimer = 0f;
-            foreach (Character character in _trackedFactionCharacters)
-            {
-                RaidEncounterIdentity identity = character != null ? character.GetComponent<RaidEncounterIdentity>() : null;
-                if (identity == null || !identity.IsOutsider)
-                    continue;
-                bool willing = character.alive && !character.dying && !identity.Wounded && character.target == null
-                    && GetLiveStance(identity) != FactionStance.Hostile
-                    && !_encounters.Exists(one => one.Man == character && (one.Attackers != null || one.Lying));
-                ExtractionInteractable prompt;
-                _recruitPrompts.TryGetValue(character, out prompt);
-                if (willing && prompt == null)
-                {
-                    // On him, so that it goes where he goes and sleeps when he does.
-                    GameObject proxy = new GameObject("ExtractionRecruit");
-                    proxy.transform.SetParent(character.transform, false);
-                    proxy.transform.position = Core.getYPos(character.transform.position, PosType.objects, false);
-                    prompt = RaidWorldUtil.MakeInteractable(proxy, identity.Person.Name, InteractionKind.Recruit, identity.SpawnId, _sessionId, string.Empty);
-                    _recruitPrompts[character] = prompt;
-                }
-
-                if (prompt == null)
-                    continue;
-                if (prompt.gameObject.activeSelf != willing)
-                    prompt.gameObject.SetActive(willing);
-                if (willing)
-                    prompt.PromptText = PluginServices.Team.RecruitPrompt(identity);
-            }
-        }
-
-        internal void OnRecruitInteracted(long sessionGenerationId, string targetId)
-        {
-            Character character = _trackedFactionCharacters.Find(one => one != null && one.GetComponent<RaidEncounterIdentity>()?.SpawnId == targetId);
-            if (sessionGenerationId != _sessionId || character == null || !character.alive || character.dying || PluginServices.Team == null)
+            if (character == null || !character.alive || character.dying || PluginServices.Team == null)
                 return;
             RaidEncounterIdentity identity = character.GetComponent<RaidEncounterIdentity>();
             string refusal = PluginServices.Team.FindRecruitRefusal(identity);
@@ -434,11 +394,17 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             }
 
-            ExtractionInteractable prompt;
-            if (_recruitPrompts.TryGetValue(character, out prompt) && prompt != null)
-                UnityEngine.Object.Destroy(prompt.gameObject);
-            _recruitPrompts.Remove(character);
+            Detach(character);
+            PluginServices.Team.Adopt(character, identity);
+        }
+
+        /// <summary>Nobody but the player leads him from now on.</summary>
+        private void Detach(Character character)
+        {
             _patrols.Release(character);
+            _camp?.Release(character);
+            foreach (RaidCamp outpost in _outposts.Values)
+                outpost.Release(character);
             Encounter encounter = _encounters.Find(one => one.Man == character);
             if (encounter != null)
             {
@@ -449,7 +415,33 @@ namespace DarkwoodExtraction.Plugin.Raid
             _trackedFactionCharacters.Remove(character);
             _awaitingCulling.Remove(character);
             StayAwake(character);
-            PluginServices.Team.Adopt(character, identity);
+        }
+
+        private List<Person> _escort = new List<Person>();
+
+        /// <summary>The men of the player's faction who have come with him. After the squad.</summary>
+        internal void SpawnEscort(long sessionGenerationId, Vector3 spawn)
+        {
+            if (sessionGenerationId != _sessionId || _escort.Count == 0)
+                return;
+            int came = 0;
+            foreach (Person person in _escort)
+            {
+                Vector3 spot;
+                if (!TeamDirector.TryFindPlaceNear(spawn, 80f, 240f, out spot))
+                    spot = spawn;
+                Character man = Spawn(spot, person.Model, "escort", EncounterOrigin.DaytimePatrol, "scav_drop", true, PeopleRoster.IsGunman(person.Model), null, person.FactionId, person);
+                if (man == null)
+                    continue;
+                _trackedFactionCharacters.Remove(man);
+                _awaitingCulling.Remove(man);
+                StayAwake(man);
+                PluginServices.Team.Accompany(man, man.GetComponent<RaidEncounterIdentity>());
+                came++;
+            }
+
+            _diagnostics?.RecordCheck("encounters", "escort", came == _escort.Count, came + "/" + _escort.Count + " men of " + _escort[0].FactionId);
+            _escort.Clear();
         }
 
         /// <summary>The world grid no longer puts him to sleep out of the player's sight.</summary>
@@ -466,6 +458,15 @@ namespace DarkwoodExtraction.Plugin.Raid
             character.gameObject.SetActive(true);
         }
 
+        /// <summary>The opposite of <see cref="StayAwake"/>.</summary>
+        private void MayDoze(Character character)
+        {
+            global::CullableObject cullable = character.GetComponent<global::CullableObject>();
+            if (cullable != null)
+                cullable.enabled = true;
+            RegisterForCulling(character);
+        }
+
         /// <summary>Any outsider who is after the player right now.</summary>
         internal bool HasHostileOutsiders()
         {
@@ -480,8 +481,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private void CleanupOutsiders()
         {
-            _recruitPrompts.Clear();
-            _recruitTimer = 0f;
+            CleanupTalk();
             foreach (Encounter one in _encounters)
                 Release(one);
             _encounters.Clear();
@@ -501,10 +501,14 @@ namespace DarkwoodExtraction.Plugin.Raid
             return identity.IsFriend ? FactionStance.Friendly : GetLiveStance(identity.FactionId);
         }
 
-        /// <summary>He came after the player on his own account, so his faction takes no offence.</summary>
+        /// <summary>
+        /// He came after the player on his own account, so his faction takes no offence. At their base they do, unless he
+        /// has started it.
+        /// </summary>
         private bool IsPrivateFight(RaidEncounterIdentity identity)
         {
-            return identity.IsRenegade || (identity.HasGrudge && !IsFactionHostile(identity.FactionId));
+            return identity.IsRenegade || (identity.HasGrudge && !IsFactionHostile(identity.FactionId)
+                && (identity.CameAfterPlayer || identity.Origin != EncounterOrigin.BaseResident));
         }
 
         internal void OnHitByPlayer(Character victim, RaidEncounterIdentity identity)

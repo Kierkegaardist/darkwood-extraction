@@ -122,7 +122,7 @@ namespace DarkwoodExtraction.Domain.Services
         public static RaidConditionDefinition RollForSector(CampaignProfile profile, string sectorId)
         {
             // The first raid of a campaign is always an ordinary one.
-            if (profile == null || (profile.ConditionEpoch == 0 && string.Equals(sectorId, IntroSectorId, StringComparison.OrdinalIgnoreCase)))
+            if (profile == null || BasePolicy.IsBaseId(sectorId) || (profile.ConditionEpoch == 0 && string.Equals(sectorId, IntroSectorId, StringComparison.OrdinalIgnoreCase)))
                 return AllConditions[0];
 
             var roll = (int)(Hash(profile.CreatedUtc.Ticks.ToString(CultureInfo.InvariantCulture)

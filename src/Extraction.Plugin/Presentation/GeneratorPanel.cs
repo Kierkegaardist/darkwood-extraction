@@ -424,6 +424,31 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return close;
         }
 
+        /// <summary>Which control of a list the gamepad is on, before the list is made anew. -1 if it is elsewhere.</summary>
+        internal static int PadIndex(Transform list)
+        {
+            var selected = UiInput.ControllerMode && EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+            return selected == null || !selected.transform.IsChildOf(list) ? -1
+                : Array.IndexOf(list.GetComponentsInChildren<UnityEngine.UI.Selectable>(false), selected.GetComponent<UnityEngine.UI.Selectable>());
+        }
+
+        /// <summary>Back to the same place in the new list, or to the closest button of the same kind: never from ACCEPT to ABANDON.</summary>
+        internal static void RestorePad(Transform list, int index)
+        {
+            var controls = list.GetComponentsInChildren<UnityEngine.UI.Selectable>(false);
+            if (index < 0 || controls.Length == 0 || EventSystem.current == null)
+                return;
+            string kind = controls[Math.Min(index, controls.Length - 1)].name;
+            int best = -1;
+            for (int i = 0; i < controls.Length; i++)
+            {
+                if (controls[i].interactable && controls[i].name == kind && (best < 0 || Math.Abs(i - index) < Math.Abs(best - index)))
+                    best = i;
+            }
+            if (best >= 0)
+                EventSystem.current.SetSelectedGameObject(controls[best].gameObject);
+        }
+
         internal static void KeepPadSelection(GameObject fallback)
         {
             var events = EventSystem.current;

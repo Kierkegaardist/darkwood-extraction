@@ -50,6 +50,15 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>An outsider who joins when both get out.</summary>
         public bool Recruited;
         public int RecruitPrice;
+        /// <summary>One of the faction the player belongs to, along for this raid.</summary>
+        public bool Escort;
+
+        /// <summary>He has what he came with, and nothing the player has given him.</summary>
+        public bool IsGuest
+        {
+            get { return Recruited || Escort; }
+        }
+
 
         public MateOrder Order;
         public FireRule Fire;
@@ -333,6 +342,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             _speech = text;
             _speechUntil = Time.time + seconds;
+            PersonSpeech.Say(Character, PersonSpeech.Spoken(text));
         }
 
         public FireRule FireNow
@@ -474,7 +484,23 @@ namespace DarkwoodExtraction.Plugin.Raid
         private void Awake()
         {
             Everyone.Add(this);
+            _renderer = GetComponent<Renderer>();
         }
+
+        private Renderer _renderer;
+        private Texture _dyed;
+
+        /// <summary>Another weapon or a bed brings another sheet, which has to be dyed before it is seen.</summary>
+        private void OnWillRenderObject()
+        {
+            Texture worn = _renderer != null && _renderer.sharedMaterial != null ? _renderer.sharedMaterial.mainTexture : null;
+            if (worn == null || worn == _dyed)
+                return;
+            _dyed = worn;
+            FactionClothes.Dress(Character, OwnClothes, FactionCombatAdapter.OwnTint);
+        }
+
+        private const string OwnClothes = "own";
 
         private void FixedUpdate()
         {

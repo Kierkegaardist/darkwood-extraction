@@ -28,6 +28,12 @@ namespace DarkwoodExtraction.Plugin.Raid
         private static readonly Color Glow = new Color(1f, 0.62f, 0.26f, 1f);
         private const int SolidLayer = 22;
         private const float SeatRadius = 125f;
+        private const float RuinLost = 0.3f;
+        private const float MinBlaze = 60f;
+        private const float MaxBlaze = 150f;
+        private static readonly Color Burning = new Color(0.55f, 0.45f, 0.4f, 1f);
+        private const float RuinTurn = 40f;
+        private static readonly Color Charred = new Color(0.4f, 0.36f, 0.34f, 1f);
         private const float WatchReach = 60f;
         private const float WalkSpeed = 2f;
         private const float TickSeconds = 0.25f;
@@ -40,25 +46,6 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         /// <summary>Degrees around the fire, 90 is up. The kettle hangs above it, so nobody stands there.</summary>
         private static readonly float[] SeatAngles = { 200f, 340f, 250f, 290f, 20f };
-
-        private sealed class Piece
-        {
-            public string Prefab;
-            public float X;
-            public float Z;
-            public float Yaw;
-            /// <summary>Half the width and length of what cannot be walked over. Zero for things flat on the ground.</summary>
-            public Vector2 Solid;
-        }
-
-        private static readonly Piece[] Layout =
-        {
-            new Piece { Prefab = "Prefabs/Objects/WoodLogs/log_medium_01", X = 0f, Z = -190f, Yaw = 55f },
-            new Piece { Prefab = "Prefabs/Objects/WoodLogs/log_medium_02", X = -185f, Z = 25f, Yaw = -30f },
-            new Piece { Prefab = "Prefabs/Objects/WoodLogs/log_big_cut_01", X = 262f, Z = -30f, Yaw = -15f },
-            new Piece { Prefab = "Prefabs/Objects/tent_01", X = -95f, Z = 265f, Yaw = -14f, Solid = new Vector2(58f, 85f) },
-            new Piece { Prefab = "Prefabs/Objects/tent_02", X = 150f, Z = 255f, Yaw = 12f, Solid = new Vector2(78f, 55f) }
-        };
 
         private sealed class Resident
         {
@@ -78,13 +65,15 @@ namespace DarkwoodExtraction.Plugin.Raid
         private readonly System.Random _rng;
         private readonly bool _mirrored;
         private readonly string _label;
+        private readonly string _factionId;
         private GameObject _root;
         private AudioObject _loop;
         private float _timer;
 
-        public RaidCamp(string label, Vector3 fire, List<Vector3> watchSpots, System.Random rng)
+        public RaidCamp(string label, string factionId, Vector3 fire, List<Vector3> watchSpots, System.Random rng)
         {
             _label = label;
+            _factionId = factionId;
             Fire = fire;
             _watchSpots = watchSpots;
             _rng = rng;
@@ -100,16 +89,34 @@ namespace DarkwoodExtraction.Plugin.Raid
             return new Vector3(Fire.x + side * Mathf.Cos(angle) * SeatRadius, Core.getYpos(PosType.character, false), Fire.z + Mathf.Sin(angle) * SeatRadius);
         }
 
-        public void Build(IDiagnosticsService diagnostics)
+        /// <param name="bare">Only the fire itself.</param>
+        /// <param name="lit">Somebody is there to keep it burning.</param>
+        /// <param name="ruined">Overrun: burned, scattered, and partly gone.</param>
+        public void Build(IDiagnosticsService diagnostics, bool bare = false, bool lit = true, bool ruined = false)
         {
             try
             {
                 _root = new GameObject("ExtractionCamp");
                 _root.transform.position = Core.getYPos(Fire, PosType.objects, false);
                 // The pit is not in the middle of its picture.
-                Place(new Piece { Prefab = "Prefabs/Objects/camp_fire", X = _mirrored ? -17f : 17f, Z = 9f });
-                foreach (Piece piece in Layout)
-                    Place(piece);
+                Place(new CampLook.Piece { Prefab = "Prefabs/Objects/camp_fire", X = _mirrored ? -17f : 17f, Z = 9f }, 0, ruined);
+                int order = 1;
+                foreach (CampLook.Piece piece in bare ? new CampLook.Piece[0] : CampLook.Of(_factionId))
+                {
+                    if (ruined && _rng.NextDouble() < RuinLost)
+                        continue;
+                    try
+                    {
+                        Place(piece, order++, ruined);
+                    }
+                    catch (Exception ex)
+                    {
+                        diagnostics?.LogWarning("Camp: " + piece.Prefab + " failed: " + ex.Message);
+                    }
+                }
+
+                if (ruined || !lit)
+                    return;
                 SignalBeacon.Attach(_root, Glow, 300f, 1.4f, 1.3f, 0.2f);
                 GameObject flames = Resources.Load<GameObject>(FlamesPrefab);
                 if (flames != null)
@@ -128,29 +135,91 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>Only the picture: the originals can be searched, lit or slept in.</summary>
-        private void Place(Piece piece)
+        private void Place(CampLook.Piece piece, int order, bool ruined)
         {
             GameObject prefab = Resources.Load<GameObject>(piece.Prefab);
-            tk2dBaseSprite source = prefab != null ? prefab.GetComponent<tk2dBaseSprite>() : null;
-            if (source == null)
-                return;
+            if (prefab == null)
+                throw new InvalidOperationException("missing");
             float side = _mirrored ? -1f : 1f;
-            GameObject copy = new GameObject(prefab.name) { layer = prefab.layer };
-            tk2dSprite sprite = tk2dSprite.AddComponent(copy, source.Collection, source.spriteId);
-            sprite.scale = source.scale;
-            sprite.color = source.color;
-            sprite.SortingOrder = source.SortingOrder;
-            copy.transform.SetParent(_root.transform, false);
-            copy.transform.position = _root.transform.position + new Vector3(piece.X * side, 0f, piece.Z);
-            copy.transform.rotation = Quaternion.Euler(90f, piece.Yaw * side, 0f);
-            copy.transform.localScale = prefab.transform.localScale;
-            if (piece.Solid == Vector2.zero)
+            float yaw = piece.Yaw * side + (ruined ? RaidWorldUtil.Range(_rng, -RuinTurn, RuinTurn) : 0f);
+            bool solid = piece.Width > 0f;
+            GameObject copy = Hideout.HideoutProjectionService.CreateGhost(prefab, "Camp");
+            foreach (Collider collider in copy.GetComponentsInChildren<Collider>(true))
+                UnityEngine.Object.DestroyImmediate(collider);
+            copy.transform.localScale *= piece.Scale;
+            Vector3 at = Fire + new Vector3(piece.X * side, 0f, piece.Z);
+            FactionCompound.PutCentered(copy, prefab.transform.rotation, at.x, at.z, yaw, _root.transform.position.y + order * 0.01f - (solid ? 0f : 3f));
+            if (ruined)
+            {
+                foreach (tk2dBaseSprite sprite in copy.GetComponentsInChildren<tk2dBaseSprite>(true))
+                    sprite.color *= Charred;
+            }
+
+            copy.transform.SetParent(_root.transform, true);
+            if (!solid)
                 return;
-            GameObject solid = new GameObject(prefab.name + "_solid") { layer = SolidLayer };
-            solid.transform.SetParent(_root.transform, false);
-            solid.transform.position = copy.transform.position;
-            solid.transform.rotation = Quaternion.Euler(0f, piece.Yaw * side, 0f);
-            solid.AddComponent<BoxCollider>().size = new Vector3(piece.Solid.x * 2f, 200f, piece.Solid.y * 2f);
+            GameObject body = new GameObject(prefab.name + "_solid") { layer = SolidLayer };
+            body.transform.SetParent(_root.transform, false);
+            body.transform.position = at;
+            body.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            body.AddComponent<BoxCollider>().size = new Vector3(piece.Width, 200f, piece.Depth);
+        }
+
+        internal Hideout.ExtractionInteractable Prompt { get; set; }
+
+        public bool Burned { get; private set; }
+
+        /// <summary>The player has rested here.</summary>
+        public bool Rested { get; set; }
+
+        /// <summary>The player has paid for more men and supplies here.</summary>
+        public bool Reinforced { get; set; }
+
+        public int GuardsWithin(float reach)
+        {
+            return _residents.FindAll(man => man.Character != null && man.Character.alive && !man.Character.dying
+                && RaidWorldUtil.FlatDistance(man.Character.transform.position, Fire) < reach).Count;
+        }
+
+        /// <summary>Everything catches fire, and what is left is black.</summary>
+        public void Burn(IDiagnosticsService diagnostics)
+        {
+            if (Burned || _root == null)
+                return;
+            Burned = true;
+            if (Prompt != null)
+                UnityEngine.Object.Destroy(Prompt.gameObject);
+            Prompt = null;
+            try
+            {
+                foreach (tk2dBaseSprite sprite in _root.GetComponentsInChildren<tk2dBaseSprite>(true))
+                    sprite.color *= Burning;
+                GameObject flames = Resources.Load<GameObject>(FlamesPrefab);
+                float side = _mirrored ? -1f : 1f;
+                foreach (CampLook.Piece piece in CampLook.Of(_factionId))
+                {
+                    GameObject host = new GameObject("ExtractionBlaze");
+                    host.transform.position = Core.getYPos(Fire + new Vector3(piece.X * side, 0f, piece.Z), PosType.objects, false);
+                    host.transform.SetParent(_root.transform, true);
+                    if (piece.Width > 0f)
+                        SignalBeacon.Attach(host, Glow, 260f, 1.3f, 1.6f, 0.3f);
+                    if (flames != null)
+                    {
+                        GameObject copy = UnityEngine.Object.Instantiate(flames, host.transform.position, flames.transform.rotation, host.transform);
+                        foreach (Collider collider in copy.GetComponentsInChildren<Collider>(true))
+                            collider.enabled = false;
+                    }
+
+                    UnityEngine.Object.Destroy(host, RaidWorldUtil.Range(_rng, MinBlaze, MaxBlaze));
+                }
+
+                if (_loop == null)
+                    _loop = RaidWorldUtil.PlayFirstValid(_root.transform.position, 0.9f, FireLoopId);
+            }
+            catch (Exception ex)
+            {
+                diagnostics?.LogWarning("Camp: burning it failed: " + ex.Message);
+            }
         }
 
         public void AddResident(Character character)
@@ -246,6 +315,16 @@ namespace DarkwoodExtraction.Plugin.Raid
             man.Waypoint = null;
         }
 
+        /// <summary>He goes his own way from now on.</summary>
+        internal void Release(Character character)
+        {
+            foreach (Resident man in _residents.FindAll(one => one.Character == character))
+            {
+                Dismiss(man);
+                _residents.Remove(man);
+            }
+        }
+
         public void Remove()
         {
             foreach (Resident man in _residents)
@@ -264,6 +343,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                 // The audio pool may already be gone during a scene change.
             }
 
+            if (Prompt != null)
+                UnityEngine.Object.Destroy(Prompt.gameObject);
+            Prompt = null;
             if (_root != null)
                 UnityEngine.Object.Destroy(_root);
             _root = null;

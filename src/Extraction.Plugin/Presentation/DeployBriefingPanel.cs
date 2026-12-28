@@ -23,7 +23,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float Height = 900f;
         private const float Inner = Width - 48f;
         private const float StripGap = 10f;
-        private const int ContractLines = 3;
+        private const int ContractLines = 7;
         private const float KitTop = 230f;
         private const float KitHeight = 296f;
         private const float KitHeightUnderSiege = 236f;
@@ -82,6 +82,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Text _insureNote;
         /// <summary>The terms on screen. The fee sent with a deployment is always the one shown here.</summary>
         private InsuranceQuote _quote = new InsuranceQuote();
+        private readonly Text[] _areas = new Text[6];
+        private readonly UButton _base;
         private bool _insureGear;
         /// <summary>The overflow bar currently offers an insurance return instead of the overflow.</summary>
         private bool _insuranceReady;
@@ -98,6 +100,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             map.sprite = SovietUiStyle.MapSprite;
             SovietUiStyle.TopLeft(map.rectTransform, 24f, 162f, 186f, 186f);
             SovietUiStyle.CreateFrame("Rule", map.transform, SovietUiStyle.BorderDim);
+
+            _base = SovietUiStyle.CreateButton("Base", card, string.Empty, 12, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, OnBase);
+            SovietUiStyle.TopLeft((RectTransform)_base.transform, 28f, 314f, 178f, 30f);
 
             _sector = SovietUiStyle.CreateHeading("Sector", card, string.Empty, 18, SovietUiStyle.Bone, TextAnchor.UpperLeft);
             SovietUiStyle.FitText(_sector, 13);
@@ -116,6 +121,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _vault = SovietUiStyle.CreateText("Vault", card, string.Empty, 12, SovietUiStyle.Ember, TextAnchor.UpperLeft, FontStyle.Bold);
             SovietUiStyle.FitText(_vault, 10);
             SovietUiStyle.TopLeft(_vault.rectTransform, 24f, 424f, 512f, 50f);
+
+            for (int i = 0; i < _areas.Length; i++)
+            {
+                _areas[i] = SovietUiStyle.CreateText("Area" + i, card, string.Empty, 12, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+                SovietUiStyle.FitText(_areas[i], 8);
+                SovietUiStyle.TopLeft(_areas[i].rectTransform, 24f + i % 2 * 260f, 470f + i / 2 * 21f, 252f, 20f);
+            }
 
             var contractHeading = SovietUiStyle.CreateHeading("ContractHeading", card, "ACTIVE CONTRACTS", 13, SovietUiStyle.Ember, TextAnchor.UpperLeft);
             SovietUiStyle.TopLeft(contractHeading.rectTransform, 24f, 548f, 512f, 24f);
@@ -251,6 +263,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             raid = RaidConditionService.ApplyToRaid(raid, condition);
             _conditions.text = OverviewText(profile, raid, condition);
             FillEntryKey(profile, raid);
+            if (raid.IsBase)
+                FillBase(profile, raid);
+            else
+                FillAreas(profile, raid);
+            FillBaseButton(profile, raid);
             _exits.text = ExitText(raid, profile);
             _vault.text = VaultText(raid) + MissingText(profile, raid);
             _case.text = "SECURE CASE: " + SecurePouchPanel.UsedSlots(profile?.SecurePouch) + "/" + SecurePouchPanel.PlannedCapacity(profile) + " SLOTS";
@@ -495,7 +512,99 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 int rivalRep = FactionStandingPolicy.GetStanding(profile, rival.FactionId);
                 text += "  VS " + rival.ShortName + " (" + SovietUiStyle.Signed(rivalRep) + ")";
             }
+            var escort = DiplomacyPolicy.Escort(profile, raid);
+            if (escort.Count > 0)
+                text += "\nESCORT: " + string.Join(", ", escort.ConvertAll(p => p.Name.ToUpperInvariant()).ToArray());
             return text;
+        }
+
+        /// <summary>The sector around a base. Any other raid is its own.</summary>
+        private static string HomeOf(RaidDefinition raid)
+        {
+            return raid == null ? string.Empty : raid.IsBase ? FactionStandingPolicy.Find(raid.HomeFactionId)?.HomeSectorId ?? raid.SectorId : raid.SectorId;
+        }
+
+        /// <summary>Where the button leads: from a sector to the base in it, and back.</summary>
+        private static RaidDefinition OtherSide(RaidDefinition raid)
+        {
+            var catalog = PluginServices.Catalog;
+            return raid == null || catalog == null ? null : raid.IsBase ? catalog.FindRaid(HomeOf(raid))
+                : catalog.Bases.Raids.Find(b => string.Equals(HomeOf(b), raid.SectorId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private void FillBaseButton(CampaignProfile profile, RaidDefinition raid)
+        {
+            var other = OtherSide(raid);
+            _base.gameObject.SetActive(other != null);
+            if (other == null)
+                return;
+            SovietUiStyle.SetButtonLabel(_base, (other.IsBase ? "BASE: " : "SECTOR: ") + other.DisplayName);
+            _base.interactable = SectorUnlockPolicy.IsUnlocked(profile, other);
+        }
+
+        private void OnBase()
+        {
+            var other = OtherSide(SelectedRaid());
+            if (other != null)
+                OnSelectSector(other.SectorId);
+        }
+
+        private void FillBase(CampaignProfile profile, RaidDefinition raid)
+        {
+            if (profile != null && (profile.Population?.People == null || profile.Population.People.Count == 0))
+            {
+                // Before the first raid nobody has been counted yet.
+                profile = profile.Clone();
+                PeopleRoster.EnsureInitialized(profile);
+            }
+
+            Person chief;
+            var men = BasePolicy.Residents(profile, raid.HomeFactionId, out chief);
+            var state = BasePolicy.StateOf(profile?.War, raid.HomeFactionId);
+            int wounded = men.FindAll(p => p.WoundedFor > 0).Count;
+            bool hostile = FactionStandingPolicy.GetStance(profile, raid.HomeFactionId) == FactionStance.Hostile;
+            Line(0, "MEN " + men.Count + "/" + PeopleRoster.FactionSize + (wounded > 0 ? "  WOUNDED " + wounded : string.Empty), SovietUiStyle.Bone);
+            Line(1, hostile ? "HOSTILE: NO TRADE" : "TRADE: STOCK +" + BasePolicy.StockOf(profile?.War, raid.HomeFactionId) + (BasePolicy.IsPoor(profile?.War, raid.HomeFactionId) ? ", PRICES +15%" : string.Empty),
+                hostile ? SovietUiStyle.BloodBright : BasePolicy.IsPoor(profile?.War, raid.HomeFactionId) ? SovietUiStyle.Ember : SovietUiStyle.MossBright);
+            Person next = chief == null ? BasePolicy.NextChief(profile, raid.HomeFactionId) : null;
+            Line(2, chief != null ? "CHIEF: " + chief.Name.ToUpperInvariant() + BasePolicy.AttitudeOf(chief)
+                : next == null ? "NO CHIEF" : "CHIEF IN " + state.ChiefGoneFor + (state.ChiefGoneFor == 1 ? " RAID: " : " RAIDS: ") + next.Name.ToUpperInvariant() + BasePolicy.AttitudeOf(next), chief != null ? SovietUiStyle.Bone : SovietUiStyle.Ash);
+            Line(3, state.ArmoryEmptyFor > 0 ? "ARMORY EMPTY: " + state.ArmoryEmptyFor + (state.ArmoryEmptyFor == 1 ? " RAID" : " RAIDS") : chief != null ? "ARMORY KEY: CHIEF" : "ARMORY: OPEN", state.ArmoryEmptyFor > 0 ? SovietUiStyle.Ash : SovietUiStyle.Ember);
+            PeopleRoster.Known(profile, raid.HomeFactionId, out var friends, out var enemies);
+            string known = string.Join("  ", new[] { enemies.Count > 0 ? "ENEMIES " + enemies.Count : string.Empty, friends.Count > 0 ? "FRIENDS " + friends.Count : string.Empty }.Where(t => t.Length > 0).ToArray());
+            Line(4, known.Length > 0 ? known : "PEACEFUL VISIT: NO TIME PASSES", enemies.Count > 0 ? SovietUiStyle.BloodBright : friends.Count > 0 ? SovietUiStyle.MossBright : SovietUiStyle.Ash);
+            Line(5, state.HitFor > 0 ? "DAMAGED: " + state.HitFor + (state.HitFor == 1 ? " RAID" : " RAIDS")
+                : state.BeatenFor > 0 ? "WEAKER: " + state.BeatenFor + (state.BeatenFor == 1 ? " RAID" : " RAIDS") : "DEATHS: PERMANENT", state.HitFor > 0 || state.BeatenFor > 0 ? SovietUiStyle.Ember : SovietUiStyle.Ash);
+
+            void Line(int index, string text, Color color)
+            {
+                _areas[index].text = text;
+                _areas[index].color = color;
+            }
+        }
+
+        /// <summary>Who holds what, how firmly, and what the last raid changed.</summary>
+        private void FillAreas(CampaignProfile profile, RaidDefinition raid)
+        {
+            var war = WarPolicy.StateOf(profile, PluginServices.Catalog).Areas.FindAll(a => string.Equals(a.SectorId, raid.SectorId, StringComparison.OrdinalIgnoreCase));
+            for (int i = 0; i < _areas.Length; i++)
+            {
+                var area = i < war.Count ? war[i] : null;
+                var config = area == null ? null : raid.Territory.Find(a => string.Equals(a.LandmarkId, area.LandmarkId, StringComparison.OrdinalIgnoreCase));
+                if (config == null)
+                {
+                    _areas[i].text = string.Empty;
+                    continue;
+                }
+
+                bool contested = WarPolicy.IsContested(area.Holder, area.Hold, area.Rival);
+                _areas[i].text = config.DisplayName + (config.IsBase ? " [BASE]" : string.Empty) + ": " + WarPolicy.NameOf(area.Holder)
+                    + (area.Holder.Length > 0 ? " " + area.Hold + "%" : string.Empty)
+                    + (area.Taken ? " NEW" : area.Delta != 0 ? " " + SovietUiStyle.Signed(area.Delta) : string.Empty)
+                    + (contested ? " VS " + WarPolicy.NameOf(area.Rival) : string.Empty);
+                _areas[i].color = contested || area.Taken ? SovietUiStyle.Ember : area.Holder.Length == 0 ? SovietUiStyle.Ash
+                    : area.Holder == WarPolicy.Mutants ? SovietUiStyle.BloodBright : SovietUiStyle.Bone;
+            }
         }
 
         private static string AreaText(RaidDefinition raid)
@@ -636,7 +745,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 var raid = raids[i];
                 var card = _sectorCards[i];
                 bool unlocked = SectorUnlockPolicy.IsUnlocked(profile, raid);
-                bool selected = string.Equals(raid.SectorId, _sectorId, StringComparison.OrdinalIgnoreCase);
+                bool selected = string.Equals(raid.SectorId, HomeOf(PluginServices.Catalog.FindRaid(_sectorId)), StringComparison.OrdinalIgnoreCase);
                 card.SectorId = raid.SectorId;
                 card.Button.interactable = unlocked;
                 bool chosen = selected && unlocked;
@@ -694,6 +803,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 line.color = ready ? SovietUiStyle.MossBright : SovietUiStyle.Bone;
                 line.text = (ready ? "READY \u2022 " : ContractText.Progress(profile, active[i], false) + "/" + active[i].Target + " \u2022 ")
                     + ContractText.Objective(active[i]);
+            }
+
+            // Jobs from the radio take the lines that are left.
+            int next = active.Count;
+            foreach (RadioCall call in (profile?.War?.Calls ?? new List<RadioCall>()).FindAll(c => c.Accepted))
+            {
+                if (next >= ContractLines)
+                    break;
+                bool supply = call.Kind == RadioCallKind.Supply;
+                int done = supply ? Math.Min(call.Amount, DiplomacyPolicy.CountOwned(profile, call, PluginServices.Catalog)) : call.Done;
+                _contracts[next].color = done >= call.Amount ? SovietUiStyle.MossBright : SovietUiStyle.Bone;
+                _contracts[next++].text = done + "/" + call.Amount + " \u2022 " + WarPolicy.NameOf(call.FactionId) + ": " + DiplomacyPolicy.Describe(call, PluginServices.Catalog);
             }
         }
 

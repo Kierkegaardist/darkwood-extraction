@@ -9,15 +9,36 @@ using UnityEngine.UI;
 
 namespace DarkwoodExtraction.Plugin.Presentation
 {
-    /// <summary>The keys that command the squad.</summary>
+    /// <summary>One button commands everyone: it opens the wheel.</summary>
     internal static class SquadInput
     {
-        internal const KeyCode SendKey = KeyCode.G;
-        internal const KeyCode HoldKey = KeyCode.H;
-        internal const KeyCode SelectKey = KeyCode.T;
-        internal const KeyCode FireKey = KeyCode.B;
-        internal const KeyCode ShapeKey = KeyCode.N;
-        internal const KeyCode LookKey = KeyCode.L;
+        /// <summary>The lower side button, which browsers use for going back.</summary>
+        private const int WheelButton = 3;
+
+        /// <summary>For hints: the button that opens the wheel.</summary>
+        internal static string WheelLabel
+        {
+            get { return UiInput.ControllerMode ? PadChords.OrdersLabel : "MOUSE 4"; }
+        }
+
+        internal static bool WheelDown
+        {
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            get { return Input.GetMouseButtonDown(WheelButton); }
+        }
+
+        internal static bool WheelHeld
+        {
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            get { return Input.GetMouseButton(WheelButton); }
+        }
+
+        /// <summary>The right button closes the wheel and aims at once.</summary>
+        internal static bool Dismissed
+        {
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            get { return Input.GetMouseButtonDown(1) || Input.GetKeyDown(KeyCode.Escape); }
+        }
 
         /// <summary>Where the pointer is in the world.</summary>
         internal static Vector3 Point
@@ -38,28 +59,19 @@ namespace DarkwoodExtraction.Plugin.Presentation
             get { return Input.GetMouseButtonDown(0); }
         }
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static bool Held(KeyCode key)
-        {
-            return Input.GetKey(key);
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static bool Down(KeyCode key)
-        {
-            return Input.GetKeyDown(key);
-        }
     }
 
-    /// <summary>The send key: a tap gives the order that fits the place, holding it opens the wheel.</summary>
+    /// <summary>
+    /// Hold the button, point and let go; or tap it, and the wheel stays open for clicks.
+    /// </summary>
     internal sealed class SquadKeys
     {
-        private const float HoldSeconds = 0.2f;
+        private const float TapSeconds = 0.25f;
 
         private readonly CommandWheel _wheel;
-        private float _downAt = -1f;
-        private Vector3 _point;
-        private Vector2 _screen;
+        private float _openedAt;
+        /// <summary>The button was let go and the wheel stayed open.</summary>
+        private bool _stays;
 
         internal SquadKeys(CommandWheel wheel)
         {
@@ -69,7 +81,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
         /// <summary>The wheel opens at once and stays open: the thumb is on the stick now.</summary>
         private void TickPad(TeamDirector team)
         {
-            _downAt = -1f;
             if (_wheel.IsOpen)
                 _wheel.TickPad(PadChords.Stick, UiInput.PadDown("A"), UiInput.PadDown("RB"), UiInput.PadDown("B"));
             else if (PadChords.Down)
@@ -78,7 +89,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal void Cancel()
         {
-            _downAt = -1f;
             if (_wheel.IsOpen)
                 _wheel.Close();
         }
@@ -91,36 +101,33 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             }
 
-            bool held = SquadInput.Held(SquadInput.SendKey);
-            if (_wheel.IsOpen)
+            if (!_wheel.IsOpen)
             {
-                _wheel.Tick(SquadInput.Screen, SquadInput.Clicked);
-                if (!held)
-                    _wheel.Release();
+                if (!SquadInput.WheelDown)
+                    return;
+                _stays = false;
+                _openedAt = Time.unscaledTime;
+                _wheel.Open(SquadInput.Point, SquadInput.Screen);
                 return;
             }
 
-            if (SquadInput.Down(SquadInput.SendKey))
-            {
-                _downAt = Time.unscaledTime;
-                _point = SquadInput.Point;
-                _screen = SquadInput.Screen;
-            }
-
-            if (_downAt < 0f)
+            _wheel.Tick(SquadInput.Screen);
+            if (!_wheel.IsOpen)
                 return;
-            if (!held)
+            if (SquadInput.Dismissed || _stays && SquadInput.WheelDown)
             {
-                _downAt = -1f;
-                if (SquadInput.Held(KeyCode.LeftAlt))
-                    team.PlanTo(_point);
-                else
-                    team.OrderTo(_point);
+                _wheel.Close();
             }
-            else if (Time.unscaledTime - _downAt >= HoldSeconds)
+            else if (_stays)
             {
-                _downAt = -1f;
-                _wheel.Open(_point, _screen);
+                if (SquadInput.Clicked && (_wheel.InMiddle || _wheel.Choose()))
+                    _wheel.Close();
+            }
+            else if (!SquadInput.WheelHeld)
+            {
+                _stays = true;
+                if (_wheel.InMiddle ? Time.unscaledTime - _openedAt > TapSeconds : _wheel.Choose())
+                    _wheel.Close();
             }
         }
     }
@@ -206,14 +213,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             bool anyone = men.Any(mate => mate != null && mate.IsUp && !mate.Missing);
             _keys.color = team.Planning || team.AwaitsSignal ? SovietUiStyle.Ember : SovietUiStyle.Ash;
-            Set(_keys, !anyone ? string.Empty : team.Planning ? PlanKeys(team) : team.AwaitsSignal ? "[" + GoKey + "] SIGNAL: GO ON" : UiInput.ControllerMode ? "[" + PadChords.OrdersLabel + "] ALL ORDERS  [" + PadChords.HoldLabel + "] HOLD/FOLLOW" + (used > 1 ? "  [" + PadChords.PickLabel + "] PICK" : string.Empty) : "[" + SquadInput.SendKey + "] " + team.DescribeOrder(SquadInput.Point) + "  HOLD [" + SquadInput.SendKey + "] ALL ORDERS  [" + SquadInput.HoldKey + "] HOLD/FOLLOW" + (used > 1 ? "  [" + SquadInput.SelectKey + "] PICK" : string.Empty) + "  [ALT+" + SquadInput.SendKey + "] PLAN");
+            Set(_keys, !anyone ? string.Empty : "[" + SquadInput.WheelLabel + "] " + (team.Planning ? "PLAN: ADD STEP / START" : team.AwaitsSignal ? "SIGNAL: GO ON" : "COMMANDS"));
             ((RectTransform)_root.transform).anchoredPosition = new Vector2(Left, PluginServices.IsInSiege ? -SiegeTop : -Top);
             _keys.rectTransform.anchoredPosition = new Vector2(2f, -used * (RowHeight + 4f));
-        }
-
-        private static string GoKey
-        {
-            get { return UiInput.ControllerMode ? PadChords.HoldLabel : SquadInput.HoldKey.ToString(); }
         }
 
         internal static string WaitText(PlanWait wait)
@@ -224,13 +226,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal static string FireText(FireRule? rule)
         {
             return rule.HasValue ? FirePolicy.LabelOf(rule.Value) : "OWN RULE";
-        }
-
-        private static string PlanKeys(TeamDirector team)
-        {
-            string add = UiInput.ControllerMode ? PadChords.OrdersLabel : SquadInput.SendKey.ToString();
-            return "PLAN  \u2022  [" + add + "] ADD " + team.DescribeOrder(SquadInput.Point) + (team.HasPlan ? "  [" + GoKey + "] GO" + (UiInput.ControllerMode ? string.Empty : "  [" + SquadInput.ShapeKey + "] " + WaitText(team.NextWait) + "  [" + SquadInput.FireKey + "] " + FireText(team.NextFire) + (team.CanLook ? "  [" + SquadInput.LookKey + "] LOOK" : string.Empty)) : string.Empty)
-                + (UiInput.ControllerMode ? "  [" + PadChords.PickLabel + "] PICK" : "  [" + SquadInput.SelectKey + "] PICK");
         }
 
         private static void Fill(Row row, TeamMate mate, TeamMate selected)

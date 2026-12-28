@@ -149,7 +149,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 if (!string.IsNullOrEmpty(_selectedSectorId))
                 {
                     var chosen = raids.FirstOrDefault(r =>
-                        r != null && string.Equals(r.SectorId, _selectedSectorId, StringComparison.OrdinalIgnoreCase));
+                        r != null && string.Equals(r.SectorId, _selectedSectorId, StringComparison.OrdinalIgnoreCase))
+                        ?? PluginServices.Catalog.FindBase(_selectedSectorId);
                     if (chosen != null && SectorUnlockPolicy.IsUnlocked(profile, chosen))
                         return chosen.SectorId;
                 }
@@ -611,6 +612,44 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 SetError("Radio call-in failed: " + ex.Message);
             }
             RefreshOpenPanels();
+        }
+
+        public bool RequestRadio(RadioAction action, string subject, string sectorId, string landmarkId, out string message)
+        {
+            message = string.Empty;
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive || PluginServices.Diplomacy == null)
+            {
+                ExplainHideoutRefusal();
+                return false;
+            }
+            if (!SyncHideoutBeforeMutation("radio"))
+            {
+                RefreshOpenPanels();
+                return false;
+            }
+            var done = false;
+            try
+            {
+                var result = PluginServices.Diplomacy.Send(action, subject, sectorId, landmarkId);
+                done = result.Success;
+                if (done)
+                {
+                    message = result.Message;
+                    LastError = string.Empty;
+                    if (action == RadioAction.DeliverCall)
+                        ReapplyHomeAfterMutation(false);
+                }
+                else
+                {
+                    SetError(result.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetError("Radio failed: " + ex.Message);
+            }
+            RefreshOpenPanels();
+            return done;
         }
 
         /// <summary>Just bought. Build mode opens with it once the panel is done with the purchase.</summary>
@@ -1122,6 +1161,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 condition = RaidConditionService.Find(profile.ActiveRun.ConditionId);
                 derivedRaid = RaidConditionService.ApplyToRaid(raid, condition);
                 HvtRosterPolicy.Roll(derivedRaid, _worldSeed);
+                WarPolicy.ApplyToRaid(derivedRaid, profile.War, _worldSeed);
             }
             catch (Exception ex)
             {
@@ -1174,6 +1214,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 if (!sector.InitializeForSession(gen, raid, out error))
                     throw new InvalidOperationException("Sector setup failed: " + error);
                 PluginServices.SceneSanitizer?.SanitizeRaidWorld(gen, raid, sector, _worldSeed);
+                if (raid.IsBase)
+                    FactionCompound.Build(raid, sector as BiomeRaidSector, _diagnostics);
 
                 float x, y, z;
                 if (!sector.TryPickSpawnPoint(_worldSeed, out x, out y, out z))
@@ -1199,15 +1241,22 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 PluginServices.InventoryBridge.EnsureLiveInventoryTracking();
                 PluginServices.Vaults?.InitializeForSession(gen, raid, _worldSeed, sector, PluginServices.Reservations, PluginServices.LootService);
                 PluginServices.FieldCaches?.InitializeForSession(gen, raid, _worldSeed, sector, PluginServices.Reservations, PluginServices.LootService);
+                Guarded("base", () => (PluginServices.Encounters as EncounterDirector)?.SpawnBase(gen, spawn, _worldSeed));
                 Guarded("haulers", () => (PluginServices.Encounters as EncounterDirector)?.SpawnHaulers(
                     gen, spawn, _worldSeed, PluginServices.FieldCaches as FieldCacheService));
-                Guarded("camp", () => (PluginServices.Encounters as EncounterDirector)?.SpawnCamp(
+                if (!raid.IsBase)
+                    Guarded("camp", () => (PluginServices.Encounters as EncounterDirector)?.SpawnCamp(
                     gen, spawn, _worldSeed, PluginServices.FieldCaches as FieldCacheService));
-                Guarded("outsiders", () => (PluginServices.Encounters as EncounterDirector)?.SpawnOutsiders(
+                if (!raid.IsBase)
+                    Guarded("outsiders", () => (PluginServices.Encounters as EncounterDirector)?.SpawnOutsiders(
                     gen, spawn, _worldSeed, PluginServices.FieldCaches as FieldCacheService));
-                Guarded("landmarks", () => (PluginServices.Encounters as EncounterDirector)?.SpawnLandmarks(gen, spawn));
+                if (!raid.IsBase)
+                    Guarded("landmarks", () => (PluginServices.Encounters as EncounterDirector)?.SpawnLandmarks(gen, spawn));
+                if (!raid.IsBase)
+                    Guarded("battlefields", () => (PluginServices.Encounters as EncounterDirector)?.SpawnBattlefields(gen, spawn, _worldSeed));
                 Guarded("scouted", () => (PluginServices.Encounters as EncounterDirector)?.ShowScouted(PluginServices.FieldCaches as FieldCacheService));
                 Guarded("team.raid", () => PluginServices.Team?.BeginRaid(gen, spawn));
+                Guarded("escort", () => (PluginServices.Encounters as EncounterDirector)?.SpawnEscort(gen, spawn));
                 Guarded("unmarked humans", () => (PluginServices.Encounters as EncounterDirector)?.CheckForStrangers(gen));
                 Guarded("occupied sites", () => (PluginServices.Encounters as EncounterDirector)?.LogOccupiedSites(gen));
                 Guarded("atmosphere.ambient", () => _atmosphere.ApplyAmbientCondition(ActiveCondition.ConditionId));
@@ -2505,6 +2554,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Guarded("barricades.snapshot", () => barricades = PluginServices.Furniture?.SnapshotBarricades());
             List<PersonFate> people = null;
             Guarded("team.snapshot", () => people = PluginServices.Team?.SnapshotFates());
+            Guarded("attackers.snapshot", () => people = (PluginServices.SiegeDirector as Hideout.HideoutSiegeDirector)?.WithCrew(people) ?? people);
             var activeSiege = CurrentProfile?.ActiveSiege;
 
             _siegeSettlement = new PendingSiegeSettlement
@@ -2671,7 +2721,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     else if (kind == InteractionKind.HideoutFieldRadio)
                     {
                         CommitBeforePanel();
-                        OpenQuartermasterTab(QuartermasterPanel.Tab.Radio);
+                        Present(p => (p as RaidPresentationController)?.ShowRadio());
                     }
                     else if (kind == InteractionKind.HideoutMedStation)
                         RequestOpenMedStation();
@@ -2701,12 +2751,40 @@ namespace DarkwoodExtraction.Plugin.Runtime
                         PluginServices.FieldCaches?.OnCacheInteracted(sessionGenerationId, targetId);
                     else if (kind == InteractionKind.WoundedOutsider)
                         (PluginServices.Encounters as EncounterDirector)?.OnOutsiderInteracted(sessionGenerationId, targetId);
-                    else if (kind == InteractionKind.Recruit)
-                        (PluginServices.Encounters as EncounterDirector)?.OnRecruitInteracted(sessionGenerationId, targetId);
+                    else if (kind == InteractionKind.Talk)
+                        RequestTalk(sessionGenerationId, targetId);
+                    else if (kind == InteractionKind.BaseArmory)
+                        (PluginServices.Encounters as EncounterDirector)?.OnArmoryInteracted(sessionGenerationId);
+                    else if (kind == InteractionKind.BasePrisoner)
+                        (PluginServices.Encounters as EncounterDirector)?.OnPrisonerInteracted(sessionGenerationId);
+                    else if (kind == InteractionKind.Outpost)
+                        (PluginServices.Encounters as EncounterDirector)?.OnOutpostInteracted(sessionGenerationId, targetId);
+                    else if (kind == InteractionKind.BaseMerchant)
+                        RequestBaseTrade();
                     else if (kind == InteractionKind.LockedVault)
                         PluginServices.Vaults?.OnVaultInteracted(sessionGenerationId, targetId);
                 }
             });
+        }
+
+        private void RequestTalk(long sessionGenerationId, string targetId)
+        {
+            global::Character who = (PluginServices.Encounters as EncounterDirector)?.FindTalker(sessionGenerationId, targetId);
+            if (who != null && _settlement == null)
+                Present(p => (p as RaidPresentationController)?.ShowTalk(who));
+        }
+
+        /// <summary>With the merchant of the base the player stands in.</summary>
+        private void RequestBaseTrade()
+        {
+            string refusal = (PluginServices.Encounters as EncounterDirector)?.BaseTradeRefusal();
+            if (refusal != null || _settlement != null)
+            {
+                TellPlayer(refusal ?? "NO SIGNAL");
+                return;
+            }
+
+            Present(p => (p as RaidPresentationController)?.ShowBaseTrade());
         }
 
         // ---------------------------------------------------------------- settlement
@@ -3406,7 +3484,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 return null;
             var raids = PluginServices.Catalog?.Raids?.Raids;
             return raids?.FirstOrDefault(r =>
-                r != null && string.Equals(r.SectorId, sectorId, StringComparison.OrdinalIgnoreCase));
+                r != null && string.Equals(r.SectorId, sectorId, StringComparison.OrdinalIgnoreCase)) ?? PluginServices.Catalog?.FindBase(sectorId);
         }
 
         private void EnsureContractsPersisted()
@@ -3624,6 +3702,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Guarded("cleanup.vault", () => PluginServices.Vaults?.Cleanup());
             Guarded("cleanup.pouch", () => PluginServices.SecurePouch?.Cleanup());
             Guarded("cleanup.reservations", () => PluginServices.Reservations?.Clear());
+            Guarded("cleanup.compound", FactionCompound.Forget);
             Guarded("cleanup.sanitizer", () => PluginServices.SceneSanitizer?.Cleanup());
             Guarded("cleanup.sector", () => PluginServices.SectorContainment?.Cleanup());
             Guarded("cleanup.worldLayout", () => PluginServices.WorldLayout?.Cleanup());

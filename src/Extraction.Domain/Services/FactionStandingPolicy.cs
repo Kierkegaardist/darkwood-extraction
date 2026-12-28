@@ -137,6 +137,13 @@ namespace DarkwoodExtraction.Domain.Services
             return 0;
         }
 
+        /// <summary>The standing that decides who shoots: under a truce nobody is hostile.</summary>
+        public static int GetFieldStanding(CampaignProfile profile, string factionId)
+        {
+            var standing = GetStanding(profile, factionId);
+            return standing < 0 && DiplomacyPolicy.HasTruce(profile?.War, factionId) ? 0 : standing;
+        }
+
         public static FactionStance GetStance(int standing)
         {
             if (standing < 0)
@@ -213,7 +220,7 @@ namespace DarkwoodExtraction.Domain.Services
                 return Find(announcedFactionId).FactionId;
             var standings = new int[All.Count];
             for (var i = 0; i < All.Count; i++)
-                standings[i] = profile != null ? GetStanding(profile, All[i].FactionId) : All[i].DefaultStanding;
+                standings[i] = profile != null ? GetFieldStanding(profile, All[i].FactionId) : All[i].DefaultStanding;
             var lowest = int.MaxValue;
             foreach (var standing in standings)
                 lowest = Math.Min(lowest, standing);
@@ -240,7 +247,7 @@ namespace DarkwoodExtraction.Domain.Services
             for (var i = 0; i < All.Count; i++)
             {
                 var id = All[i].FactionId;
-                var standing = GetStanding(profile, id);
+                var standing = GetFieldStanding(profile, id);
                 if (standing >= 0)
                     continue;
                 if (tied.Count == 0 || standing < lowestStanding)

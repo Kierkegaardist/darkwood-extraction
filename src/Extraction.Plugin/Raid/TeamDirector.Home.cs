@@ -446,6 +446,42 @@ namespace DarkwoodExtraction.Plugin.Raid
                 mate.FoundRounds = 0;
                 mate.Kills = 0;
             }
+
+            CallHelp();
+        }
+
+        /// <summary>Men of the player's faction. They leave with the siege.</summary>
+        private void CallHelp()
+        {
+            CampaignProfile profile = PluginServices.Coordinator?.CurrentProfile;
+            List<Person> help = profile?.ActiveSiege == null ? new List<Person>() : DiplomacyPolicy.SiegeHelp(profile, profile.ActiveSiege.Kind);
+            int came = 0;
+            foreach (Person person in help)
+            {
+                Vector3 at = HomeSpot(null);
+                Character character = EncounterDirector.SpawnStationed(Player.Instance.gameObject, at, person.Model, _diagnostics);
+                if (character == null)
+                    continue;
+                FactionCombatAdapter.ConfigureFactionMember(character, true, person.FactionId, false);
+                if (PeopleRoster.IsGunman(person.Model))
+                    GunmanCover.Arm(character, _diagnostics, null);
+                RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
+                    character, _sessionId, EncounterId, "help/" + person.Id + "/" + _nextSpawnNumber++, EncounterOrigin.DaytimePatrol,
+                    EncounterLootPolicy.DenyAll, RaidEncounterIdentity.ScavCategory, string.Empty, person.FactionId);
+                RaidPeople.Enlist(character, identity, person);
+                Accompany(character, identity);
+                TeamMate mate = _mates[_mates.Count - 1];
+                mate.Order = MateOrder.Home;
+                mate.Besieged = true;
+                mate.Spot = at;
+                came++;
+            }
+
+            if (help.Count == 0)
+                return;
+            _diagnostics?.RecordCheck("team", "siege help", came == help.Count, came + "/" + help.Count + " men of " + help[0].FactionId);
+            if (came > 0)
+                PluginServices.Coordinator?.NotifyContractToast(WarPolicy.NameOf(help[0].FactionId) + " HELP: " + came + (came == 1 ? " MAN" : " MEN"));
         }
 
         /// <summary>To the part of the house that is closest to the enemy, but not where another one stands.</summary>

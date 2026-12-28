@@ -58,8 +58,11 @@ namespace DarkwoodExtraction.Domain.Services
             if (run.CapturedOutcome != RunOutcomeKind.Refunded)
                 ApplyFactionKillPenalties(updated, facts, factionDeltas);
             var condition = RaidConditionService.Find(run.ConditionId);
+            // Nothing at home waits for a visit, and nothing is gained by it but what was traded.
+            var isVisit = run.CapturedOutcome == RunOutcomeKind.Extracted && BasePolicy.IsVisit(catalog.FindRaid(run.SectorId), facts);
             report = new RaidSummaryReport
             {
+                IsVisit = isVisit,
                 RunId = run.RunId,
                 SectorDisplayName = SectorName(run.SectorId, catalog),
                 Outcome = run.CapturedOutcome,
@@ -81,7 +84,7 @@ namespace DarkwoodExtraction.Domain.Services
             };
 
             // Before this run can add a delivery of its own, which must not come any closer by the death that caused it.
-            if (run.CapturedOutcome == RunOutcomeKind.Extracted || run.CapturedOutcome == RunOutcomeKind.KilledInAction)
+            if (!isVisit && (run.CapturedOutcome == RunOutcomeKind.Extracted || run.CapturedOutcome == RunOutcomeKind.KilledInAction))
             {
                 RaidInsurancePolicy.Tick(updated);
                 // Abandoning must not double as a free way to change the conditions.
@@ -108,6 +111,8 @@ namespace DarkwoodExtraction.Domain.Services
                     var brought = run.CapturedSecurePouch ?? Without(run.SecurePouchFloor, run.CapturedInventory);
                     ReturnPouch(updated, brought, true, catalog, report);
                     BringBags(updated, facts, catalog, report);
+                    if (isVisit)
+                        break;
                     updated.TotalExtractions++;
                     HideoutTrophyPolicy.RecordExtraction(updated, run.SectorId, facts);
                     standing = catalog.Trader.StandingPerExtraction
@@ -141,12 +146,14 @@ namespace DarkwoodExtraction.Domain.Services
                     var returned = ReturnPouch(updated, kept, false, catalog, report);
                     // What was deployed in the pouch and taken out is lost like the rest. Issued items are not the
                     // player's to lose, and ReturnPouch counts those it reclaims.
-                    var deployed = InventoryOperations.EnumerateItems(lost)
-                        .Concat(InventoryOperations.EnumerateItems(run.DeployedSecurePouch).Where(i => !InventoryOperations.IsIssued(i)));
+                    var sold = new HashSet<string>(facts.SoldInstanceIds ?? new List<string>(), StringComparer.Ordinal);
+                    var gone = InventoryOperations.EnumerateItems(lost).Where(i => !sold.Contains(i.InstanceId ?? string.Empty)).ToList();
+                    var deployed = gone
+                        .Concat(InventoryOperations.EnumerateItems(run.DeployedSecurePouch).Where(i => !InventoryOperations.IsIssued(i) && !sold.Contains(i.InstanceId ?? string.Empty)));
                     report.LostItems = Lines(WithoutReturned(deployed, returned), catalog);
                     report.LostKitValue = report.LostItems.Sum(l => l.EstimatedValue);
                     if (run.CapturedOutcome == RunOutcomeKind.KilledInAction && run.Insurance != null)
-                        report.InsuranceRecoveredCount = AddDelivery(updated, run, InventoryOperations.EnumerateItems(lost), returned);
+                        report.InsuranceRecoveredCount = AddDelivery(updated, run, gone, returned);
                     if (run.CapturedOutcome == RunOutcomeKind.KilledInAction)
                     {
                         updated.TotalDeaths++;
@@ -177,6 +184,14 @@ namespace DarkwoodExtraction.Domain.Services
                     throw new InvalidRunTransitionException($"Unknown outcome {run.CapturedOutcome}.");
             }
 
+            if (run.CapturedOutcome != RunOutcomeKind.Refunded && facts.TradeCredits != 0)
+            {
+                var before = updated.Credits;
+                updated.Credits = (int)Math.Max(0, Math.Min(int.MaxValue, (long)before + facts.TradeCredits));
+                report.TradeCredits = updated.Credits - before;
+                report.CreditsDelta = (int)Math.Min(int.MaxValue, (long)report.CreditsDelta + report.TradeCredits);
+            }
+
             if (run.Insurance != null)
                 ReportInsurance(updated, run, report);
 
@@ -187,15 +202,29 @@ namespace DarkwoodExtraction.Domain.Services
             // A refunded run never happened: no contract progress, and the same merchant stays.
             if (run.CapturedOutcome != RunOutcomeKind.Refunded)
             {
-                report.PeopleUpdates = PeopleRoster.AfterRaid(updated, facts, run.RunId, run.CapturedOutcome != RunOutcomeKind.Abandoned,
+                var timePassed = run.CapturedOutcome != RunOutcomeKind.Abandoned && !isVisit;
+                report.PeopleUpdates = PeopleRoster.AfterRaid(updated, facts, run.RunId, timePassed,
                     catalog, run.CapturedOutcome == RunOutcomeKind.Extracted, report.Squad);
+                report.WarUpdates = DiplomacyPolicy.AfterRaid(updated, facts, run.CapturedOutcome == RunOutcomeKind.Extracted, timePassed, catalog, factionDeltas);
+                report.WarUpdates.AddRange(BasePolicy.AfterRaid(updated, facts, timePassed, catalog, factionDeltas));
+                report.WarUpdates.AddRange(WarPolicy.AfterRaid(updated, facts, run.RunId, timePassed, catalog));
+                report.WarUpdates.AddRange(BasePolicy.Appoint(updated, factionDeltas));
+                var share = timePassed && run.CapturedOutcome == RunOutcomeKind.Extracted ? DiplomacyPolicy.PayShare(updated) : null;
+                if (share != null)
+                    report.WarUpdates.Add(share);
+                PeopleRoster.Recount(report.PeopleUpdates, updated);
+                if (timePassed)
+                    report.WarUpdates.AddRange(DiplomacyPolicy.Broadcast(updated, run.RunId, catalog));
                 // Issued items left at home are not touched, and keep their kit active so it cannot be claimed twice.
                 updated.ActiveRecoveryKitId = InventoryOperations.EnumerateOwned(updated)
                     .FirstOrDefault(InventoryOperations.IsIssued)?.IssuedKitId ?? string.Empty;
-                AdvanceContracts(updated, facts, run.CapturedOutcome, catalog, report.ContractUpdates);
-                report.QuestUpdates = ContractProgressEvaluator.AdvanceQuestsAfterRaid(updated, facts, run.CapturedOutcome, catalog);
+                if (!isVisit)
+                {
+                    AdvanceContracts(updated, facts, run.CapturedOutcome, catalog, report.ContractUpdates);
+                    report.QuestUpdates = ContractProgressEvaluator.AdvanceQuestsAfterRaid(updated, facts, run.CapturedOutcome, catalog);
+                }
                 // Abandoning must not double as a free way to swap the merchant.
-                if (run.CapturedOutcome != RunOutcomeKind.Abandoned)
+                if (timePassed)
                     AdvanceMerchant(updated.MerchantState, catalog);
                 report.NextMerchantName = MerchantName(updated.MerchantState.ActiveMerchantId, catalog);
             }
@@ -372,6 +401,13 @@ namespace DarkwoodExtraction.Domain.Services
 
             var hash = HideoutFortificationCatalog.ComputeFnv1a(run.RunId);
             var worst = FactionStandingPolicy.PickMostHostileFaction(updated, hash, out var lowestStanding);
+            // Whoever belongs to a faction has its rival at the door, as long as there is no truce.
+            var foe = string.IsNullOrEmpty(updated.War?.JoinedFactionId) ? string.Empty : FactionStandingPolicy.RivalOf(updated.War.JoinedFactionId);
+            if (foe.Length > 0 && FactionStandingPolicy.GetFieldStanding(updated, foe) < 0 && (hash >> 3 & 3) != 0)
+            {
+                worst = foe;
+                lowestStanding = Math.Min(FactionStandingPolicy.GetFieldStanding(updated, foe), FactionStandingPolicy.ForcedSiegeHostilityThreshold);
+            }
             SiegeKind kind;
             string attackerFactionId;
             if (!string.IsNullOrEmpty(worst) && lowestStanding <= FactionStandingPolicy.ForcedSiegeHostilityThreshold)
@@ -410,6 +446,8 @@ namespace DarkwoodExtraction.Domain.Services
             }
         }
 
+        private const int FullBountyKills = 6;
+
         /// <summary>
         /// The rival of each faction that lost members thanks the player with standing and a bounty, and the total
         /// bounty is returned. Killing members of both sides of a pair in one raid earns nothing from either.
@@ -443,7 +481,9 @@ namespace DarkwoodExtraction.Domain.Services
                 var applied = FactionStandingPolicy.Adjust(updated, rivalId, gain);
                 if (applied != 0)
                     AddFactionDelta(deltas, rivalId, applied);
-                totalBounty += kills * (baseBounty + (preFriendly.Contains(rivalId) ? FactionStandingPolicy.FriendlyBountyBonusPerKill : 0));
+                // A base full of men is no gold mine: after the first few each one is worth a quarter.
+                var paid = Math.Min(kills, FullBountyKills) + Math.Max(0L, kills - FullBountyKills) / 4.0;
+                totalBounty += (long)(paid * (baseBounty + (preFriendly.Contains(rivalId) ? FactionStandingPolicy.FriendlyBountyBonusPerKill : 0)));
             }
             return (int)Math.Min(int.MaxValue, totalBounty);
         }

@@ -77,10 +77,34 @@ namespace DarkwoodExtraction.Domain.Services
         }
 
         /// <summary>How many men a faction has, the wounded included.</summary>
+        /// <summary>Puts the final numbers of men into lines written before the war cost more of them.</summary>
+        public static void Recount(List<string> lines, CampaignProfile profile)
+        {
+            foreach (var faction in FactionStandingPolicy.All)
+            {
+                var start = faction.ShortName + " ";
+                var i = lines.FindIndex(l => l.StartsWith(start, StringComparison.Ordinal) && l.Contains("/" + FactionSize));
+                if (i >= 0)
+                    lines[i] = start + CountMen(profile, faction.FactionId) + lines[i].Substring(lines[i].IndexOf("/" + FactionSize, StringComparison.Ordinal));
+            }
+        }
+
+        /// <summary>How many men a faction has, the wounded included.</summary>
         public static int CountMen(CampaignProfile profile, string factionId)
         {
             return profile?.Population == null ? FactionSize : MenOf(profile.Population, factionId).Count;
         }
+
+        /// <summary>Who of a faction counts as a friend, and who attacks the player on sight, the longest grudge first.</summary>
+        public static void Known(CampaignProfile profile, string factionId, out List<Person> friends, out List<Person> enemies)
+        {
+            var men = profile?.Population == null ? new List<Person>() : MenOf(profile.Population, factionId).ToList();
+            enemies = men.Where(p => p.GrudgeFor > 0).OrderByDescending(p => p.GrudgeFor).ThenBy(p => p.Name, StringComparer.Ordinal).ToList();
+            friends = men.Where(p => p.Grateful && p.GrudgeFor == 0).OrderBy(p => p.Name, StringComparer.Ordinal).ToList();
+        }
+
+        public const int BattlesForFriend = 2;
+        public const int FriendsPerBattle = 2;
 
         /// <summary>
         /// Settles a raid: the dead go, the wounded and the wronged are remembered. If time passes, wounds heal,
@@ -135,6 +159,7 @@ namespace DarkwoodExtraction.Domain.Services
             }
 
             var recruits = new List<PersonFate>();
+            var comrades = new List<Person>();
             // Found by the player, who did not get out with them.
             var found = new List<string>();
             var lost = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -144,11 +169,11 @@ namespace DarkwoodExtraction.Domain.Services
                 if (person == null)
                     continue;
                 var own = TeamPolicy.IsMember(person);
-                if (own)
+                if (own || fate.Escort)
                     reported[person.Id] = LineOf(person, fate, extracted);
                 if (fate.Dead)
                 {
-                    if (own)
+                    if (own || fate.Escort)
                         lines.Add("KILLED: " + person.Name);
                     state.People.Remove(person);
                     lost.TryGetValue(person.FactionId, out var before);
@@ -170,6 +195,11 @@ namespace DarkwoodExtraction.Domain.Services
                         TripPolicy.BringBack(profile, person, catalog);
                     continue;
                 }
+                person.Kills += Math.Max(0, fate.Kills);
+                if (timePasses && (fate.Escort || fate.FoughtBeside))
+                    person.Raids++;
+                if (fate.FoughtBeside && !fate.HitByPlayer)
+                    comrades.Add(person);
                 if (fate.Recruited && extracted && !fate.HitByPlayer)
                     recruits.Add(fate);
                 if (fate.Helped)
@@ -187,6 +217,14 @@ namespace DarkwoodExtraction.Domain.Services
                     person.Grateful = true;
                 }
             }
+
+            // Of those who have been through more than one, a few do not forget it. Not all: friends are never lost behind the player's back.
+            var friends = comrades.Where(p => p.Raids >= BattlesForFriend && !p.Grateful && p.GrudgeFor == 0)
+                .OrderByDescending(p => p.Raids).ThenByDescending(p => p.Kills).ThenBy(p => p.Id, StringComparer.Ordinal).Take(FriendsPerBattle).ToList();
+            foreach (var friend in friends)
+                friend.Grateful = true;
+            if (comrades.Count > 0)
+                lines.Add("FOUGHT BESIDE YOU: " + comrades.Count + (friends.Count > 0 ? ", NEW FRIENDS: " + string.Join(", ", friends.Select(p => p.Name)) : string.Empty));
 
             // Whatever was known about the sector of this raid is out of date now.
             if (timePasses)
@@ -244,10 +282,25 @@ namespace DarkwoodExtraction.Domain.Services
             var ranks = TeamPolicy.Members(profile).ToDictionary(p => p.Id, p => TeamPolicy.RankOf(catalog?.Team, p));
             foreach (var fate in fates ?? new List<PersonFate>())
             {
-                var person = fate == null ? null : TeamPolicy.Find(profile, fate.PersonId);
+                var person = fate == null ? null : fate.Escort ? profile.Population?.People.Find(p => p.Id == fate.PersonId) : TeamPolicy.Find(profile, fate.PersonId);
                 if (person == null)
                     continue;
                 reported[person.Id] = LineOf(person, fate, true);
+                if (fate.Escort)
+                {
+                    person.Kills += Math.Max(0, fate.Kills);
+                    if (fate.Dead)
+                    {
+                        profile.Population.People.Remove(person);
+                        lines.Add("KILLED: " + person.Name);
+                    }
+                    else if (fate.Wounded)
+                    {
+                        person.WoundedFor = WoundedRaids;
+                        lines.Add("WOUNDED: " + person.Name);
+                    }
+                    continue;
+                }
                 CameThrough(person, fate, fate.Dead ? new List<string>() : lines);
                 if (!fate.Dead)
                     continue;
@@ -418,7 +471,7 @@ namespace DarkwoodExtraction.Domain.Services
         }
 
         /// <summary>The same in every process, unlike string.GetHashCode.</summary>
-        private static int Hash(string text)
+        internal static int Hash(string text)
         {
             unchecked
             {

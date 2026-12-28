@@ -4,6 +4,7 @@ using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Plugin.Hideout;
+using DarkwoodExtraction.Plugin.Raid;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -48,6 +49,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private GeneratorPanel _generator;
         private OvenPerkPanel _oven;
         private SawPanel _saw;
+        private RadioPanel _radio;
+        private BaseTradePanel _trade;
+        private TalkPanel _talk;
         private KitchenPanel _kitchen;
         private TeamPanel _team;
         private SquadHud _squad;
@@ -97,7 +101,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             get
             {
                 return _deploy.IsVisible || _quartermaster.IsVisible || _pouch.IsVisible
-                    || _generator.IsVisible || _oven.IsVisible || _saw.IsVisible || _kitchen.IsVisible || _team.IsVisible;
+                    || _generator.IsVisible || _oven.IsVisible || _saw.IsVisible || _kitchen.IsVisible || _team.IsVisible || _radio.IsVisible || _trade.IsVisible || _talk.IsVisible;
             }
         }
 
@@ -130,6 +134,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _saw.Hide();
             _kitchen.Hide();
             _team.Hide();
+            _radio.Hide();
             CloseBuilder();
             ShowModal("DeployBriefing", () =>
             {
@@ -162,6 +167,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _saw.Hide();
             _kitchen.Hide();
             _team.Hide();
+            _radio.Hide();
             CloseBuilder();
             ShowModal("Quartermaster", () =>
             {
@@ -195,6 +201,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _saw.Hide();
             _kitchen.Hide();
             _team.Hide();
+            _radio.Hide();
             CloseBuilder();
             _pouchPhase = phase;
             bool inRaid = phase == SessionPhase.InRaid;
@@ -226,6 +233,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _saw.Hide();
             _kitchen.Hide();
             _team.Hide();
+            _radio.Hide();
             CloseBuilder();
             ShowModal("Generator", () =>
             {
@@ -253,6 +261,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _saw.Hide();
             _kitchen.Hide();
             _team.Hide();
+            _radio.Hide();
             CloseBuilder();
             ShowModal("Oven", () =>
             {
@@ -294,6 +303,75 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _saw.Hide();
             _kitchen.Hide();
             _team.Hide();
+            _radio.Hide();
+            SyncModal();
+        }
+
+        internal void ShowRadio()
+        {
+            if (IsSiegeLocked() || _coordinator.Phase != SessionPhase.Hideout || !Build() || _debrief.IsVisible)
+                return;
+            _deploy.Hide();
+            _quartermaster.Hide();
+            _pouch.Hide();
+            _generator.Hide();
+            _oven.Hide();
+            _saw.Hide();
+            _kitchen.Hide();
+            _team.Hide();
+            CloseBuilder();
+            ShowModal("Radio", () =>
+            {
+                _radio.Show();
+                SelectForPad(_radio.FirstSelected);
+            }, _radio.Hide);
+        }
+
+        internal void ShowBaseTrade()
+        {
+            if (_coordinator.Phase != SessionPhase.InRaid || _coordinator.PlayerPhase != PlayerPhase.Alive || !Build() || _debrief.IsVisible)
+                return;
+            _pouch.Hide();
+            ShowModal("BaseTrade", () =>
+            {
+                _trade.Show();
+                SelectForPad(_trade.FirstSelected);
+            }, _trade.Hide);
+        }
+
+        internal void ShowTalk(global::Character who)
+        {
+            if (_coordinator.Phase != SessionPhase.InRaid || _coordinator.PlayerPhase != PlayerPhase.Alive || !Build() || _debrief.IsVisible)
+                return;
+            _pouch.Hide();
+            ShowModal("Talk", () =>
+            {
+                _talk.Show(who);
+                SelectForPad(_talk.FirstSelected);
+            }, _talk.Hide);
+        }
+
+        internal void HideTalk()
+        {
+            if (_root == null)
+                return;
+            _talk.Hide();
+            SyncModal();
+        }
+
+        internal void HideBaseTrade()
+        {
+            if (_root == null)
+                return;
+            _trade.Hide();
+            SyncModal();
+        }
+
+        internal void HideRadio()
+        {
+            if (_root == null)
+                return;
+            _radio.Hide();
             SyncModal();
         }
 
@@ -339,6 +417,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void HideTeam()
         {
             _team.Hide();
+            _radio.Hide();
             SyncModal();
         }
 
@@ -423,6 +502,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _generator.RefreshIfOpen();
                 _oven.RefreshIfOpen();
                 _saw.RefreshIfOpen();
+                _radio.RefreshIfOpen();
                 _kitchen.RefreshIfOpen();
                 _team.RefreshIfOpen();
                 _builderBar.Refresh();
@@ -563,6 +643,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _saw.Hide();
             _kitchen.Hide();
             _team.Hide();
+            _radio.Hide();
             CloseBuilder();
         }
 
@@ -639,6 +720,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _saw = new SawPanel(_modalCanvas, HideSaw);
                 _kitchen = new KitchenPanel(_modalCanvas, HideKitchen);
                 _team = new TeamPanel(_modalCanvas, HideTeam);
+                _radio = new RadioPanel(_modalCanvas, HideRadio);
+                _trade = new BaseTradePanel(_modalCanvas, HideBaseTrade);
+                _talk = new TalkPanel(_modalCanvas, HideTalk);
                 _builderBar = new BuilderBar(SovietUiStyle.CreateCanvas("Builder", root.transform, 4840, true).transform, _builder, HideBuild);
                 _debrief = new RaidDebriefPanel(_modalCanvas);
 
@@ -740,6 +824,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 HideHideoutModals();
                 SyncModal();
             }
+            if (_trade.IsVisible && (phase != SessionPhase.InRaid || _coordinator.PlayerPhase != PlayerPhase.Alive))
+                HideBaseTrade();
+            if (_talk.IsVisible && (phase != SessionPhase.InRaid || _coordinator.PlayerPhase != PlayerPhase.Alive))
+                HideTalk();
+            _talk.Tick();
             if (_pouch.IsVisible && (phase != _pouchPhase || (PouchOpenInRaid && _coordinator.PlayerPhase != PlayerPhase.Alive)))
                 HideSecurePouch();
             var placing = _builder.IsActive;
@@ -794,6 +883,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
                         HideKitchen();
                     else if (_team.IsVisible)
                         HideTeam();
+                    else if (_radio.IsVisible)
+                        HideRadio();
+                    else if (_trade.IsVisible)
+                        HideBaseTrade();
+                    else if (_talk.IsVisible)
+                        HideTalk();
                 }
             }
 
@@ -817,9 +912,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void TickSquad(SessionPhase phase)
         {
             bool fights = (phase == SessionPhase.InRaid || phase == SessionPhase.InSiege) && _coordinator.PlayerPhase == PlayerPhase.Alive && !Core.mainMenu;
-            _squad.Tick(fights && (!AnyModalVisible || PouchOpenInRaid));
-            _marks.Tick(fights && !AnyModalVisible);
             var player = Player.Instance;
+            // Its names would lie on top of the open backpack.
+            var bagOpen = player != null && ((player.Inventory != null && player.Inventory.open) || player.openedItemInventory != null);
+            _squad.Tick(fights && !bagOpen && (!AnyModalVisible || PouchOpenInRaid));
+            _marks.Tick(fights && !AnyModalVisible);
             var refused = !fights || AnyModalVisible || _inputGate.IsModalActive || Core.loadingGame || Core.ForbidInputs || PluginServices.Team == null
                 || player == null || !player.alive || player.dying || player.inMenu() || (player.Inventory != null && player.Inventory.open);
             PluginServices.Team?.TickAid(!refused, !refused && CleanInput.Held);
@@ -829,28 +926,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             }
             _squadKeys.Tick(PluginServices.Team);
-            if (CommandWheel.HoldsPad)
-                return;
-            if (SquadInput.Down(SquadInput.FireKey))
-            {
-                if (PluginServices.Team.Planning && PluginServices.Team.HasPlan)
-                    PluginServices.Team.CyclePlanFire();
-                else
-                    PluginServices.Team.NextFireRule();
-            }
-            if (SquadInput.Down(SquadInput.LookKey))
-                PluginServices.Team.LookAt(SquadInput.Point);
-            if (SquadInput.Down(SquadInput.HoldKey) || PadChords.Right)
-                PluginServices.Team.ToggleHold();
-            if (SquadInput.Down(SquadInput.ShapeKey))
-            {
-                if (PluginServices.Team.Planning)
-                    PluginServices.Team.CycleWait();
-                else
-                    PluginServices.Team.NextShape();
-            }
-            if (SquadInput.Down(SquadInput.SelectKey) || PadChords.Left)
-                PluginServices.Team.SelectNext();
         }
 
         private void ToggleSecurePouch(SessionPhase phase)
@@ -892,6 +967,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _saw.Hide();
                 _kitchen.Hide();
                 _team.Hide();
+                _radio.Hide();
+                _trade.Hide();
+                _talk.Hide();
                 CloseBuilder();
                 SetHideoutChromeVisible(false);
             }

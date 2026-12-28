@@ -189,11 +189,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 : refunded ? "NO LOSSES"
                 : "LOST VALUE: " + summary.LostKitValue + " CR";
             totals += "     STANDING: " + SovietUiStyle.Signed(summary.StandingDelta);
+            if (summary.TradeCredits != 0)
+                totals += "     TRADE: " + SovietUiStyle.Signed(summary.TradeCredits) + " CR";
+            if (summary.IsVisit)
+                totals += "     VISIT: NO TIME PASSED";
             if (summary.FactionBountyCredits > 0)
                 totals += "     RIVAL BOUNTY: +" + summary.FactionBountyCredits + " CR";
             string factionRep = FormatFactionDeltas(summary.FactionStandingDeltas);
             if (factionRep.Length > 0)
                 totals += "\nFACTION REP: " + factionRep;
+            if (summary.WarUpdates != null && summary.WarUpdates.Count > 0)
+                totals += "\nWAR: " + string.Join("  \u2022  ", summary.WarUpdates.ToArray());
             if (summary.PeopleUpdates != null && summary.PeopleUpdates.Count > 0)
                 totals += "\nMEN: " + string.Join("  \u2022  ", summary.PeopleUpdates.ToArray());
             if (!string.IsNullOrEmpty(summary.EntryKeyConsumedName))

@@ -762,7 +762,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             switch (definition.UpgradeId)
             {
-                case "field_radio": Mark(Domain.Raids.InteractionKind.HideoutFieldRadio, "hideout_field_radio", "FIELD RADIO"); break;
+                case "field_radio": Mark(Domain.Raids.InteractionKind.HideoutFieldRadio, "hideout_field_radio", RadioCallSign.Label); RadioCallSign.Attach(go); break;
                 case "med_station": Mark(Domain.Raids.InteractionKind.HideoutMedStation, "hideout_med_station", "MED STATION"); break;
                 case HideoutVisualPolicy.EssenceStoveId: Mark(Domain.Raids.InteractionKind.HideoutOven, "hideout_oven", "ESSENCE LAB"); break;
                 case "secure_case": Mark(Domain.Raids.InteractionKind.HideoutSecureBox, "hideout_secure_box", "SECURE LOCKBOX"); break;
@@ -780,7 +780,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         }
 
         /// <summary>For art without one. It must not be awake yet.</summary>
-        private static void AddItem(GameObject go, string name)
+        internal static void AddItem(GameObject go, string name)
         {
             go.layer = LayerMask.NameToLayer("Furniture");
             var item = go.AddComponent<Item>();
@@ -1154,9 +1154,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 foreach (var mesh in item.GetComponentsInChildren<MeshCollider>(true).Where(m => !m.convex && !m.isTrigger))
                     mesh.convex = true;
                 var size = BoundsOf(item).size;
-                var weight = Mathf.Clamp(size.x * size.z / AreaPerWeight, LightestPiece, HeaviestPiece);
                 body.constraints = FlatConstraints;
-                body.mass = weight;
+                body.mass = WeightOf(size);
                 body.drag = 12f;
                 body.angularDrag = 18f;
                 body.isKinematic = !piece.Pushable;
@@ -1166,8 +1165,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
             item.draggable = piece.Built == null || HideoutBuildPolicy.IsDraggable(DefinitionOf(piece));
         }
 
+        /// <summary>Light enough to be pushed by whoever runs into it.</summary>
+        internal static float WeightOf(Vector3 size)
+        {
+            return Mathf.Clamp(size.x * size.z / AreaPerWeight, LightestPiece, HeaviestPiece);
+        }
+
         /// <summary>The game plays them, and alerts whoever is near, while the body moves. Much of its art has none.</summary>
-        private static void EnsureSounds(Item item)
+        internal static void EnsureSounds(Item item)
         {
             var sounds = item.GetComponent<ItemSounds>();
             if (sounds == null)

@@ -97,6 +97,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float TerritorialInnerRadius = 210f;
         private const float TerritorialLeaveRadius = 400f;
         private const float TerritorialGraceSeconds = 4.0f;
+        private const float LastWarningAfter = 0.55f;
         private const float TerritorialToastCooldown = 3.5f;
         internal const int WallLayerMask = 1 << 15;
         private const float MinSummonChaseSpeed = 6f;
@@ -146,6 +147,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Nothing may stand around the fire itself, and as little as possible among the tents.</summary>
         private const float CampCoreRadius = 210f;
         private const float CampClearRadius = 380f;
+        private const float OutlineStep = 90f;
+        /// <summary>Half the length. Whatever is longer borders the map.</summary>
+        private const float OutlineLimit = 2500f;
 
         /// <summary>A human patrol that gets a route once everyone is placed.</summary>
         private sealed class WalkingGroup
@@ -267,8 +271,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             _rng = new System.Random(worldSeed ^ SeedSalt);
             _hvtKeyRng = new System.Random(worldSeed ^ HvtKeySeedSalt);
             InitFactionState(raid, worldSeed);
+            InitTerritory();
             CapturedFacts.SectorId = raid.SectorId ?? string.Empty;
-            RaidPeople.Begin(PluginServices.Coordinator?.CurrentProfile?.Population, CapturedFacts, worldSeed);
+            RaidPeople.Begin(PluginServices.Coordinator?.CurrentProfile?.Population, PluginServices.Coordinator?.CurrentProfile?.War, CapturedFacts, worldSeed, ChiefsElsewhere(raid));
+            _escort = DiplomacyPolicy.Escort(PluginServices.Coordinator?.CurrentProfile, raid).Select(p => RaidPeople.Reserve(p.Id)).Where(p => p != null).ToList();
+            ReserveChief();
+            PlanAvengers(worldSeed);
             HvtPlaced = raid.HvtBoss == null || !raid.HvtBoss.Enabled;
 
             Vector3 spawn;
@@ -305,6 +313,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 try
                 {
                     PlanSites(worldSeed);
+                    BuildOutposts(spawn, worldSeed);
                     SpawnPoiDefenders(spawn, sites);
                 }
                 catch (Exception ex)
@@ -361,6 +370,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 _patrols.Tick(deltaTime);
                 _camp?.Tick(deltaTime);
+                TickOutposts(deltaTime);
             }
 
             if (lightPhase == LightPhase.Night && !_nightCalled)
@@ -374,12 +384,18 @@ namespace DarkwoodExtraction.Plugin.Raid
                 }
 
                 _patrols.BeginNight(exits);
+                _baseLife?.BeginNight();
             }
 
             _wounded.Tick(deltaTime, _trackedFactionCharacters);
             TickOutsiders(deltaTime);
-            TickRecruits(deltaTime);
-            TickTerritorialWarnings(deltaTime);
+            TickAvengers(deltaTime);
+            TickTalk(deltaTime);
+            if (_raid.IsBase)
+                TickBase(deltaTime);
+            else
+                TickTerritorialWarnings(deltaTime);
+            TickTerritory(deltaTime);
             TickStrangers();
         }
 
@@ -451,12 +467,14 @@ namespace DarkwoodExtraction.Plugin.Raid
             float closestDistance = float.PositiveInfinity;
             float closestIntrusion = float.PositiveInfinity;
             Vector3 closestGuardPos = Vector3.zero;
+            Character closestGuard = null;
+            HashSet<string> vouched = GroupsWithFriends(factionId);
             foreach (Character ch in _trackedFactionCharacters)
             {
                 if (ch == null || !ch.alive || ch.dying || !ch.gameObject.activeInHierarchy)
                     continue;
                 RaidEncounterIdentity id = ch.GetComponent<RaidEncounterIdentity>();
-                if (id == null || !IsTerritorial(id.Origin) || !string.Equals(id.FactionId, factionId, StringComparison.OrdinalIgnoreCase))
+                if (id == null || !IsTerritorial(id.Origin) || !string.Equals(id.FactionId, factionId, StringComparison.OrdinalIgnoreCase) || vouched.Contains(id.EncounterId))
                     continue;
 
                 Vector3 guardPos = ch.transform.position;
@@ -468,6 +486,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 {
                     closestIntrusion = dist;
                     closestGuardPos = guardPos;
+                    closestGuard = ch;
                 }
             }
 
@@ -477,21 +496,39 @@ namespace DarkwoodExtraction.Plugin.Raid
                 if (_warnedFactions.Add(factionId) && Time.time >= nextToastAt)
                 {
                     _territorialToastCooldowns[factionId] = Time.time + TerritorialToastCooldown;
-                    PluginServices.Coordinator?.NotifyContractToast(faction.DisplayName + " TURF \u2014 BACK OFF");
+                    PersonSpeech.Say(closestGuard, PersonSpeech.BackOff);
                 }
 
                 _territorialTimers.TryGetValue(factionId, out var intruded);
+                if (intruded < TerritorialGraceSeconds * LastWarningAfter && intruded + elapsed >= TerritorialGraceSeconds * LastWarningAfter)
+                    PersonSpeech.Say(closestGuard, PersonSpeech.LastWarning);
                 intruded += elapsed;
                 _territorialTimers[factionId] = intruded;
                 // Provoking also clears the warning.
-                if (intruded >= TerritorialGraceSeconds)
-                    ProvokeFaction(factionId, "TRESPASSED", closestGuardPos, 900f);
+                if (intruded < TerritorialGraceSeconds)
+                    return;
+                PersonSpeech.Say(closestGuard, PersonSpeech.Attack);
+                ProvokeFaction(factionId, "TRESPASSED", closestGuardPos, 900f);
             }
             else if (closestDistance > TerritorialLeaveRadius)
             {
                 ClearTerritorialWarning(factionId);
                 _territorialToastCooldowns.Remove(factionId);
             }
+        }
+
+        /// <summary>A friend of the player's speaks for him: his group lets him stay.</summary>
+        private HashSet<string> GroupsWithFriends(string factionId)
+        {
+            HashSet<string> groups = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Character one in _trackedFactionCharacters)
+            {
+                RaidEncounterIdentity id = one != null && one.alive && !one.dying ? one.GetComponent<RaidEncounterIdentity>() : null;
+                if (id != null && id.IsFriend && !id.HasGrudge && !string.IsNullOrEmpty(id.EncounterId) && string.Equals(id.FactionId, factionId, StringComparison.OrdinalIgnoreCase))
+                    groups.Add(id.EncounterId);
+            }
+
+            return groups;
         }
 
         /// <summary>Groups that hold a place. Patrols on the open road have no turf to defend.</summary>
@@ -528,6 +565,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             CleanupOutsiders();
             CleanupLandmarks();
             RaidPeople.End();
+            CleanupTerritory();
+            CleanupBase();
             _nightCalled = false;
             _walkingGroups.Clear();
             foreach (GameObject mark in _scoutMarks)
@@ -540,6 +579,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             _scoutMarks.Clear();
             _camp?.Remove();
+            RemoveOutposts();
             _camp = null;
             _freePacks.Clear();
             _mutantPatrols.Clear();
@@ -557,6 +597,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             _owned.Clear();
+            ResetAvengers();
             _awaitingCulling.Clear();
             _trackedFactionCharacters.Clear();
             _initialFactionStanding.Clear();
@@ -590,6 +631,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (identity == null || _raid == null || identity.SessionGenerationId != _sessionId || !_countedSpawns.Add(identity.SpawnId))
                 return;
             RaidPeople.MarkDead(identity);
+            NoteLoss(identity);
             // A killing blow never gets as far as the game's own event.
             if (identity.IsResident)
                 RouseHerd("death");
@@ -602,9 +644,16 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             if (!creditedToPlayer)
+            {
+                NoteAllyKill(identity);
                 return;
+            }
 
+            NoteChiefDeath(identity);
+            if (identity.IsLeader)
+                _leaderBeaten = true;
             CountPlayerKill(identity.CategoryTag);
+            NoteAreaKill(identity);
             if (!string.IsNullOrEmpty(identity.BossId))
                 CapturedFacts.BossesDefeated.Add(identity.BossId);
             if (identity.IsHvt)
@@ -613,7 +662,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 CapturedFacts.HvtName = identity.HvtName;
             }
 
-            if (!string.IsNullOrEmpty(identity.FactionId) && !IsPrivateFight(identity))
+            // Their dogs are no members.
+            if (!string.IsNullOrEmpty(identity.FactionId) && identity.CategoryTag != RaidEncounterIdentity.MutantCategory && !IsPrivateFight(identity))
             {
                 var descriptor = FactionStandingPolicy.Find(identity.FactionId);
                 if (descriptor != null)
@@ -653,14 +703,6 @@ namespace DarkwoodExtraction.Plugin.Raid
                 : FactionStandingPolicy.GetStance(GetInitialStanding(descriptor.FactionId));
         }
 
-        /// <summary>True while a neutral faction is warning the player off its turf.</summary>
-        public bool IsFactionWarningPlayer(string factionId)
-        {
-            var descriptor = FactionStandingPolicy.Find(factionId);
-            return descriptor != null && _warnedFactions.Contains(descriptor.FactionId)
-                && GetLiveStance(descriptor.FactionId) == FactionStance.Neutral;
-        }
-
         public void RegisterFactionCharacter(Character character)
         {
             if (character != null && !_trackedFactionCharacters.Contains(character))
@@ -683,6 +725,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (descriptor == null)
                 return;
             bool newlyProvoked = _provokedFactions.Add(descriptor.FactionId);
+            if (newlyProvoked)
+                _diagnostics?.LogInfo("Encounters: " + descriptor.ShortName + " hostile, " + reason + ".");
             ClearTerritorialWarning(descriptor.FactionId);
             bool wasPeaceful = GetInitialStanding(descriptor.FactionId) >= 0;
             Transform playerTransform = Player.Instance != null ? Player.Instance.transform : null;
@@ -720,7 +764,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 string id = FactionStandingPolicy.All[i].FactionId;
                 _initialFactionStanding[id] = profile?.FactionStanding != null && profile.FactionStanding.Count > 0
-                    ? FactionStandingPolicy.GetStanding(profile, id)
+                    ? FactionStandingPolicy.GetFieldStanding(profile, id)
                     : FactionStandingPolicy.DefaultStandingFor(id);
             }
 
@@ -1186,16 +1230,17 @@ namespace DarkwoodExtraction.Plugin.Raid
                     continue;
                 }
 
-                Vector3 post;
-                if (!TryFindPoiPost(new Vector3(x, 0f, z), spawn, out post))
+                RaidCamp outpost = OutpostOf(config);
+                Vector3 post = outpost != null ? outpost.Fire : Vector3.zero;
+                if (outpost == null && !TryFindPoiPost(new Vector3(x, 0f, z), spawn, out post))
                 {
                     _diagnostics?.LogWarning("Encounters: no room for defenders '" + config.GroupId + "' at " + config.LandmarkId + ".");
                     continue;
                 }
 
                 bool isHuman = IsScavRole(config.Role);
-                string factionId = isHuman ? _homeFactionId : string.Empty;
-                int spawned = SpawnGroup(post, config.Prefabs, entry.Count, entry.Count, config.GroupId,
+                string factionId = !isHuman ? string.Empty : config.FactionId.Length > 0 ? config.FactionId : _homeFactionId;
+                int spawned = outpost != null ? ManOutpost(outpost, config, entry.Count, factionId) : SpawnGroup(post, config.Prefabs, entry.Count, entry.Count, config.GroupId,
                     EncounterOrigin.PoiDefender, config.DropTierId, isHuman, config.RangedArmed, config.RangedArchetype, factionId);
                 NoteSite(entry.Site);
                 if (spawned == 0)
@@ -1304,14 +1349,14 @@ namespace DarkwoodExtraction.Plugin.Raid
 
                 DaytimePatrolGroupConfig config = configs[i % configs.Count];
                 bool isHuman = IsScavRole(config.Role);
-                string factionId = isHuman ? PickPatrolFaction(scavIndex++) : string.Empty;
+                string factionId = !isHuman ? string.Empty : config.FactionId.Length > 0 ? config.FactionId : PickPatrolFaction(scavIndex++);
                 string sideId = isHuman ? (string.IsNullOrEmpty(factionId) ? "army" : factionId) : "mutant";
                 Vector3 center = Vector3.zero;
                 GroupSite rival = null;
                 bool clashes = clashesPlanned < maxClashes
                     // A lone clash may start anywhere next to its rival. Several must stay apart, or they become one brawl.
                     && TryFindRivalSpot(isHuman, sideId, patrolSites, clashingSites, maxClashes > 1 ? sites : null, spawn, out rival, out center);
-                if (!clashes && !TryFindPatrolSpot(spawn, sites, out center))
+                if (!clashes && !TryFindPatrolSpot(spawn, sites, out center, config.AreaId))
                 {
                     _diagnostics?.LogWarning("Encounters: no room for patrol '" + config.GroupId + "'.");
                     continue;
@@ -1536,7 +1581,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                     return;
                 }
 
-                FactionDescriptor faction = FactionStandingPolicy.Find(_homeFactionId);
+                string campFactionId = HumanHolderAt(fire);
+                FactionDescriptor faction = FactionStandingPolicy.Find(campFactionId);
                 string label = faction != null ? faction.ShortName : "OUTLAWS";
                 List<Vector3> watchSpots = new List<Vector3>();
                 Vector3 watch;
@@ -1546,21 +1592,21 @@ namespace DarkwoodExtraction.Plugin.Raid
                         watchSpots.Add(watch);
                 }
 
-                _camp = new RaidCamp(label, fire, watchSpots, new System.Random(_rng.Next()));
+                _camp = new RaidCamp(label, campFactionId, fire, watchSpots, new System.Random(_rng.Next()));
                 _camp.Build(_diagnostics);
                 for (int seat = 0; seat < RaidCamp.ResidentSeats; seat++)
                 {
                     if (SpawnGroup(_camp.SeatPosition(seat), config.GuardPrefabs, 1, 1, CampGroupId, EncounterOrigin.PoiDefender,
-                        config.GuardDropTierId, true, config.GuardsRangedArmed && seat == 0, config.GuardsRangedArchetype, _homeFactionId) > 0)
+                        config.GuardDropTierId, true, config.GuardsRangedArmed && seat == 0, config.GuardsRangedArchetype, campFactionId) > 0)
                         _camp.AddResident(_lastGroup[0]);
                 }
 
                 _diagnostics?.RecordCheck("encounters", "camp", true, label + " at " + fire + ", " + watchSpots.Count + " lookouts, " + clock.ElapsedMilliseconds + " ms");
-                SpawnHunters(sector, config, spawn, label);
+                SpawnHunters(sector, config, spawn, label, campFactionId);
             }
         }
 
-        private void SpawnHunters(BiomeRaidSector sector, FieldCacheConfig config, Vector3 spawn, string label)
+        private void SpawnHunters(BiomeRaidSector sector, FieldCacheConfig config, Vector3 spawn, string label, string factionId)
         {
             foreach (KeyValuePair<GroupSite, List<Character>> patrol in _mutantPatrols)
             {
@@ -1576,7 +1622,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             PatrolRoute route = PlanHuntRoute(sector, _camp.SeatPosition(RaidCamp.ResidentSeats), spawn, hunt.Prey);
             if (route == null)
             {
-                _diagnostics?.RecordCheck("encounters", "hunters", false, "none of " + _freePacks.Count + " packs within reach");
+                _diagnostics?.RecordCheck("encounters", "hunters", _freePacks.Count == 0, "none of " + _freePacks.Count + " packs within reach");
                 return;
             }
 
@@ -1584,7 +1630,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             for (int i = 0; i < HunterCrewSize; i++)
             {
                 if (SpawnGroup(_camp.SeatPosition(RaidCamp.ResidentSeats + i), config.GuardPrefabs, 1, 1, HunterGroupId, EncounterOrigin.DaytimePatrol,
-                    config.GuardDropTierId, true, config.GuardsRangedArmed && i == 0, config.GuardsRangedArchetype, _homeFactionId) > 0)
+                    config.GuardDropTierId, true, config.GuardsRangedArmed && i == 0, config.GuardsRangedArchetype, factionId) > 0)
                     party.AddRange(_lastGroup);
             }
 
@@ -1659,10 +1705,49 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 if (!collider.isTrigger && collider.gameObject.scene.IsValid() && collider.GetComponent<global::Ground>() == null
                     && collider.GetComponentInParent<Character>() == null && collider.GetComponentInParent<Player>() == null)
-                    obstacles.Add(collider.transform.position);
+                    AddOutline(collider, obstacles);
             }
 
             return obstacles;
+        }
+
+        /// <summary>
+        /// Its middle, and for a wall or a rock also points along its edges. Colliders that are switched off have no bounds.
+        /// </summary>
+        private static void AddOutline(Collider collider, List<Vector3> points)
+        {
+            points.Add(collider.transform.position);
+            BoxCollider box = collider as BoxCollider;
+            MeshCollider mesh = collider as MeshCollider;
+            Bounds body;
+            if (box != null)
+                body = new Bounds(box.center, box.size);
+            else if (mesh != null && mesh.sharedMesh != null)
+                body = mesh.sharedMesh.bounds;
+            else
+                return;
+            Transform at = collider.transform;
+            Vector3 middle = at.TransformPoint(body.center);
+            Vector3[] half = { at.TransformVector(new Vector3(body.extents.x, 0f, 0f)), at.TransformVector(new Vector3(0f, body.extents.y, 0f)), at.TransformVector(new Vector3(0f, 0f, body.extents.z)) };
+            // The two sides that lie flat, as seen from above.
+            List<Vector3> flat = half.Select(Flatten).OrderByDescending(one => one.magnitude).Take(2).ToList();
+            if (flat[0].magnitude < OutlineStep * 0.5f || flat[0].magnitude > OutlineLimit)
+                return;
+            int along = Mathf.CeilToInt(flat[0].magnitude * 2f / OutlineStep), across = Mathf.CeilToInt(flat[1].magnitude * 2f / OutlineStep);
+            for (int i = 0; i <= along; i++)
+            {
+                for (int k = 0; k <= across; k++)
+                {
+                    if (i == 0 || i == along || k == 0 || k == across)
+                        points.Add(middle + flat[0] * (i * 2f / along - 1f) + (across == 0 ? Vector3.zero : flat[1] * (k * 2f / across - 1f)));
+                }
+            }
+        }
+
+        private static Vector3 Flatten(Vector3 way)
+        {
+            way.y = 0f;
+            return way;
         }
 
         private static bool IsOpenGround(Vector3 center)
@@ -1918,11 +2003,13 @@ namespace DarkwoodExtraction.Plugin.Raid
             return false;
         }
 
-        private bool TryFindPatrolSpot(Vector3 spawn, List<GroupSite> sites, out Vector3 position)
+        private bool TryFindPatrolSpot(Vector3 spawn, List<GroupSite> sites, out Vector3 position, string preferredLandmark = "")
         {
             List<string> landmarks = new List<string>(_sector.GetAllLandmarkNames());
             landmarks.Sort(StringComparer.Ordinal);
             RaidWorldUtil.Shuffle(landmarks, _rng);
+            if (!string.IsNullOrEmpty(preferredLandmark))
+                landmarks.Insert(0, preferredLandmark);
             float openGroundRadius = Mathf.Max(MinOpenGroundRadius, _sector.SectorSpan * OpenGroundSpanFactor);
 
             foreach (float separation in new[] { MinGroupSeparation, RelaxedGroupSeparation })
@@ -2042,11 +2129,13 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private Character Spawn(
             Vector3 position, string prefabName, string encounterId, EncounterOrigin origin, string dropTierId, bool groupIsHuman, bool rangedArmed,
-            string rangedArchetype, string factionId = "")
+            string rangedArchetype, string factionId = "", Person given = null)
         {
             // Only the carrier needs his hands free.
-            Person person;
-            if (!RaidPeople.TryCast(factionId, ref prefabName, encounterId == HaulerGroupId && !rangedArmed && prefabName == ArmedScavConfigurator.GunmanPrefab, out person))
+            Person person = given;
+            if (given != null)
+                prefabName = given.Model;
+            else if (!RaidPeople.TryCast(factionId, ref prefabName, encounterId == HaulerGroupId && !rangedArmed && prefabName == ArmedScavConfigurator.GunmanPrefab, out person))
                 return null;
             Character character = SpawnStationed(Player.Instance.gameObject, position, prefabName, _diagnostics);
             if (character == null)

@@ -190,7 +190,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         }
 
         /// <summary>The tags the game gives doors and windows. New ones get theirs when they are bound.</summary>
-        private static void TagOpening(GameObject go)
+        internal static void TagOpening(GameObject go)
         {
             var door = go.GetComponent<Door>();
             var window = go.GetComponent<Window>();
@@ -361,6 +361,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
         /// <summary>The floor is darker at the foot of the walls, in old rooms and new ones alike.</summary>
         private void CastShade()
         {
+            _shell.Add(CastShade(Grid, _walls));
+        }
+
+        internal static GameObject CastShade(HideoutPlanGrid grid, List<PlanWall> walls)
+        {
             var prefab = Resources.Load<GameObject>("Prefabs/" + PluginServices.Catalog?.HideoutVisuals?.FloorPrefab);
             var definition = prefab.GetComponent<tk2dBaseSprite>().Collection.spriteDefinitions[prefab.GetComponent<tk2dBaseSprite>().spriteId];
             var middle = definition.uvs.Aggregate(Vector2.zero, (sum, uv) => sum + uv) / definition.uvs.Length;
@@ -368,10 +373,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var colors = new List<Color>();
             var triangles = new List<int>();
             const float step = HideoutPlanGrid.CellSize / ShadeSteps;
-            foreach (var cell in Grid.Cells())
+            foreach (var cell in grid.Cells())
             {
                 float x = HideoutPlanGrid.ToWorld(cell[0]), z = HideoutPlanGrid.ToWorld(cell[1]);
-                var near = _walls.Where(w => w.Art.X0 < x + HideoutPlanGrid.CellSize + ShadeReach && w.Art.X1 > x - ShadeReach
+                var near = walls.Where(w => w.Art.X0 < x + HideoutPlanGrid.CellSize + ShadeReach && w.Art.X1 > x - ShadeReach
                     && w.Art.Z0 < z + HideoutPlanGrid.CellSize + ShadeReach && w.Art.Z1 > z - ShadeReach).ToList();
                 if (near.Count == 0)
                     continue;
@@ -391,7 +396,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
             var go = CreateMesh("Shade", prefab.layer, vertices, Enumerable.Repeat(middle, vertices.Count).ToList(), triangles, Color.black, definition.material, ShadeY);
             go.GetComponent<MeshFilter>().sharedMesh.SetColors(colors);
-            _shell.Add(go);
+            return go;
         }
 
         private void LayFloors()
@@ -437,13 +442,19 @@ namespace DarkwoodExtraction.Plugin.Hideout
         /// <summary>The same as in the old rooms once they are clean.</summary>
         private static readonly Color CleanBoards = new Color(1f, 0.93f, 0.78f);
 
+        /// <summary>Of a floor style.</summary>
+        internal static Color ColorOf(int style)
+        {
+            return style == 0 ? CleanBoards : TintOf(style);
+        }
+
         private static Color TintOf(int style)
         {
             var tint = Rules.FloorStyles.ElementAtOrDefault(style)?.Tint;
             return tint != null && tint.Count >= 3 ? new Color(tint[0], tint[1], tint[2]) : Color.white;
         }
 
-        internal GameObject CreateFloor(string name, int style, List<int[]> cells, Color color, float y)
+        internal static GameObject CreateFloor(string name, int style, List<int[]> cells, Color color, float y)
         {
             var rule = Rules.FloorStyles.ElementAtOrDefault(style);
             var boxes = cells.Select(c => new PlanBox
@@ -543,12 +554,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 go.AddComponent<BoxCollider>().size = new Vector3(body.X1 - body.X0, WallHeight, body.Z1 - body.Z0);
                 go.SetActive(true);
             }
-            _shell.Add(CreateInk("WallsOuter", _walls.Where(w => !w.Inner).Select(w => w.Art), ink, definition.material, OuterWallY));
-            _shell.Add(CreateInk("WallsInner", _walls.Where(w => w.Inner).Select(w => w.Art), ink, definition.material, InnerWallY));
+            _shell.Add(CreateInk("WallsOuter", _walls.Where(w => !w.Inner).Select(w => w.Art), OuterWallY));
+            _shell.Add(CreateInk("WallsInner", _walls.Where(w => w.Inner).Select(w => w.Art), InnerWallY));
         }
 
-        private GameObject CreateInk(string name, IEnumerable<PlanBox> rects, Vector2 ink, Material material, float y)
+        internal static GameObject CreateInk(string name, IEnumerable<PlanBox> rects, float y)
         {
+            var sprite = Resources.Load<GameObject>("Prefabs/Tiles/Wall/Wall_leftRight")?.GetComponentsInChildren<tk2dBaseSprite>(true).FirstOrDefault(s => s.name == "bg");
+            var definition = sprite != null && sprite.Collection != null ? sprite.Collection.spriteDefinitions[sprite.spriteId] : null;
+            if (definition?.material == null)
+                throw new InvalidOperationException("no wall picture");
+            var ink = definition.uvs.Aggregate(Vector2.zero, (sum, uv) => sum + uv) / definition.uvs.Length;
             var vertices = new List<Vector3>();
             var triangles = new List<int>();
             foreach (var r in rects)
@@ -557,7 +573,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 vertices.AddRange(new[] { new Vector3(r.X0, 0f, r.Z0), new Vector3(r.X1, 0f, r.Z0), new Vector3(r.X0, 0f, r.Z1), new Vector3(r.X1, 0f, r.Z1) });
                 triangles.AddRange(new[] { first, first + 2, first + 1, first + 1, first + 2, first + 3 });
             }
-            return CreateMesh(name, WallLayer, vertices, Enumerable.Repeat(ink, vertices.Count).ToList(), triangles, Color.black, material, y);
+            return CreateMesh(name, WallLayer, vertices, Enumerable.Repeat(ink, vertices.Count).ToList(), triangles, Color.black, definition.material, y);
         }
 
         // ---- doors and windows -----------------------------------------------------------
@@ -582,17 +598,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 }
             }
             foreach (var entry in wanted.Where(w => !_openings.TryGetValue(w.Key, out var there) || there == null).ToList())
-                Guard(entry.Key, () => _openings[entry.Key] = Hang(entry.Value));
+                Guard(entry.Key, () => _openings[entry.Key] = Hang(entry.Value, _tiles, Vector3.zero));
         }
 
-        private GameObject Hang(HideoutPlanOpening opening)
+        internal static GameObject Hang(HideoutPlanOpening opening, Transform parent, Vector3 center)
         {
             var name = HideoutPlanGeometry.PrefabName(opening.Kind);
             var prefab = Resources.Load<GameObject>("Prefabs/Tiles/" + (opening.Kind == HideoutPlanOpening.KindWindow ? "Window/" : "Door/") + name);
             if (prefab == null)
                 throw new InvalidOperationException("missing prefab " + name);
             HideoutPlanGeometry.Pivot(opening, out var x, out var z, out var yaw);
-            var go = UObject.Instantiate(prefab, new Vector3(x, 0f, z), Quaternion.Euler(90f, yaw, 0f), _tiles);
+            var go = UObject.Instantiate(prefab, new Vector3(x, 0f, z) + center, Quaternion.Euler(90f, yaw, 0f), parent);
             go.name = name; // the fixture id is built from it
             foreach (var saveable in go.GetComponentsInChildren<SaveableObject>(true))
                 saveable.dontSave = true;

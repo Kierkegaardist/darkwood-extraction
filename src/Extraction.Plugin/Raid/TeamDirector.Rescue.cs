@@ -352,14 +352,6 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         // ---- when to shoot ----
 
-        /// <summary>Free fire, only at whoever attacks, or not at all. For everyone whom orders go to.</summary>
-        public void NextFireRule()
-        {
-            TeamMate first = Ordered().FirstOrDefault();
-            if (first != null)
-                SetFireRule((FireRule)(((int)first.FireNow + 1) % 3));
-        }
-
         private static void CeaseFire(TeamMate mate)
         {
             Character character = mate.Character;

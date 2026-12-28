@@ -157,7 +157,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Character character = isOutsider
                     ? SpawnOutsider(position, encounterId, false)
                     : Spawn(position, config.Prefabs[pick], encounterId, EncounterOrigin.LandmarkEncounter, config.DropTierId, isHuman, config.RangedArmed,
-                        config.RangedArchetype, isHuman ? _homeFactionId : string.Empty);
+                        config.RangedArchetype, isHuman ? HumanHolderAt(position) : string.Empty);
                 if (character == null)
                     continue;
                 _lastGroup.Add(character);

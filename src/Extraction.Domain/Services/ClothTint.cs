@@ -8,10 +8,10 @@ namespace DarkwoodExtraction.Domain.Services
     /// </summary>
     public static class ClothTint
     {
-        /// <summary>Makes the color stronger than a tint over the whole body could be.</summary>
-        private const double Strength = 1.6;
+        /// <summary>The coats are dark brown. Seen from above at dusk their color has to stand out.</summary>
+        private const float CoatGain = 1.2f;
         /// <summary>The pale shirt would glow next to the dark coats.</summary>
-        private const double ShirtShade = 0.85;
+        private const float ShirtGain = 0.72f;
 
         /// <summary>
         /// How much of each pixel is cloth, 0 to 255. Coats are strongly colored, unlike the grey caps and guns,
@@ -47,24 +47,22 @@ namespace DarkwoodExtraction.Domain.Services
             return cloth;
         }
 
-        /// <summary>A copy of the pixels with the cloth multiplied by the color. Alpha stays.</summary>
+        /// <summary>A copy of the pixels with the cloth dyed: it keeps its light and shade, and its own color goes. Alpha stays.</summary>
         public static byte[] Paint(byte[] rgba, byte[] cloth, float red, float green, float blue, bool bareArms)
         {
             if (rgba == null || cloth == null || rgba.Length != cloth.Length * 4)
                 throw new ArgumentException("The cloth does not fit the pixels.", nameof(cloth));
-            double shade = bareArms ? ShirtShade : 1.0;
-            var factors = new[]
-            {
-                (float)(Math.Pow(red, Strength) * shade), (float)(Math.Pow(green, Strength) * shade), (float)(Math.Pow(blue, Strength) * shade)
-            };
+            float gain = bareArms ? ShirtGain : CoatGain;
+            var dye = new[] { red * gain, green * gain, blue * gain };
             var painted = (byte[])rgba.Clone();
             for (int i = 0; i < cloth.Length; i++)
             {
                 if (cloth[i] == 0)
                     continue;
                 float weight = cloth[i] / 255f;
+                float light = Math.Max(rgba[i * 4], Math.Max(rgba[i * 4 + 1], rgba[i * 4 + 2]));
                 for (int c = 0; c < 3; c++)
-                    painted[i * 4 + c] = (byte)(rgba[i * 4 + c] * (1f - weight + weight * factors[c]) + 0.5f);
+                    painted[i * 4 + c] = (byte)Math.Min(255f, rgba[i * 4 + c] * (1f - weight) + light * dye[c] * weight + 0.5f);
             }
 
             return painted;

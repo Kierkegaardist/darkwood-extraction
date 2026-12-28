@@ -262,13 +262,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 joining.Count, joining.Sum(mate => mate.RecruitPrice), PriceOf(identity));
         }
 
-        public string RecruitPrompt(RaidEncounterIdentity identity)
+        internal string PriceText(RaidEncounterIdentity identity)
         {
-            string refusal = FindRecruitRefusal(identity);
             int price = PriceOf(identity);
-            return "RECRUIT " + identity.Person.Name + "  \u2022  " + (refusal.Length > 0 ? refusal : price > 0 ? price + " CR" : "FREE")
-                + "  \u2022  " + (PeopleRoster.IsGunman(identity.Person.Model) ? "GUN" : "MELEE")
-                + (identity.Person.Traits.Count > 0 ? "  \u2022  " + string.Join(", ", identity.Person.Traits.ToArray()) : string.Empty);
+            return price > 0 ? price + " CR" : "FREE";
         }
 
         private static int PriceOf(RaidEncounterIdentity identity)
@@ -290,6 +287,18 @@ namespace DarkwoodExtraction.Plugin.Raid
             character.health = character.maxHealth * health;
             character.target = null;
             PluginServices.Coordinator?.NotifyContractToast(mate.Person.Name + " FOLLOWS  \u2022  JOINS ON EXTRACT" + (price > 0 ? "  \u2022  " + price + " CR" : string.Empty));
+        }
+
+        /// <summary>His faction has sent him along for this raid.</summary>
+        public void Accompany(Character character, RaidEncounterIdentity identity, bool fresh = true)
+        {
+            float health = fresh ? 1f : character.health / Mathf.Max(1f, character.maxHealth);
+            TeamMate mate = Enlist(character, identity);
+            mate.Person = identity.Person;
+            mate.Escort = true;
+            mate.Order = MateOrder.Follow;
+            character.maxHealth = Mathf.Max(character.maxHealth, Config.Health);
+            character.health = character.maxHealth * health;
         }
 
         // ---- what became of them ----
@@ -318,15 +327,28 @@ namespace DarkwoodExtraction.Plugin.Raid
             UnityEngine.Object.Destroy(mate);
         }
 
+        /// <summary>He goes his own way before the raid is over. What he has done until then counts.</summary>
+        internal void Dismiss(TeamMate mate)
+        {
+            if (mate == null || !_mates.Remove(mate))
+                return;
+            if (Selected == mate)
+                Selected = null;
+            Note(mate, RaidPeople.FateOf(mate.Identity), false);
+            mate.Identity.IsTeammate = false;
+            mate.Identity.KillCreditEligible = true;
+            UnityEngine.Object.Destroy(mate);
+        }
+
         private static List<SerializedItem> GearOf(TeamMate mate)
         {
             List<SerializedItem> gear = new List<SerializedItem>(mate.Identity.Carried);
             if (mate.Bandages > 0)
                 gear.Add(new SerializedItem { TypeId = Config.BandageTypeId, Amount = mate.Bandages, Durability = -1f });
-            SerializedItem melee = mate.Recruited ? null : TeamPolicy.MeleeItemOf(Config, mate.Person);
+            SerializedItem melee = mate.IsGuest ? null : TeamPolicy.MeleeItemOf(Config, mate.Person);
             if (melee != null)
                 gear.Add(melee.Clone());
-            if (mate.Recruited || mate.Weapon == null || mate.Person.Weapon == null)
+            if (mate.IsGuest || mate.Weapon == null || mate.Person.Weapon == null)
                 return gear;
             SerializedItem weapon = mate.Person.Weapon.Clone();
             gear.Add(weapon);
@@ -348,6 +370,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             fate.WentDown = mate.WasDown;
             fate.Carried = dead ? new List<SerializedItem>() : mate.Identity.Carried.ConvertAll(item => item.Clone());
             fate.Recruited = mate.Recruited;
+            fate.Escort = mate.Escort;
             fate.Rescued = mate.Rescued;
             fate.RecruitPrice = mate.RecruitPrice;
             fate.Wounded = !dead && GroupReactions.FallsBack(mate.Character.health, mate.Character.maxHealth);
@@ -386,14 +409,6 @@ namespace DarkwoodExtraction.Plugin.Raid
         private IEnumerable<TeamMate> Ordered()
         {
             return _mates.Where(mate => mate != null && mate.IsUp && !mate.Lying && !mate.Down && (Selected == null || Selected == mate));
-        }
-
-        /// <summary>One man after the other, then everyone again.</summary>
-        public void SelectNext()
-        {
-            List<TeamMate> men = _mates.FindAll(mate => mate != null && mate.IsUp && !mate.Lying && !mate.Down);
-            int at = Selected == null ? 0 : men.IndexOf(Selected) + 1;
-            Selected = men.Count > 1 && at < men.Count ? men[at] : null;
         }
 
         /// <summary>Attack whoever is there, else go there and hold.</summary>
@@ -449,25 +464,6 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
             if (player != null)
                 SplitSectors(sent, point - player.transform.position);
-        }
-
-        /// <summary>Holds everyone where he is, or calls them back if they already hold. Calling back ends a fight.</summary>
-        public void ToggleHold()
-        {
-            if (Planning && HasPlan)
-            {
-                StartPlan();
-                return;
-            }
-
-            if (AwaitsSignal)
-            {
-                Signal();
-                return;
-            }
-
-            Planning = false;
-            Halt(Ordered().Any(mate => mate.Order == MateOrder.Follow || mate.Order == MateOrder.Home && _siege));
         }
 
         private void Halt(bool hold)
@@ -1199,7 +1195,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             return view.x > -0.08f && view.x < 1.08f && view.y > -0.08f && view.y < 1.08f;
         }
 
-        private static bool TryFindPlaceNear(Vector3 center, float min, float max, out Vector3 spot)
+        internal static bool TryFindPlaceNear(Vector3 center, float min, float max, out Vector3 spot)
         {
             for (int i = 0; i < 40; i++)
             {

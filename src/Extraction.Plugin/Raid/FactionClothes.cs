@@ -7,23 +7,21 @@ using UnityEngine;
 
 namespace DarkwoodExtraction.Plugin.Raid
 {
-    using Character = global::Character;
-
     /// <summary>
     /// Dresses faction members: a copy of the model's sprite sheet with the faction's color on the clothes only.
     /// Each villager model keeps all its pictures on one sheet, so swapping the renderer's texture is enough.
     /// </summary>
     internal static class FactionClothes
     {
-        /// <summary>The only model without a coat.</summary>
-        private const string BareArmedPrefab = "VillagerPitchfork";
+        /// <summary>The only model without a coat. One of the player's men can put another on with a gun.</summary>
+        private const string BareArmedSprites = "VillagerPitchfork";
 
         private static readonly int MainTexture = Shader.PropertyToID("_MainTex");
         // Few and small: one per model and faction met. Kept for the session.
         private static readonly Dictionary<string, Texture2D> Sheets = new Dictionary<string, Texture2D>();
         private static readonly Dictionary<int, byte[]> Cloth = new Dictionary<int, byte[]>();
 
-        public static void Dress(Character character, string factionId, Color color)
+        public static void Dress(Component character, string factionId, Color color)
         {
             try
             {
@@ -36,7 +34,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                     return;
                 }
 
-                bool bareArms = character.name.StartsWith(BareArmedPrefab, StringComparison.OrdinalIgnoreCase);
+                tk2dBaseSprite sprite = character.GetComponent<tk2dBaseSprite>();
+                bool bareArms = sprite != null && sprite.Collection != null && sprite.Collection.name.StartsWith(BareArmedSprites, StringComparison.OrdinalIgnoreCase);
                 Texture2D sheet = SheetFor(source, factionId, color, bareArms);
                 if (sheet == null)
                     return;

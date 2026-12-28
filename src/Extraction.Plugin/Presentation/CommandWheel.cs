@@ -67,8 +67,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
     }
 
     /// <summary>
-    /// Every order in one place. It opens around the pointer while the key is held; letting go gives the order the
-    /// pointer is on, and nothing in the middle.
+    /// Every order in one place. It opens around the pointer. The common ones are straight up, right, down and left.
     /// </summary>
     internal sealed class CommandWheel
     {
@@ -80,14 +79,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float Gap = 1f;
         private const float ChildDegrees = 27f;
         private const float Margin = 262f;
-        private const int MaxChildren = 7;
+        private const int MaxChildren = 8;
+        private const int MaxEntries = 9;
+        /// <summary>At the edge of the screen the wheel does not open around the pointer, so it has to move first.</summary>
+        private const float MovedReach = 14f;
         private const float PadReach = 0.5f;
         private const float UnitsPerMetre = 20f;
 
         private sealed class Entry
         {
             internal string Label;
-            /// <summary>The second line: what is set, or the key that does the same.</summary>
+            /// <summary>The second line: what is set.</summary>
             internal string State = string.Empty;
             internal bool On;
             internal bool Enabled = true;
@@ -122,6 +124,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private bool _inFan;
         private static bool _padOpen;
         private static int _padClosedFrame = -10;
+        private static bool _mouseOpen;
+        private static int _mouseClosedFrame = -10;
+        private Vector2 _openedAt;
+        private bool _moved;
 
         internal CommandWheel(Transform canvas)
         {
@@ -132,7 +138,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _root.sizeDelta = Vector2.zero;
             RingPiece hub = NewPiece("Hub", _root, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.9f));
             hub.Shape(0f, HubRadius, 0f, 360f);
-            _ring = new Piece[10];
+            _ring = new Piece[MaxEntries];
             for (int i = 0; i < _ring.Length; i++)
                 _ring[i] = CreatePiece("Order" + i, 74f);
             for (int i = 0; i < _fan.Length; i++)
@@ -150,6 +156,33 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal static bool HoldsPad
         {
             get { return _padOpen || Time.frameCount <= _padClosedFrame + 1; }
+        }
+
+        /// <summary>The mouse works the wheel: clicks do not strike or shoot. The player can still walk and aim.</summary>
+        internal static bool HoldsMouse
+        {
+            get { return _mouseOpen || Time.frameCount <= _mouseClosedFrame + 1; }
+        }
+
+        /// <summary>The pointer is on no order.</summary>
+        internal bool InMiddle
+        {
+            get { return _open < 0; }
+        }
+
+        private static EncounterDirector Allies
+        {
+            get { return PluginServices.Encounters as EncounterDirector; }
+        }
+
+        private static bool HasMen
+        {
+            get { return PluginServices.Team != null && PluginServices.Team.Selectable().Count > 0; }
+        }
+
+        private static bool HasAnyone
+        {
+            get { return PluginServices.Team != null && (HasMen || Allies?.AllyOrder != null); }
         }
 
         internal bool IsOpen
@@ -194,7 +227,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal void Open(Vector3 point, Vector2 screen)
         {
-            if (PluginServices.Team == null || PluginServices.Team.Selectable().Count == 0)
+            if (!HasAnyone)
                 return;
             _point = point;
             _victim = PluginServices.Team.VictimAt(point);
@@ -203,7 +236,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Vector2 at = screen / scale;
             _root.anchoredPosition = new Vector2(Mathf.Clamp(at.x, Margin, Mathf.Max(Margin, size.x - Margin)), Mathf.Clamp(at.y, Margin, Mathf.Max(Margin, size.y - Margin)));
             _open = _child = -1;
-            _pad = _inFan = false;
+            _pad = _inFan = _moved = false;
+            _openedAt = at;
+            _mouseOpen = true;
             _padKeys.text = string.Empty;
             _root.gameObject.SetActive(true);
             _root.SetAsLastSibling();
@@ -217,12 +252,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (_padOpen)
                 _padClosedFrame = Time.frameCount;
             _padOpen = false;
+            if (_mouseOpen)
+                _mouseClosedFrame = Time.frameCount;
+            _mouseOpen = false;
         }
 
         internal void OpenForPad(Vector3 point)
         {
             Open(point, new Vector2(Screen.width, Screen.height) * 0.5f);
             _pad = _padOpen = IsOpen;
+            _mouseOpen = false;
             if (!IsOpen)
                 return;
             _open = 0;
@@ -231,7 +270,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal void TickPad(Vector2 stick, bool choose, bool more, bool back)
         {
-            if (!_pad || PluginServices.Team == null || PluginServices.Team.Selectable().Count == 0 || back && !_inFan)
+            if (!_pad || !HasAnyone || back && !_inFan)
             {
                 Close();
                 return;
@@ -273,7 +312,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             if (!_inFan)
             {
-                _open = Mathf.FloorToInt(Mathf.Repeat(angle + Sector * 0.5f, 360f) / Sector) % _ring.Length;
+                _open = Mathf.FloorToInt(Mathf.Repeat(angle + Sector * 0.5f, 360f) / Sector) % Mathf.Max(1, _entries.Count);
                 return;
             }
 
@@ -290,31 +329,34 @@ namespace DarkwoodExtraction.Plugin.Presentation
         }
 
         /// <param name="screen">Where the pointer is.</param>
-        internal void Tick(Vector2 screen, bool clicked)
+        internal void Tick(Vector2 screen)
         {
             if (!IsOpen)
                 return;
-            if (PluginServices.Team == null || PluginServices.Team.Selectable().Count == 0)
+            if (!HasAnyone)
             {
                 Close();
                 return;
             }
 
             float scale = _canvas.localScale.x > 0f ? _canvas.localScale.x : 1f;
-            Aim(screen / scale - _root.anchoredPosition);
-            Entry entry = Pointed();
-            if (clicked && entry != null && entry.Stays && entry.Enabled)
-                entry.Run?.Invoke();
+            _moved |= (screen / scale - _openedAt).magnitude > MovedReach;
+            if (_moved)
+                Aim(screen / scale - _root.anchoredPosition);
             Fill();
         }
 
-        /// <summary>The key was let go.</summary>
-        internal void Release()
+        /// <summary>Gives the order the pointer is on. True if that was all; what only opens or switches something keeps the wheel open.</summary>
+        internal bool Choose()
         {
             Entry entry = Pointed();
-            if (entry != null && entry.Enabled)
-                entry.Run?.Invoke();
-            Close();
+            if (entry == null || !entry.Enabled || entry.Run == null)
+                return false;
+            entry.Run();
+            if (!entry.Stays)
+                return true;
+            Fill();
+            return false;
         }
 
         private Entry Pointed()
@@ -327,7 +369,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private float Sector
         {
-            get { return 360f / _ring.Length; }
+            get { return 360f / Mathf.Max(1, _entries.Count); }
         }
 
         private static float FanStart(int parent, float sector, int children)
@@ -358,7 +400,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 }
             }
 
-            _open = Mathf.FloorToInt(Mathf.Repeat(angle + Sector * 0.5f, 360f) / Sector) % _ring.Length;
+            _open = Mathf.FloorToInt(Mathf.Repeat(angle + Sector * 0.5f, 360f) / Sector) % Mathf.Max(1, _entries.Count);
         }
 
         // ---- what it offers ----
@@ -368,13 +410,21 @@ namespace DarkwoodExtraction.Plugin.Presentation
             TeamDirector team = PluginServices.Team;
             if (_victim != null && (!_victim.alive || _victim.dying))
                 _victim = null;
-            _entries = Entries(team);
-            _who.text = team.Selected == null ? "ALL" : team.Selected.Person.Name;
+            _entries = HasMen ? Entries(team) : AllyEntries();
+            if (_open >= _entries.Count)
+                _open = _child = -1;
+            _who.text = !HasMen ? Allies?.AllyName ?? string.Empty : team.Selected == null ? "ALL" : team.Selected.Person.Name;
             global::Player player = global::Player.Instance;
-            _target.text = _victim == null || player == null ? string.Empty
-                : FirePolicy.LabelOf(TeamDirector.KindOf(_victim)) + "  " + Mathf.RoundToInt(RaidWorldUtil.FlatDistance(_victim.transform.position, player.transform.position) / UnitsPerMetre) + "m";
+            _target.text = player == null || !HasMen ? string.Empty
+                : (_victim != null ? FirePolicy.LabelOf(TeamDirector.KindOf(_victim)) + "  " : string.Empty)
+                + Mathf.RoundToInt(RaidWorldUtil.FlatDistance(_victim != null ? _victim.transform.position : _point, player.transform.position) / UnitsPerMetre) + "m";
             for (int i = 0; i < _ring.Length; i++)
-                Paint(_ring[i], _entries[i], InnerRadius, RingRadius, (i - 0.5f) * Sector, (i + 0.5f) * Sector, i == _open && _child < 0, i == _open);
+            {
+                Show(_ring[i], i < _entries.Count);
+                if (i < _entries.Count)
+                    Paint(_ring[i], _entries[i], InnerRadius, RingRadius, (i - 0.5f) * Sector, (i + 0.5f) * Sector, i == _open && _child < 0, i == _open);
+            }
+
             List<Entry> children = _open >= 0 ? _entries[_open].Children : new List<Entry>();
             for (int i = 0; i < _fan.Length; i++)
             {
@@ -411,13 +461,33 @@ namespace DarkwoodExtraction.Plugin.Presentation
             piece.State.rectTransform.anchoredPosition = at - new Vector2(0f, 9f);
         }
 
+        /// <summary>Only the men of a faction are here, who storm a base with the player.</summary>
+        private static List<Entry> AllyEntries()
+        {
+            string next = Allies?.AllyOrder;
+            return new List<Entry>
+            {
+                new Entry { Label = "ATTACK", Enabled = next == "ATTACK", On = next == "HOLD", Run = () => Allies?.ToggleAllies() },
+                new Entry { Label = "HOLD", Enabled = next == "HOLD", On = next == "ATTACK", Run = () => Allies?.ToggleAllies() }
+            };
+        }
+
+        /// <summary>Clockwise from the top.</summary>
         private List<Entry> Entries(TeamDirector team)
         {
             List<TeamMate> men = team.Commanded();
-            bool raid = !PluginServices.IsInSiege;
-            List<Entry> all = new List<Entry>();
+            List<Entry> all = new List<Entry> { GoEntry(team, men), ShapeEntry(team), HoldEntry(team, men), BandageEntry(team, men), FollowEntry(team, men), PlanEntry(team, men), FireEntry(team, men), MenEntry(team) };
+            string ally = Allies?.AllyOrder;
+            if (ally != null)
+                all.Add(new Entry { Label = Allies.AllyName, State = ally, Run = () => Allies?.ToggleAllies() });
+            return all;
+        }
 
-            Entry go = new Entry { Label = _victim != null ? "ATTACK" : "GO HERE", State = KeyOf(SquadInput.SendKey), Enabled = men.Count > 0 };
+        private Entry GoEntry(TeamDirector team, List<TeamMate> men)
+        {
+            bool raid = !PluginServices.IsInSiege;
+            string does = _victim != null ? "ATTACK" : team.DescribeOrder(_point);
+            Entry go = new Entry { Label = team.Planning ? "ADD STEP" : does, State = team.Planning ? does : string.Empty, Enabled = men.Count > 0 };
             if (_victim != null)
             {
                 go.Run = () => team.OrderAttack(_victim, AttackWith.Rules);
@@ -427,46 +497,20 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 go.Children.Add(new Entry { Label = "SUPPRESS", Enabled = gunman && men.Exists(TeamDirector.CanSuppress), Run = () => team.OrderAttack(_victim, AttackWith.Suppress) });
                 go.Children.Add(new Entry { Label = "FLANK", Enabled = men.Count > 0, Run = () => team.OrderAttack(_victim, AttackWith.Flank) });
                 go.Children.Add(new Entry { Label = "PINCER", State = "1 + " + Mathf.Max(1, men.Count - 1), Enabled = gunman && men.Count > 1 && men.Exists(TeamDirector.CanSuppress), Run = () => team.OrderPincer(_victim) });
-            }
-            else
-            {
-                go.Run = () => team.OrderTo(_point);
+                return go;
             }
 
-            all.Add(go);
-
+            go.Run = () => team.OrderTo(_point);
             int bags = men.Sum(one => one.Identity.Carried.Count);
-            Entry search = new Entry { Label = "SEARCH", State = bags > 0 ? bags + " IN BAGS" : string.Empty, Enabled = raid && men.Count > 0 && team.CanSearch(_point) };
-            search.Run = () => team.OrderSearch(_point);
-            search.Children.Add(new Entry { Label = "DROP BAGS", Enabled = raid && bags > 0, Run = team.OrderDropBags });
-            all.Add(search);
+            if (!raid)
+                return go;
+            go.Children.Add(new Entry { Label = "SEARCH AREA", Enabled = men.Count > 0 && team.CanSearch(_point), Run = () => team.OrderSearch(_point) });
+            go.Children.Add(new Entry { Label = "DROP BAGS", State = bags > 0 ? bags.ToString() : string.Empty, Enabled = bags > 0, Run = team.OrderDropBags });
+            return go;
+        }
 
-            Entry guns = new Entry { Label = "SHOOT AT", State = Count(FirePolicy.Kinds.Count(kind => men.Exists(one => (one.Targets & kind) != 0)), FirePolicy.Kinds.Length) };
-            foreach (GunTargets kind in FirePolicy.Kinds)
-            {
-                GunTargets one = kind;
-                guns.Children.Add(Toggle(FirePolicy.LabelOf(kind), men, mate => (mate.Targets & one) != 0, () => team.ToggleTarget(one)));
-            }
-
-            guns.Children.Add(Toggle("LAST RESORT", men, mate => mate.LastResort, team.ToggleLastResort));
-            all.Add(guns);
-
-            Entry fire = new Entry { Label = "RULE", State = men.Count == 0 ? string.Empty : men.TrueForAll(one => one.Fire == men[0].Fire) ? FirePolicy.LabelOf(men[0].Fire) : "MIXED" };
-            foreach (FireRule rule in new[] { FireRule.Free, FireRule.Return, FireRule.Hold })
-            {
-                FireRule one = rule;
-                fire.Children.Add(new Entry { Label = FirePolicy.LabelOf(rule), On = men.Count > 0 && men.TrueForAll(mate => mate.Fire == one), Run = () => team.SetFireRule(one) });
-            }
-
-            all.Add(fire);
-
-            TeamMate nurse = team.FindNurse();
-            int hurt = men.Count(TeamDirector.NeedsBandage);
-            Entry bandage = new Entry { Label = "BANDAGE", State = men.Sum(one => one.Bandages + (one.OwnBandage ? 1 : 0)) + " LEFT", Enabled = nurse != null || hurt > 0 };
-            bandage.Children.Add(new Entry { Label = "YOU", State = nurse != null ? nurse.Person.Name : string.Empty, Enabled = nurse != null, Run = team.OrderNurse });
-            bandage.Children.Add(new Entry { Label = "THEMSELVES", State = hurt > 0 ? hurt + " HURT" : string.Empty, Enabled = hurt > 0, Run = team.OrderBandage });
-            all.Add(bandage);
-
+        private static Entry ShapeEntry(TeamDirector team)
+        {
             Entry shape = new Entry { Label = "FORMATION", State = team.Shape.ToString().ToUpperInvariant() };
             foreach (SquadShape form in new[] { SquadShape.Close, SquadShape.Line, SquadShape.Ahead, SquadShape.Circle })
             {
@@ -474,8 +518,75 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 shape.Children.Add(new Entry { Label = form.ToString().ToUpperInvariant(), On = team.Shape == form, Run = () => team.SetShape(one) });
             }
 
-            all.Add(shape);
+            return shape;
+        }
 
+        private Entry HoldEntry(TeamDirector team, List<TeamMate> men)
+        {
+            Entry hold = new Entry { Label = "HOLD", Enabled = men.Count > 0, On = men.Count > 0 && men.TrueForAll(one => one.Order == MateOrder.Hold), Run = team.OrderHold };
+            hold.Children.Add(new Entry { Label = "LOOK HERE", Enabled = team.CanLook, Run = () => team.LookAt(_point) });
+            return hold;
+        }
+
+        private static Entry FollowEntry(TeamDirector team, List<TeamMate> men)
+        {
+            return new Entry { Label = "FOLLOW", Enabled = men.Count > 0, On = men.Count > 0 && men.TrueForAll(one => one.Order == MateOrder.Follow), Run = team.OrderFollow };
+        }
+
+        private static Entry BandageEntry(TeamDirector team, List<TeamMate> men)
+        {
+            TeamMate nurse = team.FindNurse();
+            int hurt = men.Count(TeamDirector.NeedsBandage);
+            Entry bandage = new Entry { Label = "BANDAGE", State = men.Sum(one => one.Bandages + (one.OwnBandage ? 1 : 0)) + " LEFT", Enabled = nurse != null || hurt > 0 };
+            bandage.Children.Add(new Entry { Label = "YOU", State = nurse != null ? nurse.Person.Name : string.Empty, Enabled = nurse != null, Run = team.OrderNurse });
+            bandage.Children.Add(new Entry { Label = "THEMSELVES", State = hurt > 0 ? hurt + " HURT" : string.Empty, Enabled = hurt > 0, Run = team.OrderBandage });
+            return bandage;
+        }
+
+        /// <summary>The first click plans a step to the place, the next one starts the plan, and later it gives the signal.</summary>
+        private Entry PlanEntry(TeamDirector team, List<TeamMate> men)
+        {
+            if (team.AwaitsSignal && !team.Planning)
+                return new Entry { Label = "GO ON", State = "SIGNAL", On = true, Run = team.Signal };
+            int steps = men.Sum(one => one.RunsPlan ? 0 : one.Steps.Count);
+            bool ready = team.Planning && team.HasPlan;
+            Entry plan = new Entry { Label = ready ? "START PLAN" : "PLAN", State = ready ? steps + (steps == 1 ? " STEP" : " STEPS") : string.Empty, On = team.Planning, Enabled = men.Count > 0 };
+            if (ready)
+                plan.Run = team.StartPlan;
+            else
+                plan.Run = () => team.PlanTo(_point);
+            if (!team.Planning && !team.HasPlan)
+                return plan;
+            bool open = team.Planning && steps > 0;
+            plan.Children.Add(new Entry { Label = "THEN", State = SquadHud.WaitText(team.NextWait), On = team.NextWait != PlanWait.None, Enabled = open, Stays = true, Run = team.CycleWait });
+            plan.Children.Add(new Entry { Label = "FIRE", State = SquadHud.FireText(team.NextFire), On = team.NextFire.HasValue, Enabled = open, Stays = true, Run = team.CyclePlanFire });
+            plan.Children.Add(new Entry { Label = "CLEAR", Enabled = team.HasPlan, Run = team.ClearPlan });
+            plan.Children.Add(new Entry { Label = "CANCEL", Enabled = team.Planning, Run = () => team.SetPlanning(false) });
+            return plan;
+        }
+
+        /// <summary>When they shoot, then at whom.</summary>
+        private static Entry FireEntry(TeamDirector team, List<TeamMate> men)
+        {
+            Entry fire = new Entry { Label = "FIRE", State = men.Count == 0 ? string.Empty : men.TrueForAll(one => one.Fire == men[0].Fire) ? FirePolicy.LabelOf(men[0].Fire) : "MIXED" };
+            foreach (GunTargets kind in FirePolicy.Kinds)
+            {
+                GunTargets one = kind;
+                fire.Children.Add(Toggle(FirePolicy.LabelOf(kind), men, mate => (mate.Targets & one) != 0, () => team.ToggleTarget(one)));
+            }
+
+            fire.Children.Add(Toggle("LAST RESORT", men, mate => mate.LastResort, team.ToggleLastResort));
+            foreach (FireRule rule in new[] { FireRule.Hold, FireRule.Return, FireRule.Free })
+            {
+                FireRule one = rule;
+                fire.Children.Add(new Entry { Label = FirePolicy.LabelOf(rule), On = men.Count > 0 && men.TrueForAll(mate => mate.Fire == one), Run = () => team.SetFireRule(one) });
+            }
+
+            return fire;
+        }
+
+        private static Entry MenEntry(TeamDirector team)
+        {
             Entry who = new Entry { Label = "MEN", State = team.Selected == null ? "ALL" : team.Selected.Person.Name };
             who.Children.Add(new Entry { Label = "ALL", On = team.Selected == null, Stays = true, Run = () => team.Select(null) });
             foreach (TeamMate mate in team.Selectable().Take(MaxChildren - 1))
@@ -484,37 +595,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 who.Children.Add(new Entry { Label = mate.Person.Name, State = mate.HasLoadedGun ? mate.Rounds + " RDS" : "MELEE", On = team.Selected == mate, Stays = true, Run = () => team.Select(one) });
             }
 
-            all.Add(who);
-            int steps = men.Sum(one => one.RunsPlan ? 0 : one.Steps.Count);
-            Entry plan = new Entry { Label = "PLAN", State = team.Planning ? steps == 0 ? "ON" : "GO " + KeyOf(SquadInput.HoldKey) : "OFF", On = team.Planning, Enabled = men.Count > 0 };
-            plan.Run = () =>
-            {
-                if (team.Planning && team.HasPlan)
-                    team.StartPlan();
-                else
-                    team.SetPlanning(!team.Planning);
-            };
-            plan.Children.Add(new Entry { Label = "GO", State = steps + (steps == 1 ? " STEP" : " STEPS"), Enabled = team.Planning && team.HasPlan, Run = team.StartPlan });
-            bool open = team.Planning && steps > 0;
-            plan.Children.Add(new Entry { Label = "THEN", State = SquadHud.WaitText(team.NextWait), On = team.NextWait != PlanWait.None, Enabled = open, Stays = true, Run = team.CycleWait });
-            plan.Children.Add(new Entry { Label = "FIRE", State = SquadHud.FireText(team.NextFire), On = team.NextFire.HasValue, Enabled = open, Stays = true, Run = team.CyclePlanFire });
-            plan.Children.Add(new Entry { Label = "LOOK HERE", State = KeyOf(SquadInput.LookKey), Enabled = team.CanLook, Run = () => team.LookAt(_point) });
-            plan.Children.Add(new Entry { Label = "CLEAR", Enabled = team.HasPlan, Run = team.ClearPlan });
-            plan.Children.Add(new Entry { Label = "CANCEL", Enabled = team.Planning, Run = () => team.SetPlanning(false) });
-            all.Add(plan);
-            all.Add(new Entry { Label = "HOLD", State = KeyOf(SquadInput.HoldKey), Enabled = men.Count > 0, On = men.Count > 0 && men.TrueForAll(one => one.Order == MateOrder.Hold), Run = team.OrderHold });
-            all.Add(new Entry { Label = "FOLLOW", State = KeyOf(SquadInput.HoldKey), Enabled = men.Count > 0, On = men.Count > 0 && men.TrueForAll(one => one.Order == MateOrder.Follow), Run = team.OrderFollow });
-            return all;
-        }
-
-        private string KeyOf(KeyCode key)
-        {
-            return _pad ? string.Empty : "[" + key + "]";
-        }
-
-        private static string Count(int used, int all)
-        {
-            return used == 0 ? "NOBODY" : used + "/" + all;
+            return who;
         }
 
         private static Entry Toggle(string label, List<TeamMate> men, Func<TeamMate, bool> has, Action run)

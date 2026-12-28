@@ -434,6 +434,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             identity.TerminalProcessed = true;
             // The raid may end before anyone comes near his body.
             RaidPeople.MarkDead(identity);
+            (PluginServices.Encounters as EncounterDirector)?.NoteLoss(identity);
             identity.RemoveNativeLoot();
             _fallen.Add(new Fallen { Character = victim, DropsPouch = winners == null });
             if (winners == null)
@@ -518,7 +519,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             return "AT EXIT";
         }
 
-        private static void Despawn(Character character)
+        internal static void Despawn(Character character)
         {
             GameObject body = character.gameObject;
             CullableObject cullable = character.GetComponent<CullableObject>();

@@ -680,6 +680,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var row = SovietUiStyle.CreateRow(_rows, 68f, pending ? SovietUiStyle.Alpha(SovietUiStyle.Blood, 0.45f) : SovietUiStyle.RowTint);
             string note = pending
                 ? SiegeText.Kind(hideout.PendingSiege.Kind, hideout.PendingSiege.AttackerFactionId) + " TIER " + hideout.PendingSiege.ThreatTier + " INCOMING"
+                    + (AssaultStyle.Of(hideout.PendingSiege.AttackerFactionId).InSiege.Length > 0 ? " \u2014 " + AssaultStyle.Of(hideout.PendingSiege.AttackerFactionId).InSiege : string.Empty)
                 : SiegeText.HeatNote(hideout);
             AddText(row, "HIDEOUT DEFENSE" + (note.Length > 0 ? " \u2014 " + note : string.Empty), 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 900f, 22f);
             AddText(row, "HEAT: " + SiegeText.Heat(hideout) + "/" + SiegeText.MaxHeat, 13, SiegeText.HeatColor(hideout), FontStyle.Bold, 14f, 36f, 180f, 22f);

@@ -219,6 +219,7 @@ namespace DarkwoodExtraction.Persistence
                 var condition = RaidConditionService.RollForSector(profile, sectorId);
                 pouch.Capacity = Math.Max(pouch.Capacity, pouchSlots);
                 PeopleRoster.EnsureInitialized(profile);
+                WarPolicy.EnsureInitialized(profile, _catalog);
                 var now = DateTime.UtcNow;
                 profile.ActiveRun = new ActiveRunLedger
                 {

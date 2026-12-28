@@ -10,7 +10,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
     /// <summary>
     /// Fills a raid's places with the campaign's people, each once, and notes what becomes of them. Without a
-    /// population (no raid of a campaign) everyone stays nameless, as in a siege.
+    /// population (no raid of a campaign) everyone stays nameless.
     /// </summary>
     internal static class RaidPeople
     {
@@ -22,12 +22,16 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float MedicTime = 0.5f;
 
         private static List<Person> _free;
+        /// <summary>Prisoners. They are nowhere but in the base of their enemy.</summary>
+        private static List<Person> _held = new List<Person>();
         private static CapturedRaidFacts _facts;
         private static System.Random _rng;
 
-        public static void Begin(PeopleState population, CapturedRaidFacts facts, int worldSeed)
+        public static void Begin(PeopleState population, WarState war, CapturedRaidFacts facts, int worldSeed, ICollection<string> staysHome)
         {
             _free = population != null ? population.Clone().People : null;
+            _held = _free != null ? _free.FindAll(p => DiplomacyPolicy.IsHeld(war, p.Id)) : new List<Person>();
+            _free?.RemoveAll(p => _held.Contains(p) || staysHome.Contains(p.Id));
             _facts = facts;
             _rng = new System.Random(worldSeed ^ SeedSalt);
         }
@@ -35,6 +39,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         public static void End()
         {
             _free = null;
+            _held.Clear();
             _facts = null;
         }
 
@@ -53,6 +58,35 @@ namespace DarkwoodExtraction.Plugin.Raid
             _free.Remove(person);
             prefab = person.Model;
             return true;
+        }
+
+        /// <summary>All of a faction who have no place yet, the wounded included.</summary>
+        public static List<Person> TakeAll(string factionId)
+        {
+            List<Person> men = _free == null ? new List<Person>()
+                : _free.FindAll(p => string.Equals(p.FactionId, factionId, StringComparison.OrdinalIgnoreCase));
+            foreach (Person man in men)
+                _free.Remove(man);
+            return men;
+        }
+
+        public static bool IsFree(string personId)
+        {
+            return _free != null && _free.Exists(p => p.Id == personId);
+        }
+
+        /// <summary>Keeps one for a place of his own. Null if he is not there.</summary>
+        public static Person Reserve(string personId)
+        {
+            Person person = _free != null ? _free.Find(p => p.Id == personId) : null;
+            if (person != null)
+                _free.Remove(person);
+            return person;
+        }
+
+        public static Person Prisoner(string personId)
+        {
+            return _held.Find(p => p.Id == personId);
         }
 
         /// <summary>An outsider for this raid, or null. Those who are wounded can only be met as such.</summary>

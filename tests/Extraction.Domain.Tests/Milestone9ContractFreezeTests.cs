@@ -26,6 +26,9 @@ namespace DarkwoodExtraction.Domain.Tests
         public void CloneCopiesEveryPropertyAndSharesNothing(Type type)
         {
             var original = Fill(type);
+            // Large and never changed, so all copies of a base share it.
+            if (original is RaidDefinition raid)
+                raid.Compound = null;
             var copy = type.GetMethod("Clone").Invoke(original, null);
             Assert.Equal(JsonConvert.SerializeObject(original), JsonConvert.SerializeObject(copy));
             Assert.Empty(References(original).Intersect(References(copy), ReferenceEqualityComparer.Instance));

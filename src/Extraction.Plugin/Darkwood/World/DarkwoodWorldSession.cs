@@ -461,6 +461,13 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
             HideIfPresent(ui.loadingScreen);
             HideIfPresent(ui.blackScreen);
             HideIfPresent(ui.blackScreenTop);
+            // A fresh scene shows its empty paper until the UI has started.
+            if (ui.journal != null && !ui.journal.opened)
+            {
+                HideIfPresent(ui.journal.note);
+                HideIfPresent(ui.journal.gameObject);
+            }
+
             Time.timeScale = 1f;
         }
 

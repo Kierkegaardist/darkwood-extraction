@@ -160,6 +160,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
         /// <summary>A round light of its own that needs no lamp, and fades out to the given opacity at its edge.</summary>
         private Material Disc(string name, Vector3 at, float radius, float edge)
         {
+            return Disc(transform, name, at, radius, edge);
+        }
+
+        internal static Material Disc(Transform parent, string name, Vector3 at, float radius, float edge)
+        {
             const int steps = 20;
             var vertices = new Vector3[steps + 1];
             var colors = new Color[steps + 1];
@@ -177,8 +182,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             mesh.RecalculateBounds();
             if (_material == null)
                 _material = new Material(Shader.Find("Sprites/Default")) { renderQueue = 3900, mainTexture = Texture2D.whiteTexture };
-            var disc = new GameObject(name) { layer = gameObject.layer };
-            disc.transform.SetParent(transform, false);
+            var disc = new GameObject(name) { layer = parent.gameObject.layer };
+            disc.transform.SetParent(parent, false);
             disc.transform.localPosition = at;
             disc.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = disc.AddComponent<MeshRenderer>();

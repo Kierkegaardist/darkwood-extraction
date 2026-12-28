@@ -18,6 +18,8 @@ namespace DarkwoodExtraction.Plugin.Nightfall
         private const float SpawnSpacingSeconds = 0.5f;
         private const float RetryDelaySeconds = 3f;
         private const int PositionAttempts = 24;
+        /// <summary>From further away they do not find the way.</summary>
+        private const float MaxSpawnDistance = 2300f;
         private const float SpawnInset = -120f;
         private const float OffspringSweepSeconds = 0.25f;
 
@@ -237,12 +239,18 @@ namespace DarkwoodExtraction.Plugin.Nightfall
             forward.y = 0f;
             float facing = RaidWorldUtil.Bearing(Vector3.zero, forward);
             float maxDistance = Mathf.Max(wave.MinSpawnDistance, wave.MaxSpawnDistance);
+            // Nothing comes out of the ground between the houses of a base.
+            SectorRect? walls = FactionCompound.Current?.Area;
 
             for (int attempt = 0; attempt < PositionAttempts; attempt++)
             {
                 float bearing = facing + RaidWorldUtil.Range(_rng, SightHalfAngle, 360f - SightHalfAngle);
                 float distance = RaidWorldUtil.Range(_rng, wave.MinSpawnDistance, maxDistance);
                 float radians = bearing * Mathf.Deg2Rad;
+                while (walls.HasValue && walls.Value.Contains(origin.x + Mathf.Sin(radians) * distance, origin.z + Mathf.Cos(radians) * distance, 0f))
+                    distance += 200f;
+                if (distance > MaxSpawnDistance)
+                    continue;
                 position = new Vector3(
                     origin.x + Mathf.Sin(radians) * distance,
                     Core.getYpos(PosType.character, false),

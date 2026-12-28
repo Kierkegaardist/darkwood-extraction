@@ -32,6 +32,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             public Character Victim;
             public bool ByPlayer;
             public bool HasAttacker;
+            public Character Attacker;
             /// <summary>The game counts it as the player's too, and fires its own events for it.</summary>
             public bool NativeByPlayer;
             public float HealthBefore;
@@ -134,6 +135,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (identity != null)
             {
                 identity.LastAttackerIsPlayer = hit.ByPlayer;
+                identity.LastAttacker = hit.ByPlayer || !hit.HasAttacker ? null : Find(hit.Attacker);
                 if (hit.ByPlayer)
                 {
                     identity.LastPlayerHitTime = Time.time;
@@ -287,6 +289,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     ByPlayer = player,
                     NativeByPlayer = byPlayer,
                     HasAttacker = attacker != null && attacker != __instance,
+                    Attacker = attacker,
                     HealthBefore = __instance.health,
                     Mate = mate
                 };
@@ -519,7 +522,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Vector3 position = DropPosition(character);
                 IRaidDropService drops = PluginServices.Drops;
                 bool inBody;
-                bool leavesLoot = identity.LeavesLoot(out inBody);
+                bool leavesLoot = identity.LeavesLoot(out inBody) && (credited || director == null || !director.IsBattleDead(identity));
                 if (leavesLoot && inBody)
                     (drops as EncounterDropService)?.FillBody(identity.SessionGenerationId, identity.SpawnId, identity.DropTierId, character);
                 else if (leavesLoot && drops != null && drops.SpawnSalvagePouch(

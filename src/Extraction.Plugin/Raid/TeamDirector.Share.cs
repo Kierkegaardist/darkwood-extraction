@@ -107,7 +107,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (other == null || other == mate || !other.IsUp || other.Down || other.Lying || other.Missing)
                 return false;
             return mate.HasBandage && NeedsDressing(other)
-                || TeamSharing.ItemsToShare(mate.Recruited ? null : mate.Weapon, mate.Rounds, other.Recruited ? null : other.Weapon, other.Rounds) > 0;
+                || TeamSharing.ItemsToShare(mate.IsGuest ? null : mate.Weapon, mate.Rounds, other.IsGuest ? null : other.Weapon, other.Rounds) > 0;
         }
 
         /// <summary>Badly hurt, and nothing left to see to it himself.</summary>
@@ -128,7 +128,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private static int HandfulFor(TeamMate mate, Player player)
         {
-            if (!mate.IsUp || mate.Down || mate.Lying || mate.Missing || mate.Recruited || mate.Weapon == null || !mate.Weapon.IsGun
+            if (!mate.IsUp || mate.Down || mate.Lying || mate.Missing || mate.IsGuest || mate.Weapon == null || !mate.Weapon.IsGun
                 || TeamSharing.Handful(mate.Weapon, mate.Rounds, int.MaxValue) <= 0)
                 return 0;
             int owned = LiveAmmo.Carried(mate.Weapon.AmmoTypeId);

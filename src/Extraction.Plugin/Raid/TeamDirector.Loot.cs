@@ -42,7 +42,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _nextHintAt = Time.unscaledTime + HintSeconds;
             Character victim = FindVictim(point);
             // No hint about anyone whom the men have not met yet.
-            _hint = victim != null ? Contacts().Contains(victim) ? "ATTACK" : "SEND" : FindBag(point) != null ? "DROP BAG" : FindContainer(point) != null ? "SEARCH" : "SEND";
+            _hint = victim != null ? Contacts().Contains(victim) ? "ATTACK" : "GO HERE" : FindBag(point) != null ? "DROP BAG" : FindContainer(point) != null ? "SEARCH" : "GO HERE";
             return _hint;
         }
 
@@ -246,7 +246,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 SerializedItem item = pair.Value;
                 bool loose = mate.Weapon != null && string.Equals(item.TypeId, mate.Weapon.RoundTypeId, StringComparison.OrdinalIgnoreCase);
-                if (mate.Weapon != null && mate.Weapon.IsGun && !mate.Recruited && (loose || string.Equals(item.TypeId, mate.Weapon.AmmoTypeId, StringComparison.OrdinalIgnoreCase)))
+                if (mate.Weapon != null && mate.Weapon.IsGun && !mate.IsGuest && (loose || string.Equals(item.TypeId, mate.Weapon.AmmoTypeId, StringComparison.OrdinalIgnoreCase)))
                 {
                     int per = loose ? 1 : Mathf.Max(1, mate.Weapon.RoundsPerItem);
                     int items = Mathf.Clamp((mate.Weapon.MaxRounds - mate.Rounds) / per, 0, item.Amount);

@@ -74,28 +74,71 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const float BreacherStrength = 1.25f;
         private const string Gunman = ArmedScavConfigurator.GunmanPrefab;
         private const string Hound = "DogMutated";
+        private const string PackDog = "Dog";
         private const string RedChomper = "ChomperRed";
         private const string BlackChomper = "ChomperBlack";
+        private const float WaitDistance = 150f;
+        private const float LeaderToughness = 1.6f;
+        private const float FleeSeconds = 6f;
+        private const float FleeDistance = 1500f;
         private static readonly string[] Raiders = { "VillagerPitchfork", "VillagerTorch" };
 
         private sealed class Wave
         {
             public float StartsAt;
             public readonly List<string> Prefabs = new List<string>();
+            /// <summary>The first of them leads the attack.</summary>
+            public bool HasLeader;
         }
 
         private sealed class PendingSpawn
         {
             public string Prefab;
+            public bool IsLeader;
+            /// <summary>None: each comes from the next side.</summary>
+            public OpeningFacing Side;
             public int Retries;
             public float NotBefore;
         }
 
         private const int MaxTraces = 24;
 
+        /// <summary>A man of the faction, as he is in the campaign.</summary>
+        private sealed class CrewMan
+        {
+            public Person Person;
+            public Character Character;
+            public bool Dead;
+            public bool Hurt;
+        }
+
+        private const float HurtBelow = 0.6f;
+        /// <summary>Who has not come yet.</summary>
+        private List<Person> _crewLeft = new List<Person>();
+        private readonly List<CrewMan> _crew = new List<CrewMan>();
+
+        /// <summary>Adds what became of the attackers. Null stays null: nothing was captured.</summary>
+        internal List<PersonFate> WithCrew(List<PersonFate> own)
+        {
+            if (_crew.Count == 0)
+                return own;
+            List<PersonFate> all = own != null ? new List<PersonFate>(own) : new List<PersonFate>();
+            foreach (CrewMan man in _crew)
+            {
+                if (!man.Dead && man.Character != null)
+                    man.Hurt = man.Character.health < man.Character.maxHealth * HurtBelow;
+                if (man.Dead || man.Hurt)
+                    all.Add(new PersonFate { PersonId = man.Person.Id, Dead = man.Dead, Wounded = !man.Dead });
+            }
+
+            return all;
+        }
+
         private sealed class Hostile
         {
             public Character Character;
+            public CrewMan Man;
+            public bool IsLeader;
             public Vector3 LastPosition;
             public float NextWatchAt;
             /// <summary>How often in a row it had to be sent after the player again.</summary>
@@ -118,6 +161,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private int _nextSpawnSide;
 
         private bool _active;
+        /// <summary>Their leader is dead and they run.</summary>
+        private bool _broken;
+        private float _brokenFor;
         private bool _victoryNotified;
         private long _sessionId;
         private SiegeKind _kind;
@@ -215,6 +261,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _kind = ledger.Kind;
             _attackerFactionId = _kind == SiegeKind.ScavengerRaid ? (ledger.AttackerFactionId ?? string.Empty) : string.Empty;
             _crewFactionId = FactionStandingPolicy.PickSiegeCrew(profile, _attackerFactionId, ledger.Seed);
+            _crewLeft = profile.Population != null ? BasePolicy.SiegeCrew(profile, _crewFactionId) : new List<Person>();
+            _crew.Clear();
             _threatTier = Mathf.Clamp(ledger.ThreatTier, 1, 3);
             _rng = new System.Random(ledger.Seed ^ 0x53494547);
             TotalDurationSeconds = _kind == SiegeKind.ScavengerRaid ? ScavengerDuration : SwarmDuration;
@@ -237,6 +285,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             ChooseGround(player);
             Guard("security", () => Security.Begin(_lightsOn));
             BuildWaves();
+            AnswerHelp(DiplomacyPolicy.SiegeHelp(profile, _kind).Count);
             // After the waves: it draws from the same random numbers, and a seed must keep its attackers.
             Guard("tracked openings", () => PopulateTrackedOpenings(profile));
             Guard("siege alert baseline", () => PluginServices.Fortifications?.ResetSiegeAlertBaseline());
@@ -273,8 +322,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (index < 0)
                 return;
             Guard("trace", () => Leave(HideoutMessPolicy.Blood, _hostiles[index].Character.transform.position));
+            bool wasLeader = _hostiles[index].IsLeader;
+            if (_hostiles[index].Man != null)
+                _hostiles[index].Man.Dead = true;
             _hostiles.RemoveAt(index);
             EnemiesDefeated++;
+            if (wasLeader && !_broken)
+                Guard("flight", BreakOff);
         }
 
         /// <summary>Blood and mud that will have to be cleaned up. Settlement decides how much of it stays.</summary>
@@ -351,6 +405,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _occupiedSides.Clear();
             _openingTransforms.Clear();
             _nextSpawnSide = 0;
+            _broken = false;
+            _brokenFor = 0f;
             _victoryNotified = false;
             _sessionId = 0;
             _kind = SiegeKind.None;
@@ -400,9 +456,16 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             Guard("yard", ContainPlayer);
             BurnFuel(deltaTime);
-            LaunchWaves();
-            SpawnNext();
-            WatchHostiles();
+            if (_broken)
+            {
+                _brokenFor += deltaTime;
+            }
+            else
+            {
+                LaunchWaves();
+                SpawnNext();
+                WatchHostiles();
+            }
             Guard("security", () =>
             {
                 Security.Tick(deltaTime, _lightsOn, GetActiveHostileCharacters());
@@ -430,7 +493,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private bool IsWon()
         {
-            if (ElapsedSeconds >= TotalDurationSeconds)
+            if (ElapsedSeconds >= TotalDurationSeconds || _broken && _brokenFor >= FleeSeconds)
                 return true;
             // Without a single kill the yard is only empty because spawning failed; that has to be waited out.
             return _nextWave >= _waves.Count && _pendingSpawns.Count == 0 && _hostiles.Count == 0 && EnemiesDefeated > 0;
@@ -533,7 +596,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 var fortifications = forts != null && forts.BoundFixtureCount > 0 ? forts.SnapshotCurrentState(coordinator.CurrentProfile) : null;
                 var traps = PluginServices.Traps?.SnapshotCurrentState();
                 coordinator.RequestCheckpointSiege(fortifications, traps, _fuelConsumed, ElapsedSeconds, EnemiesDefeated,
-                    PluginServices.Furniture?.SnapshotBarricades(), PluginServices.Team?.SnapshotFates(), SnapshotTraces());
+                    PluginServices.Furniture?.SnapshotBarricades(), WithCrew(PluginServices.Team?.SnapshotFates()), SnapshotTraces());
             });
             // The profile still has its fuel, so a refresh caused by the checkpoint would light the lamps again.
             if (_active && _blackout)
@@ -551,6 +614,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 AddWave(25f, Units(Breacher, 1), RandomRaiders(tier), Units(Gunman, tier >= 2 ? 1 : 0));
                 AddWave(50f, Units(Breacher, tier >= 3 ? 2 : 1), RandomRaiders(tier), Units(Gunman, 1));
                 AddWave(72f, Units(Breacher, tier >= 2 ? 2 : 1), RandomRaiders(tier - 1), Units(Gunman, tier >= 2 ? 2 : 1));
+                ApplyStyle(AssaultStyle.Of(_crewFactionId));
+                _waves[_waves.Count - 1].HasLeader = true;
                 return;
             }
 
@@ -558,6 +623,79 @@ namespace DarkwoodExtraction.Plugin.Hideout
             AddWave(28f, Units(Hound, 1 + tier), Units(RedChomper, 1));
             AddWave(55f, Units(Hound, 1 + tier), Units(RedChomper, tier >= 3 ? 2 : 1), Units(BlackChomper, tier >= 2 ? 1 : 0));
             AddWave(80f, Units(Hound, 2), Units(RedChomper, tier), Units(BlackChomper, tier - 1));
+        }
+
+        /// <summary>Changes who comes and when, not the random numbers: a seed must keep its attackers.</summary>
+        private void ApplyStyle(AssaultStyle style)
+        {
+            for (int i = 0; i < _waves.Count; i++)
+            {
+                Wave wave = _waves[i];
+                wave.StartsAt = Security.HeadStart + (wave.StartsAt - Security.HeadStart) * style.WaveTime;
+                int raider = wave.Prefabs.FindIndex(p => Raiders.Contains(p));
+                if (style.ExtraGuns && i > 0 && raider >= 0)
+                    wave.Prefabs[raider] = Gunman;
+                if (style.Dogs == 0)
+                    continue;
+                if (raider >= 0)
+                    wave.Prefabs[raider] = PackDog;
+                if (i % 2 == 1 || raider < 0)
+                    wave.Prefabs.Add(PackDog);
+            }
+        }
+
+        /// <summary>
+        /// The sides a wave comes from, another one each time. Null when it comes from all of them.
+        /// </summary>
+        private List<OpeningFacing> SidesOf(int wave)
+        {
+            int sides = _kind == SiegeKind.ScavengerRaid && _standalone ? AssaultStyle.Of(_crewFactionId).Sides : 0;
+            if (sides == 0 || sides >= _occupiedSides.Count)
+                return null;
+            var result = new List<OpeningFacing>();
+            for (int i = 0; i < sides; i++)
+                result.Add(_occupiedSides[(wave * sides + i) % _occupiedSides.Count]);
+            return result;
+        }
+
+        /// <summary>Without the one who leads them, the others run for it.</summary>
+        private void BreakOff()
+        {
+            _broken = true;
+            _pendingSpawns.Clear();
+            ShowBanner("LEADER KILLED: ATTACKERS FLEE", BannerBreach);
+            _diagnostics?.LogInfo(LogTag + "Leader dead at " + Mathf.RoundToInt(ElapsedSeconds) + "s, " + _hostiles.Count + " run.");
+            var player = Player.Instance;
+            foreach (var hostile in _hostiles)
+            {
+                var character = hostile.Character;
+                if (character == null || !character.alive || character.dying || player == null)
+                    continue;
+                var here = character.transform.position;
+                var enemy = player.transform.position;
+                character.relentlessPursuit = false;
+                character.dontMove = false;
+                character.aggressiveness = Aggressiveness.flee;
+                character.runAway(enemy);
+                // Outwards from the house. Straight away from the player may lead deeper into it.
+                var middle = _standalone ? new Vector3(_yard.center.x, here.y, _yard.center.y) : enemy;
+                var away = here - middle;
+                away.y = 0f;
+                var spot = Core.getWalkablePointAround(here + away.normalized * FleeDistance);
+                if (spot == Vector3.zero || character.AIpath == null || character.behaviour != Character.Behaviour.escaping)
+                    continue;
+                character.AIpath.canSearch = true;
+                character.AIpath.setTarget(spot);
+                character.AIpath.SearchPath();
+            }
+        }
+
+        /// <summary>The enemy knows who stands behind the player: for each man that helps him, one more comes. The first wave is as ever.</summary>
+        private void AnswerHelp(int helpers)
+        {
+            var rng = new System.Random(helpers + _waves.Count);
+            for (int i = 0; i < helpers && _waves.Count > 1; i++)
+                _waves[1 + i % (_waves.Count - 1)].Prefabs.Add(Raiders[rng.Next(Raiders.Length)]);
         }
 
         private void AddWave(float startsAt, params List<string>[] groups)
@@ -589,12 +727,23 @@ namespace DarkwoodExtraction.Plugin.Hideout
             while (_nextWave < _waves.Count && ElapsedSeconds >= _waves[_nextWave].StartsAt)
             {
                 var wave = _waves[_nextWave++];
-                foreach (string prefab in wave.Prefabs)
-                    _pendingSpawns.Add(new PendingSpawn { Prefab = prefab });
+                var sides = SidesOf(_nextWave - 1);
+                int men = 0;
+                for (int i = 0; i < wave.Prefabs.Count; i++)
+                {
+                    var spawn = new PendingSpawn { Prefab = wave.Prefabs[i], IsLeader = wave.HasLeader && i == 0 };
+                    if (spawn.IsLeader && AssaultStyle.Of(_crewFactionId).ExtraGuns)
+                        spawn.Prefab = Gunman;
+                    if (sides != null)
+                        spawn.Side = spawn.Prefab == PackDog ? _occupiedSides[(_occupiedSides.IndexOf(sides[0]) + 1) % _occupiedSides.Count] : sides[men++ % sides.Count];
+                    _pendingSpawns.Add(spawn);
+                }
                 _waveSpawning = true;
                 Guard("alarm", Security.OnWave);
-                if (_nextWave > 1)
-                    ShowBanner(_nextWave == _waves.Count ? "FINAL WAVE" : "WAVE " + _nextWave);
+                string from = sides != null ? ": " + string.Join(" + ", sides.Select(s => s.ToString().ToUpperInvariant()))
+                    : _kind == SiegeKind.ScavengerRaid && _occupiedSides.Count > 1 ? ": ALL SIDES" : string.Empty;
+                if (_nextWave > 1 || from.Length > 0)
+                    ShowBanner((_nextWave == _waves.Count ? "FINAL WAVE" + (wave.HasLeader ? " + LEADER" : string.Empty) : "WAVE " + _nextWave) + from);
                 _diagnostics?.LogInfo(LogTag + "Wave " + _nextWave + "/" + _waves.Count + " at "
                     + Mathf.RoundToInt(ElapsedSeconds) + "s with " + wave.Prefabs.Count + " attackers.");
             }
@@ -609,16 +758,21 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 _pendingSpawns.Clear();
                 return;
             }
-            if (ElapsedSeconds < _nextSpawnAt || _hostiles.Count >= MaxActiveHostiles)
+            if (ElapsedSeconds < _nextSpawnAt)
                 return;
 
-            int index = _pendingSpawns.FindIndex(spawn => ElapsedSeconds >= spawn.NotBefore);
+            // The leader comes however many are there already: with him dead, it is over for all of them.
+            int index = _pendingSpawns.FindIndex(spawn => spawn.IsLeader && ElapsedSeconds >= spawn.NotBefore);
+            if (index < 0 && _hostiles.Count >= MaxActiveHostiles)
+                return;
+            if (index < 0)
+                index = _pendingSpawns.FindIndex(spawn => ElapsedSeconds >= spawn.NotBefore);
             if (index < 0)
                 return;
             _nextSpawnAt = ElapsedSeconds + SpawnSpacingSeconds;
 
             var pending = _pendingSpawns[index];
-            if (TrySpawn(pending.Prefab))
+            if (TrySpawn(pending))
             {
                 _pendingSpawns.RemoveAt(index);
             }
@@ -634,8 +788,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
         }
 
-        private bool TrySpawn(string prefab)
+        private bool TrySpawn(PendingSpawn spawn)
         {
+            string prefab = spawn.Prefab;
             var player = Player.Instance;
             var spawner = CharacterSpawner.Instance;
             Vector3 position;
@@ -645,8 +800,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Character character = null;
             try
             {
-                if (!TryFindSpawnPosition(player.transform.position, out position))
+                if (!TryFindSpawnPosition(player.transform.position, spawn.Side, out position))
                     return false;
+                Person person = RaidEncounterIdentity.IsHumanPrefab(prefab)
+                    ? PeopleRoster.Pick(_crewLeft, _crewFactionId, prefab, true, _rng) ?? PeopleRoster.Pick(_crewLeft, _crewFactionId, prefab, false, _rng) : null;
+                if (person != null)
+                    prefab = person.Model;
                 float distance = Mathf.Max(1f, RaidWorldUtil.FlatDistance(player.transform.position, position));
                 // With a non-zero offset Darkwood spawns at offset * distance in world space, not relative to the player.
                 // Never nocturnal: Character.checkStuff deletes nocturnal characters in daylight, and dusk is still day.
@@ -654,10 +813,21 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     player.gameObject, position / distance, distance, prefab, false, true, true, false);
                 if (character == null)
                     return false;
-                Configure(character, prefab);
+                Configure(character, prefab, spawn.IsLeader);
+                CrewMan man = null;
+                if (person != null)
+                {
+                    _crewLeft.Remove(person);
+                    man = new CrewMan { Person = person, Character = character };
+                    _crew.Add(man);
+                    character.GetComponent<RaidEncounterIdentity>().Person = person;
+                }
+
                 _hostiles.Add(new Hostile
                 {
+                    Man = man,
                     Character = character,
+                    IsLeader = spawn.IsLeader,
                     LastPosition = character.transform.position,
                     NextWatchAt = ElapsedSeconds + FirstWatchSeconds
                 });
@@ -674,18 +844,22 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
         }
 
-        private void Configure(Character character, string prefab)
+        private void Configure(Character character, string prefab, bool isLeader)
         {
             // One side per siege, so the attackers do not fight each other or the merchant.
             bool isHuman = RaidEncounterIdentity.IsHumanPrefab(prefab);
-            if (isHuman)
-                FactionCombatAdapter.ConfigureFactionMember(character, true, _crewFactionId, true);
+            bool isCrew = isHuman || prefab == PackDog;
+            if (isCrew)
+                FactionCombatAdapter.ConfigureFactionMember(character, isHuman, _crewFactionId, true);
             else
                 FactionCombatAdapter.ConfigureMutant(character);
             if (prefab == Gunman)
                 ArmedScavConfigurator.TryArm(character, _diagnostics);
             else if (prefab == Breacher)
                 ArmedScavConfigurator.ApplyStatMultipliers(character, BreacherStrength, BreacherStrength);
+            float toughness = isHuman ? AssaultStyle.Of(_crewFactionId).Toughness * (isLeader ? LeaderToughness : 1f) : 1f;
+            if (toughness > 1f)
+                ArmedScavConfigurator.ApplyStatMultipliers(character, toughness, 1f);
 
             // A territorial character walks home once it is 1300 from its spawn point.
             character.territorial = false;
@@ -693,9 +867,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
             RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
                 character, _sessionId, "siege", "siege/" + _nextSpawnNumber++, EncounterOrigin.NightPursuit,
                 EncounterLootPolicy.DenyAll, RaidEncounterIdentity.CategoryForPrefab(prefab), string.Empty,
-                isHuman ? _crewFactionId : string.Empty);
+                isCrew ? _crewFactionId : string.Empty);
             identity.KillCreditEligible = false;
-            identity.IsRenegade = isHuman;
+            identity.IsRenegade = isCrew;
+            identity.IsLeader = isLeader;
             character.attackPlayer();
         }
 
@@ -814,15 +989,16 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
         }
 
-        private bool TryFindSpawnPosition(Vector3 playerPosition, out Vector3 position)
+        private bool TryFindSpawnPosition(Vector3 playerPosition, OpeningFacing wanted, out Vector3 position)
         {
             bool bySide = _standalone && _occupiedSides.Count > 0;
-            var side = bySide ? _occupiedSides[_nextSpawnSide % _occupiedSides.Count] : OpeningFacing.None;
+            bool fixedSide = bySide && wanted != OpeningFacing.None;
+            var side = fixedSide ? wanted : bySide ? _occupiedSides[_nextSpawnSide % _occupiedSides.Count] : OpeningFacing.None;
             for (int attempt = 0; attempt < PositionAttempts; attempt++)
             {
                 bool picky = attempt < PositionAttempts / 2;
                 // Both halves try the side: with every door closed, nothing passes the picky one.
-                if (bySide && (attempt < PositionAttempts / 3 || !picky && attempt < PositionAttempts * 3 / 4))
+                if (bySide && (attempt < PositionAttempts / (fixedSide ? 2 : 3) || !picky && attempt < PositionAttempts * 3 / 4))
                 {
                     position = PointOnSide(side);
                 }
@@ -986,7 +1162,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             try
             {
-                if (!TryBreakBarricade(hostile, stalled) && !TryGuideToOpening(hostile))
+                if (!TryBreakBarricade(hostile, stalled) && !TryWaitAtOpening(hostile, stalled) && !TryGuideToOpening(hostile))
                     Rouse(hostile.Character);
             }
             catch (Exception ex)
@@ -1017,6 +1193,38 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (character.AIpath != null)
                 character.AIpath.canSearch = true;
             character.attack(barricade.gameObject);
+            return true;
+        }
+
+        /// <summary>Dogs can do nothing about a closed door. Until there is a way in, they come up to the nearest one.</summary>
+        private bool TryWaitAtOpening(Hostile hostile, bool stalled)
+        {
+            var character = hostile.Character;
+            if (character.canAttackDoor || hostile.HasBeenInside)
+                return false;
+            // Core.canWalkFromTo knows nothing of doors, but whoever has no path stands still.
+            bool onTheWay = character.behaviour == Character.Behaviour.running;
+            if (!stalled || onTheWay)
+                return onTheWay && !stalled;
+            var position = character.transform.position;
+            var best = Vector3.zero;
+            float nearest = float.MaxValue;
+            foreach (var opening in _trackedOpenings)
+            {
+                var spot = new Vector3(opening.WorldX + opening.OutX * WaitDistance, position.y, opening.WorldZ + opening.OutZ * WaitDistance);
+                float distance = RaidWorldUtil.FlatDistance(spot, position);
+                if (distance >= nearest || !Core.isPointWalkable(spot))
+                    continue;
+                best = spot;
+                nearest = distance;
+            }
+            if (nearest == float.MaxValue || nearest <= WaitDistance)
+                return false;
+            character.dontMove = false;
+            if (character.AIpath != null)
+                character.AIpath.canSearch = true;
+            if (nearest > WaitDistance)
+                character.goToPos(best, Character.Behaviour.running);
             return true;
         }
 

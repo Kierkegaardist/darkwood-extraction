@@ -95,6 +95,8 @@ namespace DarkwoodExtraction.Domain.Contracts
         void RequestOpenGenerator();
         void RequestOpenOven();
         void RequestOpenSaw();
+        /// <summary>False if refused; LastError says why. The message is what was agreed.</summary>
+        bool RequestRadio(RadioAction action, string subject, string sectorId, string landmarkId, out string message);
         void RequestOpenMedStation();
         void RequestSetGeneratorPower(bool turnOn);
         void RequestRefuelGenerator(NativeItemReference source);

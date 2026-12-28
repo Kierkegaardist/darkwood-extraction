@@ -835,6 +835,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             scroll.scrollSensitivity = 42f;
             scroll.verticalScrollbar = scrollbar;
             scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            root.gameObject.AddComponent<PadScroll>().Area = scroll;
             return content;
         }
 
@@ -1008,8 +1009,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             base.DoStateTransition(state, instant);
             _disabled = state == SelectionState.Disabled;
             _hovered = state == SelectionState.Highlighted || state == SelectionState.Selected;
+            _padHere = state == SelectionState.Selected && UiInput.ControllerMode;
             ApplyInk();
         }
+
+        private bool _padHere;
 
         private void ApplyInk()
         {
@@ -1017,7 +1021,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             float alpha = _disabled ? DisabledAlpha : 1f;
             _label.color = SovietUiStyle.Alpha(_labelColor, _labelColor.a * alpha);
-            Color targetRule = _hovered && !_disabled ? _hoverRuleColor : _ruleColor;
+            // The gamepad has no cursor of its own, so its frame looks the same on every button.
+            Color targetRule = _padHere ? SovietUiStyle.Bone : _hovered && !_disabled ? _hoverRuleColor : _ruleColor;
             _rule.color = SovietUiStyle.Alpha(targetRule, targetRule.a * alpha);
         }
     }
@@ -1025,6 +1030,36 @@ namespace DarkwoodExtraction.Plugin.Presentation
     /// <summary>
     /// uGUI input source that reads the gamepad through Rewired and never throws for a missing axis.
     /// </summary>
+    internal sealed class PadScroll : MonoBehaviour
+    {
+        private const float Margin = 30f;
+        internal ScrollRect Area;
+        private GameObject _shown;
+
+        private void LateUpdate()
+        {
+            var events = EventSystem.current;
+            var chosen = UiInput.ControllerMode && events != null ? events.currentSelectedGameObject : null;
+            if (chosen == _shown)
+                return;
+            _shown = chosen;
+            if (chosen == null || Area == null || !chosen.transform.IsChildOf(Area.content))
+                return;
+            Canvas.ForceUpdateCanvases();
+            var corners = new Vector3[4];
+            ((RectTransform)chosen.transform).GetWorldCorners(corners);
+            float low = Area.content.InverseTransformPoint(corners[0]).y - Margin, high = Area.content.InverseTransformPoint(corners[1]).y + Margin;
+            float at = Area.content.anchoredPosition.y, view = Area.viewport.rect.height;
+            // The content hangs from its upper edge, and goes up as far as it is scrolled.
+            if (-high < at)
+                at = -high;
+            else if (-low > at + view)
+                at = -low - view;
+            at = Mathf.Clamp(at, 0f, Mathf.Max(0f, Area.content.rect.height - view));
+            Area.content.anchoredPosition = new Vector2(Area.content.anchoredPosition.x, at);
+        }
+    }
+
     internal sealed class UiInput : BaseInput
     {
         public override float GetAxisRaw(string axisName)

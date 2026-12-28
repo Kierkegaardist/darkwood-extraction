@@ -22,6 +22,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float MarkerGap = 14f;
         private const float NoteWidth = 390f;
         private const float NoteHeight = 36f;
+        private const float ToastLine = 15f;
         private const float VaultUnlockingHeight = 62f;
         private const float CornerMargin = 20f;
         private const float StackGap = 6f;
@@ -29,12 +30,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float SiegeHeight = 134f;
         private const int SiegeFinalSeconds = 20;
         private const int SiegeLowFuel = 15;
-        private const int MaxFactionTags = 6;
-        private const float FactionTagHoverPixels = 95f;
-        private const float FactionTagHoverWorldRange = 650f;
-        private const float FactionTagProximityRange = 340f;
-        private const float FactionTagHeightOffset = 28f;
-        private const int WallLayerMask = 1 << 15;
         private const string InterceptTitle = "RADIO SIGNAL";
         private const string DaylightTitle = "NIGHTFALL";
         private const string DuskTitle = "DUSK";
@@ -54,14 +49,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             internal string LastName;
         }
 
-        private sealed class FactionTag
-        {
-            internal GameObject Root;
-            internal RectTransform Rect;
-            internal Image Accent;
-            internal Text Label;
-        }
-
+        private readonly HoverName _hoverName = new HoverName();
         private readonly GameObject _root;
         private readonly Text _clock;
         private readonly Text _clockSub;
@@ -111,8 +99,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Text _toastText;
         private readonly GameObject _prompt;
         private readonly Text _promptText;
-        private readonly RectTransform _tagLayer;
-        private readonly FactionTag[] _factionTags = new FactionTag[MaxFactionTags];
 
         private readonly GameObject _siege;
         private readonly Text _siegeHeader;
@@ -354,27 +340,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SovietUiStyle.Stretch(_promptText.rectTransform, 12f, 2f, 12f, 2f);
             SovietUiStyle.FitText(_promptText, 10);
 
-            _tagLayer = SovietUiStyle.NewRect("FactionTags", parent);
-            SovietUiStyle.Stretch(_tagLayer, 0f, 0f, 0f, 0f);
-            for (int i = 0; i < _factionTags.Length; i++)
-            {
-                var pill = CreateCard("FactionTag" + i, _tagLayer, SovietUiStyle.SurfaceDeep, 0.82f);
-                SovietUiStyle.CreateFrame("Outer", pill.transform, SovietUiStyle.BorderDim);
-                var accent = SovietUiStyle.CreateDivider(pill.transform, 0f, 0f, 2f, 22f, SovietUiStyle.Bone);
-                var label = CreateLabel("Label", pill.transform, string.Empty, 11, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
-                label.horizontalOverflow = HorizontalWrapMode.Overflow;
-                SovietUiStyle.Stretch(label.rectTransform, 8f, 2f, 6f, 2f);
-                pill.rectTransform.sizeDelta = new Vector2(150f, 22f);
-                pill.gameObject.SetActive(false);
-                _factionTags[i] = new FactionTag
-                {
-                    Root = pill.gameObject,
-                    Rect = pill.rectTransform,
-                    Accent = accent,
-                    Label = label
-                };
-            }
-
             _root.SetActive(false);
             _prompt.SetActive(false);
         }
@@ -562,7 +527,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (showPrompt && !ReferenceEquals(_promptText.text, _promptValue))
                 _promptText.text = _promptValue;
             SetActive(_prompt, showPrompt);
-            UpdateFactionTags(blocked);
+            _hoverName.Tick(!blocked && (_requested || _siegeRequested || PluginServices.IsInExtractionHideout && !InputGate.Placing) && !CommandWheel.HoldsMouse && !UiInput.ControllerMode);
             UpdateActiveSkillsStrip(blocked);
         }
 
@@ -617,87 +582,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     tile.Timer.color = empty ? SovietUiStyle.BloodBright : SovietUiStyle.AshDim;
                 }
             }
-        }
-
-        private void UpdateFactionTags(bool blocked)
-        {
-            int used = 0;
-            if (!blocked && (_requested || _siegeRequested))
-            {
-                Camera cam = Camera.main;
-                if (cam == null && CamMain.Instance != null)
-                    cam = CamMain.Instance.GetComponent<Camera>();
-                Player player = Player.Instance;
-                if (cam != null && player != null)
-                {
-                    Vector3 playerPos = player.transform.position;
-                    Vector2 mouse = Input.mousePosition;
-                    EncounterDirector encounters = PluginServices.Encounters as EncounterDirector;
-                    IReadOnlyList<Character> chars = _siegeRequested
-                        ? (PluginServices.SiegeDirector as HideoutSiegeDirector)?.GetActiveHostileCharacters()
-                        : encounters?.GetTrackedFactionCharacters();
-                    if (chars != null)
-                    {
-                        for (int i = 0; i < chars.Count && used < _factionTags.Length; i++)
-                        {
-                            Character ch = chars[i];
-                            if (ch == null || !ch.alive || ch.dying || !ch.gameObject.activeInHierarchy)
-                                continue;
-                            RaidEncounterIdentity id = ch.GetComponent<RaidEncounterIdentity>();
-                            if (id == null || (string.IsNullOrEmpty(id.FactionId) && !id.IsOutsider))
-                                continue;
-                            var descriptor = FactionStandingPolicy.Find(id.FactionId);
-                            if (descriptor == null && !id.IsOutsider)
-                                continue;
-                            Vector3 worldPos = ch.transform.position;
-                            float dist = RaidWorldUtil.FlatDistance(playerPos, worldPos);
-                            if (dist > FactionTagHoverWorldRange)
-                                continue;
-                            Vector3 screen = cam.WorldToScreenPoint(worldPos + Vector3.forward * FactionTagHeightOffset);
-                            if (screen.z <= 0f)
-                                continue;
-                            bool hovered = Vector2.Distance(new Vector2(screen.x, screen.y), mouse) <= FactionTagHoverPixels;
-                            if (!hovered && dist > FactionTagProximityRange)
-                                continue;
-                            if (Physics.Linecast(playerPos, worldPos, WallLayerMask))
-                                continue;
-                            Vector2 local;
-                            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_tagLayer, new Vector2(screen.x, screen.y), null, out local))
-                                continue;
-
-                            FactionStance stance = _siegeRequested
-                                ? FactionStance.Hostile
-                                : (encounters != null ? encounters.GetLiveStance(id) : FactionStance.Neutral);
-                            bool isTerritorial = id.Origin == EncounterOrigin.PoiDefender
-                                || id.Origin == EncounterOrigin.FieldCacheGuard
-                                || id.Origin == EncounterOrigin.TransmissionGuard
-                                || id.Origin == EncounterOrigin.LandmarkEncounter;
-                            bool warning = !_siegeRequested && descriptor != null && stance == FactionStance.Neutral && isTerritorial
-                                && encounters != null && encounters.IsFactionWarningPlayer(descriptor.FactionId);
-                            string labelText = (id.Person != null ? id.Person.Name + " \u00b7 " : string.Empty)
-                                + (descriptor != null ? descriptor.ShortName : "OUTSIDER") + " \u00b7 "
-                                + (warning ? "BACK OFF" : id.Wounded ? "WOUNDED" : FactionStandingPolicy.FormatStanceLabel(stance));
-                            if (hovered && id.Person != null && id.Person.Traits.Count > 0)
-                                labelText += " \u00b7 " + string.Join(", ", id.Person.Traits.ToArray());
-                            FactionTag tag = _factionTags[used++];
-                            SetActive(tag.Root, true);
-                            tag.Accent.color = FactionCombatAdapter.GetFactionAccentColor(id.FactionId);
-                            tag.Label.color = warning ? SovietUiStyle.Ember
-                                : stance == FactionStance.Hostile ? SovietUiStyle.BloodBright
-                                : stance == FactionStance.Friendly ? SovietUiStyle.MossBright : SovietUiStyle.Bone;
-                            if (tag.Label.text != labelText)
-                            {
-                                tag.Label.text = labelText;
-                                tag.Rect.sizeDelta = new Vector2(Mathf.Max(110f, tag.Label.preferredWidth + 20f), 22f);
-                            }
-                            tag.Rect.anchoredPosition = local;
-                        }
-                    }
-                }
-            }
-
-            for (int i = used; i < _factionTags.Length; i++)
-                SetActive(_factionTags[i].Root, false);
         }
 
         private void UpdateClockAndKills(RaidHudSnapshot snapshot)
@@ -770,9 +654,22 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void UpdateVault(VaultHudState vault)
         {
-            SetActive(_vault.gameObject, vault != null);
-            if (vault == null)
+            var encounters = PluginServices.Encounters as EncounterDirector;
+            string assault = encounters?.AssaultText ?? encounters?.PrisonerText ?? encounters?.OutpostText;
+            bool shown = assault != null || (vault != null && PluginServices.Coordinator?.ActiveRaid?.IsBase != true);
+            SetActive(_vault.gameObject, shown);
+            if (!shown)
                 return;
+            if (assault != null)
+            {
+                _vaultText.text = assault;
+                _vaultText.color = _vaultAccent.color = SovietUiStyle.Ember;
+                SetActive(_vaultBar.gameObject, false);
+                _vaultHeight = NoteHeight;
+                _vault.rectTransform.sizeDelta = new Vector2(NoteWidth, _vaultHeight);
+                return;
+            }
+
             string name = string.IsNullOrEmpty(vault.DisplayName) ? "VAULT" : vault.DisplayName;
             bool unlocking = false;
             var color = SovietUiStyle.Ember;
@@ -818,7 +715,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!visible)
                 return;
             if (_toastText.text != snapshot.ContractToastText)
+            {
                 _toastText.text = snapshot.ContractToastText;
+                // Two lines fit; every further one makes the card higher.
+                int lines = _toastText.text.Split('\n').Length;
+                ((RectTransform)_toast.transform).sizeDelta = new Vector2(NoteWidth, NoteHeight + Mathf.Max(0, lines - 2) * ToastLine);
+            }
+
             _toastFade.alpha = Mathf.Clamp01(snapshot.ContractToastRemainingSeconds * 2f);
         }
 

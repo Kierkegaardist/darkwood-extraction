@@ -77,11 +77,15 @@ namespace DarkwoodExtraction.Domain.Raids
         Barricade = 17,
         WoundedOutsider = 18,
         Bed = 19,
-        Recruit = 20,
+        Talk = 20,
         Teammate = 21,
         Farm = 22,
         Stove = 23,
-        Seat = 24
+        Seat = 24,
+        BaseMerchant = 25,
+        BaseArmory = 26,
+        BasePrisoner = 27,
+        Outpost = 28
     }
 
     public enum InventoryCompletionKind
@@ -179,6 +183,9 @@ namespace DarkwoodExtraction.Domain.Raids
         public bool RangedArmed { get; set; }
         public string RangedArchetype { get; set; } = "pistol";
         public string DropTierId { get; set; } = "mutant_drop";
+        /// <summary>Set by the war: whose men they are, and the landmark they start near.</summary>
+        public string FactionId { get; set; } = string.Empty;
+        public string AreaId { get; set; } = string.Empty;
 
         public DaytimePatrolGroupConfig Clone()
         {
@@ -345,6 +352,8 @@ namespace DarkwoodExtraction.Domain.Raids
         public string DropTierId { get; set; } = "mutant_drop";
         /// <summary>The share of raids in which anyone at all is at the landmark.</summary>
         public float PresenceChance { get; set; } = 0.5f;
+        /// <summary>Set by the war: whose men they are. Empty for the sector's faction.</summary>
+        public string FactionId { get; set; } = string.Empty;
 
         public PoiDefenderGroupConfig Clone()
         {
@@ -440,6 +449,35 @@ namespace DarkwoodExtraction.Domain.Raids
         }
     }
 
+    /// <summary>The ground around one landmark that is always in the sector. In a running raid, as the war left it.</summary>
+    public sealed class RaidAreaConfig
+    {
+        public string LandmarkId { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        /// <summary>At first a faction, "mutants" or empty for nobody.</summary>
+        public string Holder { get; set; } = string.Empty;
+        public int Hold { get; set; } = 60;
+        /// <summary>Never changes hands.</summary>
+        public bool IsBase { get; set; }
+        /// <summary>Only in a running raid.</summary>
+        public string Rival { get; set; } = string.Empty;
+        /// <summary>Only in a running raid: from whom it was just taken.</summary>
+        public string TakenFrom { get; set; } = string.Empty;
+        /// <summary>Only in a running raid: whose outpost the player has just burned.</summary>
+        public string Burned { get; set; } = string.Empty;
+        /// <summary>Only in a running raid: a fight between raids has left its traces.</summary>
+        public bool Fought { get; set; }
+        /// <summary>Only in a running raid: who lies there.</summary>
+        public List<DarkwoodExtraction.Domain.Campaign.FallenMan> Fallen { get; set; } = new List<DarkwoodExtraction.Domain.Campaign.FallenMan>();
+
+        public RaidAreaConfig Clone()
+        {
+            var copy = (RaidAreaConfig)MemberwiseClone();
+            copy.Fallen = (Fallen ?? new List<DarkwoodExtraction.Domain.Campaign.FallenMan>()).FindAll(f => f != null).ConvertAll(f => f.Clone());
+            return copy;
+        }
+    }
+
     public sealed class RaidDefinition
     {
         public string SectorId { get; set; } = "silent_forest";
@@ -452,6 +490,12 @@ namespace DarkwoodExtraction.Domain.Raids
         public int UnlockMinStanding { get; set; }
         public int UnlockMinExtractions { get; set; }
         public List<string> UnlockRequiredFlags { get; set; } = new List<string>();
+        /// <summary>A faction's base: a small map of its own, for visits and for raids on it.</summary>
+        public bool IsBase { get; set; }
+        /// <summary>What the locked crate of a base holds.</summary>
+        public string BaseArmoryTierId { get; set; } = string.Empty;
+        /// <summary>The buildings of a base. Never changed, so that copies share it.</summary>
+        public CompoundConfig Compound { get; set; }
         /// <summary>The key used up by deploying here. Empty means that none is needed.</summary>
         public string EntryKeyTypeId { get; set; } = string.Empty;
         public string HomeFactionId { get; set; } = string.Empty;
@@ -469,6 +513,8 @@ namespace DarkwoodExtraction.Domain.Raids
         public int MaxPlannedClashes { get; set; } = 1;
         public List<PoiDefenderGroupConfig> PoiDefenders { get; set; } = new List<PoiDefenderGroupConfig>();
         public LandmarkEncounterConfig LandmarkEncounters { get; set; } = new LandmarkEncounterConfig();
+        /// <summary>What the factions fight over.</summary>
+        public List<RaidAreaConfig> Territory { get; set; } = new List<RaidAreaConfig>();
         public FieldCacheConfig FieldCaches { get; set; } = new FieldCacheConfig();
         public float DaylightDurationSeconds { get; set; } = 660f;
         public float TwilightWarningSeconds { get; set; } = 300f;
@@ -511,6 +557,7 @@ namespace DarkwoodExtraction.Domain.Raids
             copy.HotZoneLandmarks = CloneList.Values(HotZoneLandmarks);
             copy.PoiDefenders = CloneList.Deep(PoiDefenders, x => x.Clone());
             copy.LandmarkEncounters = LandmarkEncounters?.Clone();
+            copy.Territory = CloneList.Deep(Territory, x => x.Clone());
             copy.FieldCaches = FieldCaches?.Clone();
             copy.LastTransmissionGuards = CloneList.Values(LastTransmissionGuards);
             copy.ShortcutExtract = ShortcutExtract?.Clone();
@@ -657,6 +704,8 @@ namespace DarkwoodExtraction.Domain.Raids
         public RecipesWhitelistConfig Recipes { get; set; } = new RecipesWhitelistConfig();
         public LootTableConfig Loot { get; set; } = new LootTableConfig();
         public RaidsCatalogConfig Raids { get; set; } = new RaidsCatalogConfig();
+        /// <summary>One small map for each faction. Not among the sectors, so nothing that goes through those meets them.</summary>
+        public RaidsCatalogConfig Bases { get; set; } = new RaidsCatalogConfig();
         public BalanceConfig Balance { get; set; } = new BalanceConfig();
         public DarkwoodExtraction.Domain.Services.HideoutVisualsConfig HideoutVisuals { get; set; } = new DarkwoodExtraction.Domain.Services.HideoutVisualsConfig();
         public DarkwoodExtraction.Domain.Services.FurnitureCatalogConfig Furniture { get; set; } = new DarkwoodExtraction.Domain.Services.FurnitureCatalogConfig();
@@ -747,8 +796,22 @@ namespace DarkwoodExtraction.Domain.Raids
             return _contractIndex.TryGetValue(contractId, out var entry) ? entry : null;
         }
 
+        /// <summary>Null for an ordinary sector.</summary>
+        public RaidDefinition FindBase(string sectorId)
+        {
+            return Bases?.Raids?.Find(b => b != null && string.Equals(b.SectorId, sectorId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public RaidDefinition FindBaseOf(string factionId)
+        {
+            return Bases?.Raids?.Find(b => b != null && string.Equals(b.HomeFactionId, factionId, StringComparison.OrdinalIgnoreCase));
+        }
+
         public RaidDefinition FindRaid(string sectorId)
         {
+            var own = FindBase(sectorId);
+            if (own != null)
+                return own;
             if (Raids?.Raids == null)
                 return null;
             foreach (var r in Raids.Raids)

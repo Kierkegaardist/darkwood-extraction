@@ -22,7 +22,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         PoiDefender,
         FieldCacheGuard,
         /// <summary>A random group at one of the sector's places.</summary>
-        LandmarkEncounter
+        LandmarkEncounter,
+        /// <summary>Lives at the base of his faction.</summary>
+        BaseResident
     }
 
     public enum EncounterLootPolicy
@@ -57,6 +59,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         public string GuardedCacheId = string.Empty;
         public bool LastAttackerIsPlayer;
         public float LastPlayerHitTime = float.NegativeInfinity;
+        /// <summary>Who hurt him last, unless it was the player or one of his men.</summary>
+        public RaidEncounterIdentity LastAttacker;
         public bool TerminalProcessed;
 
         /// <summary>Set by Character.removeMe, which calls die() on characters that merely despawn.</summary>
@@ -86,8 +90,20 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>The boss that lives at its place, whom the player's men let be until the fight is on.</summary>
         public bool IsResident;
 
+        /// <summary>Leads his faction from its base.</summary>
+        public bool IsChief;
+
+        /// <summary>Leads the attack on the hideout or on a base.</summary>
+        public bool IsLeader;
+
+        /// <summary>Held in the base of another faction.</summary>
+        public bool IsPrisoner;
+
         /// <summary>One of the player's own men.</summary>
         public bool IsTeammate;
+
+        /// <summary>He has gone for the player in this raid.</summary>
+        public bool CameAfterPlayer;
 
         public bool IsOutsider
         {

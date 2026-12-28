@@ -43,8 +43,11 @@ namespace DarkwoodExtraction.Plugin.Raid
         [HarmonyPatch(typeof(Character), "reactToCharacter", new[] { typeof(Character), typeof(Transform), typeof(bool) })]
         internal static class ReactToCharacterPatch
         {
-            private static bool Prefix(Character __instance, Transform attackerTransform)
+            private static bool Prefix(Character __instance, Transform attackerTransform, bool aggressively)
             {
+                // Darkwood takes every touch by the player for an attack. Whoever is at peace with him only minds a blow.
+                if (!aggressively && !__instance.attacksFaction(global::Faction.player) && __instance.GetComponent<RaidEncounterIdentity>() != null)
+                    return false;
                 return TeamMate.Of(__instance) == null || !TeamMate.IsOwnSide(attackerTransform);
             }
         }

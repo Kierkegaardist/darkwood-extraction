@@ -50,6 +50,26 @@ namespace DarkwoodExtraction.Persistence.Tests
         }
 
         [Fact]
+        public void TheWarStartsWithTheFirstDeploymentAndMovesOncePerRaid()
+        {
+            Assert.Null(Open().Current.War);
+            var run = _open.PrepareDeployment(_open.Current.HomeInventory, "dry_meadow", 1, _open.Current.CampaignRevision).ActiveRun.RunId;
+            Assert.Equal(24, _open.Current.War.Areas.Count);
+            var before = JsonConvert.SerializeObject(_open.Current.War.Areas);
+
+            _open.CommitRaidActive(run, _open.Current.CampaignRevision);
+            var facts = new CapturedRaidFacts();
+            facts.AreaLosses[WarPolicy.LossKey("med_wolfman_camp_01", "wolfman")] = 2;
+            _open.CaptureOutcome(new RunOutcomeCapture { RunId = run, Outcome = RunOutcomeKind.KilledInAction, Facts = facts }, _open.Current.CampaignRevision);
+            // As after a crash between the two writes.
+            Open().CommitSettlement(run, _catalog, _open.Current.CampaignRevision, out _);
+
+            Assert.NotEqual(before, JsonConvert.SerializeObject(_open.Current.War.Areas));
+            var saved = JsonConvert.SerializeObject(_open.Current.War);
+            Assert.Equal(saved, JsonConvert.SerializeObject(Open().Current.War));
+        }
+
+        [Fact]
         public void TheTeamAndItsGearAreSaved()
         {
             Open().ApplyProfileMutation(profile =>

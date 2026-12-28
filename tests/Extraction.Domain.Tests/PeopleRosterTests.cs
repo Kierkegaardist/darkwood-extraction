@@ -60,6 +60,17 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void TheReportShowsTheMenLeftAfterTheWarTookItsShare()
+        {
+            var profile = Campaign();
+            var dead = Men(profile, "wolfman").Take(6).Select(v => new PersonFate { PersonId = v.Id, Dead = true }).ToArray();
+            var lines = PeopleRoster.AfterRaid(profile, Facts(dead), "run", false);
+            BasePolicy.LoseMen(profile, "wolfman", 2, new Random(1));
+            PeopleRoster.Recount(lines, profile);
+            Assert.Equal("THE PACK 12/20  -6", Assert.Single(lines));
+        }
+
+        [Fact]
         public void FactionsRecruitOnlyOutsidersThatWereAlreadyThere()
         {
             var profile = Campaign();
@@ -88,6 +99,23 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(0, men[0].GrudgeFor);
             Assert.Equal(0, men[0].WoundedFor);
             Assert.True(men[1].Grateful);
+        }
+
+        [Fact]
+        public void WhoFoughtBesideThePlayerTwiceMayBecomeAFriend()
+        {
+            var profile = Campaign();
+            var men = Men(profile, "trader").Take(5).ToList();
+            PersonFate[] Fates() => men.Select((p, i) => new PersonFate { PersonId = p.Id, FoughtBeside = true, Kills = i, HitByPlayer = i == 4 }).ToArray();
+            var lines = PeopleRoster.AfterRaid(profile, Facts(Fates()), "a", true);
+            Assert.Contains("FOUGHT BESIDE YOU: 4", lines);
+            Assert.All(men, p => Assert.False(p.Grateful));
+            Assert.Equal(new[] { 0, 1, 2, 3, 4 }, men.Select(p => p.Kills));
+            Assert.All(men, p => Assert.Equal(1, p.Raids));
+
+            lines = PeopleRoster.AfterRaid(profile, Facts(Fates()), "b", true);
+            Assert.Contains("FOUGHT BESIDE YOU: 4, NEW FRIENDS: " + men[3].Name + ", " + men[2].Name, lines);
+            Assert.Equal(new[] { false, false, true, true, false }, men.Select(p => p.Grateful));
         }
 
         [Fact]
@@ -145,6 +173,8 @@ namespace DarkwoodExtraction.Domain.Tests
             var profile = Campaign();
             var before = profile.Population.People.Select(p => p.Id).ToList();
             var run = Make.WithRun(profile, outcome);
+            // The factions also lose men to each other between raids, and the id decides where.
+            run.ActiveRun.RunId = "run-1";
             run.ActiveRun.CapturedFacts = Facts(Men(profile, "trader").Take(3).Select(p => new PersonFate { PersonId = p.Id, Dead = true }).ToArray());
             var settled = RaidSettlementCalculator.Settle(run, run.ActiveRun.RunId, Content.Load(), out var report);
             Assert.Equal(men, Men(settled, "trader").Count);
