@@ -153,11 +153,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Vector3 position = post;
                 if (i > 0 && (!TryFindMemberSpot(post, out position, site.IsBorder) || !IsClearOfResidents(site, position)))
                     continue;
-                string tier = _rng.NextDouble() < config.DropChance ? config.DropTierId : string.Empty;
                 int pick = isOutsider ? 0 : config.RangedArmed ? i % config.Prefabs.Count : _rng.Next(config.Prefabs.Count);
                 Character character = isOutsider
                     ? SpawnOutsider(position, encounterId, false)
-                    : Spawn(position, config.Prefabs[pick], encounterId, EncounterOrigin.LandmarkEncounter, tier, isHuman, config.RangedArmed,
+                    : Spawn(position, config.Prefabs[pick], encounterId, EncounterOrigin.LandmarkEncounter, config.DropTierId, isHuman, config.RangedArmed,
                         config.RangedArchetype, isHuman ? _homeFactionId : string.Empty);
                 if (character == null)
                     continue;

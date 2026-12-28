@@ -227,6 +227,10 @@ namespace DarkwoodExtraction.Domain.Contracts
         void PopulateContainer(object inventoryRandomComponent);
         void PopulateCacheInventory(object inventoryComponent, string tierId, int seedOffset);
         List<SerializedItem> RollRewardManifest(string tierId, IReadOnlyList<VaultGuaranteedDropSpec> guaranteedItems, int seedOffset);
+        /// <summary>Whether this enemy leaves anything, and whether it is in the body instead of a backpack.</summary>
+        bool RollEnemyDrop(string tierId, int seedOffset, out bool inBody);
+        /// <summary>Whether a backpack dropped at night holds the extra item.</summary>
+        bool RollNightBonus(int seedOffset);
         LootPopulationResult MaterializeManifest(object inventoryComponent, IReadOnlyList<SerializedItem> manifest);
         void Cleanup();
     }

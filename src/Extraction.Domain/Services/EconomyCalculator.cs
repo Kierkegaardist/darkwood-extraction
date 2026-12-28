@@ -679,6 +679,12 @@ namespace DarkwoodExtraction.Domain.Services
                 }
                 if (!RaidLootPolicy.IsValidChance(catalog.Loot.LooseItemKeepChance))
                     Add(issues, "LootChance", "loot.json looseItemKeepChance must be between 0 and 1.", 0);
+                if (!RaidLootPolicy.IsValidChance(catalog.Loot.EnemyDropRaidSpread))
+                    Add(issues, "LootChance", "loot.json enemyDropRaidSpread must be between 0 and 1.", 0);
+                if (!RaidLootPolicy.IsValidChance(catalog.Loot.NightBonusChance))
+                    Add(issues, "LootChance", "loot.json nightBonusChance must be between 0 and 1.", 0);
+                foreach (var tier in (catalog.Loot.Tiers ?? new List<LootTierConfig>()).Where(t => t != null && !RaidLootPolicy.IsValidChance(t.DropChance)))
+                    Add(issues, "LootChance", $"loot.json '{tier.TierId}' dropChance must be between 0 and 1.", 0);
             }
 
             var tiers = new HashSet<string>((catalog.Loot?.Tiers ?? new List<LootTierConfig>()).Select(t => t?.TierId ?? string.Empty), StringComparer.Ordinal);

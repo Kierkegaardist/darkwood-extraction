@@ -163,9 +163,22 @@ namespace DarkwoodExtraction.Plugin.Raid
             identity.DropTierId = dropTierId ?? string.Empty;
             identity.FactionId = factionId ?? string.Empty;
 
-            if (lootPolicy == EncounterLootPolicy.DenyAll)
+            // Darkwood puts something in nearly every body, a pitchfork included. It only stays in animals that leave
+            // something, and in bosses.
+            bool inBody;
+            bool leavesLoot = identity.LeavesLoot(out inBody);
+            if (lootPolicy == EncounterLootPolicy.DenyAll
+                || (origin != EncounterOrigin.HvtBoss && identity.DropTierId.Length > 0 && !(leavesLoot && inBody)))
                 identity.RemoveNativeLoot();
             return identity;
+        }
+
+        /// <summary>Follows from the raid's seed and the spawn id, so it is the same at spawn and at death.</summary>
+        public bool LeavesLoot(out bool inBody)
+        {
+            inBody = false;
+            return PluginServices.LootService != null
+                && PluginServices.LootService.RollEnemyDrop(DropTierId, EncounterDropService.StableHash(SpawnId), out inBody);
         }
 
         /// <summary>

@@ -79,7 +79,6 @@ namespace DarkwoodExtraction.Domain.Services
             {
                 var name = $"{where} '{group.GroupId}'";
                 CheckPeople(raid, name, group.Role, group.Prefabs, true, report);
-                CheckShare(name + " dropChance", group.DropChance, report);
                 if (group.MinCount < 1 || group.MinCount > group.MaxCount || group.Weight < 0)
                     report(Rule, $"{name} has an impossible count or weight.");
                 if (group.NearBoss && !LandmarkEncounterPolicy.IsHumanRole(group.Role))

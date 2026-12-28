@@ -313,10 +313,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var native = overUi || found != null ? null : PluginServices.Furniture?.NativeAt(at);
             if (TickDefense(at, press, overUi, found == null && native == null && _picked.Count == 0 && !_boxing))
                 return;
-            if (TickGroup(at, press, overUi, found?.FurnitureId ?? (native != null ? PluginServices.Furniture.IdOf(native) : null)))
-                return;
             var hideout = PluginServices.Hideout as HideoutController;
             var onTrader = !overUi && found == null && native == null && hideout != null && hideout.HasLiveMerchant && hideout.MerchantArea.Contains(at);
+            // A click on the trader is his. It does not start a selection, and ends the one there is.
+            var takesTrader = press && onTrader && !ShiftHeld && !_boxing;
+            if (takesTrader && _picked.Count > 0)
+                ClearPicked();
+            if (TickGroup(at, press && !takesTrader, overUi, found?.FurnitureId ?? (native != null ? PluginServices.Furniture.IdOf(native) : null)))
+                return;
             if (found?.FurnitureId != _hovered?.FurnitureId || native != _hoveredNative || onTrader != _hoveredTrader)
             {
                 _hoveredNative = native;

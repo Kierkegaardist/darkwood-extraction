@@ -289,6 +289,10 @@ namespace DarkwoodExtraction.Domain.Economy
         public string TierId { get; set; } = string.Empty;
         public int MinRolls { get; set; } = 1;
         public int MaxRolls { get; set; } = 3;
+        /// <summary>Enemies only: how often one leaves anything at all. Bosses always do.</summary>
+        public float DropChance { get; set; } = 1f;
+        /// <summary>Enemies only: the loot is in the body, without a backpack.</summary>
+        public bool InBody { get; set; }
         public List<LootEntryConfig> Entries { get; set; } = new List<LootEntryConfig>();
     }
 
@@ -307,6 +311,10 @@ namespace DarkwoodExtraction.Domain.Economy
         public Dictionary<string, float> FixedContainerEmptyChanceBySector { get; set; } = new Dictionary<string, float>();
         /// <summary>Share of the native loose items that is replaced. The rest is removed.</summary>
         public float LooseItemKeepChance { get; set; } = 0.5f;
+        /// <summary>How far one raid's own enemy drop chance may lie from the tier's, either way.</summary>
+        public float EnemyDropRaidSpread { get; set; } = 0.08f;
+        /// <summary>Chance of one high-value item in a backpack dropped at night. Bosses always have it.</summary>
+        public float NightBonusChance { get; set; } = 0.3f;
         public List<LootTierConfig> Tiers { get; set; } = new List<LootTierConfig>();
     }
 

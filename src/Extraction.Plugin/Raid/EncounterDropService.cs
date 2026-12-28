@@ -45,6 +45,34 @@ namespace DarkwoodExtraction.Plugin.Raid
             return !string.IsNullOrEmpty(tierId) && SpawnPouch(sessionGenerationId, spawnId, tierId, null, worldX, worldY, worldZ);
         }
 
+        /// <summary>Animals carry no backpack: the loot is in the body, which opens like any other corpse.</summary>
+        internal bool FillBody(long sessionGenerationId, string spawnId, string tierId, global::Character body)
+        {
+            Inventory inventory = body != null ? body.inventory : null;
+            if (_lootService == null || inventory == null || body.notSelectableWhenDead || string.IsNullOrEmpty(spawnId)
+                || !_handledSpawns.Add(sessionGenerationId + "/" + spawnId))
+                return false;
+            // What Darkwood put there is enough.
+            if (inventory.getAllItems().Count > 0)
+            {
+                _pouches[spawnId] = inventory;
+                return true;
+            }
+
+            int placed = 0;
+            foreach (SerializedItem item in _lootService.RollRewardManifest(tierId, null, StableHash(spawnId)))
+            {
+                if (LootService.TryPlaceItem(inventory, item, true))
+                    placed++;
+            }
+
+            if (placed == 0)
+                return false;
+            _pouches[spawnId] = inventory;
+            _diagnostics?.LogInfo("Drops: " + placed + " stacks (" + tierId + ") in the body of " + spawnId + ".");
+            return true;
+        }
+
         /// <summary>A pouch with exactly these items: what one of the player's men had on him.</summary>
         internal bool SpawnGearPouch(long sessionGenerationId, string spawnId, List<SerializedItem> items, Vector3 at)
         {
@@ -132,10 +160,9 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         internal void AddPouches(List<Inventory> into, Vector3 point, float radius)
         {
-            foreach (GameObject pouch in _spawnedPouches)
+            foreach (Inventory inventory in _pouches.Values)
             {
-                Inventory inventory = pouch != null ? pouch.GetComponent<Inventory>() : null;
-                if (inventory != null && !inventory.open && RaidWorldUtil.FlatDistance(pouch.transform.position, point) <= radius && inventory.getAllItems().Count > 0)
+                if (inventory != null && !inventory.open && RaidWorldUtil.FlatDistance(inventory.transform.position, point) <= radius && inventory.getAllItems().Count > 0)
                     into.Add(inventory);
             }
         }

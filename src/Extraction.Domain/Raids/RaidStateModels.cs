@@ -371,8 +371,6 @@ namespace DarkwoodExtraction.Domain.Raids
         public bool RangedArmed { get; set; }
         public string RangedArchetype { get; set; } = "pistol";
         public string DropTierId { get; set; } = string.Empty;
-        /// <summary>For each of them; without it he carries nothing.</summary>
-        public float DropChance { get; set; } = 0.5f;
 
         public LandmarkGroupConfig Clone()
         {

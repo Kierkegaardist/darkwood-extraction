@@ -200,6 +200,32 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(2, EconomyCalculator.ValidateNoArbitrage(catalog).Count(i => i.Rule == "LootChance"));
         }
 
+        [Theory]
+        [InlineData("mutant_drop", true, 0.20, 0.30)]
+        [InlineData("scav_drop", false, 0.35, 0.45)]
+        [InlineData("hvt_jackpot", false, 1.0, 1.0)]
+        [InlineData("swamp_hvt_jackpot", false, 1.0, 1.0)]
+        [InlineData("sow_drop", false, 1.0, 1.0)]
+        public void OnlyBossesAlwaysLeaveLoot(string tierId, bool inBody, double least, double most)
+        {
+            var tier = Catalog.Loot.Tiers.Single(t => t.TierId == tierId);
+            Assert.Equal(inBody, tier.InBody);
+            var raids = new Random(5);
+            var enemies = new Random(7);
+            var share = Enumerable.Range(0, 20000).Count(_ => RaidLootPolicy.EnemyDrops(tier, Catalog.Loot.EnemyDropRaidSpread, raids, enemies)) / 20000.0;
+            Assert.InRange(share, least, most);
+        }
+
+        [Fact]
+        public void EnemyDropChancesAreValidated()
+        {
+            var catalog = Content.Load();
+            catalog.Loot.EnemyDropRaidSpread = -1f;
+            catalog.Loot.NightBonusChance = 2f;
+            catalog.Loot.Tiers.Single(t => t.TierId == "scav_drop").DropChance = 1.5f;
+            Assert.Equal(3, EconomyCalculator.ValidateNoArbitrage(catalog).Count(i => i.Rule == "LootChance"));
+        }
+
         private static IEnumerable<string> ObjectiveItems()
         {
             return Catalog.Contracts.Contracts.Select(c => c.TargetItemTypeId)

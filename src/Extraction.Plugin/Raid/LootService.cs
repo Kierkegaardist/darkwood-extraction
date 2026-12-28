@@ -45,6 +45,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const int SeedSalt = 0x51F07E57;
         private const int KeyDropSeedSalt = 0x4B455953;
         private const int ManifestSeedSalt = 0x5641554C;
+        private const int EnemyDropSeedSalt = 0x3D70B1;
         private const int FixedLootSeedSalt = 0x46495844;
         private const string DroppedItemPrefab = "Items/DroppedItem";
 
@@ -895,6 +896,24 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             return PlaceSerialized(slot, item, database);
+        }
+
+        // ---- Enemies ----
+
+        public bool RollEnemyDrop(string tierId, int seedOffset, out bool inBody)
+        {
+            LootTierConfig tier = string.IsNullOrEmpty(tierId) ? null : FindTier(tierId);
+            inBody = tier != null && tier.InBody;
+            return tier != null && RaidLootPolicy.EnemyDrops(
+                tier, _catalog.Loot.EnemyDropRaidSpread,
+                new System.Random(_worldSeed ^ EnemyDropSeedSalt ^ EncounterDropService.StableHash(tierId)),
+                new System.Random(_worldSeed ^ EnemyDropSeedSalt ^ seedOffset));
+        }
+
+        public bool RollNightBonus(int seedOffset)
+        {
+            return _catalog != null && _catalog.Loot != null
+                && new System.Random(_worldSeed ^ EnemyDropSeedSalt ^ seedOffset).NextDouble() < _catalog.Loot.NightBonusChance;
         }
 
         // ---- Reward manifests ----

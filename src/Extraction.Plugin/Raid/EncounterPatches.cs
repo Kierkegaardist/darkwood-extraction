@@ -518,13 +518,14 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 Vector3 position = DropPosition(character);
                 IRaidDropService drops = PluginServices.Drops;
-                bool pouchSpawned = drops != null && drops.SpawnSalvagePouch(
-                    identity.SessionGenerationId, identity.SpawnId, identity.DropTierId, position.x, position.y, position.z);
-                if (pouchSpawned)
-                {
+                bool inBody;
+                bool leavesLoot = identity.LeavesLoot(out inBody);
+                if (leavesLoot && inBody)
+                    (drops as EncounterDropService)?.FillBody(identity.SessionGenerationId, identity.SpawnId, identity.DropTierId, character);
+                else if (leavesLoot && drops != null && drops.SpawnSalvagePouch(
+                    identity.SessionGenerationId, identity.SpawnId, identity.DropTierId, position.x, position.y, position.z))
                     TryAddNightBonus(identity, drops as EncounterDropService);
-                    DropCarried(identity, drops as EncounterDropService);
-                }
+                DropCarried(identity, drops as EncounterDropService, position);
                 // Whoever killed the boss: the body is there, so its key may be too.
                 if (director != null)
                     director.TryDropHvtKey(identity);
@@ -549,13 +550,18 @@ namespace DarkwoodExtraction.Plugin.Raid
             return new Vector3(drop.x, position.y, drop.z);
         }
 
-        /// <summary>What he took out of containers lies in his pouch, whoever killed him.</summary>
-        private static void DropCarried(RaidEncounterIdentity identity, EncounterDropService drops)
+        /// <summary>What he took out of containers lies in his pouch, whoever killed him. Without one, it gets its own.</summary>
+        private static void DropCarried(RaidEncounterIdentity identity, EncounterDropService drops, Vector3 position)
         {
             if (drops == null || identity.Carried.Count == 0)
                 return;
             int placed = 0;
-            foreach (SerializedItem item in identity.Carried)
+            if (drops.FindPouch(identity.SpawnId) == null)
+            {
+                if (drops.SpawnGearPouch(identity.SessionGenerationId, identity.SpawnId, identity.Carried, position))
+                    placed = identity.Carried.Count;
+            }
+            else foreach (SerializedItem item in identity.Carried)
             {
                 if (drops.TryAddBonusItemToLastPouch(identity.SpawnId, item))
                     placed++;
@@ -566,8 +572,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>
-        /// Staying out after dark pays: one item of the sector's high-value tier on top of the ordinary salvage, or
-        /// two when the raid's condition doubles it. Only the raid's finite enemies qualify; endless night pursuers never do.
+        /// Staying out after dark pays: a dropped backpack may hold one item of the sector's high-value tier as well, or
+        /// two when the raid's condition doubles it. A boss's always does. Only the raid's finite enemies qualify; endless night pursuers never do.
         /// </summary>
         private static void TryAddNightBonus(RaidEncounterIdentity identity, EncounterDropService drops)
         {
@@ -587,6 +593,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 // The loot service mixes the world seed in itself; an offset that contained it would cancel it out.
                 int seedOffset = EncounterDropService.StableHash(identity.SpawnId) ^ salt;
+                if (!identity.IsHvt && PluginServices.LootService?.RollNightBonus(seedOffset) != true)
+                    return;
                 List<SerializedItem> rolled = PluginServices.LootService?.RollRewardManifest(tierId, null, seedOffset);
                 if (rolled == null || rolled.Count == 0)
                     return;

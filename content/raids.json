@@ -206,10 +206,10 @@
         "sleepingShare": 0.25,
         "standingShare": 0.25,
         "groups": [
-          { "groupId": "meadow_lm_dogs", "role": "mutant", "prefabs": [ "Dog" ], "minCount": 1, "maxCount": 3, "weight": 5, "dropTierId": "mutant_drop", "dropChance": 0.4 },
-          { "groupId": "meadow_lm_mutated", "role": "mutant", "prefabs": [ "DogMutated" ], "minCount": 1, "maxCount": 2, "weight": 3, "dropTierId": "mutant_drop", "dropChance": 0.4 },
-          { "groupId": "meadow_lm_chomper", "role": "mutant", "prefabs": [ "ChomperRed" ], "minCount": 1, "maxCount": 1, "weight": 1, "maxGroups": 1, "dropTierId": "mutant_drop", "dropChance": 0.4 },
-          { "groupId": "meadow_lm_scavs", "role": "scav", "prefabs": [ "VillagerPitchfork", "VillagerTorch", "Villager3_plank" ], "minCount": 1, "maxCount": 2, "weight": 3, "maxGroups": 2, "dropTierId": "scav_drop", "dropChance": 0.4 },
+          { "groupId": "meadow_lm_dogs", "role": "mutant", "prefabs": [ "Dog" ], "minCount": 1, "maxCount": 3, "weight": 5, "dropTierId": "mutant_drop" },
+          { "groupId": "meadow_lm_mutated", "role": "mutant", "prefabs": [ "DogMutated" ], "minCount": 1, "maxCount": 2, "weight": 3, "dropTierId": "mutant_drop" },
+          { "groupId": "meadow_lm_chomper", "role": "mutant", "prefabs": [ "ChomperRed" ], "minCount": 1, "maxCount": 1, "weight": 1, "maxGroups": 1, "dropTierId": "mutant_drop" },
+          { "groupId": "meadow_lm_scavs", "role": "scav", "prefabs": [ "VillagerPitchfork", "VillagerTorch", "Villager3_plank" ], "minCount": 1, "maxCount": 2, "weight": 3, "maxGroups": 2, "dropTierId": "scav_drop" },
           { "groupId": "meadow_lm_outsider", "role": "outsider", "minCount": 1, "maxCount": 1, "weight": 1, "maxGroups": 1 }
         ]
       },
@@ -481,11 +481,11 @@
         "sleepingShare": 0.25,
         "standingShare": 0.25,
         "groups": [
-          { "groupId": "forest_lm_dogs", "role": "mutant", "prefabs": [ "DogMutated", "Dog" ], "minCount": 1, "maxCount": 3, "weight": 4, "dropTierId": "mutant_drop", "dropChance": 0.4 },
-          { "groupId": "forest_lm_chompers", "role": "mutant", "prefabs": [ "ChomperRed" ], "minCount": 1, "maxCount": 2, "weight": 4, "dropTierId": "mutant_drop", "dropChance": 0.4 },
-          { "groupId": "forest_lm_spiders", "role": "mutant", "prefabs": [ "Spider01" ], "minCount": 1, "maxCount": 3, "weight": 2, "maxGroups": 3, "dropTierId": "mutant_drop", "dropChance": 0.4 },
-          { "groupId": "forest_lm_scavs", "role": "scav", "prefabs": [ "VillagerPitchfork", "VillagerTorch" ], "minCount": 1, "maxCount": 3, "weight": 2, "maxGroups": 2, "nearBoss": true, "dropTierId": "scav_drop", "dropChance": 0.4 },
-          { "groupId": "forest_lm_gunmen", "role": "scav", "prefabs": [ "Villager", "VillagerPitchfork" ], "minCount": 1, "maxCount": 2, "weight": 1, "maxGroups": 1, "nearBoss": true, "rangedArmed": true, "rangedArchetype": "pistol", "dropTierId": "scav_drop", "dropChance": 0.4 },
+          { "groupId": "forest_lm_dogs", "role": "mutant", "prefabs": [ "DogMutated", "Dog" ], "minCount": 1, "maxCount": 3, "weight": 4, "dropTierId": "mutant_drop" },
+          { "groupId": "forest_lm_chompers", "role": "mutant", "prefabs": [ "ChomperRed" ], "minCount": 1, "maxCount": 2, "weight": 4, "dropTierId": "mutant_drop" },
+          { "groupId": "forest_lm_spiders", "role": "mutant", "prefabs": [ "Spider01" ], "minCount": 1, "maxCount": 3, "weight": 2, "maxGroups": 3, "dropTierId": "mutant_drop" },
+          { "groupId": "forest_lm_scavs", "role": "scav", "prefabs": [ "VillagerPitchfork", "VillagerTorch" ], "minCount": 1, "maxCount": 3, "weight": 2, "maxGroups": 2, "nearBoss": true, "dropTierId": "scav_drop" },
+          { "groupId": "forest_lm_gunmen", "role": "scav", "prefabs": [ "Villager", "VillagerPitchfork" ], "minCount": 1, "maxCount": 2, "weight": 1, "maxGroups": 1, "nearBoss": true, "rangedArmed": true, "rangedArchetype": "pistol", "dropTierId": "scav_drop" },
           { "groupId": "forest_lm_outsider", "role": "outsider", "minCount": 1, "maxCount": 1, "weight": 1, "maxGroups": 1, "nearBoss": true }
         ]
       },
@@ -807,12 +807,12 @@
         "sleepingShare": 0.25,
         "standingShare": 0.25,
         "groups": [
-          { "groupId": "woods_lm_chompers", "role": "mutant", "prefabs": [ "ChomperRed" ], "minCount": 1, "maxCount": 3, "weight": 4, "dropTierId": "mutant_drop", "dropChance": 0.4 },
-          { "groupId": "woods_lm_black", "role": "mutant", "prefabs": [ "ChomperBlack" ], "minCount": 1, "maxCount": 1, "weight": 2, "maxGroups": 2, "dropTierId": "mutant_drop", "dropChance": 0.4 },
-          { "groupId": "woods_lm_dogs", "role": "mutant", "prefabs": [ "DogMutated" ], "minCount": 1, "maxCount": 3, "weight": 3, "dropTierId": "mutant_drop", "dropChance": 0.4 },
-          { "groupId": "woods_lm_banshee", "role": "mutant", "prefabs": [ "Banshee" ], "minCount": 1, "maxCount": 1, "weight": 1, "maxGroups": 1, "dropTierId": "mutant_drop", "dropChance": 0.4 },
-          { "groupId": "woods_lm_scavs", "role": "scav", "prefabs": [ "Villager3_plank", "VillagerPitchfork" ], "minCount": 1, "maxCount": 3, "weight": 2, "maxGroups": 2, "dropTierId": "scav_drop", "dropChance": 0.4 },
-          { "groupId": "woods_lm_gunmen", "role": "scav", "prefabs": [ "Villager", "Villager3_plank" ], "minCount": 1, "maxCount": 2, "weight": 1, "maxGroups": 1, "rangedArmed": true, "rangedArchetype": "pistol", "dropTierId": "scav_drop", "dropChance": 0.4 },
+          { "groupId": "woods_lm_chompers", "role": "mutant", "prefabs": [ "ChomperRed" ], "minCount": 1, "maxCount": 3, "weight": 4, "dropTierId": "mutant_drop" },
+          { "groupId": "woods_lm_black", "role": "mutant", "prefabs": [ "ChomperBlack" ], "minCount": 1, "maxCount": 1, "weight": 2, "maxGroups": 2, "dropTierId": "mutant_drop" },
+          { "groupId": "woods_lm_dogs", "role": "mutant", "prefabs": [ "DogMutated" ], "minCount": 1, "maxCount": 3, "weight": 3, "dropTierId": "mutant_drop" },
+          { "groupId": "woods_lm_banshee", "role": "mutant", "prefabs": [ "Banshee" ], "minCount": 1, "maxCount": 1, "weight": 1, "maxGroups": 1, "dropTierId": "mutant_drop" },
+          { "groupId": "woods_lm_scavs", "role": "scav", "prefabs": [ "Villager3_plank", "VillagerPitchfork" ], "minCount": 1, "maxCount": 3, "weight": 2, "maxGroups": 2, "dropTierId": "scav_drop" },
+          { "groupId": "woods_lm_gunmen", "role": "scav", "prefabs": [ "Villager", "Villager3_plank" ], "minCount": 1, "maxCount": 2, "weight": 1, "maxGroups": 1, "rangedArmed": true, "rangedArchetype": "pistol", "dropTierId": "scav_drop" },
           { "groupId": "woods_lm_outsider", "role": "outsider", "minCount": 1, "maxCount": 1, "weight": 1, "maxGroups": 1 }
         ]
       },
@@ -1116,12 +1116,12 @@
         "sleepingShare": 0.25,
         "standingShare": 0.25,
         "groups": [
-          { "groupId": "swamp_lm_chompers", "role": "mutant", "prefabs": [ "ChomperRed" ], "minCount": 1, "maxCount": 3, "weight": 4, "dropTierId": "mutant_drop", "dropChance": 0.4 },
-          { "groupId": "swamp_lm_swampers", "role": "mutant", "prefabs": [ "Swamper1" ], "minCount": 1, "maxCount": 2, "weight": 3, "dropTierId": "mutant_drop", "dropChance": 0.4 },
-          { "groupId": "swamp_lm_spider", "role": "mutant", "prefabs": [ "HumanSpider" ], "minCount": 1, "maxCount": 1, "weight": 2, "maxGroups": 2, "dropTierId": "mutant_drop", "dropChance": 0.4 },
-          { "groupId": "swamp_lm_kamikaze", "role": "mutant", "prefabs": [ "Kamikaze" ], "minCount": 1, "maxCount": 2, "weight": 1, "maxGroups": 2, "dropTierId": "mutant_drop", "dropChance": 0.4 },
-          { "groupId": "swamp_lm_scavs", "role": "scav", "prefabs": [ "Villager3_plank", "VillagerPitchfork" ], "minCount": 1, "maxCount": 3, "weight": 2, "maxGroups": 2, "dropTierId": "scav_drop", "dropChance": 0.4 },
-          { "groupId": "swamp_lm_gunmen", "role": "scav", "prefabs": [ "Villager", "Villager3_plank" ], "minCount": 1, "maxCount": 2, "weight": 1, "maxGroups": 1, "rangedArmed": true, "rangedArchetype": "pistol", "dropTierId": "scav_drop", "dropChance": 0.4 },
+          { "groupId": "swamp_lm_chompers", "role": "mutant", "prefabs": [ "ChomperRed" ], "minCount": 1, "maxCount": 3, "weight": 4, "dropTierId": "mutant_drop" },
+          { "groupId": "swamp_lm_swampers", "role": "mutant", "prefabs": [ "Swamper1" ], "minCount": 1, "maxCount": 2, "weight": 3, "dropTierId": "mutant_drop" },
+          { "groupId": "swamp_lm_spider", "role": "mutant", "prefabs": [ "HumanSpider" ], "minCount": 1, "maxCount": 1, "weight": 2, "maxGroups": 2, "dropTierId": "mutant_drop" },
+          { "groupId": "swamp_lm_kamikaze", "role": "mutant", "prefabs": [ "Kamikaze" ], "minCount": 1, "maxCount": 2, "weight": 1, "maxGroups": 2, "dropTierId": "mutant_drop" },
+          { "groupId": "swamp_lm_scavs", "role": "scav", "prefabs": [ "Villager3_plank", "VillagerPitchfork" ], "minCount": 1, "maxCount": 3, "weight": 2, "maxGroups": 2, "dropTierId": "scav_drop" },
+          { "groupId": "swamp_lm_gunmen", "role": "scav", "prefabs": [ "Villager", "Villager3_plank" ], "minCount": 1, "maxCount": 2, "weight": 1, "maxGroups": 1, "rangedArmed": true, "rangedArchetype": "pistol", "dropTierId": "scav_drop" },
           { "groupId": "swamp_lm_outsider", "role": "outsider", "minCount": 1, "maxCount": 1, "weight": 1, "maxGroups": 1 }
         ]
       },

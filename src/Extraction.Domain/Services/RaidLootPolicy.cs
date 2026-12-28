@@ -93,6 +93,12 @@ namespace DarkwoodExtraction.Domain.Services
             return chance + (float)(rng.NextDouble() * 2.0 - 1.0) * reach;
         }
 
+        /// <summary>Whether this enemy leaves anything. The raid's generator moves the chance, the enemy's decides.</summary>
+        public static bool EnemyDrops(LootTierConfig tier, float raidSpread, Random raidRng, Random enemyRng)
+        {
+            return tier != null && enemyRng.NextDouble() < Vary(tier.DropChance, raidSpread, raidRng);
+        }
+
         public static bool IsIndoorMushroom(string name)
         {
             return StartsWith(name, IndoorMushroomPrefix);

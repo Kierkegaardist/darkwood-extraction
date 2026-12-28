@@ -438,8 +438,10 @@ namespace DarkwoodExtraction.Plugin.Raid
             _fallen.Add(new Fallen { Character = victim, DropsPouch = winners == null });
             if (winners == null)
                 return 0;
-            List<SerializedItem> loot = PluginServices.LootService.RollRewardManifest(
-                identity.DropTierId, null, EncounterDropService.StableHash(identity.SpawnId));
+            int seedOffset = EncounterDropService.StableHash(identity.SpawnId);
+            List<SerializedItem> loot = PluginServices.LootService.RollEnemyDrop(identity.DropTierId, seedOffset, out _)
+                ? PluginServices.LootService.RollRewardManifest(identity.DropTierId, null, seedOffset)
+                : new List<SerializedItem>();
             loot.AddRange(identity.Carried);
             identity.Carried.Clear();
             int stacks = 0;
