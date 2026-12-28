@@ -83,5 +83,68 @@ namespace DarkwoodExtraction.Domain.Tests
             store.Current.Hideout.BuiltFurniture.RemoveAt(2);
             Assert.Equal(2, Beds().Count);
         }
+
+        [Fact]
+        public void ThePlayerCanClaimAnyBedAndSwapItWithTheTeam()
+        {
+            var store = Home("bed_own", "bed_cot", "bed_mattress");
+            var team = new TeamService(store, Catalog);
+            var build = new HideoutBuildService(store, Catalog);
+            var config = Catalog.Furniture;
+
+            // Default player bed is the starter personal bed, excluded from team beds.
+            var cotId = store.Current.Hideout.BuiltFurniture.Single(b => b.TypeId == "bed_cot").FurnitureId;
+            var ownId = store.Current.Hideout.BuiltFurniture.Single(b => b.TypeId == "bed_own").FurnitureId;
+            Assert.Equal(ownId, HideoutBuildPolicy.PlayerBed(config, store.Current).FurnitureId);
+            Assert.Equal(2, HideoutBuildPolicy.TeamBeds(config, store.Current).Count);
+            Assert.Equal(0, TeamPolicy.FreeBeds(config, store.Current));
+            Assert.False(team.ToggleBed("m1", ownId).Success);
+
+            // Assign a teammate to bed_cot, then claim bed_cot for the player.
+            Assert.True(team.ToggleBed("m1", cotId).Success);
+            Assert.True(team.SetPlayerBed(cotId).Success);
+            Assert.Equal(cotId, HideoutBuildPolicy.PlayerBed(config, store.Current).FurnitureId);
+            Assert.Equal(string.Empty, TeamPolicy.Find(store.Current, "m1").BedId);
+            Assert.Equal(2, HideoutBuildPolicy.TeamBeds(config, store.Current).Count);
+            Assert.Contains(HideoutBuildPolicy.TeamBeds(config, store.Current), b => b.FurnitureId == ownId);
+            Assert.DoesNotContain(HideoutBuildPolicy.TeamBeds(config, store.Current), b => b.FurnitureId == cotId);
+            Assert.Equal("BED", HideoutBuildPolicy.LabelOf(config, store.Current, store.Current.Hideout.BuiltFurniture.Single(b => b.FurnitureId == ownId)));
+            Assert.False(team.ToggleBed("m1", cotId).Success);
+            Assert.True(team.ToggleBed("m1", ownId).Success);
+            Assert.Equal("ALREADY YOUR BED", team.SetPlayerBed(cotId).Message);
+
+            // Scrapping the claimed bed while no free team bed remains is refused.
+            Assert.Equal("Bed in use.", build.Scrap(cotId).Message);
+
+            // With enough extra beds free for all 3 members, scrapping the claimed bed clears PlayerBedId and falls back to bed_own.
+            store.Current.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = "built/bed_mattress/9", TypeId = "bed_mattress", Number = 9, WorldX = 0f, WorldZ = 0f });
+            store.Current.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = "built/bed_mattress/10", TypeId = "bed_mattress", Number = 10, WorldX = 200f, WorldZ = 0f });
+            Assert.True(build.Scrap(cotId).Success);
+            Assert.Equal(string.Empty, store.Current.Hideout.PlayerBedId);
+            Assert.Equal(ownId, HideoutBuildPolicy.PlayerBed(config, store.Current).FurnitureId);
+        }
+
+        [Fact]
+        public void TraderSpotCanBeMovedAnywhereInYardAndReset()
+        {
+            var store = Home();
+            var team = new TeamService(store, Catalog);
+            Assert.Null(store.Current.Hideout.MerchantSpot);
+            Assert.Equal("ALREADY DEFAULT", team.ClearMerchantSpot().Message);
+
+            // Indoors and in the yard both work.
+            Assert.True(team.SetMerchantSpot(400f, 100f, 90f).Success);
+            Assert.Equal((400f, 100f, 90f), (store.Current.Hideout.MerchantSpot.X, store.Current.Hideout.MerchantSpot.Z, store.Current.Hideout.MerchantSpot.Yaw));
+            Assert.True(team.SetMerchantSpot(360f, 820f, 180f).Success);
+            Assert.Equal((360f, 820f, 180f), (store.Current.Hideout.MerchantSpot.X, store.Current.Hideout.MerchantSpot.Z, store.Current.Hideout.MerchantSpot.Yaw));
+
+            // Out of yard and inside a wall are rejected.
+            Assert.Equal("OUTSIDE YARD", team.SetMerchantSpot(5000f, 5000f, 0f).Message);
+            Assert.Equal("WALL", team.SetMerchantSpot(224f, 256f, 0f).Message);
+            Assert.Equal("INVALID SPOT", team.SetMerchantSpot(float.NaN, 0f, 0f).Message);
+
+            Assert.True(team.ClearMerchantSpot().Success);
+            Assert.Null(store.Current.Hideout.MerchantSpot);
+        }
     }
 }

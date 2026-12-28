@@ -80,6 +80,19 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Dress(barricade);
         }
 
+        internal void Moved(Item item, float yaw)
+        {
+            var barricade = _all.Find(b => b.Item == item);
+            if (barricade == null)
+                return;
+            _left.Add(barricade.Area);
+            barricade.Yaw = yaw;
+            Physics.SyncTransforms();
+            var body = item.GetComponent<BoxCollider>();
+            if (body != null && body.enabled)
+                barricade.Area = body.bounds;
+        }
+
         internal void Remove(Item item)
         {
             foreach (var gone in _all.Where(b => b.Item == item).ToList())

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
@@ -8,6 +9,7 @@ using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Presentation;
 using DarkwoodExtraction.Plugin.Runtime;
+using HarmonyLib;
 using UnityEngine;
 using UObject = UnityEngine.Object;
 
@@ -34,11 +36,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const string LampPrefab = "FX/candle_light";
 
         private static readonly Color WarmLamp = new Color(1f, 0.72f, 0.38f, 1f);
+        private static readonly MethodInfo UpdateStaminaBarMethod = AccessTools.Method(typeof(Player), "updateStaminaBar");
 
         private readonly IRaidCoordinator _coordinator;
         private readonly IInventoryBridge _inventoryBridge;
         private readonly IInputGate _inputGate;
         private readonly IDiagnosticsService _diagnostics;
+        private readonly PlayerRestController _rest = new PlayerRestController();
 
         private readonly List<GameObject> _spawned = new List<GameObject>();
         private readonly List<ExtractionInteractable> _marked = new List<ExtractionInteractable>();
@@ -66,6 +70,37 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private Vector3 _merchantSpot;
         private float _merchantRotY;
         private bool _merchantLampPlaced;
+        private GameObject _merchantLampGo;
+
+        internal Vector2 MerchantSpotFlat
+        {
+            get { return new Vector2(_merchantSpot.x, _merchantSpot.z); }
+        }
+
+        internal float MerchantYaw
+        {
+            get { return _merchantRotY; }
+        }
+
+        internal string ActiveMerchantName
+        {
+            get
+            {
+                var merchant = ResolveActiveMerchant();
+                var name = !string.IsNullOrEmpty(merchant?.DisplayName) ? merchant.DisplayName : merchant?.MerchantId;
+                return string.IsNullOrWhiteSpace(name) ? "TRADER" : name.ToUpperInvariant();
+            }
+        }
+
+        internal bool HasLiveMerchant
+        {
+            get { return _activeMerchantGo != null; }
+        }
+
+        internal Rect MerchantArea
+        {
+            get { return _activeMerchantGo == null ? new Rect() : new Rect(_merchantSpot.x - 28f, _merchantSpot.z - 28f, 56f, 56f); }
+        }
 
         // Kept across Cleanup: the same player already carries the bonus, so reading it again would stack it.
         private Player _statsPlayer;
@@ -234,6 +269,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     UObject.Destroy(marker);
                 }
             }
+            Guard("player rest cleanup", _rest.Cleanup);
             _marked.Clear();
 
             foreach (var go in _spawned)
@@ -246,6 +282,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _activeMerchantGo = null;
             _activeMerchantId = string.Empty;
             _merchantLampPlaced = false;
+            _merchantLampGo = null;
 
             if (_environmentCaptured)
             {
@@ -271,6 +308,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             PluginServices.Furniture?.Lamps.Tick((PluginServices.HideoutProjection as HideoutProjectionService)?.IsPowered ?? false);
             if (!_coordinator.IsSessionCurrent(_sessionId) || _coordinator.Phase != SessionPhase.Hideout)
             {
+                Guard("player rest", () => _rest.StandUp(true));
                 // A deployment owns the inventory now; a late commit could resurrect deployed gear.
                 _commitPending = false;
                 _wasInventoryOpen = false;
@@ -290,12 +328,28 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             CheckHideoutPerimeter(now);
             WatchInventory(now);
+            Guard("player rest", () => _rest.Tick(_coordinator.CurrentProfile));
             var furniture = PluginServices.Furniture;
             if (furniture != null && furniture.IsDirty && furniture.IsSettled && now >= _nextFurnitureCommit)
             {
                 _nextFurnitureCommit = now + 2f; // only matters if it fails
                 (_coordinator as RaidCoordinator)?.CommitHideoutFurnitureIfDirty();
             }
+        }
+
+        internal void TrySitOnSeat(string furnitureId)
+        {
+            _rest.TrySitOnSeat(furnitureId, _coordinator.CurrentProfile);
+        }
+
+        internal void TryRestOnBed(string furnitureId)
+        {
+            _rest.TryRestOnBed(furnitureId, _coordinator.CurrentProfile);
+        }
+
+        internal void StandUpImmediate()
+        {
+            _rest.StandUp(true);
         }
 
         // ---- perimeter -------------------------------------------------------------------
@@ -662,6 +716,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var perks = PluginServices.OvenPerks?.ResolveModifiers(profile) ?? HideoutPerkModifiers.Default;
             var adrenalineSpeed = PluginServices.ActiveSkills?.IsAdrenalineActive == true ? 1.25f : 1f;
 
+            var previousMaxStamina = player.maxStamina;
             player.maxHealth = _baseMaxHealth + plan.BonusMaxHealth + perks.BonusMaxHealth;
             player.maxStamina = _baseMaxStamina + plan.BonusMaxStamina + perks.BonusMaxStamina + HideoutRoomPolicy.StaminaOf(PluginServices.Catalog?.Furniture, profile);
             player.staminaRegenValue = _baseStaminaRegenValue * perks.StaminaRegenMultiplier;
@@ -692,11 +747,35 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 // Optional visual mask transform.
             }
 
+            if (player.health > player.maxHealth)
+                player.setHealth(player.maxHealth);
+            if (player.stamina > player.maxStamina)
+                player.stamina = player.maxStamina;
+            else if (PluginServices.IsInExtractionHideout && !PluginServices.IsInSiege && previousMaxStamina > 0f && player.maxStamina > previousMaxStamina && player.stamina >= previousMaxStamina - 0.01f)
+                player.stamina = player.maxStamina;
+
             if (plan.AutoHealInHideout && PluginServices.IsInExtractionHideout && !PluginServices.IsInSiege)
             {
                 // Clamped to maxHealth by the game, which is why the maximum is raised first.
                 player.setHealth(player.maxHealth);
                 player.stamina = player.maxStamina;
+            }
+
+            try
+            {
+                player.updateHealthBar();
+            }
+            catch (Exception)
+            {
+                // HUD bars may not be initialized yet.
+            }
+            try
+            {
+                UpdateStaminaBarMethod?.Invoke(player, null);
+            }
+            catch (Exception)
+            {
+                // HUD bars may not be initialized yet.
             }
         }
 
@@ -904,14 +983,58 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private void SetupMerchant(Player player)
         {
             var anchor = MerchantAnchor(player);
-            _merchantSpot = PickMerchantSpot(anchor, player);
-            var facing = player.transform.position - _merchantSpot;
-            if (facing.x * facing.x + facing.z * facing.z < 1f)
-                facing = anchor - _merchantSpot;
-            _merchantRotY = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
+            ResolveMerchantPose(anchor, player, out _merchantSpot, out _merchantRotY);
 
             if (!TryPlaceMerchant(ResolveActiveMerchant()))
                 SetupMerchantRadio(anchor, player);
+        }
+
+        private void ResolveMerchantPose(Vector3 anchor, Player player, out Vector3 spot, out float rotY)
+        {
+            var floorY = _workbench != null ? _workbench.transform.position.y : player.transform.position.y;
+            var custom = _coordinator.CurrentProfile?.Hideout?.MerchantSpot;
+            if (custom != null)
+            {
+                var candidate = new Vector3(custom.X, floorY, custom.Z);
+                if (IsInsideYardRect(candidate, 0f))
+                {
+                    spot = candidate;
+                    rotY = custom.Yaw;
+                    return;
+                }
+            }
+            spot = PickMerchantSpot(anchor, player);
+            var facing = player.transform.position - spot;
+            if (facing.x * facing.x + facing.z * facing.z < 1f)
+                facing = anchor - spot;
+            rotY = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
+        }
+
+        /// <summary>Moves the live merchant and camp lamp when the player changes or resets MerchantSpot.</summary>
+        internal void RefreshMerchantPosition()
+        {
+            if (!IsHideoutReady)
+                return;
+            var player = Player.Instance;
+            if (player == null)
+                return;
+            ResolveMerchantPose(MerchantAnchor(player), player, out var nextSpot, out var nextYaw);
+            var moved = (_merchantSpot - nextSpot).sqrMagnitude > 0.01f || Mathf.Abs(Mathf.DeltaAngle(_merchantRotY, nextYaw)) > 0.1f;
+            if (!moved)
+                return;
+            _merchantSpot = nextSpot;
+            _merchantRotY = nextYaw;
+            if (_activeMerchantGo == null)
+                return;
+            _activeMerchantGo.transform.position = _merchantSpot;
+            _activeMerchantGo.transform.rotation = Quaternion.Euler(90f, _merchantRotY, 0f);
+            if (_merchantLampGo != null)
+            {
+                var side = _activeMerchantGo.transform.right;
+                side.y = 0f;
+                _merchantLampGo.transform.position = _merchantSpot + side.normalized * 60f;
+            }
+            Physics.SyncTransforms();
         }
 
         /// <summary>Shows the merchant the campaign now names, in the same spot and without reloading the hideout.</summary>
@@ -1010,7 +1133,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 side.y = 0f;
                 Guard("merchant lamp", () =>
                 {
-                    SpawnLamp(_merchantSpot + side.normalized * 60f, WarmLamp);
+                    _merchantLampGo = SpawnLamp(_merchantSpot + side.normalized * 60f, WarmLamp);
                     _merchantLampPlaced = true;
                 });
             }
@@ -1269,19 +1392,20 @@ namespace DarkwoodExtraction.Plugin.Hideout
             return go;
         }
 
-        private void SpawnLamp(Vector3 position, Color color)
+        private GameObject SpawnLamp(Vector3 position, Color color)
         {
             var prefab = Resources.Load<GameObject>("Prefabs/" + LampPrefab);
             if (prefab == null)
             {
                 _diagnostics?.LogWarning(LogTag + "Missing lamp prefab " + LampPrefab);
-                return;
+                return null;
             }
             var lamp = UObject.Instantiate(prefab, position, prefab.transform.rotation);
             lamp.name = "DWX_StationLamp";
             foreach (var light in lamp.GetComponentsInChildren<Light2D>(true))
                 light.LightColor = new Color(color.r, color.g, color.b, light.LightColor.a);
             _spawned.Add(lamp);
+            return lamp;
         }
 
         /// <summary>Finds clear, preferably indoor floor near the anchor that the player can see.</summary>

@@ -283,7 +283,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             var profile = store.RecoverInterruptedRun(_catalog, out var report);
             Assert.Equal(expected, report.Outcome);
             Assert.Null(profile.ActiveRun);
-            Assert.Equal(status == RunLedgerStatus.Committed ? 54 : 80, profile.HomeInventory.Stash.Capacity);
+            Assert.Equal(54, profile.HomeInventory.Stash.Capacity);
             Assert.Equal(12, profile.HomeInventory.PlayerInventory.Capacity);
             Assert.Equal(6, profile.HomeInventory.Hotbar.Capacity);
             AssertStacksFit(Owned(profile));
@@ -647,7 +647,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             var profile = Open().Current.Clone();
             profile.Upgrades = new HideoutUpgradeState { PackRigLevel = 2, FieldRadioLevel = 2, MedStationLevel = 1, WorkbenchLevel = 3, SmugglerStashLevel = 1 };
             var plan = CapacityPlanResolver.Resolve(profile, _catalog);
-            Assert.Equal(new[] { 16, 5, 56, 3 }, new[] { plan.BackpackSlots, plan.HotbarSlots, plan.StashSlots, plan.WorkbenchLevel });
+            Assert.Equal(new[] { 16, 5, 44, 3 }, new[] { plan.BackpackSlots, plan.HotbarSlots, plan.StashSlots, plan.WorkbenchLevel });
             Assert.Equal(new[] { 25f, 15f, 0.3f, 120f }, new[] { plan.BonusMaxHealth, plan.BonusMaxStamina, plan.RepairDiscountFraction, plan.LastTransmissionLeadSeconds });
             Assert.True(plan.MerchantCallInUnlocked && plan.AutoHealInHideout);
 

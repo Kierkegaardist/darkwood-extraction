@@ -48,7 +48,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         // Purely visual components that a decoration may keep, besides the tk2d ones.
         private static readonly HashSet<string> VisualScripts = new HashSet<string> { "Light2D", "AnimateColor", "SpriteRandomizer" };
 
-        private enum Family { SmugglerStash, FieldRadio, MedStation, SecureLockbox, Workbench, PackRig }
+        private enum Family { FieldRadio, MedStation, SecureLockbox, Workbench, PackRig }
 
         private sealed class FamilyState
         {
@@ -125,7 +125,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
             // In the known layout the others are furniture that the player puts down.
             if (!IsStandaloneLayout)
             {
-                RefreshFamily(Family.SmugglerStash, HideoutVisualPolicy.StashUpgradeId, upgrades);
                 RefreshFamily(Family.FieldRadio, "field_radio", upgrades);
                 RefreshFamily(Family.MedStation, "med_station", upgrades);
                 RefreshFamily(Family.SecureLockbox, "secure_case", upgrades);
@@ -418,7 +417,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private void BuildFamily(Family family, List<HideoutVisualPiece> pieces, List<GameObject> props)
         {
             // The stash also opens at the workbench, so its shelves never take floor in an unknown layout.
-            if (pieces.Count == 0 || family == Family.SmugglerStash && !IsStandaloneLayout)
+            if (pieces.Count == 0)
                 return;
 
             var shift = ShiftFor(family, pieces);
@@ -452,7 +451,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 throw new InvalidOperationException("the station is missing");
             switch (family)
             {
-                case Family.SmugglerStash: MarkStation(go, InteractionKind.HideoutStash, "hideout_stash", "OPEN STASH"); break;
                 case Family.FieldRadio: MarkStation(go, InteractionKind.HideoutFieldRadio, "hideout_field_radio", "FIELD RADIO"); break;
                 case Family.MedStation: MarkStation(go, InteractionKind.HideoutMedStation, "hideout_med_station", "MED STATION"); break;
                 case Family.SecureLockbox: MarkStation(go, InteractionKind.HideoutSecureBox, "hideout_secure_box", "SECURE LOCKBOX"); break;

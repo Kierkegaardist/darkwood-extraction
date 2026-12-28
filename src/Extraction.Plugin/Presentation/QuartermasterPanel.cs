@@ -634,8 +634,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private static string BaseBonus(string upgradeId)
         {
-            var balance = PluginServices.Catalog?.Balance;
-            return upgradeId == "smuggler_stash" && balance != null ? balance.StashCapacity + " stash slots." : "No bonus";
+            return "No bonus";
         }
 
         private void AddTreatmentRow(CampaignProfile profile)

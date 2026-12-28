@@ -162,17 +162,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
         }
 
         /// <summary>The upgrade has a new level.</summary>
-        internal static void ShowLevel(GameObject furniture, FurnitureDefinition definition, HideoutBuiltFurnitureRecord record)
+        internal static void ShowLevel(GameObject furniture, FurnitureDefinition definition, HideoutBuiltFurnitureRecord record, Vector2? center = null, float? yaw = null)
         {
-            ShowCrop(furniture, definition, record);
+            ShowCrop(furniture, definition, record, center, yaw);
         }
 
         /// <summary>What grows in the bed has changed.</summary>
-        internal static void ShowCrop(GameObject furniture, FurnitureDefinition definition, HideoutBuiltFurnitureRecord record)
+        internal static void ShowCrop(GameObject furniture, FurnitureDefinition definition, HideoutBuiltFurnitureRecord record, Vector2? center = null, float? yaw = null)
         {
             foreach (var old in furniture.GetComponentsInChildren<FurnitureDisplay>(true))
                 UObject.DestroyImmediate(old.gameObject);
-            Attach(furniture, definition, new Vector2(record.WorldX, record.WorldZ), record.RotationY, null, false, record);
+            Attach(furniture, definition, center ?? new Vector2(record.WorldX, record.WorldZ), yaw ?? record.RotationY, null, false, record);
         }
 
         private static float HeightOn(Transform furniture)

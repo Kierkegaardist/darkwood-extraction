@@ -13,22 +13,26 @@ using UObject = UnityEngine.Object;
 namespace DarkwoodExtraction.Plugin.Hideout
 {
     /// <summary>
-    /// The dirt on the floors of the house, and cleaning it. Dirt, cables and debris of the native rooms are painted into one
-    /// picture, so clean native boards are laid over it, which come into view around every spot that has been cleaned.
+    /// The dirt on the floors of the house, and cleaning it. Seamless floor boards lie underneath, and a single grime
+    /// mesh darkens the floor organically around each remaining spot.
     /// </summary>
     internal sealed class HideoutMessView
     {
         private const string LogTag = "[Mess] ";
-        private const float CleanFloorY = -79f;
+        // Above NewFloorY (-79.5) and StyledFloorY (-78.5), below ShadeY (-78.05) and PileY (-70).
+        private const float DirtOverlayY = -78.25f;
         /// <summary>On every floor, and below everything that stands on it.</summary>
         private const float PileY = -70f;
-        private const float MeshStep = 32f;
-        private const float EdgeSoftness = 90f;
-        private const float RevealPerSecond = 0.9f;
+        private const int Subdivisions = 2;
+        private const float GrimeInner = 42f;
+        private const float GrimeFade = 130f;
+        private const float GrimeStrength = 0.52f;
+        private const float RevealPerSecond = 1.4f;
         private const float PlayerReach = 85f;
         private const float StandStill = 25f;
         private const float RetrySeconds = 2f;
         private const float SweepSeconds = 0.55f;
+        private static readonly Color GrimeColor = new Color(0.14f, 0.12f, 0.06f, 0f);
         private static readonly string[] SweepSounds = { "footstep_branches_add", "walk_clothes_noises", "hit_carfulStep" };
 
         internal sealed class Pile
@@ -50,22 +54,23 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
         }
 
-        private sealed class Floor
+        private sealed class GrimeOverlay
         {
-            internal MessRoom Room;
-            internal HideoutRoomRestoration Rects;
+            internal GameObject Go;
             internal Mesh Mesh;
             internal Vector2[] Points;
             internal float[] Shown;
             internal float[] Wanted;
             internal Color[] Colors;
             internal bool Moving;
+            internal int CellCount;
+            internal int CellHash;
         }
 
         private readonly IDiagnosticsService _diagnostics;
         private readonly List<Pile> _piles = new List<Pile>();
-        private readonly List<Floor> _floors = new List<Floor>();
         private readonly List<GameObject> _owned = new List<GameObject>();
+        private GrimeOverlay _overlay;
         private bool _active;
         private bool _treeFelled;
         private float _nextSweep;
@@ -90,6 +95,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
             get { return PluginServices.Catalog?.Mess ?? new MessConfig(); }
         }
 
+        /// <summary>Rebuilds the grime mesh when the floor plan changes.</summary>
+        internal void OnPlanChanged(CampaignProfile profile)
+        {
+            if (!_active || profile == null)
+                return;
+            var wanted = HideoutMessPolicy.Of(profile).Where(m => m != null).ToList();
+            var rebuilt = EnsureOverlay();
+            if (_overlay != null)
+                Aim(_overlay, wanted, rebuilt);
+        }
+
         /// <summary>Brings the floors in line with the campaign. The first time at once, later ones bit by bit.</summary>
         internal void Show(CampaignProfile profile)
         {
@@ -100,25 +116,20 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 Remove(pile);
             foreach (var record in wanted.Where(m => !_piles.Exists(p => p.Record.Id == m.Id)))
                 Guard("pile " + record.Id, () => Add(record));
+            var rebuilt = EnsureOverlay();
             if (first)
-            {
-                foreach (var room in PluginServices.Catalog?.HideoutVisuals?.Rooms ?? new List<HideoutRoomRestoration>())
-                    Guard("floor " + room.Room, () => Lay(room));
                 _diagnostics?.LogInfo(LogTag + _piles.Count + " spots, " + HideoutMessPolicy.PercentClean(Config, profile) + "% clean");
-            }
-            var dirty = new HashSet<string>(wanted.Select(m => m.Id));
-            foreach (var floor in _floors)
-                Aim(floor, dirty, first);
+            if (_overlay != null)
+                Aim(_overlay, wanted, first || rebuilt);
+            CheckHouseTree(wanted);
         }
 
         internal void Cleanup()
         {
-            foreach (var floor in _floors.Where(f => f.Mesh != null))
-                UObject.Destroy(floor.Mesh);
+            DestroyOverlay();
             foreach (var go in _owned.Where(g => g != null))
                 UObject.Destroy(go);
             _owned.Clear();
-            _floors.Clear();
             _piles.Clear();
             _active = false;
             _treeFelled = false;
@@ -198,10 +209,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             if (!_active)
                 return;
-            foreach (var floor in _floors.Where(f => f.Moving))
-            {
-                Reveal(floor, Time.deltaTime);
-            }
+            if (_overlay != null && _overlay.Moving)
+                Reveal(_overlay, Time.deltaTime);
 
             var helper = Config.HelperSpeed;
             foreach (var mate in TeamMate.All)
@@ -252,50 +261,127 @@ namespace DarkwoodExtraction.Plugin.Hideout
             RaidWorldUtil.PlayFirstValid(at, volume, SweepSounds);
         }
 
-        // ---- floors ----------------------------------------------------------------------
+        // ---- grime overlay ---------------------------------------------------------------
 
-        /// <summary>The boards are cut from another native floor by world position and therefore run on from room to room.</summary>
-        private void Lay(HideoutRoomRestoration room)
+        private void DestroyOverlay()
         {
-            var visuals = PluginServices.Catalog.HideoutVisuals;
-            var mess = Config.Rooms.Find(r => string.Equals(r.Room, room.Room, StringComparison.OrdinalIgnoreCase));
-            if (mess == null)
+            if (_overlay == null)
                 return;
-            var tint = visuals.FloorTint != null && visuals.FloorTint.Count >= 3 ? new Color(visuals.FloorTint[0], visuals.FloorTint[1], visuals.FloorTint[2], 1f) : Color.white;
-
-            var boxes = room.Rects.Select(r => new PlanBox { X0 = r.X0, Z0 = r.Z0, X1 = r.X1, Z1 = r.Z1 }).ToList();
-            var go = HideoutStructureView.CreateFloor("Clean_" + room.Room, boxes, new Color(tint.r, tint.g, tint.b, 0f), CleanFloorY, null, MeshStep);
-            var vertices = go.GetComponent<MeshFilter>().sharedMesh.vertices;
-            _owned.Add(go);
-            _floors.Add(new Floor
-            {
-                Room = mess, Rects = room, Mesh = go.GetComponent<MeshFilter>().sharedMesh, Points = vertices.Select(v => new Vector2(v.x, v.z)).ToArray(),
-                Shown = new float[vertices.Length], Wanted = new float[vertices.Length], Colors = Enumerable.Repeat(tint, vertices.Length).ToArray()
-            });
+            if (_overlay.Mesh != null)
+                UObject.Destroy(_overlay.Mesh);
+            if (_overlay.Go != null)
+                UObject.Destroy(_overlay.Go);
+            _overlay = null;
         }
 
-        private void Aim(Floor floor, HashSet<string> dirty, bool atOnce)
+        private bool EnsureOverlay()
         {
-            for (var i = 0; i < floor.Points.Length; i++)
-                floor.Wanted[i] = HideoutMessPolicy.CleannessAt(floor.Room, dirty, floor.Points[i].x, floor.Points[i].y, EdgeSoftness);
-            Reveal(floor, atOnce ? 1000f : 0f);
-            if (!floor.Rects.ClearBranches || _treeFelled || Enumerable.Range(0, floor.Room.Spots.Count).Any(i => dirty.Contains(HideoutMessPolicy.IdOf(floor.Room, i))))
+            var view = PluginServices.StructureView;
+            if (view == null || !view.IsActive)
+                return false;
+            var cells = view.Grid.Cells().OrderBy(c => c[0]).ThenBy(c => c[1]).ToList();
+            var hash = 17;
+            foreach (var c in cells)
+            {
+                hash = unchecked(hash * 31 + c[0]);
+                hash = unchecked(hash * 31 + c[1]);
+            }
+            if (_overlay != null && _overlay.Go != null && _overlay.CellCount == cells.Count && _overlay.CellHash == hash)
+                return false;
+
+            DestroyOverlay();
+            if (cells.Count == 0)
+                return true;
+
+            Guard("grime overlay", () =>
+            {
+                var prefab = Resources.Load<GameObject>("Prefabs/" + PluginServices.Catalog?.HideoutVisuals?.FloorPrefab);
+                var sprite = prefab != null ? prefab.GetComponent<tk2dBaseSprite>() : null;
+                var definition = sprite != null && sprite.Collection != null ? sprite.Collection.spriteDefinitions[sprite.spriteId] : null;
+                if (definition == null || definition.material == null)
+                    return;
+                var middle = definition.uvs.Aggregate(Vector2.zero, (sum, uv) => sum + uv) / definition.uvs.Length;
+                const float step = HideoutPlanGrid.CellSize / Subdivisions;
+                var vertices = new List<Vector3>(cells.Count * (Subdivisions + 1) * (Subdivisions + 1));
+                var points = new List<Vector2>(vertices.Capacity);
+                var triangles = new List<int>(cells.Count * Subdivisions * Subdivisions * 6);
+                foreach (var cell in cells)
+                {
+                    float x = HideoutPlanGrid.ToWorld(cell[0]), z = HideoutPlanGrid.ToWorld(cell[1]);
+                    var first = vertices.Count;
+                    for (var row = 0; row <= Subdivisions; row++)
+                    {
+                        for (var col = 0; col <= Subdivisions; col++)
+                        {
+                            float px = x + col * step, pz = z + row * step;
+                            vertices.Add(new Vector3(px, 0f, pz));
+                            points.Add(new Vector2(px, pz));
+                            if (row == Subdivisions || col == Subdivisions)
+                                continue;
+                            int at = first + row * (Subdivisions + 1) + col;
+                            int above = at + Subdivisions + 1;
+                            triangles.AddRange(new[] { at, above, at + 1, at + 1, above, above + 1 });
+                        }
+                    }
+                }
+                var uvs = Enumerable.Repeat(middle, vertices.Count).ToList();
+                var go = HideoutStructureView.CreateMesh("Grime", prefab.layer, vertices, uvs, triangles, GrimeColor, definition.material, DirtOverlayY);
+                var mesh = go.GetComponent<MeshFilter>().sharedMesh;
+                _overlay = new GrimeOverlay
+                {
+                    Go = go,
+                    Mesh = mesh,
+                    Points = points.ToArray(),
+                    Shown = new float[points.Count],
+                    Wanted = new float[points.Count],
+                    Colors = Enumerable.Repeat(GrimeColor, points.Count).ToArray(),
+                    CellCount = cells.Count,
+                    CellHash = hash
+                };
+            });
+            return true;
+        }
+
+        private static void Aim(GrimeOverlay overlay, List<HideoutMessRecord> wanted, bool atOnce)
+        {
+            for (var i = 0; i < overlay.Points.Length; i++)
+            {
+                var p = overlay.Points[i];
+                var best = 0f;
+                for (var s = 0; s < wanted.Count; s++)
+                {
+                    var m = wanted[s];
+                    float dx = p.x - m.X, dz = p.y - m.Z;
+                    var dist = Mathf.Sqrt(dx * dx + dz * dz);
+                    var t = Mathf.Clamp01(1f - (dist - GrimeInner) / GrimeFade);
+                    var smooth = t * t * (3f - 2f * t);
+                    if (smooth > best)
+                        best = smooth;
+                }
+                overlay.Wanted[i] = best * GrimeStrength;
+            }
+            Reveal(overlay, atOnce ? 1000f : 0f);
+        }
+
+        private void CheckHouseTree(List<HideoutMessRecord> wanted)
+        {
+            if (_treeFelled || wanted.Exists(m => m.Id != null && m.Id.StartsWith("ruin/", StringComparison.OrdinalIgnoreCase)))
                 return;
             _treeFelled = true;
             PluginServices.StructureView?.FellHouseTree();
         }
 
-        private static void Reveal(Floor floor, float elapsed)
+        private static void Reveal(GrimeOverlay overlay, float elapsed)
         {
-            floor.Moving = false;
-            for (var i = 0; i < floor.Shown.Length; i++)
+            overlay.Moving = false;
+            for (var i = 0; i < overlay.Shown.Length; i++)
             {
-                floor.Shown[i] = Mathf.MoveTowards(floor.Shown[i], floor.Wanted[i], elapsed * RevealPerSecond);
-                floor.Moving |= floor.Shown[i] != floor.Wanted[i];
-                floor.Colors[i].a = floor.Shown[i];
+                overlay.Shown[i] = Mathf.MoveTowards(overlay.Shown[i], overlay.Wanted[i], elapsed * RevealPerSecond);
+                overlay.Moving |= overlay.Shown[i] != overlay.Wanted[i];
+                overlay.Colors[i].a = overlay.Shown[i];
             }
-            if (floor.Mesh != null)
-                floor.Mesh.colors = floor.Colors;
+            if (overlay.Mesh != null)
+                overlay.Mesh.colors = overlay.Colors;
         }
 
         private void Guard(string what, Action action)

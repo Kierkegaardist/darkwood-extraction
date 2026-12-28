@@ -205,6 +205,10 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<HideoutBuiltFurnitureRecord> BuiltFurniture { get; set; } = new List<HideoutBuiltFurnitureRecord>();
         /// <summary>Keys of the starter furniture this campaign has already been given.</summary>
         public List<string> StartersGiven { get; set; } = new List<string>();
+        /// <summary>Furniture id of the bed claimed by the player, or empty to fall back to the starter personal bed.</summary>
+        public string PlayerBedId { get; set; } = string.Empty;
+        /// <summary>Custom hideout position and facing for the visiting merchant, or null for the default spot.</summary>
+        public HomeStation MerchantSpot { get; set; }
         /// <summary>Furniture ids of the lamps the player has switched off. All others burn whenever there is power.</summary>
         public List<string> LampsOff { get; set; } = new List<string>();
         /// <summary>Null for the house as it was found. A plan is replaced, never changed.</summary>
@@ -233,6 +237,8 @@ namespace DarkwoodExtraction.Domain.Campaign
                 PlacedTraps = new List<HideoutTrapRecord>(),
                 MovedFurniture = new List<HideoutFurniturePlacementRecord>(),
                 StartersGiven = new List<string>(StartersGiven ?? new List<string>()),
+                PlayerBedId = PlayerBedId ?? string.Empty,
+                MerchantSpot = MerchantSpot == null ? null : new HomeStation { X = MerchantSpot.X, Z = MerchantSpot.Z, Yaw = MerchantSpot.Yaw },
                 LampsOff = new List<string>(LampsOff ?? new List<string>()),
                 Plan = Plan?.Clone(),
                 Mess = Mess?.Where(m => m != null).Select(m => m.Clone()).ToList(),

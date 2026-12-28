@@ -95,7 +95,6 @@ namespace DarkwoodExtraction.Domain.Services
                 case "field_radio": return upgrades.FieldRadioLevel;
                 case "med_station": return upgrades.MedStationLevel;
                 case "workbench": return upgrades.WorkbenchLevel;
-                case "smuggler_stash": return upgrades.SmugglerStashLevel;
                 case "secure_case": return upgrades.SecureCaseLevel;
                 default: return 0;
             }

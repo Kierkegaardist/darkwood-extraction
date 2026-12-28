@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Darkwood.Inventory;
 using DarkwoodExtraction.Plugin.Presentation;
 using DarkwoodExtraction.Plugin.Runtime;
@@ -26,6 +27,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (coordinator == null)
                 return;
             if (PluginServices.InputGate != null && PluginServices.InputGate.IsModalActive)
+                return;
+            if (PlayerRestController.IsResting)
                 return;
 
             try
@@ -56,6 +59,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             if (selected == null || player == null || player.selectedObject != selected)
                 return;
+            if (PlayerRestController.IsResting)
+                return;
             if (HideoutTraps.IsSprung(selected) && !HideoutRules.IsSiegeLocked())
             {
                 // The game shows no action on a trap that has gone off.
@@ -67,9 +72,41 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 }
                 return;
             }
+            var selectedItem = selected.GetComponent<Item>();
+            if (selectedItem != null && selectedItem.beingDragged)
+            {
+                PluginServices.Presentation?.SetInteractionPrompt(null);
+                return;
+            }
             var interactable = Find(selected);
             if (interactable == null)
+            {
+                if (HideoutRules.Active && HideoutRules.IsSiegeLocked() && selectedItem != null && HideoutRules.IsDraggableFurniture(selectedItem) && player.cursor != null)
+                {
+                    player.cursor.hasItemMenu = false;
+                    if (player.cursor.actionText != null)
+                        player.cursor.actionText.text = Language.Get("Drag", "UI");
+                    ShowIcon(player.cursor, selected, "Hand");
+                }
                 return;
+            }
+
+            var item = interactable.GetComponent<Item>() ?? selectedItem;
+            bool draggable = HideoutRules.Active && item != null && HideoutRules.IsDraggableFurniture(item);
+            if (draggable && HideoutRules.IsSiegeLocked())
+            {
+                if (player.cursor != null)
+                {
+                    player.cursor.hasItemMenu = false;
+                    if (player.cursor.actionText != null)
+                        player.cursor.actionText.text = Language.Get("Drag", "UI");
+                    ShowIcon(player.cursor, selected, "Hand");
+                }
+                if (player.MouseText != null)
+                    player.MouseText.SetActive(false);
+                PluginServices.Presentation?.SetInteractionPrompt(interactable.PromptText + "  [LMB] DRAG");
+                return;
+            }
 
             // The marker sits on the character root, the click target may be a child of it.
             // Merchant prefabs differ in where they keep the NPC, so both directions count.
@@ -83,7 +120,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var cursor = player.cursor;
             if (cursor != null)
             {
-                cursor.hasItemMenu = false;
+                cursor.hasItemMenu = draggable;
                 if (cursor.actionText != null)
                     cursor.actionText.text = Language.Get(action, "UI");
                 ShowIcon(cursor, selected, icon);
@@ -93,7 +130,26 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (player.MouseText != null)
                 player.MouseText.SetActive(false);
 
-            PluginServices.Presentation?.SetInteractionPrompt(interactable.PromptText);
+            PluginServices.Presentation?.SetInteractionPrompt(PromptOf(interactable, draggable));
+        }
+
+        private static string PromptOf(ExtractionInteractable interactable, bool draggable)
+        {
+            string text = interactable.PromptText;
+            if (interactable.Kind == InteractionKind.Seat)
+                text = "SIT: " + interactable.PromptText;
+            else if (interactable.Kind == InteractionKind.Bed)
+            {
+                var config = PluginServices.Catalog?.Furniture;
+                var profile = PluginServices.Coordinator?.CurrentProfile;
+                if (HideoutBuildPolicy.IsPlayerBed(config, profile, interactable.TargetId))
+                {
+                    var bed = profile?.Hideout?.BuiltFurniture?.Find(b => b != null && string.Equals(b.FurnitureId, interactable.TargetId, StringComparison.OrdinalIgnoreCase));
+                    var label = bed != null ? HideoutBuildPolicy.LabelOf(config, profile, bed) : interactable.PromptText;
+                    text = "LIE DOWN: " + label;
+                }
+            }
+            return draggable ? text + "  [HOLD] DRAG" : text;
         }
 
         // A little less than the native opening takes, or it would start once more.
@@ -136,6 +192,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 case InteractionKind.Teammate:
                 case InteractionKind.Farm:
                 case InteractionKind.Stove:
+                case InteractionKind.Seat:
                     return true;
                 default:
                     return false;
@@ -294,9 +351,19 @@ namespace DarkwoodExtraction.Plugin.Hideout
     {
         private static bool Prefix(Item __instance, ref bool __result)
         {
+            // A drag in progress ends through activate and must always be allowed to drop.
+            if (__instance.beingDragged)
+                return true;
+
             var interactable = InteractionSupport.Find(__instance);
             if (interactable != null)
             {
+                if (HideoutRules.Active && HideoutRules.IsSiegeLocked() && HideoutRules.IsDraggableFurniture(__instance))
+                {
+                    __instance.dragMe();
+                    __result = true;
+                    return false;
+                }
                 // The click is ours: the native Item behind the proxy must never react.
                 __result = true;
                 InteractionSupport.Dispatch(interactable);
@@ -311,8 +378,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return false;
             }
 
-            // A drag in progress ends through activate and must be able to.
-            if (!HideoutRules.Active || __instance.beingDragged || HideoutRules.IsAllowed(__instance))
+            if (HideoutRules.Active && HideoutRules.IsSiegeLocked() && HideoutRules.IsDraggableFurniture(__instance))
+            {
+                __instance.dragMe();
+                __result = true;
+                return false;
+            }
+
+            if (!HideoutRules.Active || HideoutRules.IsAllowed(__instance))
                 return true;
             __result = false;
             HideoutRules.SayRefused(HideoutRules.UseStations);

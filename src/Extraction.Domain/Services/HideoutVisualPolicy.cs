@@ -68,7 +68,6 @@ namespace DarkwoodExtraction.Domain.Services
         public const string RoleDecor = "decor";
         public const string RoleSolid = "solid";
         public const string RoleStation = "station";
-        public const string StashUpgradeId = "smuggler_stash";
         public const string EssenceStoveId = "essence_stove";
 
         public static bool HasBody(HideoutVisualPiece piece)
@@ -125,7 +124,6 @@ namespace DarkwoodExtraction.Domain.Services
                 case "field_radio": return upgrades.FieldRadioLevel;
                 case "med_station": return upgrades.MedStationLevel;
                 case "workbench": return upgrades.WorkbenchLevel;
-                case StashUpgradeId: return upgrades.SmugglerStashLevel;
                 case "secure_case": return upgrades.SecureCaseLevel;
                 default: return 0;
             }
@@ -137,7 +135,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (upgrades == null)
                 return 0;
             return Math.Max(0, upgrades.PackRigLevel) + Math.Max(0, upgrades.FieldRadioLevel) + Math.Max(0, upgrades.MedStationLevel)
-                + Math.Max(0, upgrades.WorkbenchLevel - 1) + Math.Max(0, upgrades.SmugglerStashLevel) + Math.Max(0, upgrades.SecureCaseLevel);
+                + Math.Max(0, upgrades.WorkbenchLevel - 1) + Math.Max(0, upgrades.SecureCaseLevel);
         }
 
         private static bool Is(string a, string b)

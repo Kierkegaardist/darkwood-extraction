@@ -173,6 +173,8 @@ namespace DarkwoodExtraction.Domain.Services
         internal const string NothingToChange = "NOTHING TO CHANGE";
         private const float InnerHalf = HideoutPlanSurface.InnerArt;
         private const float OuterHalf = HideoutPlanSurface.OuterArt;
+        private const float InnerWallPlacement = 4f;
+        private const float OuterWallPlacement = 12f;
 
         private static readonly string[] LooseLabels = { "DOOR", "PASSAGE" };
 
@@ -572,8 +574,8 @@ namespace DarkwoodExtraction.Domain.Services
             z1 = vertical ? along + HideoutPlanGrid.CellSize : across + half;
         }
 
-        /// <summary>The walls near a spot as boxes, a little thinner than they are, so that furniture may touch them.</summary>
-        internal static IEnumerable<ReservedFloor> WallsNear(HideoutPlanGrid grid, float x, float z, float reach)
+        /// <summary>The walls near a spot as boxes. Placement checks use a thinner margin so furniture can sit snug against walls.</summary>
+        internal static IEnumerable<ReservedFloor> WallsNear(HideoutPlanGrid grid, float x, float z, float reach, bool forSnap = false)
         {
             int xa = HideoutPlanGrid.ToCell(x - reach) - 1, xb = HideoutPlanGrid.ToCell(x + reach) + 1;
             int za = HideoutPlanGrid.ToCell(z - reach) - 1, zb = HideoutPlanGrid.ToCell(z + reach) + 1;
@@ -585,7 +587,10 @@ namespace DarkwoodExtraction.Domain.Services
                     {
                         if (!grid.HasWall(vertical, line, at))
                             continue;
-                        WallBox(vertical, line, at, HalfThickness(grid, vertical, line, at) - Tolerance, out var x0, out var z0, out var x1, out var z1);
+                        var half = forSnap
+                            ? (grid.IsInnerWall(vertical, line, at) ? InnerHalf - 2f : OuterHalf - 4f)
+                            : (grid.IsInnerWall(vertical, line, at) ? InnerWallPlacement : OuterWallPlacement);
+                        WallBox(vertical, line, at, half, out var x0, out var z0, out var x1, out var z1);
                         yield return new ReservedFloor { Label = "WALL", X0 = x0, Z0 = z0, X1 = x1, Z1 = z1 };
                     }
                 }

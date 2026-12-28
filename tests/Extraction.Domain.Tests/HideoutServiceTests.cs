@@ -156,7 +156,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var profile = Make.NewCampaign(1000);
             profile.Upgrades.WorkbenchLevel = 0;
             var service = Service(profile, out _);
-            Assert.Equal(6, service.GetDefinitions().Count);
+            Assert.Equal(5, service.GetDefinitions().Count);
             Assert.Equal(1, service.GetCurrentLevel(profile, "workbench"));
             Assert.Equal(0, service.GetCurrentLevel(profile, "pack_rig"));
             Assert.False(service.CanUpgrade(profile, "nothing", out _));
@@ -183,7 +183,7 @@ namespace DarkwoodExtraction.Domain.Tests
                 Assert.False(Service(profile, out _).CanUpgrade(profile, definition.UpgradeId, out _));
             }
             var home = profile.HomeInventory;
-            Assert.Equal((80, 18, 6), (home.Stash.Capacity, home.PlayerInventory.Capacity, home.Hotbar.Capacity));
+            Assert.Equal((44, 18, 6), (home.Stash.Capacity, home.PlayerInventory.Capacity, home.Hotbar.Capacity));
             var spent = _catalog.Upgrades.Upgrades.SelectMany(u => u.Levels).Sum(l => l.Credits);
             Assert.Equal(100000 - spent, profile.Credits);
         }
@@ -268,12 +268,14 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void LargerExistingCapacitiesAreNeverCut()
         {
-            var profile = Make.Profile(320);
+            var profile = Make.Profile(400);
             profile.HomeInventory.Stash = SerializedInventory.Empty(90);
-            Give(profile.HomeInventory.Stash, "wood", 3);
-            Give(profile.HomeInventory.Stash, "nail", 8);
-            Assert.True(Service(profile, out var store).PurchaseUpgrade("smuggler_stash").Success);
+            profile.HomeInventory.PlayerInventory = SerializedInventory.Empty(30);
+            Give(profile.HomeInventory.Stash, "rag", 3);
+            Give(profile.HomeInventory.Stash, "tape", 1);
+            Assert.True(Service(profile, out var store).PurchaseUpgrade("pack_rig").Success);
             Assert.Equal(90, store.Current.HomeInventory.Stash.Capacity);
+            Assert.Equal(30, store.Current.HomeInventory.PlayerInventory.Capacity);
         }
 
         [Fact]

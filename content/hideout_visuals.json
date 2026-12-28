@@ -25,22 +25,6 @@
       ]
     },
     {
-      "upgradeId": "smuggler_stash",
-      "pieces": [
-        { "name": "OldCrate", "prefab": "loot_containers/_locations/lootcontainer_woodencrate_1a", "x": -125, "z": 286, "yaw": 4, "size": 100, "layer": "furniture", "role": "station", "minLevel": 1, "maxLevel": 1 },
-        { "name": "OldBox", "prefab": "furnitures/cottage/appleboxempty", "x": -132, "z": 279, "yaw": 94, "size": 56, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 1 },
-        { "name": "Sack", "prefab": "items/sack_01_doctor", "x": -141, "z": 360, "yaw": 0, "size": 68, "layer": "furniture", "role": "decor", "minLevel": 1, "maxLevel": 1 },
-        { "name": "CrateSouth", "prefab": "loot_containers/_locations/lootcontainer_woodencrate_1a", "x": -132, "z": 277, "yaw": 180, "size": 90, "layer": "furniture", "role": "station", "minLevel": 2, "maxLevel": 2 },
-        { "name": "CrateNorth", "prefab": "loot_containers/_locations/lootcontainer_woodencrate_1a", "x": -132, "z": 351, "yaw": 180, "size": 90, "layer": "furniture", "role": "station", "minLevel": 2, "maxLevel": 2 },
-        { "name": "BoxSouth", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1b", "x": -132, "z": 278, "yaw": 90, "size": 66, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },
-        { "name": "BoxNorth", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1b", "x": -132, "z": 352, "yaw": 90, "size": 66, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2 },
-        { "name": "SteelSouthBack", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1a", "x": -129, "z": 277, "yaw": 90, "size": 90, "layer": "furniture", "role": "decor", "minLevel": 3 },
-        { "name": "SteelNorthBack", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1a", "x": -129, "z": 353, "yaw": 90, "size": 90, "layer": "furniture", "role": "decor", "minLevel": 3 },
-        { "name": "SteelNorth", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1a", "x": -161, "z": 353, "yaw": 90, "size": 90, "layer": "furniture", "role": "station", "minLevel": 3 },
-        { "name": "SteelSouth", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1a", "x": -161, "z": 277, "yaw": 90, "size": 90, "layer": "furniture", "role": "station", "minLevel": 3 }
-      ]
-    },
-    {
       "upgradeId": "secure_case",
       "pieces": [
         { "name": "Strongbox", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_big_1a", "x": -207.9, "z": 533.8, "yaw": 0, "size": 100, "layer": "furniture", "role": "station", "minLevel": 1 },
@@ -108,28 +92,28 @@
     {
       "upgradeId": "essence_stove",
       "pieces": [
-        { "name": "Table", "prefab": "furnitures/cottage/table_8", "x": -44, "z": 265, "yaw": 0, "size": 0, "layer": "furniture", "role": "station", "minLevel": 1, "maxLevel": 1 },
-        { "name": "Vat", "prefab": "furnitures/cottage/trophy_deer", "x": -66, "z": 269, "yaw": 0, "size": 42, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 1, "image": "essence_vat.png", "enlarge": true },
-        { "name": "Jars", "prefab": "objects/jars", "x": -8, "z": 267, "yaw": 0, "size": 50, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 1, "cut": [[0.69, 0.29], [0.865, 0.29], [0.865, 0.945], [0.69, 0.945]] },
-        { "name": "Bowl", "prefab": "furnitures/cottage/bowl_metal", "x": -32, "z": 247, "yaw": 0, "size": 24, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 1 },
-        { "name": "Counter", "prefab": "furnitures/epilog/wardrobe_epilog_01", "x": -44, "z": 265, "yaw": 0, "size": 150, "layer": "furniture", "role": "station", "minLevel": 2, "maxLevel": 2, "enlarge": true },
-        { "name": "CoilLeft", "prefab": "furnitures/cottage/trophy_deer", "x": -94, "z": 269, "yaw": 0, "size": 40, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2, "image": "essence_coil.png", "enlarge": true },
-        { "name": "PipeLeft", "prefab": "furnitures/cottage/trophy_deer", "x": -64, "z": 275, "yaw": 0, "size": 60, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2, "image": "essence_pipe.png", "enlarge": true },
-        { "name": "VatMiddle", "prefab": "furnitures/cottage/trophy_deer", "x": -34, "z": 269, "yaw": 0, "size": 52, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2, "image": "essence_vat.png", "enlarge": true },
-        { "name": "JarsRight", "prefab": "objects/jars", "x": 14, "z": 267, "yaw": 0, "size": 58, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2, "cut": [[0.69, 0.29], [0.865, 0.29], [0.865, 0.945], [0.69, 0.945]] },
-        { "name": "BrassCounter", "prefab": "furnitures/epilog/wardrobe_epilog_01", "x": -44, "z": 265, "yaw": 0, "size": 150, "layer": "furniture", "role": "station", "minLevel": 3, "tint": [1, 0.74, 0.42], "enlarge": true },
-        { "name": "JarShelf", "prefab": "objects/jars", "x": -44, "z": 295, "yaw": 90, "size": 110, "layer": "top", "role": "decor", "minLevel": 3, "maxLevel": 3, "cut": [[0.69, 0.29], [0.865, 0.29], [0.865, 0.945], [0.69, 0.945]] },
-        { "name": "Pipe", "prefab": "furnitures/cottage/trophy_deer", "x": -44, "z": 259, "yaw": 0, "size": 60, "layer": "top", "role": "decor", "minLevel": 3, "maxLevel": 3, "image": "essence_pipe.png", "enlarge": true },
-        { "name": "Coil", "prefab": "furnitures/cottage/trophy_deer", "x": -44, "z": 257, "yaw": 0, "size": 32, "layer": "top", "role": "decor", "minLevel": 3, "maxLevel": 3, "image": "essence_coil.png", "enlarge": true },
-        { "name": "VatA", "prefab": "furnitures/cottage/trophy_deer", "x": -90, "z": 259, "yaw": 0, "size": 52, "layer": "top", "role": "decor", "minLevel": 3, "maxLevel": 3, "image": "essence_vat.png", "enlarge": true },
-        { "name": "VatB", "prefab": "furnitures/cottage/trophy_deer", "x": 2, "z": 259, "yaw": 0, "size": 52, "layer": "top", "role": "decor", "minLevel": 3, "maxLevel": 3, "image": "essence_vat.png", "enlarge": true },
-        { "name": "JarShelfA", "prefab": "objects/jars", "x": -81, "z": 295, "yaw": 90, "size": 70, "layer": "top", "role": "decor", "minLevel": 4, "cut": [[0.69, 0.29], [0.865, 0.29], [0.865, 0.945], [0.69, 0.945]] },
-        { "name": "JarShelfB", "prefab": "objects/jars", "x": -7, "z": 295, "yaw": 90, "size": 70, "layer": "top", "role": "decor", "minLevel": 4, "cut": [[0.69, 0.29], [0.865, 0.29], [0.865, 0.945], [0.69, 0.945]] },
-        { "name": "PipeA", "prefab": "furnitures/cottage/trophy_deer", "x": -70, "z": 259, "yaw": 0, "size": 60, "layer": "top", "role": "decor", "minLevel": 4, "image": "essence_pipe.png", "enlarge": true },
-        { "name": "PipeB", "prefab": "furnitures/cottage/trophy_deer", "x": -18, "z": 259, "yaw": 0, "size": 60, "layer": "top", "role": "decor", "minLevel": 4, "image": "essence_pipe.png", "enlarge": true },
-        { "name": "VatWest", "prefab": "furnitures/cottage/trophy_deer", "x": -93, "z": 259, "yaw": 0, "size": 50, "layer": "top", "role": "decor", "minLevel": 4, "image": "essence_vat.png", "enlarge": true },
-        { "name": "VatEast", "prefab": "furnitures/cottage/trophy_deer", "x": 5, "z": 259, "yaw": 90, "size": 50, "layer": "top", "role": "decor", "minLevel": 4, "image": "essence_vat.png", "enlarge": true },
-        { "name": "VatMain", "prefab": "furnitures/cottage/trophy_deer", "x": -44, "z": 260, "yaw": 180, "size": 60, "layer": "top", "role": "decor", "minLevel": 4, "image": "essence_vat.png", "enlarge": true }
+        { "name": "Table", "prefab": "furnitures/cottage/table_8", "x": -52, "z": 265, "yaw": 0, "size": 0, "layer": "furniture", "role": "station", "minLevel": 1, "maxLevel": 1 },
+        { "name": "Vat", "prefab": "furnitures/cottage/trophy_deer", "x": -74, "z": 269, "yaw": 0, "size": 42, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 1, "image": "essence_vat.png", "enlarge": true },
+        { "name": "Jars", "prefab": "objects/jars", "x": -16, "z": 267, "yaw": 0, "size": 50, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 1, "cut": [[0.69, 0.29], [0.865, 0.29], [0.865, 0.945], [0.69, 0.945]] },
+        { "name": "Bowl", "prefab": "furnitures/cottage/bowl_metal", "x": -40, "z": 247, "yaw": 0, "size": 24, "layer": "top", "role": "decor", "minLevel": 1, "maxLevel": 1 },
+        { "name": "Counter", "prefab": "furnitures/epilog/wardrobe_epilog_01", "x": -52, "z": 265, "yaw": 0, "size": 150, "layer": "furniture", "role": "station", "minLevel": 2, "maxLevel": 2, "enlarge": true },
+        { "name": "CoilLeft", "prefab": "furnitures/cottage/trophy_deer", "x": -102, "z": 269, "yaw": 0, "size": 40, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2, "image": "essence_coil.png", "enlarge": true },
+        { "name": "PipeLeft", "prefab": "furnitures/cottage/trophy_deer", "x": -72, "z": 275, "yaw": 0, "size": 60, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2, "image": "essence_pipe.png", "enlarge": true },
+        { "name": "VatMiddle", "prefab": "furnitures/cottage/trophy_deer", "x": -42, "z": 269, "yaw": 0, "size": 52, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2, "image": "essence_vat.png", "enlarge": true },
+        { "name": "JarsRight", "prefab": "objects/jars", "x": 6, "z": 267, "yaw": 0, "size": 58, "layer": "top", "role": "decor", "minLevel": 2, "maxLevel": 2, "cut": [[0.69, 0.29], [0.865, 0.29], [0.865, 0.945], [0.69, 0.945]] },
+        { "name": "BrassCounter", "prefab": "furnitures/epilog/wardrobe_epilog_01", "x": -52, "z": 265, "yaw": 0, "size": 150, "layer": "furniture", "role": "station", "minLevel": 3, "tint": [1, 0.74, 0.42], "enlarge": true },
+        { "name": "JarShelf", "prefab": "objects/jars", "x": -52, "z": 295, "yaw": 90, "size": 110, "layer": "top", "role": "decor", "minLevel": 3, "maxLevel": 3, "cut": [[0.69, 0.29], [0.865, 0.29], [0.865, 0.945], [0.69, 0.945]] },
+        { "name": "Pipe", "prefab": "furnitures/cottage/trophy_deer", "x": -52, "z": 259, "yaw": 0, "size": 60, "layer": "top", "role": "decor", "minLevel": 3, "maxLevel": 3, "image": "essence_pipe.png", "enlarge": true },
+        { "name": "Coil", "prefab": "furnitures/cottage/trophy_deer", "x": -52, "z": 257, "yaw": 0, "size": 32, "layer": "top", "role": "decor", "minLevel": 3, "maxLevel": 3, "image": "essence_coil.png", "enlarge": true },
+        { "name": "VatA", "prefab": "furnitures/cottage/trophy_deer", "x": -98, "z": 259, "yaw": 0, "size": 52, "layer": "top", "role": "decor", "minLevel": 3, "maxLevel": 3, "image": "essence_vat.png", "enlarge": true },
+        { "name": "VatB", "prefab": "furnitures/cottage/trophy_deer", "x": -6, "z": 259, "yaw": 0, "size": 52, "layer": "top", "role": "decor", "minLevel": 3, "maxLevel": 3, "image": "essence_vat.png", "enlarge": true },
+        { "name": "JarShelfA", "prefab": "objects/jars", "x": -89, "z": 295, "yaw": 90, "size": 70, "layer": "top", "role": "decor", "minLevel": 4, "cut": [[0.69, 0.29], [0.865, 0.29], [0.865, 0.945], [0.69, 0.945]] },
+        { "name": "JarShelfB", "prefab": "objects/jars", "x": -15, "z": 295, "yaw": 90, "size": 70, "layer": "top", "role": "decor", "minLevel": 4, "cut": [[0.69, 0.29], [0.865, 0.29], [0.865, 0.945], [0.69, 0.945]] },
+        { "name": "PipeA", "prefab": "furnitures/cottage/trophy_deer", "x": -78, "z": 259, "yaw": 0, "size": 60, "layer": "top", "role": "decor", "minLevel": 4, "image": "essence_pipe.png", "enlarge": true },
+        { "name": "PipeB", "prefab": "furnitures/cottage/trophy_deer", "x": -26, "z": 259, "yaw": 0, "size": 60, "layer": "top", "role": "decor", "minLevel": 4, "image": "essence_pipe.png", "enlarge": true },
+        { "name": "VatWest", "prefab": "furnitures/cottage/trophy_deer", "x": -101, "z": 259, "yaw": 0, "size": 50, "layer": "top", "role": "decor", "minLevel": 4, "image": "essence_vat.png", "enlarge": true },
+        { "name": "VatEast", "prefab": "furnitures/cottage/trophy_deer", "x": -3, "z": 259, "yaw": 90, "size": 50, "layer": "top", "role": "decor", "minLevel": 4, "image": "essence_vat.png", "enlarge": true },
+        { "name": "VatMain", "prefab": "furnitures/cottage/trophy_deer", "x": -52, "z": 260, "yaw": 180, "size": 60, "layer": "top", "role": "decor", "minLevel": 4, "image": "essence_vat.png", "enlarge": true }
       ]
     }
   ]

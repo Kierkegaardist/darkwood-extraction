@@ -71,14 +71,20 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private static bool TryChooseBed(TeamMate mate)
         {
+            CampaignProfile profile = PluginServices.Coordinator?.CurrentProfile;
             HideoutBuiltFurnitureRecord bed;
-            if (!TeamPolicy.AssignBeds(PluginServices.Catalog.Furniture, PluginServices.Coordinator?.CurrentProfile).TryGetValue(mate.Person.Id, out bed) || bed == null)
+            if (!TeamPolicy.AssignBeds(PluginServices.Catalog.Furniture, profile).TryGetValue(mate.Person.Id, out bed) || bed == null)
                 return false;
-            Vector3 at = PointOf(bed, 0f, 0f);
+            float yaw;
+            Vector3 at = PoseOf(bed, profile, out yaw);
             Vector3 stand;
-            if (!TryFindStandAt(mate, at, Quaternion.Euler(0f, bed.RotationY, 0f) * Vector3.right, 60f, out stand))
+            if (!TryFindStandAt(mate, at, Quaternion.Euler(0f, yaw, 0f) * Vector3.right, 60f, out stand))
                 return false;
-            Head(mate, RestKind.Nap, bed, at, bed.RotationY + 180f, stand);
+            HideoutBuiltFurnitureRecord live = bed.Clone();
+            live.WorldX = at.x;
+            live.WorldZ = at.z;
+            live.RotationY = yaw;
+            Head(mate, RestKind.Nap, live, at, yaw + 180f, stand);
             return true;
         }
 
@@ -122,14 +128,20 @@ namespace DarkwoodExtraction.Plugin.Raid
                 FurnitureDefinition definition = piece != null ? PluginServices.Catalog.Furniture.Find(piece.TypeId) : null;
                 if (definition == null)
                     continue;
+                float yaw;
+                Vector3 center = PoseOf(piece, profile, out yaw);
+                HideoutBuiltFurnitureRecord live = piece.Clone();
+                live.WorldX = center.x;
+                live.WorldZ = center.z;
+                live.RotationY = yaw;
                 foreach (float[] seat in definition.Seats)
                 {
-                    Vector3 at = PointOf(piece, seat[0], seat[1]);
+                    Vector3 at = PointOf(live, seat[0], seat[1]);
                     yield return new Seat
                     {
-                        Piece = piece,
+                        Piece = live,
                         At = at,
-                        Front = definition.Faces.HasValue ? Quaternion.Euler(0f, piece.RotationY + definition.Faces.Value, 0f) * Vector3.forward : FrontOfStool(profile, at)
+                        Front = definition.Faces.HasValue ? Quaternion.Euler(0f, yaw + definition.Faces.Value, 0f) * Vector3.forward : FrontOfStool(profile, at)
                     };
                 }
             }
@@ -143,7 +155,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             foreach (HideoutBuiltFurnitureRecord piece in profile.Hideout.BuiltFurniture)
             {
                 FurnitureDefinition definition = piece != null ? PluginServices.Catalog.Furniture.Find(piece.TypeId) : null;
-                Vector3 way = piece != null ? PointOf(piece, 0f, 0f) - at : Vector3.zero;
+                Vector3 way = piece != null ? PoseOf(piece, profile, out _) - at : Vector3.zero;
                 way.y = 0f;
                 if (definition == null || !definition.Used || definition.Seats.Count > 0 || way.magnitude >= closest || way.sqrMagnitude < 1f)
                     continue;
@@ -154,6 +166,18 @@ namespace DarkwoodExtraction.Plugin.Raid
             return best;
         }
 
+        private static Vector3 PoseOf(HideoutBuiltFurnitureRecord piece, CampaignProfile profile, out float yaw)
+        {
+            Vector3 pos;
+            if (PluginServices.Furniture != null && PluginServices.Furniture.TryGetFurniturePose(piece.FurnitureId, profile, out pos, out yaw, out _))
+            {
+                pos.y = Core.getYpos(PosType.character, false);
+                return pos;
+            }
+            yaw = piece.RotationY;
+            return new Vector3(piece.WorldX, Core.getYpos(PosType.character, false), piece.WorldZ);
+        }
+
         private static Vector3 PointOf(HideoutBuiltFurnitureRecord piece, float x, float z)
         {
             Vector3 at = new Vector3(piece.WorldX, 0f, piece.WorldZ) + Quaternion.Euler(0f, piece.RotationY, 0f) * new Vector3(x, 0f, z);
@@ -161,9 +185,15 @@ namespace DarkwoodExtraction.Plugin.Raid
             return at;
         }
 
+        internal static bool IsSeatOccupied(Vector3 seat)
+        {
+            return TeamMate.All.Any(one => one != null && one.Rest != RestKind.None && RaidWorldUtil.FlatDistance(one.RestAt, seat) < 40f);
+        }
+
         private static bool IsTaken(Vector3 seat, TeamMate except)
         {
-            return TeamMate.All.Any(one => one != null && one != except && one.Rest != RestKind.None && RaidWorldUtil.FlatDistance(one.RestAt, seat) < 40f);
+            return Hideout.PlayerRestController.IsOccupying(seat)
+                || TeamMate.All.Any(one => one != null && one != except && one.Rest != RestKind.None && RaidWorldUtil.FlatDistance(one.RestAt, seat) < 40f);
         }
 
         private static bool HasCompany(Vector3 seat, TeamMate except)
@@ -218,9 +248,15 @@ namespace DarkwoodExtraction.Plugin.Raid
         private static bool IsStillThere(TeamMate mate)
         {
             HideoutBuiltFurnitureRecord piece = mate.RestPiece;
-            return (PluginServices.Coordinator?.CurrentProfile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>())
-                .Exists(one => one != null && one.FurnitureId == piece.FurnitureId && Mathf.Abs(one.WorldX - piece.WorldX) < 1f && Mathf.Abs(one.WorldZ - piece.WorldZ) < 1f
-                    && Mathf.Abs(Mathf.DeltaAngle(one.RotationY, piece.RotationY)) < 1f);
+            CampaignProfile profile = PluginServices.Coordinator?.CurrentProfile;
+            HideoutBuiltFurnitureRecord current = (profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>())
+                .Find(one => one != null && one.FurnitureId == piece.FurnitureId);
+            if (current == null)
+                return false;
+            float yaw;
+            Vector3 at = PoseOf(current, profile, out yaw);
+            return Mathf.Abs(at.x - piece.WorldX) < 4f && Mathf.Abs(at.z - piece.WorldZ) < 4f
+                && Mathf.Abs(Mathf.DeltaAngle(yaw, piece.RotationY)) < 3f;
         }
 
         /// <summary>His duty calls him.</summary>

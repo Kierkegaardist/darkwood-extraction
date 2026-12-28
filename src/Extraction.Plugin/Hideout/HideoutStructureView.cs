@@ -29,9 +29,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const float PatchY = -79.8f;
         private const float NewFloorY = -79.5f;
         private const float StyledFloorY = -78.5f;
-        // Above every floor and below furniture and rugs.
-        private const float FinishY = -78.2f;
-        // Above all of them and below whatever lies on the floor.
+        // Above every floor and below whatever lies on the floor.
         private const float ShadeY = -78.05f;
         private const float ShadeReach = 95f;
         private const float ShadeStrength = 0.62f;
@@ -158,12 +156,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Guard("walls", RaiseWalls);
             Guard("shade", CastShade);
             Guard("wall lamp", HangWallLamp);
-            Guard("wall finishes", FinishWalls);
             Guard("doors and windows", HangOpenings);
             Guard("grass", GrowGrass);
             Guard("location", CoverGrounds);
             Physics.SyncTransforms();
             Guard("paths", () => UpdatePaths(before));
+            Guard("dirt", () => PluginServices.MessView?.OnPlanChanged(profile));
         }
 
         private void UpdatePaths(Rect before)
@@ -361,9 +359,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private void LayFloors()
         {
-            Guard("floor patches", () => _shell.Add(CreateFloor("Patches", HideoutPlanSurface.Patches(Grid), WornBoards, PatchY)));
+            Guard("floor patches", () => _shell.Add(CreateFloor("Patches", HideoutPlanSurface.Patches(Grid), CleanBoards, PatchY)));
             Guard("thresholds", () => _shell.Add(CreateFloor("Thresholds", HideoutPlanSurface.Thresholds(Grid), CleanBoards, NewFloorY)));
-            foreach (var style in Grid.Cells().Where(c => c[2] > 0 || !HideoutPlanGrid.IsFoundation(c[0], c[1])).GroupBy(c => c[2]))
+            foreach (var style in Grid.Cells().GroupBy(c => c[2]))
             {
                 var cells = style.ToList();
                 Guard("floor style " + style.Key, () =>
@@ -402,9 +400,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         /// <summary>The same as in the old rooms once they are clean.</summary>
         private static readonly Color CleanBoards = new Color(1f, 0.93f, 0.78f);
-
-        /// <summary>Close to the painted floor of the house before it is cleaned.</summary>
-        private static readonly Color WornBoards = new Color(0.66f, 0.6f, 0.45f);
 
         private static Color TintOf(int style)
         {
@@ -514,68 +509,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
             _shell.Add(CreateInk("WallsOuter", _walls.Where(w => !w.Inner).Select(w => w.Art), ink, definition.material, OuterWallY));
             _shell.Add(CreateInk("WallsInner", _walls.Where(w => w.Inner).Select(w => w.Art), ink, definition.material, InnerWallY));
-        }
-
-        /// <summary>A strip along the foot of each wall, on the side of the rooms that have a finish.</summary>
-        private void FinishWalls()
-        {
-            var native = Resources.Load<GameObject>("Prefabs/" + PluginServices.Catalog?.HideoutVisuals?.FloorPrefab);
-            var sprite = native != null ? native.GetComponent<tk2dBaseSprite>() : null;
-            var material = sprite != null && sprite.Collection != null ? sprite.Collection.spriteDefinitions[sprite.spriteId].material : null;
-            foreach (var group in Grid.Cells().Where(c => Grid.FinishAt(c[0], c[1]) > 0).GroupBy(c => Grid.FinishAt(c[0], c[1])))
-            {
-                var finish = Rules.WallFinishes.ElementAtOrDefault(group.Key);
-                if (string.IsNullOrEmpty(finish?.Image) || material == null)
-                    continue;
-                foreach (var vertical in new[] { false, true })
-                {
-                    var vertices = new List<Vector3>();
-                    var uvs = new List<Vector2>();
-                    var triangles = new List<int>();
-                    foreach (var cell in group)
-                    {
-                        for (var far = 0; far < 2; far++)
-                            AddStrip(finish, vertical, cell[0], cell[1], far == 1, vertices, uvs, triangles);
-                    }
-                    if (vertices.Count > 0)
-                        _shell.Add(CreateMesh("Finish_" + group.Key, native.layer, vertices, uvs, triangles, Color.white, OwnMaterial(finish.Image, material), FinishY + (vertical ? 0.1f : 0f)));
-                }
-            }
-        }
-
-        private void AddStrip(WallFinish finish, bool vertical, int x, int z, bool far, List<Vector3> vertices, List<Vector2> uvs, List<int> triangles)
-        {
-            int line = (vertical ? x : z) + (far ? 1 : 0), at = vertical ? z : x;
-            if (!Grid.HasWall(vertical, line, at))
-                return;
-            var opening = Grid.OpeningAt(vertical, line, at);
-            if (opening != null && opening.Kind != HideoutPlanOpening.KindWindow && opening.Start + 1 == at)
-                return;
-            var visible = Grid.IsInnerWall(vertical, line, at) ? 10f : 20f;
-            var into = far ? -1f : 1f;
-            // Where the wall turns away from the room, the strip goes around the corner.
-            float Past(int next, int corner)
-            {
-                // A free end of a wall reaches past its last tile, and so does the strip.
-                if (!Grid.HasWall(vertical, line, next) && !Grid.HasWall(!vertical, corner, line) && !Grid.HasWall(!vertical, corner, line - 1))
-                    return visible;
-                var turnsAway = !Grid.HasWall(vertical, line, next) && !Grid.HasWall(!vertical, corner, far ? line - 1 : line);
-                return turnsAway && Grid.HasWall(!vertical, corner, far ? line : line - 1) ? visible + finish.Depth : 0f;
-            }
-            float from = HideoutPlanGrid.ToWorld(at) - Past(at - 1, at), to = HideoutPlanGrid.ToWorld(at + 1) + Past(at + 1, at + 1);
-            float wall = HideoutPlanGrid.ToWorld(line) + into * (visible - 2f), room = wall + into * finish.Depth;
-            var first = vertices.Count;
-            foreach (var across in new[] { room, wall })
-            {
-                foreach (var along in new[] { from, to })
-                {
-                    vertices.Add(vertical ? new Vector3(across, 0f, along) : new Vector3(along, 0f, across));
-                    uvs.Add(new Vector2((along - HideoutPlanGrid.Offset) / finish.Length, across == wall ? 1f : 0f));
-                }
-            }
-            // Seen from above in either direction.
-            var isTurned = vertical ? !far : far;
-            triangles.AddRange(isTurned ? new[] { first, first + 1, first + 2, first + 1, first + 3, first + 2 } : new[] { first, first + 2, first + 1, first + 1, first + 2, first + 3 });
         }
 
         private GameObject CreateInk(string name, IEnumerable<PlanBox> rects, Vector2 ink, Material material, float y)

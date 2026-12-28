@@ -137,6 +137,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
 
             AssignIds(location, profile);
+            Guard("native seats", () => BindNativeSeats());
             if (CanBuild)
             {
                 AddMachines();
@@ -279,6 +280,65 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 .OrderBy(p => AreaOf(p).width * AreaOf(p).height).FirstOrDefault()?.Built;
         }
 
+        internal float LiveYaw(string furnitureId)
+        {
+            var piece = _pieces.Find(p => string.Equals(p.Id, furnitureId, StringComparison.OrdinalIgnoreCase));
+            return piece?.Item != null ? LiveYaw(piece) : 0f;
+        }
+
+        private static float LiveYaw(Piece piece)
+        {
+            var delta = Mathf.DeltaAngle(YawOf(piece.Origin.Rotation), YawOf(piece.Item.transform.rotation));
+            return piece.Built != null ? Mathf.Repeat(piece.Built.RotationY + delta, 360f) : Mathf.Repeat(delta, 360f);
+        }
+
+        /// <summary>World center, yaw, and definition for a live built or tracked native piece.</summary>
+        internal bool TryGetFurniturePose(string furnitureId, CampaignProfile profile, out Vector3 worldPos, out float yaw, out FurnitureDefinition definition)
+        {
+            worldPos = Vector3.zero;
+            yaw = 0f;
+            definition = null;
+            if (string.IsNullOrEmpty(furnitureId))
+                return false;
+            var piece = _pieces.Find(p => string.Equals(p.Id, furnitureId, StringComparison.OrdinalIgnoreCase));
+            var catalog = PluginServices.Catalog?.Furniture;
+            if (piece == null || piece.Item == null || catalog == null)
+                return false;
+            if (piece.Built != null)
+            {
+                definition = catalog.Find(piece.Built.TypeId);
+                if (definition == null)
+                    return false;
+                var area = AreaOf(piece);
+                worldPos = new Vector3(area.center.x, piece.Item.transform.position.y, area.center.y);
+                yaw = LiveYaw(piece);
+                return true;
+            }
+            var native = catalog.Native?.Find(n => n != null && string.Equals(n.Id, piece.Id, StringComparison.OrdinalIgnoreCase));
+            if (native == null)
+                return false;
+            definition = catalog.Find(native.TypeId);
+            if (definition == null)
+                return false;
+            worldPos = piece.Item.transform.position;
+            yaw = LiveYaw(piece);
+            return true;
+        }
+
+        private void BindNativeSeats()
+        {
+            var catalog = PluginServices.Catalog?.Furniture;
+            if (catalog?.Native == null)
+                return;
+            foreach (var piece in _pieces.Where(p => p.Built == null && p.Item != null))
+            {
+                var native = catalog.Native.Find(n => n != null && string.Equals(n.Id, piece.Id, StringComparison.OrdinalIgnoreCase));
+                var definition = native != null ? catalog.Find(native.TypeId) : null;
+                if (definition?.Seats != null && definition.Seats.Count > 0)
+                    ExtractionInteractable.EnsureSelectableProxy(piece.Item.gameObject, Domain.Raids.InteractionKind.Seat, piece.Id, string.Empty, definition.DisplayName, 50f);
+            }
+        }
+
         internal Rect AreaOf(string furnitureId)
         {
             var piece = _pieces.Find(p => string.Equals(p.Id, furnitureId, StringComparison.OrdinalIgnoreCase));
@@ -332,7 +392,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private static bool CanMoveNative(Piece piece)
         {
-            return piece.Machine ? piece.Item != null : piece.Draggable && piece.Item != null && !piece.Item.destroyed && ExtractionInteractable.Resolve(piece.Item) == null;
+            if (piece.Machine)
+                return piece.Item != null;
+            if (!piece.Draggable || piece.Item == null || piece.Item.destroyed)
+                return false;
+            var marker = ExtractionInteractable.Resolve(piece.Item);
+            return marker == null || marker.Kind == Domain.Raids.InteractionKind.Seat;
         }
 
         private static bool Contains(Bounds area, Vector2 spot)
@@ -473,12 +538,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     continue;
                 piece.Built.CropTypeId = record.CropTypeId;
                 piece.Built.CropAge = record.CropAge;
-                Guard("dressing " + piece.Id, () => FurnitureDisplay.ShowCrop(piece.Item.gameObject, DefinitionOf(piece), piece.Built));
+                Guard("dressing " + piece.Id, () => FurnitureDisplay.ShowCrop(piece.Item.gameObject, DefinitionOf(piece), piece.Built, AreaOf(piece).center, LiveYaw(piece)));
             }
             foreach (var piece in _pieces.Where(p => p.Item != null && HideoutBuildPolicy.IsUpgrade(DefinitionOf(p)) && p.Level != FurnitureDisplay.LevelShown(DefinitionOf(p))))
             {
                 piece.Level = FurnitureDisplay.LevelShown(DefinitionOf(piece));
-                Guard("dressing " + piece.Id, () => FurnitureDisplay.ShowLevel(piece.Item.gameObject, DefinitionOf(piece), piece.Built));
+                Guard("dressing " + piece.Id, () => FurnitureDisplay.ShowLevel(piece.Item.gameObject, DefinitionOf(piece), piece.Built, AreaOf(piece).center, LiveYaw(piece)));
             }
             foreach (var record in records.Where(r => _pieces.All(p => !string.Equals(p.Id, r.FurnitureId, StringComparison.OrdinalIgnoreCase))).ToList())
             {
@@ -560,8 +625,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     go.layer = LayerMask.NameToLayer("Furniture");
                     FitBody(go, definition, BaseRotation(prefab, definition), new Vector2(record.WorldX, record.WorldZ));
                 }
-                // Low enough to look and shoot over, as a barricade.
-                if (HideoutBuildPolicy.IsDevice(definition) || definition.Outdoors)
+                // Low enough to look and shoot over, and kept off sight-blocking layer 0.
+                if (HideoutBuildPolicy.IsDevice(definition) || definition.Outdoors || HideoutBuildPolicy.IsUpgrade(definition)
+                    || HideoutBuildPolicy.IsTraining(definition) || HideoutBuildPolicy.IsKind(definition, FurnitureDefinition.KindWeapons))
                     go.layer = LayerMask.NameToLayer("Furniture");
                 if (go.GetComponent<Item>() == null)
                     AddItem(go, "dwx_" + definition.TypeId);
@@ -577,7 +643,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     foreach (var light in go.GetComponentsInChildren<Light2D>(true))
                         light.LightRadius *= definition.Shine;
                 }
-                var piece = new Piece { Item = item, Id = record.FurnitureId, Draggable = !definition.Flat && !definition.NeedsWall && !barricade && !HideoutBuildPolicy.IsUpgrade(definition) };
+                var piece = new Piece { Item = item, Id = record.FurnitureId, Draggable = HideoutBuildPolicy.IsDraggable(definition) };
                 piece.BaseRotation = BaseRotation(prefab, definition);
                 PutAt(piece, record);
                 FitBody(go, definition, BaseRotation(prefab, definition), new Vector2(record.WorldX, record.WorldZ));
@@ -606,6 +672,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                         ExtractionInteractable.EnsureSelectableProxy(go, Domain.Raids.InteractionKind.Bed, record.FurnitureId, string.Empty, definition.DisplayName, 50f);
                     else if (HideoutBuildPolicy.IsTrophy(definition) && !definition.Flat)
                         ExtractionInteractable.EnsureSelectableProxy(go, Domain.Raids.InteractionKind.Trophy, definition.TypeId, string.Empty, definition.DisplayName, 50f);
+                    else if (definition.Seats != null && definition.Seats.Count > 0)
+                        ExtractionInteractable.EnsureSelectableProxy(go, Domain.Raids.InteractionKind.Seat, record.FurnitureId, string.Empty, definition.DisplayName, 50f);
                 }
                 _pieces.Add(piece);
                 Lamps.Add(item, record.FurnitureId);
@@ -631,7 +699,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             switch (definition.UpgradeId)
             {
-                case HideoutVisualPolicy.StashUpgradeId: Mark(Domain.Raids.InteractionKind.HideoutStash, "hideout_stash", "OPEN STASH"); break;
                 case "field_radio": Mark(Domain.Raids.InteractionKind.HideoutFieldRadio, "hideout_field_radio", "FIELD RADIO"); break;
                 case "med_station": Mark(Domain.Raids.InteractionKind.HideoutMedStation, "hideout_med_station", "MED STATION"); break;
                 case HideoutVisualPolicy.EssenceStoveId: Mark(Domain.Raids.InteractionKind.HideoutOven, "hideout_oven", "ESSENCE LAB"); break;
@@ -891,6 +958,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 var before = BoundsOf(piece.Item);
                 Place(piece, record.WorldX, record.WorldZ, record.RotationY);
                 Physics.SyncTransforms();
+                if (Barricades.Owns(piece.Item))
+                    Barricades.Moved(piece.Item, LiveYaw(piece));
                 RefreshPaths(piece, before);
             }
             _diagnostics?.LogInfo(LogTag + "Restored " + shown.Count + " of " + saved.Count + " moved pieces");
@@ -983,7 +1052,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         internal bool IsDraggable(Item item)
         {
             var piece = Find(item);
-            return piece != null && piece.Draggable && !item.destroyed && ExtractionInteractable.Resolve(item) == null;
+            return piece != null && piece.Draggable && !item.destroyed;
         }
 
         private Piece Find(Item item)
@@ -994,6 +1063,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private void PrepareBody(Piece piece)
         {
             var item = piece.Item;
+            if ((DragMask & (1 << item.gameObject.layer)) == 0)
+            {
+                var furnitureLayer = LayerMask.NameToLayer("Furniture");
+                if (furnitureLayer >= 0)
+                    item.gameObject.layer = furnitureLayer;
+            }
             var body = item.GetComponent<Rigidbody>();
             if (body == null)
             {
@@ -1003,7 +1078,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 _ownBodies.Add(item);
             }
             piece.OwnsBody = _ownBodies.Contains(item);
-            // Trophies are used, not dragged. They move through the build menu.
             item.draggable = piece.Built == null || HideoutBuildPolicy.IsDraggable(DefinitionOf(piece));
         }
 
@@ -1011,14 +1085,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
         internal void BeforeDrag(Item item)
         {
             var piece = Find(item);
-            var body = piece != null && piece.OwnsBody ? item.GetComponent<Rigidbody>() : null;
+            var body = piece != null ? item.GetComponent<Rigidbody>() : null;
             if (body == null)
                 return;
-            // As the native preset of a wardrobe. The piece's own preset may be a frozen one.
-            body.constraints = FlatConstraints;
-            body.mass = 6f;
-            body.drag = 12f;
-            body.angularDrag = 18f;
+            if (piece.OwnsBody)
+            {
+                // As the native preset of a wardrobe. The piece's own preset may be a frozen one.
+                body.constraints = FlatConstraints;
+                body.mass = 6f;
+                body.drag = 12f;
+                body.angularDrag = 18f;
+            }
             body.isKinematic = false;
         }
 
@@ -1044,6 +1121,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     Mathf.Clamp(position.z, _yard.yMin + 5f, _yard.yMax - 5f));
             }
             Physics.SyncTransforms();
+            if (Barricades.Owns(item))
+            {
+                Barricades.Moved(item, LiveYaw(piece));
+                if (!piece.OwnsBody)
+                    Barricades.Rescan(null);
+            }
             RefreshPaths(piece, piece.LastBounds);
             piece.LastBounds = BoundsOf(item);
             // Whatever moves during a siege is back in place when the hideout is loaded after it.

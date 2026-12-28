@@ -232,8 +232,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 else if (record != null && PluginServices.Catalog.Furniture.Find(record.TypeId) != null)
                     found.Add(new BuilderPiece
                     {
-                        MovedId = record.FurnitureId, Definition = PluginServices.Catalog.Furniture.Find(record.TypeId), Offset = new Vector2(record.WorldX, record.WorldZ),
-                        Yaw = record.RotationY
+                        MovedId = record.FurnitureId, Definition = PluginServices.Catalog.Furniture.Find(record.TypeId), Offset = furniture.PickArea(id).center,
+                        Yaw = furniture.LiveYaw(id)
                     });
             }
             middle = Vector2.zero;

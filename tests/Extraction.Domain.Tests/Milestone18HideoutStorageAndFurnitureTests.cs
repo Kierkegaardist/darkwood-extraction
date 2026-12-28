@@ -32,28 +32,21 @@ namespace DarkwoodExtraction.Domain.Tests
 
         // ---- capacity ----
 
-        [Theory]
-        [InlineData(0, 44)]
-        [InlineData(1, 56)]
-        [InlineData(2, 68)]
-        [InlineData(3, 80)]
-        public void StashCapacityFollowsTheUpgradeLevel(int level, int slots)
-        {
-            var profile = Make.NewCampaign(0);
-            profile.Upgrades.SmugglerStashLevel = level;
-            Assert.Equal(slots, CapacityPlanResolver.Resolve(profile, _catalog).StashSlots);
-        }
-
         [Fact]
-        public void CapacityDefaultsAndUpgradeCostsMatch()
+        public void SmugglerStashUpgradeIsRemovedAndExistingStashCapacityIsPreserved()
         {
+            Assert.Null(_catalog.FindUpgrade("smuggler_stash"));
+            var result = new HideoutUpgradeService(_store, _catalog).PurchaseUpgrade("smuggler_stash");
+            Assert.False(result.Success);
+            Assert.Equal("Unknown upgrade.", result.Message);
+
             Assert.Equal((44, 44, 44, 44), (_catalog.Balance.StashCapacity, new BalanceConfig().StashCapacity, new CapacityPlan().StashSlots,
                 new HomeInventorySnapshot().Stash.Capacity));
             Assert.Equal(44, new HomeInventorySnapshot { Stash = null }.Clone().Stash.Capacity);
-            var levels = _catalog.FindUpgrade("smuggler_stash").Levels;
-            Assert.Equal(new[] { (320, "56 stash slots."), (700, "68 stash slots."), (1250, "80 stash slots.") }, levels.Select(l => (l.Credits, l.Description)));
-            Assert.Equal(new[] { "3 wood, 8 nail", "2 woodLog, 3 wire, 12 nail", "2 pipe_metal, 1 toolbox, 2 tape" },
-                levels.Select(l => string.Join(", ", l.Materials.Select(m => $"{m.Amount} {m.TypeId}"))));
+
+            var profile = Make.NewCampaign(0);
+            profile.HomeInventory.Stash = SerializedInventory.Empty(80);
+            Assert.Equal(80, CapacityPlanResolver.Resolve(profile, _catalog).StashSlots);
             Assert.Empty(EconomyCalculator.ValidateNoArbitrage(_catalog));
         }
 
@@ -180,12 +173,12 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void UpgradeMaterialsComeFromFurniture()
         {
-            Put(Home.Stash, 0, Make.Item("wood", 1));
-            Put(Cupboard, 0, Make.Item("wood", 2));
-            Put(Shelf, 0, Make.Item("nail", 9));
-            var result = new HideoutUpgradeService(_store, _catalog).PurchaseUpgrade("smuggler_stash");
+            Put(Home.Stash, 0, Make.Item("rag", 1));
+            Put(Cupboard, 0, Make.Item("rag", 2));
+            Put(Shelf, 0, Make.Item("tape", 2));
+            var result = new HideoutUpgradeService(_store, _catalog).PurchaseUpgrade("pack_rig");
             Assert.True(result.Success, result.Message);
-            Assert.Equal((0, 1, 56), (Count("wood"), Count("nail"), Home.Stash.Capacity));
+            Assert.Equal((0, 1, 14), (Count("rag"), Count("tape"), Home.PlayerInventory.Capacity));
         }
 
         [Fact]

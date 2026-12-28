@@ -266,6 +266,68 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void TwoBedroomsDoNotStackStaminaAndLabelOnlyTheirOwnBonuses()
+        {
+            var house = Make_();
+            house.Do(() => house.Rooms.Build(Room("BEDROOM"), 18, -12, 0, true));
+            house.Do(() => house.Rooms.Build(Room("BEDROOM"), 18, -20, 0, true));
+            var config = Catalog.Furniture;
+            var teamBeds = HideoutBuildPolicy.TeamBeds(config, house.Now);
+            Assert.Equal(2, teamBeds.Count);
+            Change(house, p => p.Hideout.BuiltFurniture.Find(b => b.FurnitureId == teamBeds[0].FurnitureId).TypeId = "bed_own");
+
+            Assert.Equal(20, HideoutRoomPolicy.StaminaOf(config, house.Now));
+            var rooms = HideoutRoomPolicy.RoomsOf(config, house.Now).Where(r => r.Works && r.Kind.Id == "bedroom").ToList();
+            Assert.Equal(2, rooms.Count);
+            var yourRoom = rooms.Single(r => r.Pieces.Contains(teamBeds[0].FurnitureId));
+            var otherRoom = rooms.Single(r => r.Pieces.Contains(teamBeds[1].FurnitureId));
+            var yourText = HideoutRoomPolicy.Effects(config, house.Now, yourRoom);
+            var otherText = HideoutRoomPolicy.Effects(config, house.Now, otherRoom);
+            Assert.Contains("YOUR BED +20 STAMINA", yourText);
+            Assert.DoesNotContain("SLEEPER", yourText);
+            Assert.Contains("SLEEPER +25% HP", otherText);
+            Assert.Contains("SLEEPER HEAL +2", otherText);
+            Assert.DoesNotContain("YOUR BED", otherText);
+            Assert.DoesNotContain("STAMINA", otherText);
+
+            // Moving PlayerBedId to the other bedroom swaps which room shows YOUR BED without stacking stamina.
+            Change(house, p => p.Hideout.PlayerBedId = teamBeds[1].FurnitureId);
+            Assert.Equal(20, HideoutRoomPolicy.StaminaOf(config, house.Now));
+            Assert.Contains("YOUR BED +20 STAMINA", HideoutRoomPolicy.Effects(config, house.Now, otherRoom));
+            Assert.DoesNotContain("YOUR BED", HideoutRoomPolicy.Effects(config, house.Now, yourRoom));
+        }
+
+        [Fact]
+        public void TheWorkbenchCountsAsStorageInStoreRooms()
+        {
+            var config = Catalog.Furniture;
+            var bench = Assert.Single(config.Native, n => n.Id == "fixture/workbench");
+            Assert.True(HideoutBuildPolicy.StoresItems(config.Find(bench.TypeId)));
+
+            var house = Make_();
+            Change(house, p =>
+            {
+                p.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = "built/crate_wood/1", TypeId = "crate_wood", Number = 1, WorldX = -300f, WorldZ = 500f });
+                p.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = "built/crate_wood/2", TypeId = "crate_wood", Number = 2, WorldX = -200f, WorldZ = 500f });
+                p.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = "built/crate_wood/3", TypeId = "crate_wood", Number = 3, WorldX = -300f, WorldZ = 350f });
+                p.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = "built/lamp_floor/1", TypeId = "lamp_floor", Number = 1, WorldX = -200f, WorldZ = 350f });
+            });
+            var workshop = Assert.Single(HideoutRoomPolicy.RoomsOf(config, house.Now), r => r.Works && r.Kind?.Id == "store");
+            Assert.True(workshop.Works);
+            Assert.DoesNotContain(bench.Id, workshop.Pieces);
+
+            // Moving the workbench into another room with 3 storage pieces and a lamp turns it into a working store room.
+            var movedHouse = Make_();
+            movedHouse.Do(() => movedHouse.Rooms.Build(Room("STORE ROOM"), 18, -12, 0, true));
+            var crates = movedHouse.Now.Hideout.BuiltFurniture.Where(b => b.TypeId == "crate_wood").ToList();
+            var spot = crates[0];
+            Change(movedHouse, p => p.Hideout.BuiltFurniture.RemoveAll(b => b.FurnitureId == spot.FurnitureId));
+            Assert.DoesNotContain(HideoutRoomPolicy.RoomsOf(config, movedHouse.Now), r => r.Works && r.Kind?.Id == "store");
+            Change(movedHouse, p => p.Hideout.MovedFurniture.Add(new HideoutFurniturePlacementRecord { FurnitureId = bench.Id, WorldX = spot.WorldX, WorldZ = spot.WorldZ }));
+            Assert.Contains(HideoutRoomPolicy.RoomsOf(config, movedHouse.Now), r => r.Works && r.Kind?.Id == "store");
+        }
+
+        [Fact]
         public void SeveralKitchensSeatMoreMenAndTheRestEatStanding()
         {
             var house = Make_();
@@ -414,9 +476,8 @@ namespace DarkwoodExtraction.Domain.Tests
             var before = house.Wealth();
             var plan = HideoutStructurePolicy.PlanOf(house.Now);
             var placement = house.Rooms.Preview(house.Now, Room("LIVING ROOM"), 17, -4, 1, true);
-            // Its door meets a window of the house, so it gets another one, and furniture makes way for that.
+            // Its door meets a window of the house, so it gets another one.
             Assert.True(placement.Change.DoorIncluded);
-            Assert.Contains(placement.Pieces, p => p.Reason == "DOOR");
             house.Do(() => house.Rooms.Build(Room("LIVING ROOM"), 17, -4, 1, true));
             Assert.Equal(before.Item1 - placement.Credits, house.Now.Credits);
             foreach (var m in placement.Change.Cost)

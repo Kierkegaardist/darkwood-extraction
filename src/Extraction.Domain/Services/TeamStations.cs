@@ -8,9 +8,28 @@ namespace DarkwoodExtraction.Domain.Services
 {
     public static partial class TeamPolicy
     {
+        /// <summary>Id used in the builder when selecting the player for bed assignment.</summary>
+        public const string PlayerId = "player";
+        /// <summary>Id used in the builder when moving the visiting merchant's spawn spot.</summary>
+        public const string TraderId = "trader";
         /// <summary>Two men do not stand closer than that.</summary>
         public const float StationGap = 45f;
         private const float StationAtPost = 30f;
+
+        /// <summary>Why the visiting merchant cannot spawn here, or an empty string.</summary>
+        public static string FindMerchantSpotRefusal(FurnitureCatalogConfig config, CampaignProfile profile, float x, float z)
+        {
+            if (float.IsNaN(x + z) || float.IsInfinity(x + z))
+                return "INVALID SPOT";
+            var grid = new HideoutPlanGrid(HideoutStructurePolicy.PlanOf(profile));
+            var yard = HideoutStructurePolicy.WorldBounds(grid, config?.Structure?.YardMargin ?? 450f);
+            if (x < yard[0] || x > yard[2] || z < yard[1] || z > yard[3])
+                return "OUTSIDE YARD";
+            const float half = 18f;
+            if (HideoutStructurePolicy.WallsNear(grid, x, z, 40f).Any(w => w.X0 < x + half && w.X1 > x - half && w.Z0 < z + half && w.Z1 > z - half))
+                return "WALL";
+            return string.Empty;
+        }
 
         /// <summary>Why nobody can be posted there, or an empty string. In the house, or behind sandbags.</summary>
         public static string FindStationRefusal(FurnitureCatalogConfig config, CampaignProfile profile, Person person, float x, float z)
@@ -87,6 +106,65 @@ namespace DarkwoodExtraction.Domain.Services
                 person.BedId = had ? string.Empty : bedId;
                 return string.Empty;
             }, person => person.Name + (person.BedId.Length > 0 ? ": bed set." : ": any bed."));
+        }
+
+        /// <summary>Claims this bed for the player. Any teammate assigned to it reverts to any free bed.</summary>
+        public TradeResult SetPlayerBed(string bedId)
+        {
+            var profile = _store.Current;
+            if (profile == null)
+                return ProfileTransaction.Fail(null, "No campaign is loaded.");
+            if (profile.ActiveRun != null || profile.ActiveSiege != null)
+                return ProfileTransaction.Fail(profile, BusyMessage);
+            var updated = profile.Clone();
+            var bed = (updated.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>())
+                .Find(b => b != null && string.Equals(b.FurnitureId, bedId, StringComparison.OrdinalIgnoreCase) && HideoutBuildPolicy.IsBed(_catalog.Furniture?.Find(b.TypeId)));
+            if (bed == null)
+                return ProfileTransaction.Fail(profile, "NO BED");
+            if (HideoutBuildPolicy.IsPlayerBed(_catalog.Furniture, updated, bed.FurnitureId))
+                return ProfileTransaction.Fail(profile, "ALREADY YOUR BED");
+            if (HideoutBuildPolicy.PlayerBed(_catalog.Furniture, updated) == null && TeamPolicy.FreeBeds(_catalog.Furniture, updated) <= 0)
+                return ProfileTransaction.Fail(profile, "BED IN USE");
+            foreach (var man in TeamPolicy.Members(updated).Where(p => string.Equals(p.BedId, bed.FurnitureId, StringComparison.OrdinalIgnoreCase)))
+                man.BedId = string.Empty;
+            updated.Hideout.PlayerBedId = bed.FurnitureId;
+            return ProfileTransaction.Commit(_store, profile, updated, "YOUR BED: " + HideoutBuildPolicy.LabelOf(_catalog.Furniture, updated, bed));
+        }
+
+        /// <summary>Moves the visiting merchant's spawn position and facing.</summary>
+        public TradeResult SetMerchantSpot(float x, float z, float yaw)
+        {
+            var profile = _store.Current;
+            if (profile == null)
+                return ProfileTransaction.Fail(null, "No campaign is loaded.");
+            if (profile.ActiveRun != null || profile.ActiveSiege != null)
+                return ProfileTransaction.Fail(profile, BusyMessage);
+            var refusal = TeamPolicy.FindMerchantSpotRefusal(_catalog.Furniture, profile, x, z);
+            if (refusal.Length > 0)
+                return ProfileTransaction.Fail(profile, refusal);
+            var updated = profile.Clone();
+            updated.Hideout.MerchantSpot = new HomeStation
+            {
+                X = x,
+                Z = z,
+                Yaw = float.IsNaN(yaw) || float.IsInfinity(yaw) ? 0f : yaw
+            };
+            return ProfileTransaction.Commit(_store, profile, updated, "TRADER SPOT SET");
+        }
+
+        /// <summary>Resets the visiting merchant's spawn spot to the house default.</summary>
+        public TradeResult ClearMerchantSpot()
+        {
+            var profile = _store.Current;
+            if (profile == null)
+                return ProfileTransaction.Fail(null, "No campaign is loaded.");
+            if (profile.ActiveRun != null || profile.ActiveSiege != null)
+                return ProfileTransaction.Fail(profile, BusyMessage);
+            if (profile.Hideout?.MerchantSpot == null)
+                return ProfileTransaction.Fail(profile, "ALREADY DEFAULT");
+            var updated = profile.Clone();
+            updated.Hideout.MerchantSpot = null;
+            return ProfileTransaction.Commit(_store, profile, updated, "TRADER SPOT RESET");
         }
     }
 }

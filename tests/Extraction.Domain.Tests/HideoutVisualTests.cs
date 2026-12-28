@@ -15,7 +15,7 @@ namespace DarkwoodExtraction.Domain.Tests
 
         private static HideoutUpgradeState Maxed()
         {
-            return new HideoutUpgradeState { PackRigLevel = 3, FieldRadioLevel = 2, MedStationLevel = 3, WorkbenchLevel = 3, SmugglerStashLevel = 3, SecureCaseLevel = 1 };
+            return new HideoutUpgradeState { PackRigLevel = 3, FieldRadioLevel = 2, MedStationLevel = 3, WorkbenchLevel = 3, SecureCaseLevel = 1 };
         }
 
         [Fact]
@@ -43,13 +43,6 @@ namespace DarkwoodExtraction.Domain.Tests
                 var stations = Catalog.Upgrades.Upgrades.Single(u => u.UpgradeId == id).Levels
                     .Select(l => HideoutVisualPolicy.PiecesAt(Config, id, l.Level).Single(HideoutVisualPolicy.IsStation)).ToList();
                 Assert.All(stations, s => Assert.True(Math.Abs(s.X - stations[0].X) <= 25 && Math.Abs(s.Z - stations[0].Z) <= 25, id));
-            }
-            // Whatever blocks the way in the stash corner opens the stash, at every level.
-            foreach (var level in Catalog.Upgrades.Upgrades.Single(u => u.UpgradeId == HideoutVisualPolicy.StashUpgradeId).Levels)
-            {
-                var bodies = HideoutVisualPolicy.PiecesAt(Config, HideoutVisualPolicy.StashUpgradeId, level.Level).Where(HideoutVisualPolicy.HasBody).ToList();
-                Assert.NotEmpty(bodies);
-                Assert.All(bodies, b => Assert.True(HideoutVisualPolicy.IsStation(b), b.Name));
             }
         }
 
@@ -83,7 +76,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void RoomsCanBeRestored()
         {
-            Assert.Equal(14, HideoutVisualPolicy.TotalLevels(Maxed()));
+            Assert.Equal(11, HideoutVisualPolicy.TotalLevels(Maxed()));
             Assert.All(Config.Rooms, r => Assert.All(r.Rects, q => Assert.True(q.X1 > q.X0 && q.Z1 > q.Z0)));
             Assert.Single(Config.Rooms, r => r.ClearBranches);
         }

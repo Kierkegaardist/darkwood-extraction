@@ -199,7 +199,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Stamina from the room of the player's own bed.</summary>
         public static int StaminaOf(FurnitureCatalogConfig config, CampaignProfile profile)
         {
-            var bed = profile?.Hideout?.BuiltFurniture?.Find(b => HideoutBuildPolicy.IsBed(config?.Find(b?.TypeId)) && config.Find(b.TypeId).Personal);
+            var bed = HideoutBuildPolicy.PlayerBed(config, profile);
             return bed == null ? 0 : RoomAt(config, profile, bed.FurnitureId)?.Stamina ?? 0;
         }
 
@@ -241,6 +241,35 @@ namespace DarkwoodExtraction.Domain.Services
             Add(kind.Finds, "SCAVENGE +{0}");
             Add(kind.DeviceFuel, "DEVICE FUEL -{0}%");
             return string.Join(", ", parts.ToArray());
+        }
+
+        /// <summary>Only the bonuses that actually apply to the beds standing in this room.</summary>
+        public static string Effects(FurnitureCatalogConfig config, CampaignProfile profile, HouseRoom room)
+        {
+            var gives = room?.Gives;
+            if (gives == null)
+                return string.Empty;
+            if (gives.Sleep == 0 && gives.Rest == 0 && gives.Stamina == 0)
+                return Effects(gives);
+            var playerBed = HideoutBuildPolicy.PlayerBed(config, profile);
+            var hasPlayerBed = playerBed != null && room.Pieces.Contains(playerBed.FurnitureId, StringComparer.OrdinalIgnoreCase);
+            var hasTeamBed = HideoutBuildPolicy.TeamBeds(config, profile).Any(b => room.Pieces.Contains(b.FurnitureId, StringComparer.OrdinalIgnoreCase));
+            var shown = new RoomKind
+            {
+                Id = gives.Id,
+                DisplayName = gives.DisplayName,
+                Health = gives.Health,
+                Meals = gives.Meals,
+                Sleep = hasTeamBed ? gives.Sleep : 0,
+                Rest = hasTeamBed ? gives.Rest : 0,
+                Stamina = hasPlayerBed ? gives.Stamina : 0,
+                Healing = gives.Healing,
+                Aim = gives.Aim,
+                Training = gives.Training,
+                Finds = gives.Finds,
+                DeviceFuel = gives.DeviceFuel
+            };
+            return Effects(shown);
         }
 
         public static string MissingText(HouseRoom room)

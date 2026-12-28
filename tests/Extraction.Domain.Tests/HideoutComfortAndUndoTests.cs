@@ -226,7 +226,7 @@ namespace DarkwoodExtraction.Domain.Tests
         public void AWholeRoomGetsItsFloorUpToTheWalls()
         {
             var house = Rich();
-            house.Store.Current.Upgrades.SmugglerStashLevel = 3;
+            house.Store.Current.Upgrades.PackRigLevel = 3;
             house.Do(() => house.Structure.Apply(new HideoutPlanEdit { Tool = HideoutPlanTool.Room, X0 = 18, Z0 = -4, X1 = 22, Z1 = 1 }));
             var grid = new HideoutPlanGrid(HideoutStructurePolicy.PlanOf(house.Store.Current));
             Assert.Equal(5 * 6, grid.RoomAt(20, 0).Count);
@@ -250,10 +250,10 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(new[] { 5300f, 200f }, HideoutBuildPolicy.Snap(plan, stool, 5300f, 200f, 0f, new[] { other }, 13f));
             Assert.Equal(new[] { 5130f, 20f }, HideoutBuildPolicy.Snap(plan, stool, 5130f, 20f, 15f, new[] { other }, 13f));
 
-            // The east wall of the house from inside.
+            // The east wall of the house from inside (snap aligns to the body face: 4 units inside outer art).
             var grid = new HideoutPlanGrid(plan);
             var wall = grid.Edges(true).First(e => !grid.IsInnerWall(true, e[0], e[1]) && grid.HasFloor(e[0] - 1, e[1]) && grid.HasWall(true, e[0], e[1] + 1) && grid.HasWall(true, e[0], e[1] - 1));
-            var face = HideoutPlanGrid.ToWorld(wall[0]) - HideoutStructurePolicy.HalfThickness(grid, true, wall[0], wall[1]);
+            var face = HideoutPlanGrid.ToWorld(wall[0]) - (HideoutStructurePolicy.HalfThickness(grid, true, wall[0], wall[1]) - 4f);
             var snapped = HideoutBuildPolicy.Snap(plan, stool, face - stool.Width / 2f - 8f, HideoutPlanGrid.ToWorld(wall[1]) + 32f, 0f, null, 13f);
             Assert.Equal(face - stool.Width / 2f, snapped[0], 2);
         }

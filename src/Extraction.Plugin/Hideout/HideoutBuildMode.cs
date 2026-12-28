@@ -37,7 +37,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const float QuarterTurn = 90f;
         private const float FineTurn = 15f;
         // Pieces may touch walls and each other.
-        private const float Tolerance = 1.5f;
+        private const float Tolerance = 4f;
         private const float GhostY = 13f;
         // The visible wall stands 1 to 4 units in front of its body, and a trophy has to touch the visible one.
         private const float WallFace = 3f;
@@ -120,7 +120,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         internal void BeginMove(FurnitureDefinition definition, HideoutBuiltFurnitureRecord record, string label)
         {
-            Begin(new[] { new BuilderPiece { Definition = definition, MovedId = record.FurnitureId } }, label, record.RotationY, null);
+            var yaw = PluginServices.Furniture?.LiveYaw(record.FurnitureId) ?? record.RotationY;
+            Begin(new[] { new BuilderPiece { Definition = definition, MovedId = record.FurnitureId } }, label, yaw, null);
         }
 
         /// <summary>A piece that came with the house.</summary>
@@ -159,7 +160,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 _checkedFrame = 0;
                 Title = title;
                 var furniture = PluginServices.Furniture;
-                _stations = UObject.FindObjectsOfType<ExtractionInteractable>().Where(marker => !IsMoved(marker.transform))
+                _stations = UObject.FindObjectsOfType<ExtractionInteractable>().Where(marker => marker.GetComponentInParent<NPC>() != null && !IsMoved(marker.transform))
                     .Select(marker => new Vector2(marker.transform.position.x, marker.transform.position.z)).ToList();
                 _neighbours = furniture != null ? furniture.Boxes(_ghosts.Select(g => g.Piece.MovedId).Where(id => id != null).ToList()) : new List<ReservedFloor>();
                 var player = Player.Instance;
@@ -504,6 +505,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var count = Physics.OverlapBoxNonAlloc(center, half, Hits, rotation, HideoutProjectionService.SolidMask(), QueryTriggerInteraction.Ignore);
             for (var i = 0; i < count; i++)
             {
+                if (Hits[i].name == HideoutStructureView.WallName)
+                    continue;
+                if (Hits[i].GetComponentInParent<Door>() != null || Hits[i].GetComponentInParent<Window>() != null)
+                    continue;
                 // Only walls are in the way of a rug.
                 if (definition.Flat && !IsWall(Hits[i]))
                     continue;

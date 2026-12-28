@@ -33,6 +33,39 @@ namespace DarkwoodExtraction.Persistence.Tests
         }
 
         [Fact]
+        public void PlayerBedIdSurvivesSavingAndLoading()
+        {
+            Open().ApplyProfileMutation(p =>
+            {
+                p.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = "built/bed_mattress/1", TypeId = "bed_mattress", Number = 1, WorldX = 100f, WorldZ = 100f });
+                p.Hideout.PlayerBedId = "built/bed_mattress/1";
+                return p;
+            }, 1);
+            Assert.Equal("built/bed_mattress/1", Open().Current.Hideout.PlayerBedId);
+            Assert.False(_open.RecoveredFromBackup);
+        }
+
+        [Fact]
+        public void MerchantSpotSurvivesSavingAndLoadingAndRejectsInvalidValues()
+        {
+            Open().ApplyProfileMutation(p =>
+            {
+                p.Hideout.MerchantSpot = new HomeStation { X = 350f, Z = 720f, Yaw = 135f };
+                return p;
+            }, 1);
+            var loaded = Open().Current.Hideout.MerchantSpot;
+            Assert.NotNull(loaded);
+            Assert.Equal((350f, 720f, 135f), (loaded.X, loaded.Z, loaded.Yaw));
+            Assert.False(_open.RecoveredFromBackup);
+
+            Assert.Throws<InvalidOperationException>(() => _open.ApplyProfileMutation(p =>
+            {
+                p.Hideout.MerchantSpot = new HomeStation { X = float.NaN, Z = 0f, Yaw = 0f };
+                return p;
+            }, _open.Current.CampaignRevision));
+        }
+
+        [Fact]
         public void BossKillsSurviveSavingAndStayUnknownInOldCampaigns()
         {
             Assert.Null(Open().Current.Hideout.BossKills);

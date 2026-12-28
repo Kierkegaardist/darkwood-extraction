@@ -38,16 +38,99 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Revision++;
         }
 
-        /// <summary>Marks the posts of everyone else.</summary>
+        internal void ClearMerchantSpot()
+        {
+            Report(Coordinator?.RequestTeamChange("reset trader spot", service => service.ClearMerchantSpot()));
+            (PluginServices.Hideout as HideoutController)?.RefreshMerchantPosition();
+            _stationShown = null;
+            Revision++;
+        }
+
+        /// <summary>Marks the posts of everyone else and the live trader spawn.</summary>
         internal void ShowStations(bool visible)
         {
             var config = PluginServices.Catalog.Furniture;
-            _overlay.ShowStations(!visible ? new List<KeyValuePair<Vector2, float>>() : TeamPolicy.Members(Profile).Select(p => TeamPolicy.StationOf(config, Profile, p)).Where(s => s != null)
-                .Select(s => new KeyValuePair<Vector2, float>(new Vector2(s.X, s.Z), s.Yaw)).ToList());
+            var marks = !visible ? new List<KeyValuePair<Vector2, float>>() : TeamPolicy.Members(Profile).Select(p => TeamPolicy.StationOf(config, Profile, p)).Where(s => s != null)
+                .Select(s => new KeyValuePair<Vector2, float>(new Vector2(s.X, s.Z), s.Yaw)).ToList();
+            if (visible && PluginServices.Hideout is HideoutController hideout && hideout.HasLiveMerchant)
+                marks.Add(new KeyValuePair<Vector2, float>(hideout.MerchantSpotFlat, hideout.MerchantYaw));
+            _overlay.ShowStations(marks);
         }
 
         private void TickStation(Vector2 at, bool press, bool overUi)
         {
+            var config = PluginServices.Catalog.Furniture;
+            if (ManId == TeamPolicy.TraderId)
+            {
+                var hasCustom = Profile?.Hideout?.MerchantSpot != null;
+                Hint = _turning ? "[MOUSE] TURN   [RELEASE] SET   [RMB] CANCEL"
+                    : (UiInput.ControllerMode ? "[HOLD A] PLACE TRADER   " : "[LMB] PLACE TRADER, DRAG TO TURN   ")
+                    + (hasCustom ? "[X] RESET DEFAULT   " : string.Empty)
+                    + (UiInput.ControllerMode ? "[B] BACK" : "[RMB] BACK");
+                if (!_turning && hasCustom && (BuilderInput.GetKeyDown(KeyCode.X) || UiInput.PadDown("X")))
+                {
+                    ClearMerchantSpot();
+                    return;
+                }
+                if (overUi && !_turning)
+                {
+                    Show("ui", string.Empty, string.Empty, () => _overlay.ClearStroke());
+                    return;
+                }
+                if (!_turning)
+                {
+                    _stationAt = at;
+                    _stationYaw = OutwardYaw(at);
+                }
+                else if ((at - _stationAt).magnitude > TurnDrag)
+                    _stationYaw = Mathf.Repeat(Mathf.Atan2(at.x - _stationAt.x, at.y - _stationAt.y) * Mathf.Rad2Deg, 360f);
+
+                var traderRefusal = TeamPolicy.FindMerchantSpotRefusal(config, Profile, _stationAt.x, _stationAt.y);
+                if (traderRefusal.Length == 0 && !Core.isPointWalkable(new Vector3(_stationAt.x, Core.getYpos(PosType.character, false), _stationAt.y)))
+                    traderRefusal = "BLOCKED";
+                Show("trader:" + Mathf.RoundToInt(_stationAt.x) + "," + Mathf.RoundToInt(_stationAt.y) + "," + Mathf.RoundToInt(_stationYaw) + traderRefusal,
+                    "TRADER SPAWN", traderRefusal, () => _overlay.ShowStation(_stationAt, _stationYaw, traderRefusal.Length == 0));
+                if (press && traderRefusal.Length == 0)
+                    _turning = true;
+                else if (_turning && !BuilderInput.GetMouseButton(0) && !UiInput.PadHeld("A"))
+                {
+                    _turning = false;
+                    _stationShown = null;
+                    if (traderRefusal.Length > 0)
+                        return;
+                    float x = _stationAt.x, z = _stationAt.y, yaw = _stationYaw;
+                    Report(Coordinator?.RequestTeamChange("move trader", service => service.SetMerchantSpot(x, z, yaw)));
+                    (PluginServices.Hideout as HideoutController)?.RefreshMerchantPosition();
+                    Revision++;
+                }
+                return;
+            }
+            if (ManId == TeamPolicy.PlayerId)
+            {
+                Hint = UiInput.ControllerMode ? "[A] ON BED: SET YOUR BED   [B] BACK" : "[LMB] ON BED: SET YOUR BED   [RMB] BACK";
+                if (overUi)
+                {
+                    Show("ui", string.Empty, string.Empty, () => _overlay.ClearStroke());
+                    return;
+                }
+                var targetBed = PluginServices.Furniture?.BuiltAt(at);
+                if (targetBed != null && HideoutBuildPolicy.IsBed(config.Find(targetBed.TypeId)))
+                {
+                    var isYours = HideoutBuildPolicy.IsPlayerBed(config, Profile, targetBed.FurnitureId);
+                    Show("pbed" + targetBed.FurnitureId + isYours, HideoutBuildPolicy.LabelOf(config, Profile, targetBed) + (isYours ? "  (YOUR BED)" : "  \u2192  YOU"), string.Empty,
+                        () => _overlay.ShowMark(PluginServices.Furniture.AreaOf(targetBed.FurnitureId), true));
+                    if (press && !isYours)
+                    {
+                        Report(Coordinator?.RequestTeamChange("set your bed", service => service.SetPlayerBed(targetBed.FurnitureId)));
+                        _stationShown = null;
+                        Revision++;
+                    }
+                    return;
+                }
+                Show("pbed_none", "YOUR BED: SELECT BED", string.Empty, () => _overlay.ClearStroke());
+                return;
+            }
+
             var man = TeamPolicy.Members(Profile).Find(p => p.Id == ManId);
             if (man == null)
             {
@@ -69,12 +152,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return;
             }
 
-            var config = PluginServices.Catalog.Furniture;
             var bed = _turning ? null : PluginServices.Furniture?.BuiltAt(at);
-            if (bed != null && HideoutBuildPolicy.TeamBeds(config, Profile).Exists(b => b.FurnitureId == bed.FurnitureId))
+            if (bed != null && HideoutBuildPolicy.IsBed(config.Find(bed.TypeId)))
             {
+                if (HideoutBuildPolicy.IsPlayerBed(config, Profile, bed.FurnitureId))
+                {
+                    Show("bed_player" + bed.FurnitureId, HideoutBuildPolicy.LabelOf(config, Profile, bed), "YOUR BED",
+                        () => _overlay.ShowMark(PluginServices.Furniture.AreaOf(bed.FurnitureId), false));
+                    return;
+                }
                 var own = man.BedId == bed.FurnitureId;
-                Show("bed" + bed.FurnitureId + own, HideoutBuildPolicy.LabelOf(config, bed) + (own ? "  \u2192  ANY MAN" : "  \u2192  " + man.Name), string.Empty,
+                Show("bed" + bed.FurnitureId + own, HideoutBuildPolicy.LabelOf(config, Profile, bed) + (own ? "  \u2192  ANY MAN" : "  \u2192  " + man.Name), string.Empty,
                     () => _overlay.ShowMark(PluginServices.Furniture.AreaOf(bed.FurnitureId), true));
                 if (press)
                 {

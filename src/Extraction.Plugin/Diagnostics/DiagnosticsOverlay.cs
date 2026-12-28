@@ -118,7 +118,6 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
                         .Append("/R").Append(u.FieldRadioLevel)
                         .Append("/M").Append(u.MedStationLevel)
                         .Append("/W").Append(u.WorkbenchLevel)
-                        .Append("/S").Append(u.SmugglerStashLevel)
                         .Append("/C").Append(u.SecureCaseLevel)
                         .Append("   Overflow ").Append(profile.OverflowItems != null ? profile.OverflowItems.Count.ToString() : "0")
                         .Append("   Flags ").AppendLine(profile.UnlockedFlags != null ? profile.UnlockedFlags.Count.ToString() : "0");

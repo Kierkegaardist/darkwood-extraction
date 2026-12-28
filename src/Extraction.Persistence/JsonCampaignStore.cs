@@ -1516,7 +1516,7 @@ namespace DarkwoodExtraction.Persistence
             var raw = JObject.Parse(JsonConvert.SerializeObject(new
             {
                 HomeInventory = new { profile.HomeInventory?.FurnitureContainers },
-                Hideout = new { profile.Hideout?.MovedFurniture, profile.Hideout?.BuiltFurniture, profile.Hideout?.Plan, profile.Hideout?.Mess }
+                Hideout = new { profile.Hideout?.MovedFurniture, profile.Hideout?.BuiltFurniture, profile.Hideout?.Plan, profile.Hideout?.Mess, profile.Hideout?.MerchantSpot }
             }, Json));
             return FindMilestone8Error(raw, profile);
         }
@@ -1537,7 +1537,18 @@ namespace DarkwoodExtraction.Persistence
                 error = FindBuiltFurnitureError((raw["Hideout"] as JObject)?["BuiltFurniture"]);
             if (error.Length == 0)
                 error = FindMessError((raw["Hideout"] as JObject)?["Mess"], "the hideout");
+            if (error.Length == 0)
+                error = FindMerchantSpotError((raw["Hideout"] as JObject)?["MerchantSpot"]);
             return error.Length > 0 ? error : FindPlanError((raw["Hideout"] as JObject)?["Plan"], profile);
+        }
+
+        private static string FindMerchantSpotError(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null)
+                return string.Empty;
+            if (!(token is JObject spot) || !IsFinite(spot["X"]) || !IsFinite(spot["Z"]) || !IsFinite(spot["Yaw"]))
+                return "merchant spot has no valid position";
+            return string.Empty;
         }
 
         /// <summary>Missing in campaigns from before cleaning.</summary>

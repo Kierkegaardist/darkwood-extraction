@@ -52,6 +52,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private HideoutPlanEdit _shown;
         private HideoutBuiltFurnitureRecord _hovered;
         private Item _hoveredNative;
+        private bool _hoveredTrader;
         private string _confirmId;
         private float _confirmUntil;
         private int _startFrame;
@@ -85,6 +86,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var player = Player.Instance;
             if (player == null)
                 return;
+            (PluginServices.Hideout as HideoutController)?.StandUpImmediate();
             IsActive = true;
             InputGate.Placing = true;
             _startFrame = Time.frameCount;
@@ -313,10 +315,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return;
             if (TickGroup(at, press, overUi, found?.FurnitureId ?? (native != null ? PluginServices.Furniture.IdOf(native) : null)))
                 return;
-            if (found?.FurnitureId != _hovered?.FurnitureId || native != _hoveredNative)
+            var hideout = PluginServices.Hideout as HideoutController;
+            var onTrader = !overUi && found == null && native == null && hideout != null && hideout.HasLiveMerchant && hideout.MerchantArea.Contains(at);
+            if (found?.FurnitureId != _hovered?.FurnitureId || native != _hoveredNative || onTrader != _hoveredTrader)
             {
                 _hoveredNative = native;
                 _hovered = found;
+                _hoveredTrader = onTrader;
                 _confirmId = null;
                 if (found != null)
                 {
@@ -326,10 +331,29 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 }
                 else if (native != null)
                     _overlay.ShowMark(HideoutFurnitureService.AreaOf(native), true);
+                else if (onTrader)
+                    _overlay.ShowMark(hideout.MerchantArea, true);
                 else
                     _overlay.ClearStroke();
             }
             Problem = string.Empty;
+            if (_hoveredTrader && hideout != null)
+            {
+                var hasCustom = Profile?.Hideout?.MerchantSpot != null;
+                Label = "TRADER: " + hideout.ActiveMerchantName;
+                Hint = (UiInput.ControllerMode ? "[A] MOVE TRADER" : "[LMB] MOVE TRADER") + (hasCustom ? "   [X] RESET DEFAULT" : string.Empty);
+                if (press)
+                {
+                    PickMan(TeamPolicy.TraderId);
+                    return;
+                }
+                if (hasCustom && (BuilderInput.GetKeyDown(KeyCode.X) || UiInput.PadDown("X")))
+                {
+                    ClearMerchantSpot();
+                    Forget();
+                }
+                return;
+            }
             if (_hoveredNative != null)
             {
                 Label = HideoutFurnitureService.NameOf(_hoveredNative);
@@ -350,13 +374,16 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             var config = PluginServices.Catalog.Furniture;
             var definition = config.Find(_hovered.TypeId);
+            var isBed = HideoutBuildPolicy.IsBed(definition);
+            var isPlayerBed = isBed && HideoutBuildPolicy.IsPlayerBed(config, Profile, _hovered.FurnitureId);
             var max = HideoutBuildPolicy.MaxHealth(definition, Profile);
             var damaged = HideoutBuildPolicy.IsBarricade(definition) && _hovered.Health < max;
-            Label = HideoutBuildPolicy.LabelOf(config, _hovered) + (HideoutBuildPolicy.IsBarricade(definition) ? "  " + _hovered.Health + "/" + max + " HP" : string.Empty) + _reachText;
+            Label = HideoutBuildPolicy.LabelOf(config, Profile, _hovered) + (isPlayerBed && !definition.Personal ? "  (YOUR BED)" : string.Empty) + (HideoutBuildPolicy.IsBarricade(definition) ? "  " + _hovered.Health + "/" + max + " HP" : string.Empty) + _reachText;
             var confirming = _confirmId == _hovered.FurnitureId && Time.unscaledTime < _confirmUntil;
             var pad = UiInput.ControllerMode;
             Hint = (pad ? "[A] MOVE   " : "[LMB] MOVE   [SHIFT+LMB] SELECT   ") + (definition != null && !definition.Personal ? pad ? "[Y] COPY   " : "[C] COPY   " : string.Empty) + (definition != null && definition.Personal ? string.Empty : "[X] ") + (definition != null && definition.Personal ? string.Empty : confirming ? "AGAIN TO SCRAP: +" + Amounts(HideoutBuildPolicy.Refund(config, _hovered, Profile)) : "SCRAP")
-                + (damaged ? (pad ? "   [RB] REPAIR: " : "   [F] REPAIR: ") + Amounts(PluginServices.Building.QuoteRepair(Profile, _hovered.FurnitureId)) : string.Empty);
+                + (damaged ? (pad ? "   [RB] REPAIR: " : "   [F] REPAIR: ") + Amounts(PluginServices.Building.QuoteRepair(Profile, _hovered.FurnitureId)) : string.Empty)
+                + (isBed && !isPlayerBed ? (pad ? "   [RB] YOUR BED" : "   [F] YOUR BED") : string.Empty);
             if (press && definition != null)
             {
                 MoveOne(_hovered);
@@ -385,6 +412,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
             else if (damaged && (BuilderInput.GetKeyDown(KeyCode.F) || UiInput.PadDown("RB")))
             {
                 Coordinator?.RequestRepairBarricade(_hovered.FurnitureId);
+                Forget();
+            }
+            else if (isBed && !isPlayerBed && (BuilderInput.GetKeyDown(KeyCode.F) || UiInput.PadDown("RB")))
+            {
+                Coordinator?.RequestTeamChange("set your bed", service => service.SetPlayerBed(_hovered.FurnitureId));
                 Forget();
             }
         }
@@ -713,6 +745,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _outline = new Rect(-1f, -1f, 0f, 0f);
             _hovered = null;
             _hoveredNative = null;
+            _hoveredTrader = false;
             _confirmId = null;
             Change = null;
             Problem = string.Empty;

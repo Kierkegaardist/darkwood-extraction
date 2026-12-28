@@ -133,6 +133,8 @@ namespace DarkwoodExtraction.Domain.Services
                     return record != null ? HideoutBuildPolicy.LabelOf(_catalog.Furniture, record) + ": " + refusal : refusal;
                 // A bed that is gone cannot be the free one for the next.
                 updated.Hideout.BuiltFurniture.Remove(record);
+                if (Same(updated.Hideout.PlayerBedId, record.FurnitureId))
+                    updated.Hideout.PlayerBedId = string.Empty;
             }
             return string.Empty;
         }

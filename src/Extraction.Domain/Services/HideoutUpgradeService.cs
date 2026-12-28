@@ -177,9 +177,6 @@ namespace DarkwoodExtraction.Domain.Services
                 case "workbench":
                     level = state.WorkbenchLevel = newLevel ?? state.WorkbenchLevel;
                     return true;
-                case "smuggler_stash":
-                    level = state.SmugglerStashLevel = newLevel ?? state.SmugglerStashLevel;
-                    return true;
                 case "secure_case":
                     level = state.SecureCaseLevel = newLevel ?? state.SecureCaseLevel;
                     return true;

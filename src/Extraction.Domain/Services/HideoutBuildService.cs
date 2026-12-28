@@ -408,11 +408,35 @@ namespace DarkwoodExtraction.Domain.Services
             return (profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>()).Count(b => b != null && counts(config?.Find(b.TypeId)));
         }
 
+        /// <summary>The bed claimed by the player, or the starter personal bed when none is claimed.</summary>
+        public static HideoutBuiltFurnitureRecord PlayerBed(FurnitureCatalogConfig config, CampaignProfile profile)
+        {
+            var built = profile?.Hideout?.BuiltFurniture;
+            if (built == null || built.Count == 0)
+                return null;
+            var chosenId = profile.Hideout.PlayerBedId;
+            if (!string.IsNullOrEmpty(chosenId))
+            {
+                var chosen = built.Find(b => b != null && string.Equals(b.FurnitureId, chosenId, StringComparison.OrdinalIgnoreCase) && IsBed(config?.Find(b.TypeId)));
+                if (chosen != null)
+                    return chosen;
+            }
+            return built.Find(b => b != null && IsBed(config?.Find(b.TypeId)) && config.Find(b.TypeId).Personal);
+        }
+
+        public static bool IsPlayerBed(FurnitureCatalogConfig config, CampaignProfile profile, string furnitureId)
+        {
+            var bed = PlayerBed(config, profile);
+            return bed != null && !string.IsNullOrEmpty(furnitureId) && string.Equals(bed.FurnitureId, furnitureId, StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>The beds for the team, in the order they were built.</summary>
         public static List<HideoutBuiltFurnitureRecord> TeamBeds(FurnitureCatalogConfig config, CampaignProfile profile)
         {
+            var playerBedId = PlayerBed(config, profile)?.FurnitureId;
             return (profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>())
-                .Where(b => b != null && IsBed(config?.Find(b.TypeId)) && !config.Find(b.TypeId).Personal).ToList();
+                .Where(b => b != null && IsBed(config?.Find(b.TypeId))
+                    && (string.IsNullOrEmpty(playerBedId) || !string.Equals(b.FurnitureId, playerBedId, StringComparison.OrdinalIgnoreCase))).ToList();
         }
 
         public static List<HideoutBuiltFurnitureRecord> Barricades(FurnitureCatalogConfig config, CampaignProfile profile)
@@ -453,10 +477,10 @@ namespace DarkwoodExtraction.Domain.Services
             return IsKind(definition, FurnitureDefinition.KindStorage) || IsKind(definition, FurnitureDefinition.KindWeapons);
         }
 
-        /// <summary>Can be pushed around by hand. The rest moves through build mode.</summary>
+        /// <summary>Can be pushed around by hand. Only flat rugs and wall-mounted pieces stay fixed.</summary>
         public static bool IsDraggable(FurnitureDefinition definition)
         {
-            return StoresItems(definition) || IsLamp(definition) || IsTraining(definition) || FarmPolicy.IsFarm(definition) || IsDecor(definition) && !definition.Flat;
+            return definition != null && !definition.Flat && !definition.NeedsWall;
         }
 
         public static bool IsWeapon(ItemCatalogEntry item)
@@ -532,6 +556,14 @@ namespace DarkwoodExtraction.Domain.Services
             return (string.IsNullOrWhiteSpace(name) ? "FURNITURE" : name) + " " + (record?.Number ?? 0).ToString(CultureInfo.InvariantCulture);
         }
 
+        public static string LabelOf(FurnitureCatalogConfig config, CampaignProfile profile, HideoutBuiltFurnitureRecord record)
+        {
+            var definition = config?.Find(record?.TypeId);
+            if (definition != null && definition.Personal && !IsPlayerBed(config, profile, record?.FurnitureId))
+                return "BED";
+            return LabelOf(config, record);
+        }
+
         /// <summary>The lowest free number whose id no saved container still uses.</summary>
         public static int NextNumber(CampaignProfile profile, string typeId)
         {
@@ -581,7 +613,6 @@ namespace DarkwoodExtraction.Domain.Services
                 return "INVALID SPOT";
             var grid = new HideoutPlanGrid(plan);
             var blocked = definition.Flat ? null : (config?.Reserved ?? new List<ReservedFloor>())
-                .Concat(grid.Openings.Where(o => o.Kind != HideoutPlanOpening.KindWindow).Select(HideoutStructurePolicy.DoorSpace))
                 .FirstOrDefault(r => r != null && Overlaps(definition, x, z, yaw, r));
             blocked = blocked ?? dirt?.FirstOrDefault(r => Overlaps(definition, x, z, yaw, r));
             if (blocked != null)
@@ -608,9 +639,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (definition == null || Math.Abs(Math.IEEERemainder(yaw, 90.0)) > 0.1)
                 return spot;
             var body = Around(definition, x, z, yaw);
-            var walls = HideoutStructurePolicy.WallsNear(new HideoutPlanGrid(plan), x, z, (definition.Width + definition.Depth) / 2f + reach)
-                .Select(w => new ReservedFloor { X0 = w.X0 - HideoutStructurePolicy.Tolerance, X1 = w.X1 + HideoutStructurePolicy.Tolerance,
-                    Z0 = w.Z0 - HideoutStructurePolicy.Tolerance, Z1 = w.Z1 + HideoutStructurePolicy.Tolerance }).ToList();
+            var walls = HideoutStructurePolicy.WallsNear(new HideoutPlanGrid(plan), x, z, (definition.Width + definition.Depth) / 2f + reach, forSnap: true).ToList();
             var others = (pieces ?? new List<ReservedFloor>()).Where(p => p != null).ToList();
             float bestX = reach, bestZ = reach;
             void Try(ref float best, int axis, float from, float to)
@@ -1106,6 +1135,8 @@ namespace DarkwoodExtraction.Domain.Services
         {
             var furnitureId = record.FurnitureId;
             updated.Hideout.BuiltFurniture.Remove(record);
+            if (Same(updated.Hideout.PlayerBedId, furnitureId))
+                updated.Hideout.PlayerBedId = string.Empty;
             updated.Hideout.MovedFurniture.RemoveAll(m => m == null || Same(m.FurnitureId, furnitureId));
             updated.HomeInventory.FurnitureContainers.RemoveAll(c => c == null || Same(c.ContainerId, furnitureId));
 

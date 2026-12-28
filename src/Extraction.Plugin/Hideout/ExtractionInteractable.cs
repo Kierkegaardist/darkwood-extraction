@@ -85,6 +85,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     item.name = "extraction_" + kind;
                     item.maxHealth = 100;
                     item.health = 100;
+                    item.draggable = false;
                     if (item.particlesWhileOn == null)
                         item.particlesWhileOn = new List<ParticleSystem>();
                     if (item.gameObjectsToDeactivateWhilePlacing == null)
@@ -92,12 +93,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 }
 
                 item.isSelectable = true;
-                item.draggable = false;
                 item.destructible = false;
 
-                var body = go.GetComponent<Rigidbody>();
-                if (body != null)
-                    body.isKinematic = true;
+                if (isNewItem)
+                {
+                    var body = go.GetComponent<Rigidbody>();
+                    if (body != null)
+                        body.isKinematic = true;
+                }
 
                 return Attach(go, kind, targetId, sessionId, promptText);
             }

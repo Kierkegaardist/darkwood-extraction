@@ -86,13 +86,13 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var profile = Make.NewCampaign(0);
             var lamp = Catalog.Furniture.Find("lamp_floor");
-            // The west wall is 20 wide on its inside, and this lamp reaches 6 into it.
-            profile.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = "built/lamp_floor/1", TypeId = "lamp_floor", Number = 1, WorldX = -544f + 20f + 16f, WorldZ = 480f - 80f });
+            // Outer wall placement half-thickness is 12; center at -544 + 22 + 6 puts 6 units inside the wall.
+            profile.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = "built/lamp_floor/1", TypeId = "lamp_floor", Number = 1, WorldX = -544f + 22f + 6f, WorldZ = 480f - 80f });
             var store = new MemoryStore(profile);
             var service = new HideoutBuildService(store, Catalog);
             Assert.True(service.FreeFromWalls());
             var spot = store.Current.Hideout.BuiltFurniture[0];
-            Assert.True(spot.WorldX - lamp.Width / 2f >= -524f - 2f && spot.WorldX < -490f, spot.WorldX.ToString());
+            Assert.True(spot.WorldX - lamp.Width / 2f >= -544f + 12f && spot.WorldX < -490f, spot.WorldX.ToString());
             Assert.False(service.FreeFromWalls());
         }
 
@@ -162,16 +162,41 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
-        public void BarricadesStandInTheYardButNotInDoorways()
+        public void BarricadesStandInTheYardAndInFrontOfDoors()
         {
             Assert.Equal(string.Empty, Floor("barricade_logs", 62f, 700f));
             Assert.Equal(string.Empty, Floor("barricade_logs", 400f, 100f));
-            Assert.Equal("DOOR", Floor("barricade_logs", 62f, 610f));
+            Assert.Equal(string.Empty, Floor("barricade_logs", 62f, 572f));
+            Assert.Equal(string.Empty, Floor("barricade_logs", 62f, 644f));
+            Assert.Equal("WALL", Floor("barricade_logs", 62f, 610f));
             Assert.Equal("OUTSIDE YARD", Floor("barricade_logs", 62f, 1200f));
             Assert.Equal("WALL", Floor("barricade_logs", 608f, 100f));
             Assert.Equal("OUTSIDE YARD", Floor("barricade_logs", 1560f, 0f));
             Assert.Equal(string.Empty, Floor("barricade_logs", 1530f, 0f, 90f));
             Assert.Equal("OUTSIDE HOUSE", Floor("shelf", 62f, 700f));
+        }
+
+        [Fact]
+        public void EveryNonFlatNonWallFurnitureIsDraggable()
+        {
+            foreach (var piece in Catalog.Furniture.Pieces)
+            {
+                var expected = !piece.Flat && !piece.NeedsWall;
+                Assert.Equal(expected, HideoutBuildPolicy.IsDraggable(piece));
+            }
+        }
+
+        [Fact]
+        public void FurnitureCanBePlacedInFrontOfDoorsAndWindowsAndSnugToWalls()
+        {
+            // Right inside north main door (z=608), east inner door (x=224), and west window (x=-544).
+            Assert.Equal(string.Empty, Floor("crate_wood", 96f, 576f));
+            Assert.Equal(string.Empty, Floor("crate_wood", 256f, 256f, 90f));
+            Assert.Equal(string.Empty, Floor("crate_wood", -512f, 416f, 90f));
+            // Snug against west outer wall (inner edge of wall placement box is -532).
+            Assert.Equal(string.Empty, Floor("lamp_floor", -510f, 480f));
+            // Straddling the wall centerline is still rejected.
+            Assert.Equal("WALL", Floor("crate_wood", 224f, 256f, 90f));
         }
 
         [Fact]
@@ -437,7 +462,8 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var rug = Catalog.Furniture.Find("trophy_bear");
             var tub = Catalog.Furniture.Find("trophy_swamper");
-            Assert.Equal("DOOR", HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, tub, -96f, 448f, 0f));
+            Assert.Equal("WALL", HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, tub, -96f, 448f, 0f));
+            Assert.Equal(string.Empty, HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, tub, -50f, 448f, 0f));
             Assert.Equal(string.Empty, HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, rug, -420f, 490f, 0f));
             Assert.Equal("OUTSIDE HOUSE", HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, rug, 2000f, 100f, 0f));
         }
@@ -500,9 +526,9 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var (store, service) = Rich();
             store.Current.Upgrades.PackRigLevel = store.Current.Upgrades.FieldRadioLevel = store.Current.Upgrades.MedStationLevel = 2;
-            store.Current.Upgrades.SecureCaseLevel = store.Current.Upgrades.SmugglerStashLevel = 1;
+            store.Current.Upgrades.SecureCaseLevel = 1;
             Assert.True(service.PlaceOldUpgrades());
-            Assert.Equal(6, store.Current.Hideout.BuiltFurniture.Count);
+            Assert.Equal(5, store.Current.Hideout.BuiltFurniture.Count);
             Assert.All(store.Current.Hideout.BuiltFurniture, b =>
             {
                 var home = Catalog.Furniture.Find(b.TypeId).Home;
@@ -531,7 +557,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [Theory]
         [InlineData(400f, 100f, 0f, "")]
         [InlineData(2000f, 100f, 0f, "OUTSIDE HOUSE")]
-        [InlineData(224f, 256f, 90f, "DOOR")]
+        [InlineData(224f, 256f, 90f, "WALL")]
         [InlineData(440f, 200f, 0f, "")]
         [InlineData(-430f, 400f, 0f, "")]
         [InlineData(-430f, 400f, 90f, "")]

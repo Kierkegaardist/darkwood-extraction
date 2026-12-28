@@ -3,6 +3,7 @@ using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Hideout;
+using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -43,7 +44,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 // In the middle of its longest row, so that it is inside of rooms with corners as well.
                 var row = room.Cells.GroupBy(c => c[1]).OrderByDescending(g => g.Count()).ThenBy(g => Mathf.Abs(g.Key - (float)room.Cells.Average(c => c[1]))).First();
-                Put(room.Kind.DisplayName + (room.Crowded ? "  CROWDED" : string.Empty), room.Works ? SovietUiStyle.Bone : SovietUiStyle.Ash, room.Works ? HideoutRoomPolicy.Effects(room.Gives) : HideoutRoomPolicy.MissingText(room),
+                Put(room.Kind.DisplayName + (room.Crowded ? "  CROWDED" : string.Empty), room.Works ? SovietUiStyle.Bone : SovietUiStyle.Ash, room.Works ? HideoutRoomPolicy.Effects(config, profile, room) : HideoutRoomPolicy.MissingText(room),
                     room.Works && !room.Crowded ? SovietUiStyle.MossBright : SovietUiStyle.Ember, new Vector3((HideoutPlanGrid.ToWorld(row.Min(c => c[0])) + HideoutPlanGrid.ToWorld(row.Max(c => c[0]) + 1)) / 2f, 0f, HideoutPlanGrid.ToWorld(row.Key) + HideoutPlanGrid.CellSize / 2f));
             }
         }
@@ -51,6 +52,19 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal void ShowMen(FurnitureCatalogConfig config, CampaignProfile profile, string chosen)
         {
             Hide();
+            var ownBed = HideoutBuildPolicy.PlayerBed(config, profile);
+            if (ownBed != null)
+            {
+                var ownArea = PluginServices.Furniture?.AreaOf(ownBed.FurnitureId) ?? new Rect();
+                var ownAt = ownArea.width > 0f ? new Vector3(ownArea.center.x, 0f, ownArea.center.y) : new Vector3(ownBed.WorldX, 0f, ownBed.WorldZ);
+                Put("YOU", chosen == TeamPolicy.PlayerId ? SovietUiStyle.Ember : SovietUiStyle.Bone, "YOUR BED", SovietUiStyle.MossBright, ownAt);
+            }
+            if (PluginServices.Hideout is HideoutController hideout && hideout.HasLiveMerchant)
+            {
+                var custom = profile.Hideout?.MerchantSpot != null;
+                Put("TRADER", chosen == TeamPolicy.TraderId ? SovietUiStyle.Ember : SovietUiStyle.Bone, custom ? "CUSTOM" : "DEFAULT",
+                    custom ? SovietUiStyle.MossBright : SovietUiStyle.Ash, new Vector3(hideout.MerchantSpotFlat.x, 0f, hideout.MerchantSpotFlat.y - TagBelow));
+            }
             var beds = TeamPolicy.AssignBeds(config, profile);
             foreach (var man in TeamPolicy.Members(profile))
             {
@@ -59,7 +73,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 if (station != null)
                     Put(man.Name, name, "POST", SovietUiStyle.MossBright, new Vector3(station.X, 0f, station.Z - TagBelow));
                 if (beds.TryGetValue(man.Id, out var bed))
-                    Put(man.Name, name, bed.FurnitureId == man.BedId ? "OWN BED" : "ANY BED", bed.FurnitureId == man.BedId ? SovietUiStyle.MossBright : SovietUiStyle.Ash, new Vector3(bed.WorldX, 0f, bed.WorldZ));
+                {
+                    var bedArea = PluginServices.Furniture?.AreaOf(bed.FurnitureId) ?? new Rect();
+                    var bedAt = bedArea.width > 0f ? new Vector3(bedArea.center.x, 0f, bedArea.center.y) : new Vector3(bed.WorldX, 0f, bed.WorldZ);
+                    Put(man.Name, name, bed.FurnitureId == man.BedId ? "OWN BED" : "ANY BED", bed.FurnitureId == man.BedId ? SovietUiStyle.MossBright : SovietUiStyle.Ash, bedAt);
+                }
             }
         }
 

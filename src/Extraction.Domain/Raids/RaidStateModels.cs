@@ -80,7 +80,8 @@ namespace DarkwoodExtraction.Domain.Raids
         Recruit = 20,
         Teammate = 21,
         Farm = 22,
-        Stove = 23
+        Stove = 23,
+        Seat = 24
     }
 
     public enum InventoryCompletionKind

@@ -5,7 +5,7 @@
   "helperSpeed": 0.5,
   "kinds": [
     {
-      "id": "junk", "label": "JUNK", "seconds": 3.5,
+      "id": "junk", "label": "JUNK", "seconds": 1.8,
       "finds": [ { "typeId": "junk", "amount": 1 }, { "typeId": "nail", "amount": 2 }, { "typeId": "wood", "amount": 1 }, { "typeId": "rag", "amount": 1 } ],
       "looks": [
         { "prefab": "Biomes/Grounds/ground_add_junk_01", "size": 150 }, { "prefab": "Biomes/Grounds/ground_add_junk_02", "size": 150 },
@@ -14,26 +14,26 @@
       ]
     },
     {
-      "id": "leaves", "label": "LEAVES", "seconds": 2.5,
+      "id": "leaves", "label": "LEAVES", "seconds": 1.2,
       "looks": [ { "prefab": "Biomes/Grounds/ground_add_leaves_02", "size": 190 }, { "prefab": "Biomes/Grounds/ground_addbig_leaves_01", "size": 170 } ]
     },
     {
-      "id": "mud", "label": "MUD", "seconds": 2.5,
+      "id": "mud", "label": "MUD", "seconds": 1.2,
       "looks": [
         { "prefab": "Biomes/Grounds/ground_add_mud_01", "size": 170 }, { "prefab": "Biomes/Grounds/ground_add_mud_branches_01", "size": 170 }
       ]
     },
     {
-      "id": "soot", "label": "SOOT", "seconds": 2.5,
+      "id": "soot", "label": "SOOT", "seconds": 1.2,
       "looks": [ { "prefab": "Objects/rubble_01_hole", "size": 140 } ]
     },
     {
-      "id": "branches", "label": "BRANCHES", "seconds": 5,
+      "id": "branches", "label": "BRANCHES", "seconds": 2.2,
       "finds": [ { "typeId": "wood", "amount": 1 } ],
       "looks": [ { "prefab": "Biomes/Grounds/ground_add_mud_branches_01", "size": 190 } ]
     },
     {
-      "id": "blood", "label": "BLOOD", "seconds": 2.5,
+      "id": "blood", "label": "BLOOD", "seconds": 1.2,
       "looks": [
         { "prefab": "locations/dream_tutorial_00/bloodsplat_dream_tut_00", "size": 170 }, { "prefab": "locations/outside_village_ch1_01/blood_trail_village_ch1_2", "size": 200 }
       ]
@@ -43,58 +43,53 @@
     {
       "room": "workshop", "cleanAtLevels": 2,
       "spots": [
-        { "kind": "junk", "x": -430, "z": 405, "look": 0, "yaw": 20 }, { "kind": "mud", "x": -310, "z": 480, "look": 0, "yaw": 80 },
-        { "kind": "junk", "x": -285, "z": 335, "look": 3, "yaw": 140 }, { "kind": "leaves", "x": -440, "z": 300, "look": 1, "yaw": 0 },
-        { "kind": "junk", "x": -165, "z": 445, "look": 1, "yaw": 200 }
+        { "kind": "junk", "x": -430, "z": 405, "look": 0, "yaw": 20 },
+        { "kind": "leaves", "x": -285, "z": 335, "look": 1, "yaw": 140 }
       ]
     },
     {
       "room": "hall", "cleanAtLevels": 4,
       "spots": [
-        { "kind": "junk", "x": -25, "z": 520, "look": 1, "yaw": 60 }, { "kind": "mud", "x": 70, "z": 505, "look": 0, "yaw": 0 },
-        { "kind": "leaves", "x": 160, "z": 500, "look": 0, "yaw": 100 }
+        { "kind": "mud", "x": 70, "z": 505, "look": 0, "yaw": 0 }
       ]
     },
     {
       "room": "east", "cleanAtLevels": 6,
       "spots": [
-        { "kind": "junk", "x": 300, "z": 450, "look": 1, "yaw": 30 }, { "kind": "leaves", "x": 325, "z": 330, "look": 1, "yaw": 90 },
-        { "kind": "junk", "x": 440, "z": 190, "look": 2, "yaw": 0 }, { "kind": "soot", "x": 330, "z": 110, "look": 0, "yaw": 0 },
-        { "kind": "mud", "x": 520, "z": 110, "look": 1, "yaw": 40 }, { "kind": "leaves", "x": 450, "z": 35, "look": 0, "yaw": 160 },
-        { "kind": "junk", "x": 290, "z": -20, "look": 0, "yaw": 250 }
+        { "kind": "junk", "x": 300, "z": 450, "look": 1, "yaw": 30 },
+        { "kind": "soot", "x": 330, "z": 110, "look": 0, "yaw": 0 }
       ]
     },
     {
       "room": "kitchen", "cleanAtLevels": 9,
       "spots": [
-        { "kind": "mud", "x": 60, "z": 150, "look": 1, "yaw": 10 }, { "kind": "junk", "x": -15, "z": 65, "look": 4, "yaw": 0 },
-        { "kind": "leaves", "x": 70, "z": -15, "look": 1, "yaw": 210 }, { "kind": "junk", "x": 130, "z": 230, "look": 3, "yaw": 70 }
+        { "kind": "mud", "x": 60, "z": 150, "look": 1, "yaw": 10 },
+        { "kind": "junk", "x": -15, "z": 65, "look": 4, "yaw": 0 }
       ]
     },
     {
-      "room": "ruin", "cleanAtLevels": 12,
+      "room": "ruin", "cleanAtLevels": 10,
       "spots": [
-        { "kind": "branches", "x": -460, "z": 140, "look": 0, "yaw": 0 }, { "kind": "branches", "x": -310, "z": 120, "look": 0, "yaw": 120 },
-        { "kind": "leaves", "x": -180, "z": 150, "look": 1, "yaw": 40 }, { "kind": "branches", "x": -440, "z": 10, "look": 0, "yaw": 200 },
-        { "kind": "junk", "x": -300, "z": 0, "look": 1, "yaw": 0 }, { "kind": "branches", "x": -170, "z": 30, "look": 0, "yaw": 300 }
+        { "kind": "branches", "x": -460, "z": 140, "look": 0, "yaw": 0 },
+        { "kind": "branches", "x": -300, "z": 0, "look": 0, "yaw": 200 }
       ]
     },
     {
       "room": "north_east", "cleanAtLevels": 1,
-      "spots": [ { "kind": "junk", "x": 760, "z": 500, "look": 1, "yaw": 15 }, { "kind": "leaves", "x": 890, "z": 430, "look": 1, "yaw": 70 } ]
+      "spots": [
+        { "kind": "junk", "x": 760, "z": 500, "look": 1, "yaw": 15 }
+      ]
     },
     {
       "room": "far_east", "cleanAtLevels": 1,
       "spots": [
-        { "kind": "junk", "x": 720, "z": 40, "look": 3, "yaw": 100 }, { "kind": "mud", "x": 860, "z": 200, "look": 0, "yaw": 0 },
-        { "kind": "leaves", "x": 950, "z": -20, "look": 0, "yaw": 30 }, { "kind": "junk", "x": 700, "z": 275, "look": 0, "yaw": 180 }
+        { "kind": "mud", "x": 860, "z": 200, "look": 0, "yaw": 0 }
       ]
     },
     {
       "room": "west", "cleanAtLevels": 1,
       "spots": [
-        { "kind": "junk", "x": -770, "z": 150, "look": 2, "yaw": 45 }, { "kind": "leaves", "x": -690, "z": -10, "look": 1, "yaw": 0 },
-        { "kind": "mud", "x": -820, "z": 0, "look": 0, "yaw": 130 }
+        { "kind": "leaves", "x": -770, "z": 150, "look": 1, "yaw": 45 }
       ]
     }
   ]

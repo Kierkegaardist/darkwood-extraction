@@ -84,22 +84,15 @@
     ],
     "floorStyles": [
       { "displayName": "BOARDS" },
-      { "displayName": "PALE BOARDS", "upgradeLevels": 1, "tint": [ 1, 0.93, 0.78 ], "price": { "per": 20, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
-      { "displayName": "DARK BOARDS", "upgradeLevels": 2, "tint": [ 0.5, 0.41, 0.32 ], "price": { "per": 20, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
-      { "displayName": "RED BOARDS", "upgradeLevels": 3, "tint": [ 0.62, 0.3, 0.24 ], "price": { "per": 20, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
-      { "displayName": "PARQUET", "upgradeLevels": 8, "image": "floor_parquet.png", "size": 256, "price": { "per": 15, "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ] } },
-      { "displayName": "CONCRETE", "upgradeLevels": 4, "image": "floor_concrete.png", "size": 512, "price": { "per": 15, "materials": [ { "typeId": "stone", "amount": 1 } ] } },
-      { "displayName": "TILES", "upgradeLevels": 6, "image": "floor_tiles.png", "size": 256, "price": { "per": 15, "materials": [ { "typeId": "stone", "amount": 1 } ] } }
+      { "displayName": "PALE BOARDS", "tint": [ 1, 0.93, 0.78 ] },
+      { "displayName": "DARK BOARDS", "tint": [ 0.5, 0.41, 0.32 ] },
+      { "displayName": "RED BOARDS", "tint": [ 0.62, 0.3, 0.24 ] },
+      { "displayName": "PARQUET", "image": "floor_parquet.png", "size": 256, "price": { "per": 50, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
+      { "displayName": "CONCRETE", "image": "floor_concrete.png", "size": 512, "price": { "per": 50, "materials": [ { "typeId": "stone", "amount": 1 } ] } },
+      { "displayName": "TILES", "image": "floor_tiles.png", "size": 256, "price": { "per": 50, "materials": [ { "typeId": "stone", "amount": 1 } ] } }
     ],
     "wallFinishes": [
-      { "displayName": "BARE" },
-      { "displayName": "PLASTER", "upgradeLevels": 1, "image": "wall_plaster.png", "price": { "per": 15, "materials": [ { "typeId": "stone", "amount": 1 } ] } },
-      { "displayName": "PLANKS", "upgradeLevels": 1, "image": "wall_planks.png", "price": { "per": 15, "materials": [ { "typeId": "wood", "amount": 1 } ] } },
-      { "displayName": "DARK PANELS", "upgradeLevels": 3, "image": "wall_panels.png", "price": { "per": 10, "materials": [ { "typeId": "wood", "amount": 1 }, { "typeId": "nail", "amount": 1 } ] } },
-      { "displayName": "BRICK", "upgradeLevels": 4, "image": "wall_brick.png", "price": { "per": 10, "materials": [ { "typeId": "stone", "amount": 1 } ] } },
-      { "displayName": "WALLPAPER", "upgradeLevels": 5, "image": "wall_paper.png", "price": { "per": 15, "materials": [ { "typeId": "rag", "amount": 1 } ] } },
-      { "displayName": "TILES", "upgradeLevels": 6, "image": "wall_tiles.png", "price": { "per": 10, "materials": [ { "typeId": "stone", "amount": 1 } ] } },
-      { "displayName": "SHEET METAL", "upgradeLevels": 7, "image": "wall_metal.png", "price": { "per": 10, "materials": [ { "typeId": "junk", "amount": 1 } ] } }
+      { "displayName": "BARE" }
     ]
   },
   "pieces": [
@@ -328,23 +321,19 @@
     },
     {
       "typeId": "upgrade_radio", "kind": "upgrade", "upgradeId": "field_radio", "displayName": "FIELD RADIO", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
-      "width": 230, "depth": 78, "home": [ 93, 401, 0 ]
+      "width": 200, "depth": 68, "home": [ 93, 401, 0 ]
     },
     {
       "typeId": "upgrade_med", "kind": "upgrade", "upgradeId": "med_station", "displayName": "MED STATION", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
-      "width": 154, "depth": 74, "home": [ 472.5, 308, 0 ]
+      "width": 140, "depth": 66, "home": [ 472.5, 308, 0 ]
     },
     {
       "typeId": "upgrade_case", "kind": "upgrade", "upgradeId": "secure_case", "displayName": "SECURE CASE", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
-      "width": 152, "depth": 74, "home": [ -186, 525, 0 ]
-    },
-    {
-      "typeId": "upgrade_stash", "kind": "upgrade", "upgradeId": "smuggler_stash", "displayName": "STASH", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
-      "width": 82, "depth": 154, "home": [ -149, 315, 0 ]
+      "width": 140, "depth": 66, "home": [ -186, 525, 0 ]
     },
     {
       "typeId": "essence_lab", "kind": "upgrade", "upgradeId": "essence_stove", "displayName": "ESSENCE LAB", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
-      "width": 152, "depth": 78, "home": [ -44, 265, 270 ]
+      "width": 132, "depth": 62, "home": [ -52, 265, 270 ]
     },
     {
       "typeId": "crate_wood", "displayName": "WOODEN CRATE", "prefab": "loot_containers/_locations/lootcontainer_woodencrate_1b",
@@ -552,9 +541,8 @@
     { "id": "med_hideout_04/Lamp_old_yellow_01@-79,-8", "typeId": "lamp_floor", "x": -79, "z": -8 },
     { "id": "med_hideout_04/Stool@-225,403", "typeId": "decor_stool", "x": -225, "z": 403 },
     { "id": "med_hideout_04/Wardrobe_low_small_01@446,392", "typeId": "crate_wood", "x": 446, "z": 392 },
-    { "id": "med_hideout_04/container_test@176,67", "typeId": "crate_wood", "x": 176, "z": 67 }
+    { "id": "med_hideout_04/container_test@176,67", "typeId": "crate_wood", "x": 176, "z": 67 },
+    { "id": "fixture/workbench", "typeId": "crate_wood", "x": -454, "z": 552 }
   ],
-  "reserved": [
-    { "label": "PASSAGE", "x0": -140, "z0": -60, "x1": -52, "z1": 80 }
-  ]
+  "reserved": []
 }

@@ -62,7 +62,9 @@ namespace DarkwoodExtraction.Domain.Tests
         public void ANewHouseIsFilthyAndTheStartersDoNotHideAnyOfIt()
         {
             var (store, service) = Fresh();
-            Assert.Equal(Catalog.Mess.Rooms.Sum(r => r.Spots.Count), store.Current.Hideout.Mess.Count);
+            var total = Catalog.Mess.Rooms.Sum(r => r.Spots.Count);
+            Assert.InRange(total, 1, 15);
+            Assert.Equal(total, store.Current.Hideout.Mess.Count);
             Assert.Equal(0, HideoutMessPolicy.PercentClean(Catalog.Mess, store.Current));
             Assert.False(service.EnsureSeeded());
         }
@@ -119,7 +121,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var dirty = all.Skip(1).ToList();
             Assert.Equal(1f, At(dirty, 0));
             Assert.Equal(0f, At(dirty, 1));
-            float x = (room.Spots[0].X + room.Spots[3].X) / 2f, z = (room.Spots[0].Z + room.Spots[3].Z) / 2f;
+            float x = (room.Spots[0].X + room.Spots[1].X) / 2f, z = (room.Spots[0].Z + room.Spots[1].Z) / 2f;
             Assert.InRange(HideoutMessPolicy.CleannessAt(room, dirty, x, z, 80f), 0.4f, 0.6f);
         }
 
@@ -143,11 +145,13 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.True(service.Clean(spot.Id, false).Success);
             Assert.Equal(string.Empty, structure.Preview(store.Current, floor).Problem);
             Assert.True(building.Build("crate_wood", spot.X, spot.Z, 0f).Success);
-            // Better floors come with the upgrades.
+            // Cosmetic floor styles are unlocked from the start.
             floor.Style = 4;
-            Assert.Equal("UPGRADES 1/8", structure.Preview(store.Current, floor).Problem);
-            store.Current.Upgrades.WorkbenchLevel = 8;
             Assert.Equal(string.Empty, structure.Preview(store.Current, floor).Problem);
+            var locked = new FurnitureCatalogConfig { Structure = new StructureConfig { FloorStyles = new List<FloorStyle> { new FloorStyle { UpgradeLevels = 8 } } } };
+            Assert.Equal("UPGRADES 1/8", HideoutStructurePolicy.FindStyleRefusal(locked, store.Current, 0));
+            store.Current.Upgrades.WorkbenchLevel = 8;
+            Assert.Equal(string.Empty, HideoutStructurePolicy.FindStyleRefusal(locked, store.Current, 0));
         }
 
         [Fact]

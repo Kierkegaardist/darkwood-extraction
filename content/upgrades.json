@@ -155,47 +155,6 @@
       ]
     },
     {
-      "upgradeId": "smuggler_stash",
-      "displayName": "SMUGGLER STASH",
-      "summary": "More stash slots in the hideout.",
-      "minLevel": 0,
-      "maxLevel": 3,
-      "levels": [
-        {
-          "level": 1,
-          "credits": 320,
-          "description": "56 stash slots.",
-          "materials": [
-            { "typeId": "wood", "amount": 3 },
-            { "typeId": "nail", "amount": 8 }
-          ],
-          "stashSlots": 56
-        },
-        {
-          "level": 2,
-          "credits": 700,
-          "description": "68 stash slots.",
-          "materials": [
-            { "typeId": "woodLog", "amount": 2 },
-            { "typeId": "wire", "amount": 3 },
-            { "typeId": "nail", "amount": 12 }
-          ],
-          "stashSlots": 68
-        },
-        {
-          "level": 3,
-          "credits": 1250,
-          "description": "80 stash slots.",
-          "materials": [
-            { "typeId": "pipe_metal", "amount": 2 },
-            { "typeId": "toolbox", "amount": 1 },
-            { "typeId": "tape", "amount": 2 }
-          ],
-          "stashSlots": 80
-        }
-      ]
-    },
-    {
       "upgradeId": "secure_case",
       "displayName": "SECURE CASE",
       "summary": "Items in the secure pouch survive death. If you abandon a raid, you keep only pouch items you never took out since deployment.",

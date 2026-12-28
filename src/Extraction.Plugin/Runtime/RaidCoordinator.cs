@@ -84,6 +84,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
         private bool _homeInventoryLive;
         private string _committedHome;
         private long _committedHomeRevision;
+        private long _notedRevision;
         private bool _menuOverlayShown;
         private int _worldSeed;
         private float _dyingSince;
@@ -373,6 +374,29 @@ namespace DarkwoodExtraction.Plugin.Runtime
             _nextAutosaveAt = Time.realtimeSinceStartup + HideoutAutosaveSeconds;
             ReleaseInput();
             SetPhase(SessionPhase.Hideout);
+            // The hideout only loads from a campaign that is on disk: an unsaved result stays in its debrief.
+            Guarded("save.notice", () =>
+            {
+                NoteCampaignSaved();
+                NativeSaveNotice.ShowIndicator();
+            });
+        }
+
+        /// <summary>The store publishes a revision only after it is in campaign.json, so a new one means a finished save.</summary>
+        private void NoteCampaignSaved()
+        {
+            var profile = CurrentProfile;
+            if (profile == null)
+                return;
+            NativeSaveNotice.MarkSaved();
+            _notedRevision = profile.CampaignRevision;
+        }
+
+        /// <summary>For when the live inventory was just found equal to the saved one: nothing would be lost by leaving.</summary>
+        private void NoteHomeUnchanged()
+        {
+            if (PluginServices.Furniture == null || !PluginServices.Furniture.IsDirty)
+                Guarded("save.notice", NoteCampaignSaved);
         }
 
         /// <summary>Retries once in the chapter1 home before giving up; the campaign on disk is untouched either way.</summary>
@@ -420,7 +444,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 if (!PluginServices.InventoryBridge.IsInventoryStateStable(out unstable))
                 {
                     if (IsHideoutInventoryClean())
+                    {
+                        NoteHomeUnchanged();
                         return true;
+                    }
                     failureReason = unstable;
                     return false;
                 }
@@ -435,7 +462,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 // The revision check matters: a trade can change the campaign without changing this snapshot.
                 var serialized = JsonConvert.SerializeObject(snapshot);
                 if (serialized == _committedHome && profile.CampaignRevision == _committedHomeRevision)
+                {
+                    NoteHomeUnchanged();
                     return true;
+                }
                 PluginServices.CampaignStore.SaveHomeInventory(snapshot, profile.CampaignRevision);
                 _committedHome = serialized;
                 _committedHomeRevision = CurrentProfile.CampaignRevision;
@@ -464,7 +494,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
             {
                 var placements = furniture.BuildPlacements(profile.Hideout.MovedFurniture);
                 var lampsOff = furniture.Lamps.SwitchedOff();
-                if (!HideoutFurniturePolicy.SamePlacements(profile.Hideout.MovedFurniture, placements)
+                var placementsChanged = !HideoutFurniturePolicy.SamePlacements(profile.Hideout.MovedFurniture, placements);
+                if (placementsChanged
                     || !lampsOff.SequenceEqual(profile.Hideout.LampsOff ?? new List<string>()))
                 {
                     var revision = profile.CampaignRevision;
@@ -477,6 +508,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     // The inventory did not change with it.
                     if (_committedHomeRevision == revision)
                         _committedHomeRevision = CurrentProfile.CampaignRevision;
+                    if (placementsChanged)
+                        Guarded("stats projection", () => PluginServices.Hideout?.ApplyHideoutStatsProjection());
                 }
                 furniture.MarkSaved(lampsOff);
             });
@@ -813,7 +846,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     Guarded("furniture.built", () => PluginServices.Furniture.SyncBuilt(CurrentProfile));
                     Guarded("furniture.moved", () => PluginServices.Furniture.ShowMoved(CurrentProfile));
                     Guarded("team.home", () => PluginServices.Team?.ShowHome(CurrentProfile));
-                    if (ReapplyHomeAfterMutation(false))
+                    if (ReapplyHomeAfterMutation(true))
                         TellPlayer(result.Message);
                 }
             }
@@ -856,8 +889,9 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 else
                 {
                     LastError = string.Empty;
-                    ReapplyHomeAfterMutation(false);
+                    ReapplyHomeAfterMutation(true);
                     Guarded("team.home", () => PluginServices.Team?.ShowHome(CurrentProfile));
+                    Guarded("merchant.pos", () => (PluginServices.Hideout as Hideout.HideoutController)?.RefreshMerchantPosition());
                 }
             }
             catch (Exception ex)
@@ -2644,7 +2678,14 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     else if (kind == InteractionKind.Farm)
                         UseFarm(targetId);
                     else if (kind == InteractionKind.Bed)
-                        RequestOpenTeam(Raid.TeamDirector.SleeperOf(CurrentProfile, targetId));
+                    {
+                        if (HideoutBuildPolicy.IsPlayerBed(PluginServices.Catalog?.Furniture, CurrentProfile, targetId))
+                            (PluginServices.Hideout as Hideout.HideoutController)?.TryRestOnBed(targetId);
+                        else
+                            RequestOpenTeam(Raid.TeamDirector.SleeperOf(CurrentProfile, targetId));
+                    }
+                    else if (kind == InteractionKind.Seat)
+                        (PluginServices.Hideout as Hideout.HideoutController)?.TrySitOnSeat(targetId);
                 }
                 else if (Phase == SessionPhase.InRaid && PlayerPhase == PlayerPhase.Alive)
                 {
@@ -2945,6 +2986,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     _nextAutosaveAt = Time.realtimeSinceStartup + HideoutAutosaveSeconds;
                     CommitHideoutInventoryIfStable();
                 }
+                if (CurrentProfile != null && CurrentProfile.CampaignRevision != _notedRevision)
+                    Guarded("save.notice", NoteCampaignSaved);
                 Guarded("team.tick", () => PluginServices.Team?.Tick(Time.deltaTime));
                 return;
             }
