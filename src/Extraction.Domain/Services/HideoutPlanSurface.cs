@@ -50,6 +50,8 @@ namespace DarkwoodExtraction.Domain.Services
         private const float FrameOverlap = 10f;
         /// <summary>The walls in the painted floor are a little wider than the ones that stand on them.</summary>
         private const float PaintMargin = 2f;
+        /// <summary>The dirt painted along the outside of the walls.</summary>
+        private const float PaintedRim = 6f;
         /// <summary>Tiles of the board picture before it is mirrored, so that it has no seams.</summary>
         private const int PictureCells = 14;
         private const int PictureSide = 16;
@@ -122,28 +124,42 @@ namespace DarkwoodExtraction.Domain.Services
                     if (grid.HasWall(vertical, line, at) && grid.OpeningAt(vertical, line, at) == null && (grid.IsInnerWall(vertical, line, at) ? InnerArt : OuterArt) >= painted)
                         continue;
                     float half = painted + PaintMargin, across = HideoutPlanGrid.ToWorld(line);
+                    if (grid.OpeningAt(vertical, line, at) != null)
+                    {
+                        // Up to the door or window itself, and not out from under the walls next to it.
+                        patches.Add(PlanBox.Along(vertical, HideoutPlanGrid.ToWorld(at), HideoutPlanGrid.ToWorld(at + 1),
+                            HasFloorBeside(grid, vertical, line, at, -1) ? across - half : across, HasFloorBeside(grid, vertical, line, at, 0) ? across + half : across));
+                        continue;
+                    }
                     patches.Add(PlanBox.Along(vertical, HideoutPlanGrid.ToWorld(at) - half, HideoutPlanGrid.ToWorld(at + 1) + half, across - half, across + half));
                 }
             }
             return patches;
         }
 
-        /// <summary>The floor in a door that leads outside, on the side without a room.</summary>
-        public static List<PlanBox> Thresholds(HideoutPlanGrid grid)
+        /// <summary>The outer half of every door and window that leads outside. No floor belongs there, not even the painted one.</summary>
+        public static List<PlanBox> Doorsteps(HideoutPlanGrid grid)
         {
+            const float reach = OuterArt + PaintedRim;
             var found = new List<PlanBox>();
-            foreach (var opening in grid.Openings.Where(o => o.Kind != HideoutPlanOpening.KindWindow))
+            foreach (var opening in grid.Openings)
             {
                 for (var at = opening.Start; at < opening.Start + HideoutPlanGrid.OpeningEdges; at++)
                 {
                     float across = HideoutPlanGrid.ToWorld(opening.Line), from = HideoutPlanGrid.ToWorld(at), to = HideoutPlanGrid.ToWorld(at + 1);
-                    if (!(opening.Vertical ? grid.HasFloor(opening.Line - 1, at) : grid.HasFloor(at, opening.Line - 1)))
-                        found.Add(PlanBox.Along(opening.Vertical, from, to, across - OuterArt, across));
-                    if (!(opening.Vertical ? grid.HasFloor(opening.Line, at) : grid.HasFloor(at, opening.Line)))
-                        found.Add(PlanBox.Along(opening.Vertical, from, to, across, across + OuterArt));
+                    if (!HasFloorBeside(grid, opening.Vertical, opening.Line, at, -1))
+                        found.Add(PlanBox.Along(opening.Vertical, from, to, across - reach, across));
+                    if (!HasFloorBeside(grid, opening.Vertical, opening.Line, at, 0))
+                        found.Add(PlanBox.Along(opening.Vertical, from, to, across, across + reach));
                 }
             }
             return found;
+        }
+
+        /// <param name="side">-1 for the tile before the wall line, 0 for the one after it.</param>
+        private static bool HasFloorBeside(HideoutPlanGrid grid, bool vertical, int line, int at, int side)
+        {
+            return vertical ? grid.HasFloor(line + side, at) : grid.HasFloor(at, line + side);
         }
 
         /// <summary>

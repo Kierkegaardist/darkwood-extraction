@@ -69,6 +69,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private readonly List<Renderer> _painted = new List<Renderer>();
         private List<PlanWall> _walls = new List<PlanWall>();
         private GameObject _painting;
+        private tk2dBaseSprite _picture;
         private Transform _wallLamp;
         private Vector3 _wallLampAt;
         private Transform _location;
@@ -123,6 +124,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (_painting != null)
                 UObject.Destroy(_painting);
             _painting = null;
+            _picture = null;
             if (_wallLamp != null)
             {
                 _wallLamp.position = _wallLampAt;
@@ -152,6 +154,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 UObject.Destroy(go);
             }
             _shell.Clear();
+            Guard("painting", Paint);
             Guard("floor", LayFloors);
             Guard("walls", RaiseWalls);
             Guard("shade", CastShade);
@@ -264,37 +267,71 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var definition = picture != null ? picture.CurrentSprite : null;
             if (definition == null || definition.positions.Length != 4 || definition.uvs.Length != 4)
                 throw new InvalidOperationException("no usable house picture");
-            var corners = definition.positions.Select(c => picture.transform.TransformPoint(Vector3.Scale(c, picture.scale))).ToArray();
-            Vector3 along = corners[1] - corners[0], up = corners[2] - corners[0];
-            int columns = Mathf.CeilToInt(along.magnitude / PaintingStep), rows = Mathf.CeilToInt(up.magnitude / PaintingStep);
-            var vertices = new List<Vector3>();
-            var uvs = new List<Vector2>();
-            var colors = new List<Color>();
-            var triangles = new List<int>();
-            for (var row = 0; row <= rows; row++)
-            {
-                for (var column = 0; column <= columns; column++)
-                {
-                    float s = (float)column / columns, t = (float)row / rows;
-                    var at = corners[0] + along * s + up * t;
-                    vertices.Add(new Vector3(at.x, 0f, at.z));
-                    uvs.Add(definition.uvs[0] + (definition.uvs[1] - definition.uvs[0]) * s + (definition.uvs[2] - definition.uvs[0]) * t);
-                    var color = picture.color;
-                    color.a *= PaintedAt(at.x, at.z);
-                    colors.Add(color);
-                    if (row == rows || column == columns)
-                        continue;
-                    int first = row * (columns + 1) + column, above = first + columns + 1;
-                    triangles.AddRange(new[] { first, above, first + 1, first + 1, above, above + 1 });
-                }
-            }
-            _painting = CreateMesh("House", picture.gameObject.layer, vertices, uvs, triangles, picture.color, picture.GetComponent<Renderer>().sharedMaterial, PaintingY);
-            _painting.GetComponent<MeshFilter>().sharedMesh.SetColors(colors);
+            _picture = picture;
+            Paint();
             foreach (var native in sprites.Where(s => s == picture || s.name.StartsWith(NativeShadeName, StringComparison.Ordinal)).Select(s => s.GetComponent<Renderer>()).Where(r => r != null && r.enabled))
             {
                 native.enabled = false;
                 _painted.Add(native);
             }
+        }
+
+        /// <summary>Lays the picture, with holes on the outside of doors and windows. Again whenever those have changed.</summary>
+        private void Paint()
+        {
+            if (_picture == null)
+                return;
+            if (_painting != null)
+            {
+                _painting.SetActive(false);
+                UObject.Destroy(_painting);
+            }
+            _painting = null;
+            var definition = _picture.CurrentSprite;
+            var corners = definition.positions.Select(c => _picture.transform.TransformPoint(Vector3.Scale(c, _picture.scale))).ToArray();
+            Vector3 along = corners[1] - corners[0], up = corners[2] - corners[0];
+            var holes = HideoutPlanSurface.Doorsteps(Grid);
+            List<float> across = CutsAlong(corners[0], along, holes), upward = CutsAlong(corners[0], up, holes);
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var colors = new List<Color>();
+            var triangles = new List<int>();
+            for (var row = 0; row < upward.Count; row++)
+            {
+                for (var column = 0; column < across.Count; column++)
+                {
+                    float s = across[column], t = upward[row];
+                    var at = corners[0] + along * s + up * t;
+                    vertices.Add(new Vector3(at.x, 0f, at.z));
+                    uvs.Add(definition.uvs[0] + (definition.uvs[1] - definition.uvs[0]) * s + (definition.uvs[2] - definition.uvs[0]) * t);
+                    var color = _picture.color;
+                    color.a *= PaintedAt(at.x, at.z);
+                    colors.Add(color);
+                    if (row == upward.Count - 1 || column == across.Count - 1)
+                        continue;
+                    var middle = corners[0] + along * ((s + across[column + 1]) / 2f) + up * ((t + upward[row + 1]) / 2f);
+                    if (holes.Exists(h => h.Contains(middle.x, middle.z)))
+                        continue;
+                    int first = row * across.Count + column, above = first + across.Count;
+                    triangles.AddRange(new[] { first, above, first + 1, first + 1, above, above + 1 });
+                }
+            }
+            _painting = CreateMesh("House", _picture.gameObject.layer, vertices, uvs, triangles, _picture.color, _picture.GetComponent<Renderer>().sharedMaterial, PaintingY);
+            _painting.GetComponent<MeshFilter>().sharedMesh.SetColors(colors);
+        }
+
+        /// <summary>Where one side of the picture is cut, from 0 to 1: in even steps and at the edges of the holes.</summary>
+        private static List<float> CutsAlong(Vector3 corner, Vector3 side, List<PlanBox> holes)
+        {
+            side.y = 0f;
+            var steps = Mathf.CeilToInt(side.magnitude / PaintingStep);
+            var cuts = Enumerable.Range(0, steps + 1).Select(i => (float)i / steps).ToList();
+            foreach (var hole in holes)
+            {
+                cuts.Add(Vector3.Dot(new Vector3(hole.X0 - corner.x, 0f, hole.Z0 - corner.z), side) / side.sqrMagnitude);
+                cuts.Add(Vector3.Dot(new Vector3(hole.X1 - corner.x, 0f, hole.Z1 - corner.z), side) / side.sqrMagnitude);
+            }
+            return cuts.Where(c => c >= 0f && c <= 1f).Distinct().OrderBy(c => c).ToList();
         }
 
         /// <summary>The shed, its rubble and the cable to it lie south of the house. The rubble of the house does not reach that far.</summary>
@@ -360,7 +397,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private void LayFloors()
         {
             Guard("floor patches", () => _shell.Add(CreateFloor("Patches", HideoutPlanSurface.Patches(Grid), CleanBoards, PatchY)));
-            Guard("thresholds", () => _shell.Add(CreateFloor("Thresholds", HideoutPlanSurface.Thresholds(Grid), CleanBoards, NewFloorY)));
             foreach (var style in Grid.Cells().GroupBy(c => c[2]))
             {
                 var cells = style.ToList();

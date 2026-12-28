@@ -159,17 +159,20 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
-        public void DoorsToTheYardHaveAThreshold()
+        public void NoFloorShowsOutsideOfDoorsAndWindows()
         {
             var grid = new HideoutPlanGrid(HideoutPlan.Default);
-            var strips = HideoutPlanSurface.Thresholds(grid);
-            foreach (var door in grid.Openings.Where(o => o.Kind != HideoutPlanOpening.KindWindow))
+            var steps = HideoutPlanSurface.Doorsteps(grid);
+            var patches = HideoutPlanSurface.Patches(grid);
+            foreach (var opening in grid.Openings)
             {
-                float across = HideoutPlanGrid.ToWorld(door.Line), middle = HideoutPlanGrid.ToWorld(door.Start) + 1.5f * Cell;
+                float across = HideoutPlanGrid.ToWorld(opening.Line), middle = HideoutPlanGrid.ToWorld(opening.Start) + 1.5f * Cell;
                 foreach (var side in new[] { -15f, 15f })
                 {
-                    float x = door.Vertical ? across + side : middle, z = door.Vertical ? middle : across + side;
-                    Assert.True(grid.HasFloor(HideoutPlanGrid.ToCell(x), HideoutPlanGrid.ToCell(z)) || strips.Exists(s => s.Contains(x, z)));
+                    float x = opening.Vertical ? across + side : middle, z = opening.Vertical ? middle : across + side;
+                    var inside = grid.HasFloor(HideoutPlanGrid.ToCell(x), HideoutPlanGrid.ToCell(z));
+                    Assert.Equal(!inside, steps.Exists(s => s.Contains(x, z)));
+                    Assert.True(inside || !patches.Exists(p => p.Contains(x, z)));
                 }
             }
         }
