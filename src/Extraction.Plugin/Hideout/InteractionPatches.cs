@@ -617,6 +617,34 @@ namespace DarkwoodExtraction.Plugin.Hideout
         }
     }
 
+    /// <summary>
+    /// A living person is a target too, but one that does nothing, and may be found before what stands on him: the
+    /// spot to talk to him, or to bandage him.
+    /// </summary>
+    [HarmonyPatch(typeof(Player), "getSelectedObject")]
+    internal static class PlayerFindSelectedPatch
+    {
+        private static void Postfix(Player __instance, ref Transform __result)
+        {
+            if (__result == null || !PluginServices.IsInExtractionMode || !IsLiving(__result))
+                return;
+            foreach (var other in __instance.selectedTransforms)
+            {
+                if (other == null || other == __result || IsLiving(other) || InteractionSupport.Find(other) == null)
+                    continue;
+                __instance.currentlySelectedTransform = other;
+                __result = other;
+                return;
+            }
+        }
+
+        private static bool IsLiving(Transform target)
+        {
+            var character = target.GetComponent<Character>();
+            return character != null && character.alive;
+        }
+    }
+
     [HarmonyPatch(typeof(Player), "selectObjectMouseAndKeyboard", new[] { typeof(Transform), typeof(bool) })]
     internal static class PlayerSelectMousePatch
     {

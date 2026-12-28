@@ -410,7 +410,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private static List<string> LinesOf(AreaFacts one)
         {
             List<string> lines = new List<string> { one.Area.DisplayName };
-            lines.Add(!one.IsHeld ? "UNCLAIMED" : WarPolicy.NameOf(one.Area.Holder) + " " + one.Area.Hold + "%" + (one.Area.IsBase ? " BASE" : string.Empty));
+            lines.Add(!one.IsHeld ? "UNCLAIMED" : WarPolicy.NameOf(one.Area.Holder) + " " + one.Area.Hold + "%" + (one.Area.IsBase ? " HOME" : string.Empty));
             if (one.IsContested)
                 lines.Add("VS " + WarPolicy.NameOf(one.Area.Rival));
             else if (!string.IsNullOrEmpty(one.Area.TakenFrom))

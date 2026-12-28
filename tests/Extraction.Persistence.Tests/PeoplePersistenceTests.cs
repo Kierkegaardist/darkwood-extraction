@@ -50,6 +50,17 @@ namespace DarkwoodExtraction.Persistence.Tests
         }
 
         [Fact]
+        public void HealthComesHomeFromARaidAndSurvivesLoading()
+        {
+            Assert.Equal(1f, Open().Current.Hideout.HealthShare);
+            var run = _open.PrepareDeployment(_open.Current.HomeInventory, "dry_meadow", 1, _open.Current.CampaignRevision).ActiveRun.RunId;
+            _open.CommitRaidActive(run, _open.Current.CampaignRevision);
+            _open.CaptureOutcome(new RunOutcomeCapture { RunId = run, Outcome = RunOutcomeKind.Extracted, SurvivingInventory = _open.Current.ActiveRun.DeployedLoadout.Clone(), Facts = new CapturedRaidFacts { Health = 0.35f } }, _open.Current.CampaignRevision);
+            Open().CommitSettlement(run, _catalog, _open.Current.CampaignRevision, out _);
+            Assert.Equal(0.35f, Open().Current.Hideout.HealthShare);
+        }
+
+        [Fact]
         public void TheWarStartsWithTheFirstDeploymentAndMovesOncePerRaid()
         {
             Assert.Null(Open().Current.War);

@@ -2371,6 +2371,7 @@ namespace DarkwoodExtraction.Persistence
                     }
                     siege.Status = SiegeLedgerStatus.OutcomeCaptured;
                     siege.CapturedOutcome = capture.Outcome;
+                    siege.CapturedHealth = capture.Health;
                     RecordProgress(siege, capture.Fortifications, capture.Traps, capture.Barricades, capture.People, capture.Mess, capture.FuelConsumed, capture.SurvivalSeconds, capture.EnemiesDefeated);
                     siege.FailureReason = capture.FailureReason ?? string.Empty;
                     return profile;

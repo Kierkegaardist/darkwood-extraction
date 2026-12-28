@@ -155,6 +155,7 @@ namespace DarkwoodExtraction.Domain.Tests
 
         private static object Fill(Type type, ref int seed)
         {
+            type = Nullable.GetUnderlyingType(type) ?? type;
             seed++;
             if (type == typeof(string)) return "text" + seed;
             if (type == typeof(bool)) return true;

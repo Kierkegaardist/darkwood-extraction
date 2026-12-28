@@ -65,6 +65,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             public Dictionary<string, int> Barricades;
             public List<PersonFate> People;
             public List<HideoutMessRecord> Mess;
+            public float? Health;
             public LoadoutSnapshot Survivors;
             public List<HideoutFortificationRecord> Fortifications;
             public List<HideoutTrapRecord> Traps;
@@ -470,6 +471,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 PluginServices.CampaignStore.SaveHomeInventory(snapshot, profile.CampaignRevision);
                 _committedHome = serialized;
                 _committedHomeRevision = CurrentProfile.CampaignRevision;
+                CommitHideoutHealth();
                 return true;
             }
             catch (Exception ex)
@@ -521,6 +523,31 @@ namespace DarkwoodExtraction.Plugin.Runtime
         {
             Guarded("furniture.drag", () => PluginServices.Furniture?.EndDrag());
             CommitHideoutFurnitureIfDirty();
+            CommitHideoutHealth();
+        }
+
+        /// <summary>Saves what bandages and time have healed at home. Small changes are not worth a write.</summary>
+        private void CommitHideoutHealth()
+        {
+            var profile = CurrentProfile;
+            if (Phase != SessionPhase.Hideout || PluginServices.IsInSiege || SettlementRetryPending
+                || profile?.Hideout == null || profile.ActiveRun != null || profile.ActiveSiege != null)
+                return;
+            Guarded("health.commit", () =>
+            {
+                var share = (PluginServices.Hideout as Hideout.HideoutController)?.LiveHealthShare();
+                if (!share.HasValue || Math.Abs(share.Value - profile.Hideout.HealthShare) < 0.01f)
+                    return;
+                var revision = profile.CampaignRevision;
+                PluginServices.CampaignStore.ApplyProfileMutation(p =>
+                {
+                    p.Hideout.HealthShare = share.Value;
+                    return p;
+                }, revision);
+                // The inventory did not change with it.
+                if (_committedHomeRevision == revision)
+                    _committedHomeRevision = CurrentProfile.CampaignRevision;
+            });
         }
 
         /// <summary>True if the live inventory still equals the last commit, whatever is making it unstable.</summary>
@@ -1266,7 +1293,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     gen, raid, _worldSeed, sector, PluginServices.Extracts, PluginServices.LootService);
                 PluginServices.Hideout?.ApplyHideoutStatsProjection();
                 PluginServices.ActiveSkills?.ResetForOperation(CurrentProfile);
-                player.setHealth(player.maxHealth);
+                player.setHealth(player.maxHealth * HealthPolicy.Of(CurrentProfile));
                 player.stamina = player.maxStamina;
                 RequireSaveIsolation();
                 RequireDeployablePlayer();
@@ -2568,6 +2595,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 Barricades = barricades,
                 People = people,
                 Mess = mess,
+                Health = RaidWorldUtil.HealthShareOf(player),
                 FuelConsumed = fuelConsumed,
                 SurvivalSeconds = survivalSeconds,
                 EnemiesDefeated = enemiesDefeated,
@@ -2619,6 +2647,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                         Barricades = pending.Barricades,
                         People = pending.People,
                         Mess = pending.Mess,
+                        Health = pending.Health,
                         FuelConsumed = pending.FuelConsumed,
                         SurvivalSeconds = pending.SurvivalSeconds,
                         EnemiesDefeated = pending.EnemiesDefeated,
@@ -2807,6 +2836,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             var run = CurrentProfile?.ActiveRun;
             var reachedNightfall = LightPhase == LightPhase.Night;
             var facts = CollectRaidFacts(reachedNightfall);
+            facts.Health = RaidWorldUtil.HealthShareOf(Player.Instance);
             facts.ExtractionKind = outcome == RunOutcomeKind.Extracted
                 ? (PluginServices.Extracts != null && PluginServices.Extracts.ActivePointKind == ExtractionPointKind.ConditionalShortcut
                     ? "shortcut"

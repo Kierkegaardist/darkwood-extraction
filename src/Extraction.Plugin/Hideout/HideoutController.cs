@@ -196,6 +196,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
 
             Guard("stats projection", ApplyHideoutStatsProjection);
+            Guard("health", () => RestoreHealth(player));
 
             // After the clutter pass, which would remove placed traps, and before the stations look for free floor.
             Guard("fortifications", () => PluginServices.Fortifications?.InitializeForHideout(_sessionId, _isStandaloneHideout, _coordinator.CurrentProfile));
@@ -680,6 +681,25 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
         }
 
+        /// <summary>The player whose health is the saved one. Every world starts with a new one in full health.</summary>
+        private Player _healthOf;
+
+        /// <summary>Gives the player the health he came home with. Not with a med station, which has just healed him.</summary>
+        private void RestoreHealth(Player player)
+        {
+            if (!CapacityPlanResolver.Resolve(_coordinator.CurrentProfile, PluginServices.Catalog).AutoHealInHideout)
+                player.setHealth(player.maxHealth * HealthPolicy.Of(_coordinator.CurrentProfile));
+            player.updateHealthBar();
+            _healthOf = player;
+        }
+
+        /// <summary>Null while there is nothing to save.</summary>
+        internal float? LiveHealthShare()
+        {
+            var player = Player.Instance;
+            return player != null && player == _healthOf ? Raid.RaidWorldUtil.HealthShareOf(player) : null;
+        }
+
         /// <summary>
         /// Shows the health, stamina, speed, handling, sight, and defense bonuses of upgrades and Essence skills on the live player.
         /// Always computed from the values the player started with, so it can be called as often as needed.
@@ -717,6 +737,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var perks = PluginServices.OvenPerks?.ResolveModifiers(profile) ?? HideoutPerkModifiers.Default;
             var adrenalineSpeed = PluginServices.ActiveSkills?.IsAdrenalineActive == true ? 1.25f : 1f;
 
+            var previousMaxHealth = player.maxHealth;
             var previousMaxStamina = player.maxStamina;
             player.maxHealth = _baseMaxHealth + plan.BonusMaxHealth + perks.BonusMaxHealth;
             player.maxStamina = _baseMaxStamina + plan.BonusMaxStamina + perks.BonusMaxStamina + HideoutRoomPolicy.StaminaOf(PluginServices.Catalog?.Furniture, profile);
@@ -748,6 +769,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 // Optional visual mask transform.
             }
 
+            // A bigger maximum neither hurts nor heals.
+            if (previousMaxHealth > 0f && player.health > 0f && !Mathf.Approximately(previousMaxHealth, player.maxHealth))
+                player.setHealth(player.health / previousMaxHealth * player.maxHealth);
             if (player.health > player.maxHealth)
                 player.setHealth(player.maxHealth);
             if (player.stamina > player.maxStamina)

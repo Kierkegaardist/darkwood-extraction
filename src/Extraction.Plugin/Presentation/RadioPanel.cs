@@ -304,7 +304,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 });
                 SovietUiStyle.Stretch((RectTransform)button.transform, 0f, 0f, 0f, 0f);
                 SovietUiStyle.SetButtonChosen(button, chosen);
-                Line(button.transform, 12, SovietUiStyle.Bone, 10f, 3f, 170f, 20f).text = (config?.DisplayName ?? area.LandmarkId) + (config?.IsBase == true ? " [BASE]" : string.Empty);
+                Line(button.transform, 12, SovietUiStyle.Bone, 10f, 3f, 170f, 20f).text = (config?.DisplayName ?? area.LandmarkId) + (config?.IsBase == true ? " [HOME]" : string.Empty);
                 var holder = Line(button.transform, 12, HolderColor(area.Holder), 184f, 3f, 200f, 20f);
                 holder.text = WarPolicy.NameOf(area.Holder) + (contested ? " VS " + WarPolicy.NameOf(area.Rival) : string.Empty);
                 var hold = Line(button.transform, 12, contested ? SovietUiStyle.Ember : SovietUiStyle.Ash, 384f, 3f, MapWidth - 384f - 30f, 20f);

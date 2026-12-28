@@ -114,7 +114,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var profile = Campaign();
             Assert.Equal("NEEDS REP 3", DiplomacyPolicy.AttackRefusal(profile, Catalog, "trader", "dry_meadow", "med_bunker_enter_01"));
             FactionStandingPolicy.Adjust(profile, "trader", 4);
-            Assert.Equal("BASE CANNOT FALL", DiplomacyPolicy.AttackRefusal(profile, Catalog, "trader", "old_woods", "big_hideout_03"));
+            Assert.Equal("HOME CANNOT FALL", DiplomacyPolicy.AttackRefusal(profile, Catalog, "trader", "old_woods", "big_hideout_03"));
             Assert.Null(DiplomacyPolicy.AttackRefusal(profile, Catalog, "trader", "dry_meadow", "med_bunker_enter_01"));
             DiplomacyPolicy.OrderAttack(profile, Catalog, "trader", "dry_meadow", "med_bunker_enter_01");
             Assert.NotNull(DiplomacyPolicy.AttackRefusal(profile, Catalog, "trader", "dry_meadow", "med_bunker_enter_01"));

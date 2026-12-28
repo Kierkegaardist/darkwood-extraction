@@ -210,7 +210,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (area == null || WarPolicy.ConfigOf(catalog, area) == null)
                 return "PICK AN AREA";
             return Same(area.Holder, factionId) ? "OWN AREA"
-                : WarPolicy.ConfigOf(catalog, area).IsBase ? IsMember(profile.War, factionId) ? StormRefusal(profile, catalog, factionId, area.Holder) : "BASE CANNOT FALL"
+                : WarPolicy.ConfigOf(catalog, area).IsBase ? IsMember(profile.War, factionId) ? StormRefusal(profile, catalog, factionId, area.Holder) : "HOME CANNOT FALL"
                 : AreAtPeace(profile.War, factionId, area.Holder) ? "CEASEFIRE ACTIVE" : null;
         }
 

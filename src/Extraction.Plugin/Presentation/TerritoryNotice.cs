@@ -105,7 +105,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void Fill(AreaFacts here)
         {
             bool isFaction = FactionStandingPolicy.IsKnownFaction(here.Area.Holder);
-            _area.text = here.Area.DisplayName + (here.Area.IsBase ? " (BASE)" : string.Empty);
+            _area.text = here.Area.DisplayName + (here.Area.IsBase ? " (HOME)" : string.Empty);
             _holder.text = here.IsHeld ? WarPolicy.NameOf(here.Area.Holder) : "UNCLAIMED";
             _holder.color = isFaction ? FactionCombatAdapter.GetFactionTint(here.Area.Holder) : here.IsHeld ? new Color32(190, 149, 209, 255) : (Color32)Muted;
             _stance.text = here.IsHeld ? FactionStandingPolicy.FormatStanceLabel(here.Stance) : string.Empty;

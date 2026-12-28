@@ -194,6 +194,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public bool PreparedEmergencyTreatment { get; set; }
         public int RawEssence { get; set; }
         public int CookedEssence { get; set; }
+        /// <summary>The player's health as a share of the maximum; see HealthPolicy.</summary>
+        public float HealthShare { get; set; } = 1f;
         public Dictionary<string, int> PerkRanks { get; set; } = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         public List<string> UnlockedSkills { get; set; } = new List<string>();
         public int Heat { get; set; }
@@ -229,6 +231,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 PreparedEmergencyTreatment = PreparedEmergencyTreatment,
                 RawEssence = RawEssence,
                 CookedEssence = CookedEssence,
+                HealthShare = HealthShare,
                 PerkRanks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
                 UnlockedSkills = new List<string>((UnlockedSkills ?? new List<string>()).Where(s => !string.IsNullOrEmpty(s))),
                 Heat = Heat,
@@ -316,6 +319,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<PersonFate> CapturedPeople { get; set; }
         /// <summary>Blood and mud inside the house. Null means not captured yet.</summary>
         public List<HideoutMessRecord> CapturedMess { get; set; }
+        /// <summary>The player's, as a share of the maximum. Null means not captured yet.</summary>
+        public float? CapturedHealth { get; set; }
         public List<SerializedItem> RewardManifest { get; set; } = new List<SerializedItem>();
         public bool CheckpointMirrorPending { get; set; }
         public string FailureReason { get; set; } = string.Empty;
@@ -347,6 +352,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 CapturedBarricades = CapturedBarricades == null ? null : new Dictionary<string, int>(CapturedBarricades),
                 CapturedPeople = CloneList(CapturedPeople, p => p.Clone()),
                 CapturedMess = CloneList(CapturedMess, m => m.Clone()),
+                CapturedHealth = CapturedHealth,
                 RewardManifest = new List<SerializedItem>(),
                 CheckpointMirrorPending = CheckpointMirrorPending,
                 FailureReason = FailureReason ?? string.Empty,
@@ -436,6 +442,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<PersonFate> People { get; set; }
         /// <summary>Null means not captured.</summary>
         public List<HideoutMessRecord> Mess { get; set; }
+        /// <summary>The player's, as a share of the maximum. Null means not captured.</summary>
+        public float? Health { get; set; }
         public int FuelConsumed { get; set; }
         public float SurvivalSeconds { get; set; }
         public int EnemiesDefeated { get; set; }
@@ -626,6 +634,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int TradeCredits { get; set; }
         /// <summary>What the player sold there. It is neither lost nor insured any more.</summary>
         public List<string> SoldInstanceIds { get; set; } = new List<string>();
+        /// <summary>The player's on the way out, as a share of the maximum. Null means not captured.</summary>
+        public float? Health { get; set; }
 
         public CapturedRaidFacts Clone()
         {
@@ -655,6 +665,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 AssaultLeaderKilled = AssaultLeaderKilled,
                 BaseLost = BaseLost,
                 TradeCredits = TradeCredits,
+                Health = Health,
                 SoldInstanceIds = new List<string>((SoldInstanceIds ?? new List<string>()).Where(id => !string.IsNullOrEmpty(id))),
                 KillsByCategory = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
                 FactionKills = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),

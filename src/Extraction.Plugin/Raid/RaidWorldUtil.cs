@@ -129,6 +129,14 @@ namespace DarkwoodExtraction.Plugin.Raid
             return primitive;
         }
 
+        /// <summary>Null when he is dead or has no maximum yet.</summary>
+        public static float? HealthShareOf(Player player)
+        {
+            return player != null && player.alive && player.maxHealth > 0f && player.health > 0f
+                ? Domain.Services.HealthPolicy.Clamp(player.health / player.maxHealth)
+                : (float?)null;
+        }
+
         /// <summary>Makes an object selectable with the cursor and tags it for the mod's interaction hook.</summary>
         public static ExtractionInteractable MakeInteractable(
             GameObject go,
@@ -138,6 +146,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             long sessionGenerationId,
             string prompt)
         {
+            // On a person: without a body of its own the pointer finds the body of the man and nothing to click on.
+            if (go.GetComponent<Rigidbody>() == null && go.GetComponentInParent<Rigidbody>() != null)
+                go.AddComponent<Rigidbody>().isKinematic = true;
             ExtractionInteractable interactable = ExtractionInteractable.EnsureSelectableProxy(
                 go, kind, targetId, sessionGenerationId.ToString(System.Globalization.CultureInfo.InvariantCulture), prompt, InteractionRadius);
 

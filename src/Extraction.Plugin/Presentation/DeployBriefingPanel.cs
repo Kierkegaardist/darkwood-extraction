@@ -598,7 +598,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 }
 
                 bool contested = WarPolicy.IsContested(area.Holder, area.Hold, area.Rival);
-                _areas[i].text = config.DisplayName + (config.IsBase ? " [BASE]" : string.Empty) + ": " + WarPolicy.NameOf(area.Holder)
+                _areas[i].text = config.DisplayName + (config.IsBase ? " [HOME]" : string.Empty) + ": " + WarPolicy.NameOf(area.Holder)
                     + (area.Holder.Length > 0 ? " " + area.Hold + "%" : string.Empty)
                     + (area.Taken ? " NEW" : area.Delta != 0 ? " " + SovietUiStyle.Signed(area.Delta) : string.Empty)
                     + (contested ? " VS " + WarPolicy.NameOf(area.Rival) : string.Empty);

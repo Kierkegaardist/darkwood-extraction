@@ -91,6 +91,7 @@ namespace DarkwoodExtraction.Domain.Services
                 updated.ConditionEpoch++;
             }
 
+            HealthPolicy.AfterRaid(updated.Hideout, run.CapturedOutcome, facts.Health);
             var standing = 0;
             switch (run.CapturedOutcome)
             {

@@ -159,6 +159,8 @@ namespace DarkwoodExtraction.Domain.Services
                 updated.ConditionEpoch++;
             }
 
+            HealthPolicy.AfterSiege(hideout, siege.CapturedOutcome, siege.CapturedHealth);
+
             // The tank is only drained after the switch, so this is what the siege will leave in it.
             var fuelConsumed = Math.Min(Math.Max(0, hideout.GeneratorFuelUnits), Math.Max(0, siege.FuelConsumed));
 
