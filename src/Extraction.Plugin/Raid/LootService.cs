@@ -401,6 +401,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 lore.Sweep(sector, SweepMargin, _worldSeed, probe);
                 System.Random rng = new System.Random(_worldSeed ^ FixedLootSeedSalt);
+                counts.EmptyChance = RaidLootPolicy.Vary(
+                    RaidLootPolicy.FixedContainerEmptyChance(table, _raid != null ? _raid.SectorId : null), table.FixedContainerEmptyRaidSpread, rng);
                 foreach (Inventory inventory in RaidSceneProbe.FindInSector<Inventory>(sector, SweepMargin))
                 {
                     try
@@ -423,7 +425,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             int failed = counts.Failed + lore.Failures;
             _diagnostics?.RecordCheck("loot", "fixed_content", failed == 0,
                 "notes_removed=" + lore.NotesRemoved + " notes_defused=" + lore.NotesDefused
-                + " rerolled=" + counts.Rerolled + " emptied=" + counts.Emptied + " purged=" + counts.Purged + " ignored=" + counts.Ignored
+                + " rerolled=" + counts.Rerolled + " emptied=" + counts.Emptied
+                + " empty_chance=" + counts.EmptyChance.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " purged=" + counts.Purged + " ignored=" + counts.Ignored
                 + " loose_removed=" + counts.LooseRemoved + " loose_replaced=" + counts.LooseReplaced
                 + " noncatalog_removed=" + counts.NonCatalogRemoved
                 + " mushrooms_removed=" + lore.MushroomsRemoved + " mushrooms_kept=" + lore.MushroomsKept + " failed=" + failed);
@@ -432,6 +435,26 @@ namespace DarkwoodExtraction.Plugin.Raid
         private sealed class FixedLootCounts
         {
             public int Rerolled, Emptied, Purged, Ignored, LooseRemoved, LooseReplaced, NonCatalogRemoved, Failed;
+            /// <summary>This raid's chance that a container is empty; every place has its own around it.</summary>
+            public float EmptyChance;
+            private readonly Dictionary<Transform, float> _byPlace = new Dictionary<Transform, float>();
+
+            public float EmptyChanceAt(Transform container, float spread, System.Random rng)
+            {
+                Transform place = null;
+                for (Transform current = container; current != null; current = current.parent)
+                {
+                    if (current.GetComponent<Location>() != null)
+                        place = current;
+                }
+
+                if (place == null)
+                    return EmptyChance;
+                float chance;
+                if (!_byPlace.TryGetValue(place, out chance))
+                    _byPlace[place] = chance = RaidLootPolicy.Vary(EmptyChance, spread, rng);
+                return chance;
+            }
         }
 
         private void ReplaceFixedContent(Inventory inventory, LootTableConfig table, System.Random rng, RaidSceneProbe probe, FixedLootCounts counts)
@@ -492,7 +515,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private void RerollFixedContainer(Inventory inventory, LootTableConfig table, System.Random rng, FixedLootCounts counts)
         {
-            bool empty = rng.NextDouble() < RaidLootPolicy.FixedContainerEmptyChance(table, _raid != null ? _raid.SectorId : null);
+            bool empty = rng.NextDouble() < counts.EmptyChanceAt(inventory.transform, table.FixedContainerEmptyPlaceSpread, rng);
             bool highValue, inHotZone;
             LootTierConfig tier = PickContainerTier(inventory.transform, rng, out highValue, out inHotZone);
             List<LootEntryConfig> pool;

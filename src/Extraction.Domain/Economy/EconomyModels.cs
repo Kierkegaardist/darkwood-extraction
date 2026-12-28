@@ -299,6 +299,10 @@ namespace DarkwoodExtraction.Domain.Economy
         public int HighValueContainerWeight { get; set; } = 25;
         /// <summary>Containers with fixed native contents are rolled like the others, but this share stays empty.</summary>
         public float FixedContainerEmptyChance { get; set; } = 0.35f;
+        /// <summary>How far one raid's own chance may lie from the configured one, either way.</summary>
+        public float FixedContainerEmptyRaidSpread { get; set; } = 0.1f;
+        /// <summary>How far one place's own chance may lie from the raid's, either way.</summary>
+        public float FixedContainerEmptyPlaceSpread { get; set; } = 0.15f;
         /// <summary>Overrides FixedContainerEmptyChance by sector id.</summary>
         public Dictionary<string, float> FixedContainerEmptyChanceBySector { get; set; } = new Dictionary<string, float>();
         /// <summary>Share of the native loose items that is replaced. The rest is removed.</summary>

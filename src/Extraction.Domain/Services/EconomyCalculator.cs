@@ -666,6 +666,10 @@ namespace DarkwoodExtraction.Domain.Services
             {
                 if (!RaidLootPolicy.IsValidChance(catalog.Loot.FixedContainerEmptyChance))
                     Add(issues, "LootChance", "loot.json fixedContainerEmptyChance must be between 0 and 1.", 0);
+                if (!RaidLootPolicy.IsValidChance(catalog.Loot.FixedContainerEmptyRaidSpread))
+                    Add(issues, "LootChance", "loot.json fixedContainerEmptyRaidSpread must be between 0 and 1.", 0);
+                if (!RaidLootPolicy.IsValidChance(catalog.Loot.FixedContainerEmptyPlaceSpread))
+                    Add(issues, "LootChance", "loot.json fixedContainerEmptyPlaceSpread must be between 0 and 1.", 0);
                 foreach (var pair in catalog.Loot.FixedContainerEmptyChanceBySector ?? new Dictionary<string, float>())
                 {
                     if (!sectors.Contains(pair.Key))

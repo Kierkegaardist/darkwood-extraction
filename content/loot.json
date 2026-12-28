@@ -4,6 +4,8 @@
   "highValueContainerWeight": 25,
   "fixedContainerEmptyChance": 0.35,
   "fixedContainerEmptyChanceBySector": { "dry_meadow": 0.2, "silent_forest": 0.25, "old_woods": 0.7, "swamp": 0.45 },
+  "fixedContainerEmptyRaidSpread": 0.1,
+  "fixedContainerEmptyPlaceSpread": 0.15,
   "looseItemKeepChance": 0.5,
   "tiers": [
     {

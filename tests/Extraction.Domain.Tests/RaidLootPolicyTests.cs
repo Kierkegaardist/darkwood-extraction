@@ -131,6 +131,21 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(expected, RaidLootPolicy.FixedContainerEmptyChance(Catalog.Loot, sectorId));
         }
 
+        [Theory]
+        [InlineData(0.2f)]
+        [InlineData(0.7f)]
+        public void EveryRaidAndPlaceHasItsOwnEmptyChanceAroundTheSameAverage(float chance)
+        {
+            var rng = new Random(5);
+            var table = Catalog.Loot;
+            var raids = Enumerable.Range(0, 20000).Select(_ => RaidLootPolicy.Vary(chance, table.FixedContainerEmptyRaidSpread, rng)).ToList();
+            var places = raids.Select(r => RaidLootPolicy.Vary(r, table.FixedContainerEmptyPlaceSpread, rng)).ToList();
+            Assert.All(raids.Concat(places), c => Assert.InRange(c, 0f, 1f));
+            Assert.InRange(places.Average(), chance - 0.01f, chance + 0.01f);
+            Assert.InRange(raids.Max() - raids.Min(), 0.15f, 0.21f);
+            Assert.InRange(places.Max() - places.Min(), 0.35f, 0.51f);
+        }
+
         [Fact]
         public void SectorOverridesAreValidated()
         {

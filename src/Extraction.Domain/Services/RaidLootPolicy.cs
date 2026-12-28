@@ -84,6 +84,15 @@ namespace DarkwoodExtraction.Domain.Services
             return table.FixedContainerEmptyChance;
         }
 
+        /// <summary>
+        /// A chance of its own around the given one. The spread shrinks near 0 and 1, so the average stays the same.
+        /// </summary>
+        public static float Vary(float chance, float spread, Random rng)
+        {
+            var reach = Math.Min(spread, Math.Min(chance, 1f - chance));
+            return chance + (float)(rng.NextDouble() * 2.0 - 1.0) * reach;
+        }
+
         public static bool IsIndoorMushroom(string name)
         {
             return StartsWith(name, IndoorMushroomPrefix);
