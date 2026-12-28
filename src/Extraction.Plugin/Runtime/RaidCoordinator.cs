@@ -602,7 +602,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             }
             if (!SectorUnlockPolicy.IsUnlocked(CurrentProfile, raid))
             {
-                SetError(raid.DisplayName + " " + SectorUnlockPolicy.FormatRequirement(raid) + ".");
+                SetError(raid.DisplayName + " NEEDS " + SectorUnlockPolicy.FormatRequirement(CurrentProfile, raid, PluginServices.Catalog));
                 return;
             }
             _selectedSectorId = raid.SectorId;
@@ -1149,7 +1149,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             }
             if (!SectorUnlockPolicy.IsUnlocked(CurrentProfile, raid))
             {
-                SetError(raid.DisplayName + " " + SectorUnlockPolicy.FormatRequirement(raid) + ".");
+                SetError(raid.DisplayName + " NEEDS " + SectorUnlockPolicy.FormatRequirement(CurrentProfile, raid, PluginServices.Catalog));
                 ShowDeployBriefing();
                 return;
             }

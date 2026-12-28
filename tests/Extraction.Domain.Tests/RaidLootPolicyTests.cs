@@ -215,6 +215,42 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(indoor, RaidLootPolicy.IsIndoorMushroom(name));
         }
 
+        [Theory]
+        [InlineData(0, 12)]
+        [InlineData(12, 12)]
+        [InlineData(13, 16)]
+        [InlineData(17, 20)]
+        public void ABodyOpensInWholeRows(int stacks, int slots)
+        {
+            Assert.Equal(slots, RaidLootPolicy.SlotsOfBody(stacks));
+        }
+
+        [Theory]
+        [InlineData("deadbody_male_1", true)]
+        [InlineData("deadBody_dogseating_2_01", true)]
+        [InlineData("dead_body_border", true)]
+        [InlineData("med_musician_house_01_musician_corpse", true)]
+        [InlineData("deadbody_dog_1", false)]
+        [InlineData("deadbody_cow_3", false)]
+        [InlineData("deadbody_animal_difficulty1", false)]
+        [InlineData("animal_corpse", false)]
+        [InlineData("expObj_mushroom_deadbody_01", false)]
+        [InlineData("wardrobe_01", false)]
+        [InlineData(null, false)]
+        public void OnlyDeadPeopleOpenLikeABackpack(string name, bool human)
+        {
+            Assert.Equal(human, RaidLootPolicy.IsHumanBody(name));
+        }
+
+        [Fact]
+        public void ClearedContainerChanceIsValidated()
+        {
+            var catalog = Content.Load();
+            Assert.InRange(catalog.Loot.ClearedContainerLootChance, 0.01f, 0.99f);
+            catalog.Loot.ClearedContainerLootChance = 1.5f;
+            Assert.Equal(1, EconomyCalculator.ValidateNoArbitrage(catalog).Count(i => i.Rule == "LootChance"));
+        }
+
         [Fact]
         public void SweepChancesAreValidated()
         {

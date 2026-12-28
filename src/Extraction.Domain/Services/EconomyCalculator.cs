@@ -683,6 +683,8 @@ namespace DarkwoodExtraction.Domain.Services
                     Add(issues, "LootChance", "loot.json richPlaceEmptyChance must be between 0 and 1.", 0);
                 foreach (var tier in (catalog.Loot.Tiers ?? new List<LootTierConfig>()).Where(t => t != null && !RaidLootPolicy.IsValidChance(t.ExtraRollChance)))
                     Add(issues, "LootChance", $"loot.json '{tier.TierId}' extraRollChance must be between 0 and 1.", 0);
+                if (!RaidLootPolicy.IsValidChance(catalog.Loot.ClearedContainerLootChance))
+                    Add(issues, "LootChance", "loot.json clearedContainerLootChance must be between 0 and 1.", 0);
                 if (!RaidLootPolicy.IsValidChance(catalog.Loot.LooseItemKeepChance))
                     Add(issues, "LootChance", "loot.json looseItemKeepChance must be between 0 and 1.", 0);
                 if (!RaidLootPolicy.IsValidChance(catalog.Loot.EnemyDropRaidSpread))

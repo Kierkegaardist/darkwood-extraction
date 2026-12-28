@@ -116,7 +116,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     ? "EMPTY"
                     : slot.IsCorrupt
                         ? "CORRUPT"
-                        : slot.Credits + " CR | " + slot.TotalExtractions + " EXT | ST " + slot.Standing;
+                        : slot.Credits + " CR | " + slot.TotalExtractions + " EXT | RENOWN " + slot.Standing;
             }
 
             if (btn.alphaText != null)
@@ -160,7 +160,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             if (slot.Exists && !slot.IsCorrupt)
             {
-                SetChildText(root, "Chapter", true, "CREDITS " + slot.Credits + "  |  STANDING " + slot.Standing);
+                SetChildText(root, "Chapter", true, "CREDITS " + slot.Credits + "  |  RENOWN " + slot.Standing);
                 SetChildText(root, "Day", true, "EXTRACTIONS " + slot.TotalExtractions + "  |  DEATHS " + slot.TotalDeaths);
             }
             else if (slot.IsCorrupt)

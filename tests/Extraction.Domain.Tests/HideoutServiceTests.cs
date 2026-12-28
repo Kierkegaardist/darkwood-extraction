@@ -120,10 +120,11 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void TheRequirementNamesEveryThreshold()
         {
-            Assert.Equal("REQUIRES STANDING 3 AND 2 EXTRACTIONS", SectorUnlockPolicy.FormatRequirement(_catalog.FindRaid("old_woods")));
-            Assert.Equal("REQUIRES 4 EXTRACTIONS", SectorUnlockPolicy.FormatRequirement(new RaidDefinition { UnlockMinExtractions = 4 }));
-            Assert.Equal(string.Empty, SectorUnlockPolicy.FormatRequirement(_catalog.FindRaid("dry_meadow")));
-            Assert.Equal(string.Empty, SectorUnlockPolicy.FormatRequirement(null));
+            Assert.Equal("RENOWN 0/3, EXTRACTIONS 0/2", SectorUnlockPolicy.FormatRequirement(null, _catalog.FindRaid("old_woods"), _catalog));
+            Assert.Equal("EXTRACTIONS 1/2", SectorUnlockPolicy.FormatRequirement(new CampaignProfile { Standing = 3, TotalExtractions = 1 }, _catalog.FindRaid("old_woods"), _catalog));
+            Assert.Equal("RENOWN 3/5, EXTRACTIONS 2/4, THE TRADER QUEST: THE WAY SOUTH", SectorUnlockPolicy.FormatRequirement(new CampaignProfile { Standing = 3, TotalExtractions = 2 }, _catalog.Raids.Raids.Single(r => r.UnlockRequiredFlags.Count > 0 && r.UnlockMinStanding == 5 && r.UnlockMinExtractions == 4 && !r.IsBase), _catalog));
+            Assert.Equal(string.Empty, SectorUnlockPolicy.FormatRequirement(null, _catalog.FindRaid("dry_meadow"), _catalog));
+            Assert.Equal(string.Empty, SectorUnlockPolicy.FormatRequirement(null, null, _catalog));
         }
 
         [Fact]
@@ -136,13 +137,13 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.True(SectorUnlockPolicy.IsUnlocked(profile, swamp));
             profile.Standing = 7;
             Assert.False(SectorUnlockPolicy.IsUnlocked(profile, swamp));
-            Assert.Equal("REQUIRES STANDING 8 AND CHAPTER2 SWAMP KEY", SectorUnlockPolicy.FormatRequirement(swamp));
+            Assert.Equal("RENOWN 7/8", SectorUnlockPolicy.FormatRequirement(profile, swamp, _catalog));
 
             swamp.UnlockMinStanding = 0; // the flag alone still locks it
             Assert.True(SectorUnlockPolicy.IsUnlocked(profile, swamp));
             Assert.False(SectorUnlockPolicy.IsUnlocked(new CampaignProfile(), swamp));
             Assert.False(SectorUnlockPolicy.IsUnlocked(null, swamp));
-            Assert.Equal("REQUIRES CHAPTER2 SWAMP KEY", SectorUnlockPolicy.FormatRequirement(swamp));
+            Assert.Equal("CHAPTER2 SWAMP KEY", SectorUnlockPolicy.FormatRequirement(null, swamp, null));
         }
     }
 

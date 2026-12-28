@@ -183,7 +183,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var home = PluginServices.Catalog?.FindBaseOf(_faction);
             bool open = SectorUnlockPolicy.IsUnlocked(profile, home);
             _travel.interactable = open;
-            SovietUiStyle.SetButtonLabel(_travel, home == null ? "NO BASE" : open ? "DEPLOY: " + home.DisplayName : home.DisplayName + ": " + SectorUnlockPolicy.FormatRequirement(home));
+            SovietUiStyle.SetButtonLabel(_travel, home == null ? "NO BASE" : open ? "DEPLOY: " + home.DisplayName : home.DisplayName + ": " + SectorUnlockPolicy.FormatRequirement(profile, home, PluginServices.Catalog));
             int area = HideoutPower.PadIndex(_map), call = HideoutPower.PadIndex(_calls);
             FillMap(profile);
             FillCalls(service, profile);

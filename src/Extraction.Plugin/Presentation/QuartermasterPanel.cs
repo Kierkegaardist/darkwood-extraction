@@ -236,7 +236,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _standing.text = "TRUST " + trust + (trusted ? "  (-10% BUY)" : "  (DISCOUNT AT " + MerchantTrustPolicy.TrustedDiscountThreshold + ")");
             _standing.color = trusted ? SovietUiStyle.MossBright : SovietUiStyle.Bone;
             _faction.text = faction != null
-                ? faction.ShortName + "  " + SovietUiStyle.Signed(factionStanding) + " (" + FactionStandingPolicy.FormatStanceLabel(stance) + ")"
+                ? faction.ShortName + " REP " + SovietUiStyle.Signed(factionStanding) + " (" + FactionStandingPolicy.FormatStanceLabel(stance) + ")"
                 : string.Empty;
             _faction.color = StanceColor(stance);
         }
@@ -396,7 +396,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 string issuerName = string.IsNullOrEmpty(definition.IssuerMerchantId)
                     ? null
                     : PluginServices.Catalog?.FindMerchant(definition.IssuerMerchantId)?.DisplayName;
-                text += "   " + SovietUiStyle.Signed(definition.RewardStanding) + " " + (issuerName != null ? issuerName.ToUpperInvariant() + " TRUST" : "TRUST");
+                text += (issuerName != null ? "   " + SovietUiStyle.Signed(definition.RewardStanding) + " " + issuerName.ToUpperInvariant() + " TRUST" : string.Empty) + "   " + SovietUiStyle.Signed(definition.RewardStanding) + " RENOWN";
             }
             if (!string.IsNullOrEmpty(definition.BonusItemTypeId) && definition.BonusItemAmount > 0)
                 text += "   " + definition.BonusItemAmount + "x " + ItemText.Name(definition.BonusItemTypeId).ToUpperInvariant();
@@ -510,6 +510,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             int trustEarned = MerchantTrustPolicy.IsKnownMerchant(merchantId) ? Math.Max(1, contract.RewardStanding) : Math.Max(0, contract.RewardStanding);
             if (trustEarned > 0)
                 parts.Add("+" + trustEarned + " TRUST");
+            if (contract.RewardStanding > 0)
+                parts.Add("+" + contract.RewardStanding + " RENOWN");
             if (step.RewardRawEssence > 0)
                 parts.Add("+" + step.RewardRawEssence + " RAW ESSENCE");
             if (!string.IsNullOrEmpty(contract.BonusItemTypeId) && contract.BonusItemAmount > 0)
@@ -857,7 +859,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     int rep = FactionStandingPolicy.GetStanding(profile, faction.FactionId);
                     FactionStance stance = FactionStandingPolicy.GetStance(rep);
                     var rival = FactionStandingPolicy.Find(faction.RivalFactionId);
-                    detailLine += "  \u2022  " + faction.ShortName + ": " + SovietUiStyle.Signed(rep) + " " + FactionStandingPolicy.FormatStanceLabel(stance)
+                    detailLine += "  \u2022  " + faction.ShortName + " REP " + SovietUiStyle.Signed(rep) + " " + FactionStandingPolicy.FormatStanceLabel(stance)
                         + (rival != null ? "  \u2022  RIVAL: " + rival.ShortName : string.Empty);
                     detailColor = StanceColor(stance);
                 }

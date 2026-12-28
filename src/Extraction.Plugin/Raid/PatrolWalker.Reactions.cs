@@ -445,24 +445,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 : new List<SerializedItem>();
             loot.AddRange(identity.Carried);
             identity.Carried.Clear();
-            int stacks = 0;
-            foreach (SerializedItem item in loot)
-            {
-                RaidEncounterIdentity bag = null;
-                foreach (Member member in winners.Members)
-                {
-                    RaidEncounterIdentity one = member.Character != null ? member.Character.GetComponent<RaidEncounterIdentity>() : null;
-                    if (one != null && one.Carried.Count < CarryLimit(one) && (bag == null || one.Carried.Count < bag.Carried.Count))
-                        bag = one;
-                }
-
-                if (bag == null)
-                    break;
-                bag.Carried.Add(item);
-                stacks++;
-            }
-
-            return stacks;
+            return PackInto(winners, loot);
         }
 
         // ---- Nightfall ----

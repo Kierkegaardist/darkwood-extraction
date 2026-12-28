@@ -188,7 +188,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             string totals = extracted ? "HAUL VALUE: " + summary.EstimatedHaulValue + " CR"
                 : refunded ? "NO LOSSES"
                 : "LOST VALUE: " + summary.LostKitValue + " CR";
-            totals += "     STANDING: " + SovietUiStyle.Signed(summary.StandingDelta);
+            totals += "     RENOWN: " + SovietUiStyle.Signed(summary.StandingDelta);
             if (summary.TradeCredits != 0)
                 totals += "     TRADE: " + SovietUiStyle.Signed(summary.TradeCredits) + " CR";
             if (summary.IsVisit)
@@ -259,7 +259,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             _credits.text = "CREDITS: " + SovietUiStyle.Signed(summary.CreditsDelta) + " CR";
             _credits.color = summary.CreditsDelta > 0 ? SovietUiStyle.MossBright : summary.CreditsDelta < 0 ? SovietUiStyle.BloodBright : SovietUiStyle.Bone;
-            string totals = "STANDING: " + SovietUiStyle.Signed(summary.StandingDelta);
+            string totals = "RENOWN: " + SovietUiStyle.Signed(summary.StandingDelta);
             if (summary.LostKitValue > 0)
                 totals += "     LOST VALUE: " + summary.LostKitValue + " CR";
             if (summary.ReclaimedIssuedCount > 0)

@@ -445,7 +445,10 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (group.Errand == null || group.CalmFor >= CalmSeconds)
                 march.Rest(elapsed);
             if (rested && !march.IsResting)
+            {
                 Unsettle(group);
+                PackCleared(group);
+            }
 
             bool fetching = group.CalmFor >= CalmSeconds && TickBarrow(group, elapsed);
             string errand = group.CalmFor >= CalmSeconds ? TickErrand(group, awake, elapsed, player) : null;
@@ -701,6 +704,52 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (searching)
                 group.March.StayAtLeast(3f);
             return searching;
+        }
+
+        /// <summary>
+        /// They leave a place. What stood empty there was emptied by them, so some of it is in their bags, on top of
+        /// what they have been seen to take.
+        /// </summary>
+        private void PackCleared(Group group)
+        {
+            LootService loot = PluginServices.LootService as LootService;
+            if (loot == null || group.Haul != null || group.Errand != null || BagWithRoom(group) == null)
+                return;
+            int places;
+            List<SerializedItem> found = loot.TakeCleared(PointAt(group, group.March.Progress), SearchRadius, out places);
+            int stacks = PackInto(group, found);
+            if (places > 0)
+                _diagnostics?.LogInfo("Scavengers: " + group.Label + " left a place with " + places + " emptied containers, " + stacks + "/" + found.Count + " stacks in their bags.");
+        }
+
+        private static int PackInto(Group group, List<SerializedItem> items)
+        {
+            int stacks = 0;
+            foreach (SerializedItem item in items)
+            {
+                RaidEncounterIdentity bag = BagWithRoom(group);
+                if (bag == null)
+                    break;
+                bag.Carried.Add(item);
+                stacks++;
+            }
+
+            return stacks;
+        }
+
+        /// <summary>The man with the least on him. Null when all are full, and for animals.</summary>
+        private static RaidEncounterIdentity BagWithRoom(Group group)
+        {
+            RaidEncounterIdentity bag = null;
+            foreach (Member member in group.Members)
+            {
+                RaidEncounterIdentity one = member.Character != null ? member.Character.GetComponent<RaidEncounterIdentity>() : null;
+                if (one != null && one.CategoryTag == RaidEncounterIdentity.ScavCategory && one.Carried.Count < CarryLimit(one)
+                    && (bag == null || one.Carried.Count < bag.Carried.Count))
+                    bag = one;
+            }
+
+            return bag;
         }
 
         /// <summary>True when he is done with it, whether he got anything or gave up.</summary>
@@ -1007,11 +1056,14 @@ namespace DarkwoodExtraction.Plugin.Raid
                     continue;
                 try
                 {
-                    character.searched = true;
+                    // Nothing is left on him when the winners have searched him.
+                    character.searched = !dropsPouch;
                     character.die2(true);
                     RaidEncounterIdentity identity = dropsPouch ? character.GetComponent<RaidEncounterIdentity>() : null;
                     if (identity != null)
                         EncounterPatches.Settle(character, identity);
+                    else
+                        EncounterPatches.WidenHuman(character);
                 }
                 catch (Exception ex)
                 {

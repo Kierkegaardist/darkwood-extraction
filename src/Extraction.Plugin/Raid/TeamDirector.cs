@@ -314,7 +314,11 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (_raid)
             {
                 Note(mate, RaidPeople.FateOf(mate.Identity), true);
-                (PluginServices.Drops as EncounterDropService)?.SpawnGearPouch(_sessionId, mate.Identity.SpawnId, GearOf(mate), mate.transform.position);
+                List<SerializedItem> gear = GearOf(mate);
+                EncounterDropService drops = PluginServices.Drops as EncounterDropService;
+                mate.Identity.RemoveNativeLoot();
+                if (drops != null && !drops.FillPerson(mate.Identity.SpawnId, mate.Character, gear))
+                    drops.SpawnGearPouch(_sessionId, mate.Identity.SpawnId, gear, mate.transform.position);
             }
             else if (_siege)
             {

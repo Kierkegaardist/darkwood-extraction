@@ -112,7 +112,7 @@ namespace DarkwoodExtraction.Domain.Services
             EnsureContractsPopulated(updated); // a pool too small for a different contract offers the same one again
 
             return ProfileTransaction.Commit(_store, profile, updated,
-                $"{definition.Title} complete: +{definition.RewardCredits} credits, +{definition.RewardStanding} standing.");
+                $"{definition.Title} complete: +{definition.RewardCredits} credits, +{definition.RewardStanding} renown.");
         }
 
         public TradeResult RerollContract(string contractInstanceId)

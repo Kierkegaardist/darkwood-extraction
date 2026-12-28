@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Inventory;
+using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 
 namespace DarkwoodExtraction.Plugin.Raid
@@ -20,6 +22,9 @@ namespace DarkwoodExtraction.Plugin.Raid
     {
         private const string PouchPrefabPath = "Prefabs/Additional_Items/Cottage/backpack_01";
 
+        /// <summary>Darkwood's own name for a dead man, in every language.</summary>
+        private const string FallenLabel = "dead_body";
+
         /// <summary>Default plus wall layers, so a pouch never lands on the far side of a wall.</summary>
         private const int WallMask = (1 << 0) | (1 << 15);
 
@@ -32,6 +37,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private GameObject _nursery;
         private string _lastPouchSpawnId = string.Empty;
         private Inventory _lastPouchInventory;
+        /// <summary>The last one is a dead man himself, not a backpack.</summary>
+        private bool _lastIsBody;
         private readonly Dictionary<string, Inventory> _pouches = new Dictionary<string, Inventory>(StringComparer.Ordinal);
 
         public EncounterDropService(ILootService lootService, IDiagnosticsService diagnostics)
@@ -73,13 +80,72 @@ namespace DarkwoodExtraction.Plugin.Raid
             return true;
         }
 
+        /// <summary>
+        /// Everything a dead man had on him is in his body, which opens with as many slots as a backpack even when there
+        /// is nothing in it. False when his body cannot be opened.
+        /// </summary>
+        internal bool FillPerson(string spawnId, global::Character body, IEnumerable<SerializedItem> items)
+        {
+            Inventory inventory = body != null ? body.inventory : null;
+            if (inventory == null || string.IsNullOrEmpty(spawnId) || body.notSelectableWhenDead || body.removeColliderOnDeath
+                || body.dontSwitchColliderTriggerOnDeath || body.cuttingInHalf || body.GetComponent<global::Selectable>() == null)
+                return false;
+            inventory.init();
+            int placed = Place(inventory, items);
+            LootService.WidenToBody(inventory);
+            Remember(spawnId, inventory, true);
+            _diagnostics?.LogInfo("Drops: " + placed + " stacks in the body of " + spawnId + ", " + inventory.slots.Count + " slots.");
+            return true;
+        }
+
+        /// <summary>
+        /// Something to search where a fallen man lies. His body is only a picture, so this lies on it unseen, and it is
+        /// there even when he has nothing left.
+        /// </summary>
+        internal bool SpawnFallen(long sessionGenerationId, string spawnId, List<SerializedItem> items, Vector3 at)
+        {
+            return SpawnPouch(sessionGenerationId, spawnId, "fallen", items ?? new List<SerializedItem>(), at.x, at.y, at.z, true);
+        }
+
+        /// <summary>The same things together in one stack, as far as it goes.</summary>
+        private static int Place(Inventory inventory, IEnumerable<SerializedItem> items)
+        {
+            SerializedInventory merged = new SerializedInventory { Capacity = 200 };
+            foreach (SerializedItem item in items)
+                InventoryOperations.AddItem(merged, item, PluginServices.Catalog);
+            int placed = 0;
+            foreach (SerializedItem item in InventoryOperations.EnumerateItems(merged))
+            {
+                if (LootService.TryPlaceItem(inventory, item, true))
+                    placed++;
+            }
+
+            return placed;
+        }
+
+        private void Remember(string spawnId, Inventory inventory, bool isBody)
+        {
+            _lastPouchSpawnId = spawnId;
+            _lastPouchInventory = inventory;
+            _lastIsBody = isBody;
+            _pouches[spawnId] = inventory;
+        }
+
+        private bool Grown(bool placed)
+        {
+            if (placed && _lastIsBody)
+                LootService.WidenToBody(_lastPouchInventory);
+            return placed;
+        }
+
         /// <summary>A pouch with exactly these items: what one of the player's men had on him.</summary>
         internal bool SpawnGearPouch(long sessionGenerationId, string spawnId, List<SerializedItem> items, Vector3 at)
         {
             return items != null && items.Count > 0 && SpawnPouch(sessionGenerationId, spawnId, "gear", items, at.x, at.y, at.z);
         }
 
-        private bool SpawnPouch(long sessionGenerationId, string spawnId, string tierId, List<SerializedItem> items, float worldX, float worldY, float worldZ)
+        private bool SpawnPouch(long sessionGenerationId, string spawnId, string tierId, List<SerializedItem> items, float worldX, float worldY, float worldZ,
+            bool isBody = false)
         {
             if (_lootService == null || string.IsNullOrEmpty(spawnId)
                 || !_handledSpawns.Add(sessionGenerationId + "/" + spawnId))
@@ -121,9 +187,11 @@ namespace DarkwoodExtraction.Plugin.Raid
                 inventory.clear();
                 if (items == null)
                     _lootService.PopulateCacheInventory(inventory, tierId, StableHash(spawnId));
-                foreach (SerializedItem item in items ?? new List<SerializedItem>())
-                    LootService.TryPlaceItem(inventory, item, true);
-                if (inventory.getAllItems().Count == 0)
+                else
+                    Place(inventory, items);
+                if (isBody)
+                    MakeBody(pouch, inventory);
+                else if (inventory.getAllItems().Count == 0)
                 {
                     UnityEngine.Object.Destroy(pouch);
                     _diagnostics?.LogWarning("Drops: tier '" + tierId + "' produced nothing for " + spawnId + ".");
@@ -131,7 +199,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 }
 
                 Vector3 death = new Vector3(worldX, worldY, worldZ);
-                pouch.transform.position = Core.getYPos(FindDropSpot(death, spawnId), PosType.objects, false);
+                pouch.transform.position = Core.getYPos(isBody ? death : FindDropSpot(death, spawnId), PosType.objects, false);
                 pouch.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
                 _spawnedPouches.Add(pouch);
                 pouch.transform.SetParent(null, true);
@@ -139,9 +207,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 // Lets the world grid hide the pouch with the rest of its surroundings.
                 if (Singleton<WorldGrid>.Instance != null)
                     Singleton<WorldGrid>.Instance.registerToNode(pouch, WorldGrid.Cullable.Type.normal);
-                _lastPouchSpawnId = spawnId;
-                _lastPouchInventory = inventory;
-                _pouches[spawnId] = inventory;
+                Remember(spawnId, inventory, isBody);
                 _diagnostics?.LogInfo("Drops: salvage pouch (" + tierId + ") for " + spawnId + ".");
                 return true;
             }
@@ -156,6 +222,19 @@ namespace DarkwoodExtraction.Plugin.Raid
 
                 return false;
             }
+        }
+
+        private static void MakeBody(GameObject pouch, Inventory inventory)
+        {
+            pouch.name = "ExtractionFallen";
+            foreach (Renderer renderer in pouch.GetComponentsInChildren<Renderer>(true))
+                renderer.enabled = false;
+            global::Item item = pouch.GetComponent<global::Item>();
+            if (item != null)
+                item.name = FallenLabel;
+            // It must not vanish from the body once it has been emptied.
+            inventory.removeWhenEmpty = false;
+            LootService.WidenToBody(inventory);
         }
 
         internal void AddPouches(List<Inventory> into, Vector3 point, float radius)
@@ -187,7 +266,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             try
             {
                 // Pouches grow to fit their roll, so a full one gets one more slot.
-                return LootService.TryPlaceSingleItem(_lastPouchInventory, typeId, true);
+                return Grown(LootService.TryPlaceSingleItem(_lastPouchInventory, typeId, true));
             }
             catch (Exception ex)
             {
@@ -207,7 +286,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             try
             {
-                return LootService.TryPlaceItem(_lastPouchInventory, item, true);
+                return Grown(LootService.TryPlaceItem(_lastPouchInventory, item, true));
             }
             catch (Exception ex)
             {

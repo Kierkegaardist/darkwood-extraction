@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Hideout;
 using DarkwoodExtraction.Plugin.Runtime;
@@ -54,6 +55,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                     AddBeasts(dead);
                 List<Vector3> spots = new List<Vector3>();
                 int bodies = 0;
+                int searchable = 0;
+                bool looted = true;
                 foreach (FallenMan man in dead)
                 {
                     Vector3 spot;
@@ -61,8 +64,12 @@ namespace DarkwoodExtraction.Plugin.Raid
                         continue;
                     spots.Add(spot);
                     Stain(spot);
-                    if (LayDown(man, spot))
-                        bodies++;
+                    if (!LayDown(man, spot))
+                        continue;
+                    bodies++;
+                    // At most one of them still has something on him.
+                    if (RaidEncounterIdentity.IsHumanPrefab(man.Model) && LeaveBody(one.Area, spot, searchable, ref looted))
+                        searchable++;
                 }
 
                 for (int i = 0; i < LoneStains; i++)
@@ -72,8 +79,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                         Stain(spot);
                 }
 
-                bool pouch = one.Area.Fallen.Count > 0 && spots.Count > 0 && DropBackpack(one.Area, spots[0]);
-                placed.Add(one.Area.LandmarkId + "=" + bodies + "/" + dead.Count + " bodies" + (pouch ? " + backpack" : string.Empty)
+                placed.Add(one.Area.LandmarkId + "=" + bodies + "/" + dead.Count + " bodies" + ", " + searchable + " to search" + (looted ? string.Empty : " + loot")
                     + " at " + Mathf.RoundToInt(middle.x) + "," + Mathf.RoundToInt(middle.z));
             }
 
@@ -131,7 +137,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             return spot;
         }
 
-        /// <summary>Only the last picture of his death: nobody to fight, search or count.</summary>
+        /// <summary>Only the last picture of his death: nobody to fight or count.</summary>
         private bool LayDown(FallenMan man, Vector3 spot)
         {
             GameObject prefab = Resources.Load(BodyModels + man.Model) as GameObject;
@@ -172,15 +178,24 @@ namespace DarkwoodExtraction.Plugin.Raid
             picture.transform.SetParent(_battleRoot.transform, true);
         }
 
-        /// <summary>At most one, as likely and as poor as from one man who dies in the raid.</summary>
-        private bool DropBackpack(RaidAreaConfig area, Vector3 spot)
+        /// <summary>The first body may still have something, as likely and as little as one man who dies in the raid.</summary>
+        private bool LeaveBody(RaidAreaConfig area, Vector3 spot, int number, ref bool looted)
         {
+            EncounterDropService drops = _drops as EncounterDropService;
+            if (drops == null)
+                return false;
             string tier = (_raid.PoiDefenders ?? new List<PoiDefenderGroupConfig>()).Find(d => d != null && LandmarkEncounterPolicy.IsHumanRole(d.Role))?.DropTierId;
             string id = "battle/" + area.LandmarkId + "/" + _sessionId;
+            List<SerializedItem> items = null;
             bool inBody;
-            return !string.IsNullOrEmpty(tier) && PluginServices.LootService != null && PluginServices.Drops != null
-                && PluginServices.LootService.RollEnemyDrop(tier, EncounterDropService.StableHash(id), out inBody) && !inBody
-                && PluginServices.Drops.SpawnSalvagePouch(_sessionId, id, tier, spot.x, spot.y, spot.z);
+            if (number == 0 && !string.IsNullOrEmpty(tier) && PluginServices.LootService != null
+                && PluginServices.LootService.RollEnemyDrop(tier, EncounterDropService.StableHash(id), out inBody) && !inBody)
+            {
+                items = PluginServices.LootService.RollRewardManifest(tier, null, EncounterDropService.StableHash(id));
+                looted = items.Count == 0;
+            }
+
+            return drops.SpawnFallen(_sessionId, id + "/" + number, items, spot);
         }
     }
 }

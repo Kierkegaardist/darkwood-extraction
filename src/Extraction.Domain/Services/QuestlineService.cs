@@ -147,7 +147,7 @@ namespace DarkwoodExtraction.Domain.Services
                 return progress.Completed ? "This questline is complete." : "This merchant has no quest for you.";
             var contract = step.Contract;
             if (!ContractProgressEvaluator.IsQuestStepOpen(profile, contract))
-                return "You have not earned enough trust for this quest yet.";
+                return "You have not earned enough renown for this quest yet.";
 
             var target = Math.Max(1, contract.TargetCount);
             if (contract.Kind != ContractObjectiveKind.DeliverItems)
@@ -161,7 +161,7 @@ namespace DarkwoodExtraction.Domain.Services
         {
             var rewards = new List<string>();
             if (result.CreditsEarned > 0) rewards.Add($"+{result.CreditsEarned} credits");
-            if (result.StandingEarned > 0) rewards.Add($"+{result.StandingEarned} standing");
+            if (result.StandingEarned > 0) rewards.Add($"+{result.StandingEarned} renown");
             if (result.RawEssenceEarned > 0) rewards.Add($"+{result.RawEssenceEarned} raw essence");
             if (result.BonusItemName.Length > 0) rewards.Add(result.BonusItemName);
             if (result.UnlockedFlag.Length > 0) rewards.Add("new goods for sale");

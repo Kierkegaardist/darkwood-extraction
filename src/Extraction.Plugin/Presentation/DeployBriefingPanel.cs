@@ -506,11 +506,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             int homeRep = FactionStandingPolicy.GetStanding(profile, faction.FactionId);
             var homeStance = FactionStandingPolicy.GetStance(homeRep);
             var rival = FactionStandingPolicy.Find(faction.RivalFactionId);
-            string text = "\nTURF: " + faction.ShortName + " (" + FactionStandingPolicy.FormatStanceLabel(homeStance) + " " + SovietUiStyle.Signed(homeRep) + ")  MEN " + PeopleRoster.CountMen(profile, faction.FactionId) + "/" + PeopleRoster.FactionSize;
+            string text = "\nTURF: " + faction.ShortName + " (" + FactionStandingPolicy.FormatStanceLabel(homeStance) + " REP " + SovietUiStyle.Signed(homeRep) + ")  MEN " + PeopleRoster.CountMen(profile, faction.FactionId) + "/" + PeopleRoster.FactionSize;
             if (rival != null)
             {
                 int rivalRep = FactionStandingPolicy.GetStanding(profile, rival.FactionId);
-                text += "  VS " + rival.ShortName + " (" + SovietUiStyle.Signed(rivalRep) + ")";
+                text += "  VS " + rival.ShortName + " (REP " + SovietUiStyle.Signed(rivalRep) + ")";
             }
             var escort = DiplomacyPolicy.Escort(profile, raid);
             if (escort.Count > 0)
@@ -755,7 +755,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 card.Condition.text = ConditionText.IsSpecial(condition.DisplayName) ? condition.ShortTag : string.Empty;
                 card.Name.text = raid.DisplayName;
                 card.Threat.text = "TIER " + raid.ThreatTier + " \u2014 " + SovietUiStyle.Clock(daylight) + " DAYLIGHT";
-                card.Detail.text = unlocked ? "LOOT: " + raid.LootTierLabel : SectorUnlockPolicy.FormatRequirement(raid);
+                card.Detail.text = unlocked ? "LOOT: " + raid.LootTierLabel : SectorUnlockPolicy.FormatRequirement(profile, raid, PluginServices.Catalog);
                 card.Name.color = unlocked ? SovietUiStyle.Bone : SovietUiStyle.Ash;
                 card.Threat.color = chosen ? SovietUiStyle.Bone : SovietUiStyle.Ash;
                 card.Detail.color = unlocked ? (chosen ? SovietUiStyle.Bone : SovietUiStyle.Ember) : SovietUiStyle.BloodBright;

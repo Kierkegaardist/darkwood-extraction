@@ -465,6 +465,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 PluginServices.Diagnostics?.LogError("Siege: clearing loot failed: " + ex.Message);
             }
+            WidenHuman(character);
             return !identity.Despawning;
         }
 
@@ -496,6 +497,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (coordinator == null || director == null)
                 return;
 
+            WidenHuman(character);
             string category = RaidEncounterIdentity.CategoryForPrefab(character.name);
             director.OnAmbientPlayerKill(coordinator.SessionGenerationId, instanceId, category);
             coordinator.NotifyEnemyKilled(coordinator.SessionGenerationId, category, false, string.Empty);
@@ -523,7 +525,13 @@ namespace DarkwoodExtraction.Plugin.Raid
                 IRaidDropService drops = PluginServices.Drops;
                 bool inBody;
                 bool leavesLoot = identity.LeavesLoot(out inBody) && (credited || director == null || !director.IsBattleDead(identity));
-                if (leavesLoot && inBody)
+                if (!inBody && identity.CategoryTag == RaidEncounterIdentity.ScavCategory
+                    && FillPerson(character, identity, drops as EncounterDropService, leavesLoot))
+                {
+                    if (leavesLoot)
+                        TryAddNightBonus(identity, drops as EncounterDropService);
+                }
+                else if (leavesLoot && inBody)
                     (drops as EncounterDropService)?.FillBody(identity.SessionGenerationId, identity.SpawnId, identity.DropTierId, character);
                 else if (leavesLoot && drops != null && drops.SpawnSalvagePouch(
                     identity.SessionGenerationId, identity.SpawnId, identity.DropTierId, position.x, position.y, position.z))
@@ -534,8 +542,40 @@ namespace DarkwoodExtraction.Plugin.Raid
                     director.TryDropHvtKey(identity);
             }
 
+            else
+            {
+                WidenHuman(character);
+            }
+
             if (credited)
                 coordinator.NotifyEnemyKilled(identity.SessionGenerationId, identity.CategoryTag, identity.BossId.Length > 0, identity.HvtName);
+        }
+
+        /// <summary>A dead man who leaves nothing opens like the others.</summary>
+        internal static void WidenHuman(Character character)
+        {
+            if (character == null || character.inventory == null || character.cuttingInHalf || !RaidEncounterIdentity.IsHumanPrefab(character.name))
+                return;
+            character.inventory.init();
+            LootService.WidenToBody(character.inventory);
+        }
+
+        /// <summary>His pockets and what he took on the way are in his body.</summary>
+        private static bool FillPerson(Character character, RaidEncounterIdentity identity, EncounterDropService drops, bool leavesLoot)
+        {
+            if (drops == null)
+                return false;
+            List<SerializedItem> items = new List<SerializedItem>();
+            if (leavesLoot && PluginServices.LootService != null)
+                items.AddRange(PluginServices.LootService.RollRewardManifest(identity.DropTierId, null, EncounterDropService.StableHash(identity.SpawnId)));
+            int taken = identity.Carried.Count;
+            items.AddRange(identity.Carried);
+            if (!drops.FillPerson(identity.SpawnId, character, items))
+                return false;
+            if (taken > 0)
+                PluginServices.Diagnostics?.LogInfo("Scavengers: " + identity.SpawnId + " had " + taken + " stacks he had taken.");
+            identity.Carried.Clear();
+            return true;
         }
 
         /// <summary>The body of the sow stays solid, so nothing under it could be reached. Her drop lies in front of it.</summary>
@@ -553,7 +593,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             return new Vector3(drop.x, position.y, drop.z);
         }
 
-        /// <summary>What he took out of containers lies in his pouch, whoever killed him. Without one, it gets its own.</summary>
+        /// <summary>For a body that cannot be opened: what he took lies in his pouch. Without one, it gets its own.</summary>
         private static void DropCarried(RaidEncounterIdentity identity, EncounterDropService drops, Vector3 position)
         {
             if (drops == null || identity.Carried.Count == 0)

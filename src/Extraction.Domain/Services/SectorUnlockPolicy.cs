@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Raids;
 
@@ -20,20 +22,32 @@ namespace DarkwoodExtraction.Domain.Services
                 && profile.TotalExtractions >= raid.UnlockMinExtractions;
         }
 
-        /// <summary>For example "REQUIRES STANDING 3 AND 2 EXTRACTIONS AND CHAPTER2 SWAMP KEY". Empty for a sector that is always open.</summary>
-        public static string FormatRequirement(RaidDefinition raid)
+        /// <summary>What is still missing, for example "RENOWN 1/3, EXTRACTIONS 0/2, THE TRADER QUEST: THE WAY SOUTH". Empty for an open sector.</summary>
+        public static string FormatRequirement(CampaignProfile profile, RaidDefinition raid, ContentCatalog catalog)
         {
             var parts = new List<string>();
-            if (raid != null && raid.UnlockMinStanding > 0)
-                parts.Add("STANDING " + raid.UnlockMinStanding);
-            if (raid != null && raid.UnlockMinExtractions > 0)
-                parts.Add(raid.UnlockMinExtractions + " EXTRACTIONS");
+            if (raid != null && raid.UnlockMinStanding > (profile?.Standing ?? 0))
+                parts.Add("RENOWN " + (profile?.Standing ?? 0) + "/" + raid.UnlockMinStanding);
+            if (raid != null && raid.UnlockMinExtractions > (profile?.TotalExtractions ?? 0))
+                parts.Add("EXTRACTIONS " + (profile?.TotalExtractions ?? 0) + "/" + raid.UnlockMinExtractions);
             foreach (var flag in raid?.UnlockRequiredFlags ?? new List<string>())
             {
-                if (!string.IsNullOrEmpty(flag))
-                    parts.Add(flag.Replace('_', ' ').ToUpperInvariant());
+                if (!string.IsNullOrEmpty(flag) && !ContractProgressEvaluator.AreRequiredFlagsMet(profile, new[] { flag }))
+                    parts.Add(SourceOf(flag, catalog));
             }
-            return parts.Count == 0 ? string.Empty : "REQUIRES " + string.Join(" AND ", parts);
+            return string.Join(", ", parts);
+        }
+
+        /// <summary>The quest or contract that grants the flag.</summary>
+        private static string SourceOf(string flag, ContentCatalog catalog)
+        {
+            foreach (var line in ContractProgressEvaluator.Questlines(catalog))
+            {
+                var quest = line.Steps?.FirstOrDefault(step => string.Equals(step?.Contract?.GrantsFlag, flag, StringComparison.OrdinalIgnoreCase))?.Contract;
+                if (quest != null)
+                    return ((catalog.FindMerchant(line.MerchantId)?.DisplayName + " QUEST: ").TrimStart() + quest.Title).ToUpperInvariant();
+            }
+            return flag.Replace('_', ' ').ToUpperInvariant();
         }
     }
 }

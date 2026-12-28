@@ -62,7 +62,7 @@ namespace DarkwoodExtraction.Domain.Services
 
             var offer = GetVisibleOffers().FirstOrDefault(o => string.Equals(o.TypeId, typeId, StringComparison.Ordinal));
             if (offer == null)
-                return Fail(profile, $"{GetActiveMerchant().DisplayName} does not offer that at your standing.");
+                return Fail(profile, $"{GetActiveMerchant().DisplayName} does not offer that at your trust.");
 
             var cost = (long)GetBuyPrice(offer) * quantity;
             if (cost > profile.Credits)

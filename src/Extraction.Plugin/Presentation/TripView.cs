@@ -248,7 +248,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 row.Info.text = Raids(row.Trip.Raids) + "  \u2022  STRENGTH " + (plans ? odds.Strength.ToString("0.#") + "/" : string.Empty) + needed.ToString("0.#");
                 row.Info.color = !plans ? SovietUiStyle.Ash : odds.Strength >= needed ? SovietUiStyle.MossBright
                     : odds.Strength >= needed * 0.6f ? SovietUiStyle.Ember : SovietUiStyle.BloodBright;
-                row.Odds.text = !open ? SectorUnlockPolicy.FormatRequirement(row.Raid)
+                row.Odds.text = !open ? SectorUnlockPolicy.FormatRequirement(profile, row.Raid, PluginServices.Catalog)
                     : away.Count > 0 ? TripPolicy.TaskOf(config, away[0].TripTask).Label + ": " + string.Join(", ", away.Select(p => p.Name).ToArray()) + ", BACK IN " + Raids(away.Max(p => p.TripRaids))
                     : plans ? (odds.Finds > 0 ? odds.Finds + (odds.Finds == 1 ? " FIND  " : " FINDS  ") + "\u2022  " : string.Empty) + "WOUND " + Percent(odds.Wound) + "  \u2022  MISSING " + Percent(odds.Missing) : string.Empty;
                 row.State.text = missing.Count == 0 ? string.Empty

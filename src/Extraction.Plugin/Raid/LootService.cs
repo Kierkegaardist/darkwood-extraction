@@ -48,6 +48,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const int EnemyDropSeedSalt = 0x3D70B1;
         private const int FixedLootSeedSalt = 0x46495844;
         private const int EmptySeedSalt = 0x454D5054;
+        private const int ClearedSeedSalt = 0x434C5244;
         private const string DroppedItemPrefab = "Items/DroppedItem";
 
         /// <summary>A vault holds at most this many stacks.</summary>
@@ -70,6 +71,9 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         /// <summary>Containers of the world filled by this service. Never vaults, stashes, pouches or the hideout.</summary>
         private readonly List<Inventory> _filled = new List<Inventory>();
+
+        /// <summary>Containers that were empty from the start. Whoever rests beside one may have been the one who emptied it.</summary>
+        private readonly List<Inventory> _emptied = new List<Inventory>();
 
         private RaidDefinition _raid;
         private System.Random _rng;
@@ -102,6 +106,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _emptyCount = 0;
             _lateItemsPurged = 0;
             _filled.Clear();
+            _emptied.Clear();
             _reportedUnknownItems.Clear();
 
             // The sweep below fills containers for good, so the sector's tiers have to be known by now.
@@ -211,9 +216,11 @@ namespace DarkwoodExtraction.Plugin.Raid
 
                 Mark(source.gameObject);
                 inventory.clear();
+                WidenIfBody(inventory);
                 if (_rng.NextDouble() < EmptyChanceAt(source.transform))
                 {
                     _emptyCount++;
+                    _emptied.Add(inventory);
                     return;
                 }
 
@@ -251,6 +258,68 @@ namespace DarkwoodExtraction.Plugin.Raid
                     && !inventory.open && IsOpenToAnyone(inventory) && inventory.getAllItems().Count > 0)
                     into.Add(inventory);
             }
+        }
+
+        /// <summary>
+        /// What a group that rested here has taken: each container that stood empty counts once, and only as long as the
+        /// player has not looked into it. It follows from the raid's seed and the place.
+        /// </summary>
+        internal List<SerializedItem> TakeCleared(Vector3 at, float radius, out int places)
+        {
+            places = 0;
+            List<SerializedItem> found = new List<SerializedItem>();
+            if (_rng == null || _catalog == null || _catalog.Loot == null)
+                return found;
+            for (int i = _emptied.Count - 1; i >= 0; i--)
+            {
+                Inventory inventory = _emptied[i];
+                if (inventory == null)
+                {
+                    _emptied.RemoveAt(i);
+                    continue;
+                }
+
+                Vector3 here = inventory.transform.position;
+                if (RaidWorldUtil.FlatDistance(here, at) > radius)
+                    continue;
+                _emptied.RemoveAt(i);
+                Item item = inventory.GetComponent<Item>();
+                if (inventory.open || inventory.invType != Inventory.InvType.itemInv || !IsOpenToAnyone(inventory) || item.searched)
+                    continue;
+                places++;
+                int seed = unchecked(ClearedSeedSalt ^ Mathf.RoundToInt(here.x) * 73856093 ^ Mathf.RoundToInt(here.z) * 19349663);
+                System.Random rng = new System.Random(_worldSeed ^ seed);
+                if (rng.NextDouble() >= _catalog.Loot.ClearedContainerLootChance)
+                    continue;
+                LootTierConfig tier = PickContainerTier(inventory.transform, rng, out _, out _);
+                if (tier != null)
+                    found.AddRange(RollRewardManifest(tier.TierId, null, seed));
+            }
+
+            return found;
+        }
+
+        /// <summary>A dead man has as many slots as a backpack, whatever is left in them.</summary>
+        internal static void WidenToBody(Inventory inventory)
+        {
+            int used = 0;
+            foreach (InvSlot slot in inventory.slots)
+            {
+                if (slot != null && !InvItemClass.isNull(slot.invItem))
+                    used++;
+            }
+
+            int wanted = Math.Max(RaidLootPolicy.SlotsOfBody(used), RaidLootPolicy.SlotsOfBody(inventory.slots.Count));
+            inventory.maxColumns = RaidLootPolicy.BodyColumns;
+            while (inventory.slots.Count < wanted)
+                inventory.addSlot();
+        }
+
+        private static void WidenIfBody(Inventory inventory)
+        {
+            Item item = inventory.GetComponent<Item>();
+            if (RaidLootPolicy.IsHumanBody(inventory.gameObject.name) || (item != null && RaidLootPolicy.IsHumanBody(item.name)))
+                WidenToBody(inventory);
         }
 
         internal static List<KeyValuePair<InvSlot, SerializedItem>> Contents(Inventory inventory)
@@ -349,6 +418,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _populatedCount = 0;
             _lateItemsPurged = 0;
             _filled.Clear();
+            _emptied.Clear();
             _standardTierId = DefaultStandardTierId;
             _highValueTierId = DefaultHighValueTierId;
         }
@@ -545,9 +615,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             StopNativeRoll(inventory);
             Mark(inventory.gameObject);
             inventory.clear();
+            WidenIfBody(inventory);
             if (empty)
             {
                 counts.Emptied++;
+                if (!RaidSceneProbe.IsDormant(inventory.transform))
+                    _emptied.Add(inventory);
                 return;
             }
 

@@ -315,6 +315,10 @@ namespace DarkwoodExtraction.Domain.Economy
         public float RichPlaceEmptyChance { get; set; } = 0.25f;
         /// <summary>Overrides ContainerEmptyChance by sector id.</summary>
         public Dictionary<string, float> ContainerEmptyChanceBySector { get; set; } = new Dictionary<string, float>();
+        /// <summary>
+        /// Chance that a group which rests at a place has taken something out of a container that stands empty there.
+        /// </summary>
+        public float ClearedContainerLootChance { get; set; } = 0.5f;
         /// <summary>Share of the native loose items that is replaced. The rest is removed.</summary>
         public float LooseItemKeepChance { get; set; } = 0.5f;
         /// <summary>How far one raid's own enemy drop chance may lie from the tier's, either way.</summary>

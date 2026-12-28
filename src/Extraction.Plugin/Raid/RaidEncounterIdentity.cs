@@ -129,7 +129,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 && string.Equals(other.FactionId, FactionId, System.StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>Taken out of containers during this raid. Goes into the salvage pouch when he dies.</summary>
+        /// <summary>Taken out of containers during this raid. It is in his body when he dies.</summary>
         public readonly List<SerializedItem> Carried = new List<SerializedItem>();
 
         /// <summary>

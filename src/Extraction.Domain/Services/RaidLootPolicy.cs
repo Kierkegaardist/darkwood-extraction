@@ -42,6 +42,12 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Share of the mushrooms inside buildings that stays.</summary>
         public const double IndoorMushroomKeepChance = 0.5;
 
+        /// <summary>A dead man opens like a backpack: this many slots, empty or not.</summary>
+        public const int BodySlots = 12;
+        public const int BodyColumns = 4;
+
+        private static readonly string[] AnimalBodies = { "animal", "cow", "deer", "dog_", "horse", "pig" };
+
         private const string LarvaEggPrefix = "larva_egg";
         private const string IndoorMushroomPrefix = "expObj_mushroom_interior";
 
@@ -119,9 +125,28 @@ namespace DarkwoodExtraction.Domain.Services
             return tier != null && enemyRng.NextDouble() < Vary(tier.DropChance, raidSpread, raidRng);
         }
 
+        /// <summary>Slots of a dead man who has this many stacks on him. Always whole rows.</summary>
+        public static int SlotsOfBody(int stacks)
+        {
+            return Math.Max(BodySlots, (stacks + BodyColumns - 1) / BodyColumns * BodyColumns);
+        }
+
+        /// <summary>Darkwood's own dead people, which lie in the world as containers.</summary>
+        public static bool IsHumanBody(string name)
+        {
+            if (string.IsNullOrEmpty(name) || Array.Exists(AnimalBodies, animal => Contains(name, animal)))
+                return false;
+            return StartsWith(name, "deadbody") || StartsWith(name, "dead_body") || Contains(name, "corpse");
+        }
+
         public static bool IsIndoorMushroom(string name)
         {
             return StartsWith(name, IndoorMushroomPrefix);
+        }
+
+        private static bool Contains(string name, string part)
+        {
+            return name.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         public static bool IsValidChance(float chance)
