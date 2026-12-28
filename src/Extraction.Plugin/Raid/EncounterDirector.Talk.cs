@@ -401,7 +401,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             int marks = _scoutMarks.Count - before;
             if (marks > 0 && price > 0)
                 AddTradeCredits(-price, null);
-            PluginServices.Coordinator?.NotifyContractToast(marks == 0 ? "NOTHING NEW" : marks + " MARKS  \u2022  MAP [M]" + (price > 0 ? "\n-" + price + " CR" : string.Empty));
+            PluginServices.Coordinator?.NotifyContractToast(marks == 0 ? "NOTHING NEW" : marks + " MARKS  \u2022  MAP " + Presentation.ModKeys.NativeTag("Map", "M") + (price > 0 ? "\n-" + price + " CR" : string.Empty));
         }
 
         private static bool HasBandage()

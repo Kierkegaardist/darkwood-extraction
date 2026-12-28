@@ -132,6 +132,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private int _lastCaseUsed = -1;
         private int _lastCaseCapacity = -1;
         private bool _lastCasePad;
+        private int _lastCaseKeys = -1;
         private LightPhase _lastPhase;
 
         internal RaidHudOverlay(Transform parent)
@@ -566,7 +567,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
                 tile.Icon.color = active ? Color.white : (cooling || empty ? new Color(0.45f, 0.45f, 0.45f, 0.7f) : Color.white);
                 tile.Border.color = active ? SovietUiStyle.MossBright : (empty ? SovietUiStyle.BorderDim : cooling ? SovietUiStyle.AshDim : SovietUiStyle.Ember);
-                tile.Key.text = state.Hotkey;
+                tile.Key.text = ModKeys.Short(state.Key);
                 tile.Key.color = active ? SovietUiStyle.MossBright : SovietUiStyle.Ember;
                 tile.Charges.text = state.UsesLeft.ToString();
                 tile.Charges.color = state.UsesLeft > 0 ? SovietUiStyle.Bone : SovietUiStyle.BloodBright;
@@ -640,12 +641,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             SetActive(_case, snapshot.SecurePouchCapacity > 0);
             bool pad = UiInput.ControllerMode;
-            if (snapshot.SecurePouchUsedSlots == _lastCaseUsed && snapshot.SecurePouchCapacity == _lastCaseCapacity && pad == _lastCasePad)
+            if (snapshot.SecurePouchUsedSlots == _lastCaseUsed && snapshot.SecurePouchCapacity == _lastCaseCapacity && pad == _lastCasePad && ModKeys.Version == _lastCaseKeys)
                 return;
             _lastCaseUsed = snapshot.SecurePouchUsedSlots;
             _lastCaseCapacity = snapshot.SecurePouchCapacity;
             _lastCasePad = pad;
-            _caseText.text = "CASE " + _lastCaseUsed + "/" + _lastCaseCapacity + " [" + (pad ? RaidPresentationController.SecureCasePadLabel : "V") + "]";
+            _lastCaseKeys = ModKeys.Version;
+            _caseText.text = "CASE " + _lastCaseUsed + "/" + _lastCaseCapacity + " [" + (pad ? RaidPresentationController.SecureCasePadLabel : ModKeys.Label(ModKey.Case)) + "]";
         }
 
         private void UpdateCondition(string name)
@@ -761,6 +763,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void UpdateCompass(RaidHudSnapshot snapshot)
         {
+            SetActive(_compass.gameObject, ModKeys.IsOn(ModKeys.ShowCompass));
             int used = 0;
             if (snapshot.Extracts != null)
             {

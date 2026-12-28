@@ -261,9 +261,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _power.text = "GEN " + (on ? "ON" : "OFF") + "  \u2022  " + HideoutPower.Fuel(profile) + "/" + HideoutPower.MaxFuel(profile) + " FUEL";
             _power.color = on ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright;
             _actives.text = "ACTIVES: "
-                + (mods.ActiveAdrenalineUnlocked ? "[Z] " : "")
-                + (mods.ActiveThirdEyeUnlocked ? "[X] " : "")
-                + (mods.ActiveScreamUnlocked ? "[C]" : "");
+                + (mods.ActiveAdrenalineUnlocked ? ModKeys.Tag(ModKey.Adrenaline) + " " : "")
+                + (mods.ActiveThirdEyeUnlocked ? ModKeys.Tag(ModKey.ThirdEye) + " " : "")
+                + (mods.ActiveScreamUnlocked ? ModKeys.Tag(ModKey.Scream) : "");
             if (!mods.ActiveAdrenalineUnlocked && !mods.ActiveThirdEyeUnlocked && !mods.ActiveScreamUnlocked)
                 _actives.text = "ACTIVES: NONE";
             _actives.color = mods.ActiveAdrenalineUnlocked || mods.ActiveThirdEyeUnlocked || mods.ActiveScreamUnlocked
@@ -675,7 +675,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 var layout = row.gameObject.AddComponent<LayoutElement>();
                 layout.preferredHeight = 22f;
                 layout.minHeight = 22f;
-                var txt = SovietUiStyle.CreateText("Text", row.transform, lines[i], 11, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
+                var txt = SovietUiStyle.CreateText("Text", row.transform, ModKeys.Skills(lines[i]), 11, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
                 SovietUiStyle.FitText(txt, 9);
                 SovietUiStyle.Stretch(txt.rectTransform, 8f, 1f, 8f, 1f);
             }
@@ -683,7 +683,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private static void AddText(Transform parent, string content, int size, Color color, FontStyle style, TextAnchor anchor, float x, float y, float width, float height)
         {
-            var text = SovietUiStyle.CreateText("Text", parent, content, size, color, anchor, style);
+            var text = SovietUiStyle.CreateText("Text", parent, ModKeys.Skills(content), size, color, anchor, style);
             SovietUiStyle.FitText(text, 8);
             SovietUiStyle.TopLeft(text.rectTransform, x, y, width, height);
         }

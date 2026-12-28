@@ -284,7 +284,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _trips.Hide();
             _detail.SetActive(chosen != null);
             _empty.gameObject.SetActive(chosen == null);
-            _empty.text = free > 0 ? "NO MEN\nRECRUIT OUTSIDERS ON RAIDS" : "NO MEN\nNO FREE BED: BUILD [B] > LIVING";
+            _empty.text = free > 0 ? "NO MEN\nRECRUIT OUTSIDERS ON RAIDS" : "NO MEN\nNO FREE BED: BUILD " + ModKeys.Tag(ModKey.Build) + " > LIVING";
             if (chosen != null)
                 FillDetail(profile, config, furniture, chosen);
         }

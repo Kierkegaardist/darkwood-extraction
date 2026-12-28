@@ -12,25 +12,22 @@ namespace DarkwoodExtraction.Plugin.Presentation
     /// <summary>One button commands everyone: it opens the wheel.</summary>
     internal static class SquadInput
     {
-        /// <summary>The lower side button, which browsers use for going back.</summary>
-        private const int WheelButton = 3;
-
         /// <summary>For hints: the button that opens the wheel.</summary>
         internal static string WheelLabel
         {
-            get { return UiInput.ControllerMode ? PadChords.OrdersLabel : "MOUSE 4"; }
+            get { return UiInput.ControllerMode ? PadChords.OrdersLabel : ModKeys.Label(ModKey.Wheel); }
         }
 
         internal static bool WheelDown
         {
             [MethodImpl(MethodImplOptions.NoInlining)]
-            get { return Input.GetMouseButtonDown(WheelButton); }
+            get { return ModKeys.Down(ModKey.Wheel); }
         }
 
         internal static bool WheelHeld
         {
             [MethodImpl(MethodImplOptions.NoInlining)]
-            get { return Input.GetMouseButton(WheelButton); }
+            get { return ModKeys.Held(ModKey.Wheel); }
         }
 
         /// <summary>The right button closes the wheel and aims at once.</summary>
@@ -213,7 +210,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             bool anyone = men.Any(mate => mate != null && mate.IsUp && !mate.Missing);
             _keys.color = team.Planning || team.AwaitsSignal ? SovietUiStyle.Ember : SovietUiStyle.Ash;
-            Set(_keys, !anyone ? string.Empty : "[" + SquadInput.WheelLabel + "] " + (team.Planning ? "PLAN: ADD STEP / START" : team.AwaitsSignal ? "SIGNAL: GO ON" : "COMMANDS"));
+            Set(_keys, !anyone || !ModKeys.IsOn(ModKeys.ShowHint) ? string.Empty : "[" + SquadInput.WheelLabel + "] " + (team.Planning ? "PLAN: ADD STEP / START" : team.AwaitsSignal ? "SIGNAL: GO ON" : "COMMANDS"));
             ((RectTransform)_root.transform).anchoredPosition = new Vector2(Left, PluginServices.IsInSiege ? -SiegeTop : -Top);
             _keys.rectTransform.anchoredPosition = new Vector2(2f, -used * (RowHeight + 4f));
         }

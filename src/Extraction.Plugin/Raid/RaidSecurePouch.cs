@@ -497,7 +497,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private static bool IsCancelPressed()
         {
-            return Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.V) || UiInput.PadDown("B");
+            return Input.GetKeyDown(KeyCode.Escape) || ModKeys.Down(ModKey.Case) || UiInput.PadDown("B");
         }
 
         public void OnPlayerDamaged(long sessionGenerationId)

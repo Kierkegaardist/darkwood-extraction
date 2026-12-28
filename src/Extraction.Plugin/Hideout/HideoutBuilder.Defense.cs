@@ -134,7 +134,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _hoveredNative = null;
             Problem = string.Empty;
             var pad = UiInput.ControllerMode;
-            var remove = BuilderInput.GetKeyDown(KeyCode.X) || BuilderInput.GetKeyDown(KeyCode.Delete) || UiInput.PadDown("X");
+            var remove = ModKeys.Down(ModKey.Scrap) || UiInput.PadDown("X");
             if (trap != null)
             {
                 Label = NameOf(trap.TypeId) + (trap.Triggered ? "  SPRUNG" : string.Empty);
@@ -158,7 +158,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Hint = (work == DefenseWork.None ? string.Empty : (pad ? "[RB] " : "[F] ") + (work == DefenseWork.Rebuild ? "REBUILD DOOR: " : work == DefenseWork.Repair ? "REPAIR: " : "BOARD UP: ")
                     + Amounts(HideoutDefensePolicy.Price(work)) + "   ")
                 + (opening.Record.Barricaded ? "[X] TAKE BOARDS OFF" + (refund != null && refund.Count > 0 ? ": +" + Amounts(refund) : string.Empty) : string.Empty);
-            if (work != DefenseWork.None && (BuilderInput.GetKeyDown(KeyCode.F) || UiInput.PadDown("RB")))
+            if (work != DefenseWork.None && (ModKeys.Down(ModKey.Repair) || UiInput.PadDown("RB")))
             {
                 Coordinator?.RequestDefense("build", service => service.Fix(opening.Id));
                 ForgetOpening();
@@ -230,7 +230,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private void TickTrap(Vector2 at, bool press, bool overUi)
         {
             var moving = _trapId != null;
-            if (BuilderInput.GetKeyDown(KeyCode.R) || UiInput.PadDown("RB"))
+            if (ModKeys.Down(ModKey.Turn) || UiInput.PadDown("RB"))
                 _trapYaw = Mathf.Repeat(_trapYaw + 45f, 360f);
             Label = NameOf(_trapType) + (moving ? string.Empty : "  x" + PluginServices.Defense.CountTraps(Profile, _trapType));
             Hint = UiInput.ControllerMode ? "[A] PLACE   [RB] TURN   [B] CANCEL" : "[LMB] PLACE   [R] TURN   [RMB] CANCEL";

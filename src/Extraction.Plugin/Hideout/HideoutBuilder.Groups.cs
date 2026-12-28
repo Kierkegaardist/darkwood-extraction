@@ -112,9 +112,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     : _pickedHint) + "[RMB] DESELECT";
             if (press && under != null && !ShiftHeld)
                 MoveGroup(at);
-            else if (ours.Count > 0 && (BuilderInput.GetKeyDown(KeyCode.C) || UiInput.PadDown("Y")))
+            else if (ours.Count > 0 && (ModKeys.Down(ModKey.Copy) || UiInput.PadDown("Y")))
                 CopyGroup(ours);
-            else if (ours.Count > 0 && (BuilderInput.GetKeyDown(KeyCode.X) || BuilderInput.GetKeyDown(KeyCode.Delete) || UiInput.PadDown("X")))
+            else if (ours.Count > 0 && (ModKeys.Down(ModKey.Scrap) || UiInput.PadDown("X")))
             {
                 var refusal = PluginServices.Building.FindScrapRefusal(Profile, ours);
                 if (refusal.Length > 0)

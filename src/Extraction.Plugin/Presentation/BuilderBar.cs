@@ -45,6 +45,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Text _hint;
         private readonly Text _count;
         private readonly UButton _undo;
+        private readonly UButton _exit;
+        private int _keysVersion;
         private readonly UButton _repair;
         private readonly UButton _seal;
         private readonly UButton _autoOpen;
@@ -93,7 +95,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _count = SovietUiStyle.CreateHeading("Count", counts.transform, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
             SovietUiStyle.FitText(_count, 9);
             SovietUiStyle.AddOutline(_count);
-            var exit = SovietUiStyle.CreateButton("Exit", bar.transform, "EXIT  [B]", 15, SovietUiStyle.Blood, SovietUiStyle.Bone, onExit);
+            var exit = _exit = SovietUiStyle.CreateButton("Exit", bar.transform, "EXIT  " + ModKeys.Tag(ModKey.Build), 15, SovietUiStyle.Blood, SovietUiStyle.Bone, onExit);
             SovietUiStyle.TopLeft((RectTransform)exit.transform, Width - 150f, -44f, 150f, 42f);
             _undo = SovietUiStyle.CreateButton("Undo", bar.transform, "UNDO", 15, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => _builder.Undo());
             SovietUiStyle.TopLeft((RectTransform)_undo.transform, Width - 304f, -44f, 150f, 42f);
@@ -158,6 +160,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 _shownRevision = _builder.Revision;
                 Redraw();
+            }
+            if (_keysVersion != ModKeys.Version)
+            {
+                _keysVersion = ModKeys.Version;
+                SovietUiStyle.SetButtonLabel(_exit, "EXIT  " + ModKeys.Tag(ModKey.Build));
             }
             if (_hint.text != _builder.Hint)
                 _hint.text = _builder.Hint;

@@ -455,6 +455,37 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return null;
         }
 
+        /// <summary>One pixel of a button of the main menu, as the player sees it, from the top left. Clear without that picture.</summary>
+        internal static Color MenuPixel(string name, int column, int row)
+        {
+            if (_menuButtons == null)
+                _menuButtons = Resources.Load("MainMenuButtonsEN", typeof(tk2dSpriteCollectionData)) as tk2dSpriteCollectionData;
+            var inst = ResolveInst(_menuButtons);
+            var def = inst != null ? inst.GetSpriteDefinition(name) : null;
+            var texture = def != null && def.Valid ? (def.materialInst ?? def.material)?.mainTexture : null;
+            var atlas = texture != null ? GetReadableAtlas(texture) : null;
+            if (atlas == null)
+                return Color.clear;
+            var middle = (def.positions[0] + def.positions[1] + def.positions[2] + def.positions[3]) * 0.25f;
+            Vector2 low = Vector2.zero, right = Vector2.zero, high = Vector2.zero;
+            for (int i = 0; i < 4; i++)
+            {
+                bool isRight = def.positions[i].x > middle.x, isHigh = def.positions[i].y > middle.y;
+                if (!isRight && !isHigh)
+                    low = def.uvs[i];
+                else if (isRight && !isHigh)
+                    right = def.uvs[i];
+                else if (!isRight)
+                    high = def.uvs[i];
+            }
+            var size = new Vector2(atlas.width, atlas.height);
+            float width = Vector2.Scale(right - low, size).magnitude, height = Vector2.Scale(high - low, size).magnitude;
+            var at = low + (right - low) * ((column + 0.5f) / width) + (high - low) * (1f - (row + 0.5f) / height);
+            return atlas.GetPixel(Mathf.FloorToInt(at.x * atlas.width), Mathf.FloorToInt(at.y * atlas.height));
+        }
+
+        private static tk2dSpriteCollectionData _menuButtons;
+
         // ---- tk2d atlas extraction -------------------------------------------------------
 
         private static Sprite Extract(tk2dSpriteCollectionData col, string spriteName, Vector4 border, bool bilinear, float insetTexels = 0.5f)

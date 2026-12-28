@@ -1297,7 +1297,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             _diagnostics?.RecordCheck("encounters", "scouted", _scoutMarks.Count > 0, _scoutMarks.Count + " marks");
-            PluginServices.Coordinator?.NotifyContractToast("SCOUTED: " + _scoutMarks.Count + " MARKS  \u2022  MAP [M]");
+            PluginServices.Coordinator?.NotifyContractToast("SCOUTED: " + _scoutMarks.Count + " MARKS  \u2022  MAP " + Presentation.ModKeys.NativeTag("Map", "M"));
         }
 
         private void MarkScouted(Vector3 at, string label, string icon)

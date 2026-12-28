@@ -81,6 +81,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _since = float.NegativeInfinity;
             }
 
+            visible &= ModKeys.IsOn(ModKeys.ShowNotice);
             if (encounters != null && visible && encounters.Here != null && encounters.Entered != _seen)
             {
                 _seen = encounters.Entered;

@@ -9,18 +9,22 @@ namespace DarkwoodExtraction.Plugin.Presentation
     /// <summary>The key that cleans and bandages.</summary>
     internal static class CleanInput
     {
-        internal const KeyCode Key = KeyCode.E;
         private const string PadAction = "Primary Action";
+
+        internal static string PadLabel
+        {
+            get { return UiInput.PadName(PadAction); }
+        }
 
         internal static string Label
         {
-            get { return UiInput.ControllerMode ? UiInput.PadName(PadAction) : Key.ToString(); }
+            get { return UiInput.ControllerMode ? PadLabel : ModKeys.Label(ModKey.Help); }
         }
 
         internal static bool Held
         {
             [MethodImpl(MethodImplOptions.NoInlining)]
-            get { return Input.GetKey(Key) || UiInput.PadHeld(PadAction); }
+            get { return ModKeys.Held(ModKey.Help) || UiInput.PadHeld(PadAction); }
         }
     }
 

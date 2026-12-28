@@ -5,6 +5,7 @@ using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Hideout;
 using DarkwoodExtraction.Plugin.Raid;
 using DarkwoodExtraction.Plugin.Runtime;
+using DarkwoodExtraction.Plugin.Presentation;
 using UnityEngine;
 
 namespace DarkwoodExtraction.Plugin.Runtime
@@ -12,7 +13,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
     public sealed class ActiveSkillState
     {
         public string SkillId { get; set; } = string.Empty;
-        public string Hotkey { get; set; } = string.Empty;
+        internal ModKey Key { get; set; }
         public string IconSpriteName { get; set; } = string.Empty;
         public bool Unlocked { get; set; }
         public int UsesLeft { get; set; }
@@ -36,19 +37,19 @@ namespace DarkwoodExtraction.Plugin.Runtime
         private readonly ActiveSkillState _adrenaline = new ActiveSkillState
         {
             SkillId = "body_adrenaline",
-            Hotkey = "Z",
+            Key = ModKey.Adrenaline,
             IconSpriteName = "skill_electrifiedBody"
         };
         private readonly ActiveSkillState _thirdEye = new ActiveSkillState
         {
             SkillId = "scav_third_eye",
-            Hotkey = "X",
+            Key = ModKey.ThirdEye,
             IconSpriteName = "skill_thirdEye"
         };
         private readonly ActiveSkillState _scream = new ActiveSkillState
         {
             SkillId = "combat_scream",
-            Hotkey = "C",
+            Key = ModKey.Scream,
             IconSpriteName = "skill_scaryFace"
         };
 
@@ -149,11 +150,11 @@ namespace DarkwoodExtraction.Plugin.Runtime
             if (Core.forbidInputs || (PluginServices.InputGate != null && PluginServices.InputGate.IsModalActive))
                 return;
 
-            if (Input.GetKeyDown(KeyCode.Z))
+            if (ModKeys.Down(ModKey.Adrenaline))
                 TryActivateAdrenaline(player);
-            else if (Input.GetKeyDown(KeyCode.X))
+            else if (ModKeys.Down(ModKey.ThirdEye))
                 TryActivateThirdEye(player);
-            else if (Input.GetKeyDown(KeyCode.C))
+            else if (ModKeys.Down(ModKey.Scream))
                 TryActivateScream(player);
         }
 

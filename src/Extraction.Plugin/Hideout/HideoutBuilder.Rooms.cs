@@ -80,11 +80,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             Hint = UiInput.ControllerMode ? "[A] PLACE   [LB/RB] ROTATE   [Y] " + (Furnished ? "WITHOUT FURNITURE" : "WITH FURNITURE") + "   [B] CANCEL"
                 : "[LMB] PLACE   [SHIFT] PLACE MORE   [R] ROTATE   [F] " + (Furnished ? "WITHOUT FURNITURE" : "WITH FURNITURE") + "   [RMB] CANCEL";
-            if (BuilderInput.GetKeyDown(KeyCode.R) || BuilderInput.GetKeyDown(KeyCode.E) || UiInput.PadDown("RB"))
+            if (ModKeys.Down(ModKey.Turn) || ModKeys.Down(ModKey.TurnRight) || UiInput.PadDown("RB"))
                 _quarters = (_quarters + 1) % 4;
-            else if (BuilderInput.GetKeyDown(KeyCode.Q) || UiInput.PadDown("LB"))
+            else if (ModKeys.Down(ModKey.TurnLeft) || UiInput.PadDown("LB"))
                 _quarters = (_quarters + 3) % 4;
-            if (BuilderInput.GetKeyDown(KeyCode.F) || UiInput.PadDown("Y"))
+            if (ModKeys.Down(ModKey.Repair) || UiInput.PadDown("Y"))
             {
                 Furnished = !Furnished;
                 Revision++;

@@ -26,7 +26,7 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
     {
         public const string PluginGuid = "com.darkwood.extraction";
         public const string PluginName = "Darkwood Extraction";
-        public const string PluginVersion = "0.8.1";
+        public const string PluginVersion = "0.8.2";
 
         private DiagnosticsService _diagnostics;
         private bool _databaseChecked;
@@ -36,6 +36,7 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
             PluginServices.PluginDirectory = Path.GetDirectoryName(Info.Location) ?? string.Empty;
             _diagnostics = new DiagnosticsService(Logger);
             PluginServices.Diagnostics = _diagnostics;
+            Presentation.ModKeys.Load(Config);
 
             try
             {

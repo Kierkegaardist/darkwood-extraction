@@ -41,7 +41,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             if (placed > 0)
-                PluginServices.Coordinator?.NotifyContractToast("MISSING HERE: " + placed + "  \u2022  MAP [M]");
+                PluginServices.Coordinator?.NotifyContractToast("MISSING HERE: " + placed + "  \u2022  MAP " + Presentation.ModKeys.NativeTag("Map", "M"));
         }
 
         private static void PutDown(TeamMate mate)

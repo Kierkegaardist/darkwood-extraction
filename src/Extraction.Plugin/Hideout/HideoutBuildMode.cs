@@ -258,13 +258,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
             // The click or key that started it is still being read.
             var fresh = Time.frameCount > _startFrame + 1;
-            if (BuilderInput.GetKeyDown(KeyCode.R) || UiInput.PadDown("RB"))
+            if (ModKeys.Down(ModKey.Turn) || UiInput.PadDown("RB"))
                 _yaw += QuarterTurn;
             else if (UiInput.PadDown("LB"))
                 _yaw -= QuarterTurn;
-            if (BuilderInput.GetKeyDown(KeyCode.E))
+            if (ModKeys.Down(ModKey.TurnRight))
                 _yaw += FineTurn;
-            else if (BuilderInput.GetKeyDown(KeyCode.Q))
+            else if (ModKeys.Down(ModKey.TurnLeft))
                 _yaw -= FineTurn;
             _yaw = Mathf.Repeat(_yaw, 360f);
 

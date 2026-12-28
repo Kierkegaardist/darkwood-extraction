@@ -1,6 +1,6 @@
 # Darkwood: Extraction
 
-A **BepInEx 5** + **Harmony** singleplayer extraction overhaul mod for **Darkwood** (`v0.8.1`).
+A **BepInEx 5** + **Harmony** singleplayer extraction overhaul mod for **Darkwood** (`v0.8.2`).
 
 It turns Darkwood into a persistent extraction loop built around a safe hideout (`med_hideout_04`) with isolated saves, rotating merchants, 16-step merchant questlines, contracts, raid insurance, a secure case, locked vaults, base power/perks/fortifications/sieges, dynamic raid conditions, and four expanded dedicated single-biome raid maps.
 
@@ -8,7 +8,7 @@ It turns Darkwood into a persistent extraction loop built around a safe hideout 
 
 ---
 
-## Features (`v0.8.1`)
+## Features (`v0.8.2`)
 
 - **Four Raid Sectors:**
   - **Dry Meadow (`3×3`, 9 chunks, 14 min daylight)** — dedicated single-biome map with physical sealed borders, unsealed `med_cottage_tree_01` and `med_bunker_enter_01` exteriors, 6 major POIs, scaled micro-POIs, 6 patrol groups, POI defenders, 2 unmarked guarded field stashes, and 3 standard extraction radios + 1 shortcut evac beacon.
@@ -68,7 +68,7 @@ The setup is not code-signed, so Windows SmartScreen may show a warning.
      - GOG: `C:\GOG Games\Darkwood\` or `C:\Program Files (x86)\GOG Galaxy\Games\Darkwood\`
    - Launch Darkwood once and close it so BepInEx creates `BepInEx\plugins\`.
 2. **Install Darkwood: Extraction:**
-   - Download `DarkwoodExtraction-v0.8.1.zip` or the latest release zip from this repo's [Releases](https://github.com/Kierkegaardist/darkwood-extraction/releases) page.
+   - Download `DarkwoodExtraction-v0.8.2.zip` or the latest release zip from this repo's [Releases](https://github.com/Kierkegaardist/darkwood-extraction/releases) page.
    - Extract the zip into `<Darkwood>\BepInEx\plugins\` so you end up with:
      ```
      BepInEx\plugins\DarkwoodExtraction\Extraction.Plugin.dll
@@ -89,12 +89,14 @@ The setup is not code-signed, so Windows SmartScreen may show a warning.
 | `M` | Open sector map: areas in the color of their holder with hold and rival, exits, and a page with each faction's color, standing, men, areas, rival, friends, enemies and your jobs |
 | `B` | Hideout: open / close **Build** mode |
 | `T` | Hideout: open / close **Team** panel |
-| `Mouse 4` (lower side button) | Raid / siege: command wheel at the cursor. Hold, move to an order and let go, or tap and click. Up: go there, attack or search. Then clockwise: formation, hold, bandage, follow, plan, fire rules, men. The same button in the middle of the wheel, right click or `ESC`: cancel |
+| `Mouse 4` or `Mouse 5` (side buttons) | Raid / siege: command wheel at the cursor. Hold, move to an order and let go, or tap and click. Up: go there, attack or search. Then clockwise: formation, hold, bandage, follow, plan, fire rules, men. The same button in the middle of the wheel, right click or `ESC`: cancel |
 | `E` (hold) | Hideout: clean the spot in front of you. Raid / siege: bandage a man of yours, or hand 6 rounds to one who is short |
 | `R` (in the inventory) | Unload the gun or open the magazine under the cursor |
 | Left click | Raid: talk to anyone who is not hostile (recruit, buy map marks, bandage; orders for your own men) |
 | `F9` | Toggle Extraction diagnostics overlay |
 | `ESC` / `B` | Close open mod panels |
+
+Rebind the keys of the mod in **Options > Extraction** (two per action). The game's own keys (map, clicks, `R`) stay under **Options > Controls**. The same page turns the compass, territory notice, squad marks and command hint on or off. On-screen hints follow the keys. A key in red is also used by the game.
 
 ---
 

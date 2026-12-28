@@ -1129,7 +1129,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             var openingAudit = CurrentOpeningAudit();
             if (openingAudit != null && !openingAudit.IsCompliant)
             {
-                SetError("BASE INVALID: " + openingAudit.Summary + " [B]");
+                SetError("BASE INVALID: " + openingAudit.Summary + " " + Presentation.ModKeys.Tag(Presentation.ModKey.Build));
                 ShowDeployBriefing();
                 return;
             }
@@ -2191,7 +2191,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             var openingAudit = CurrentOpeningAudit();
             if (openingAudit != null && !openingAudit.IsCompliant)
             {
-                SetError("BASE INVALID: " + openingAudit.Summary + " [B]");
+                SetError("BASE INVALID: " + openingAudit.Summary + " " + Presentation.ModKeys.Tag(Presentation.ModKey.Build));
                 TellPlayer(LastError);
                 RefreshOpenPanels();
                 return;

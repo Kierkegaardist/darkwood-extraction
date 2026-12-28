@@ -11,7 +11,6 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
     /// <summary>Developer panel, toggled with F9. Text is rebuilt four times a second.</summary>
     public sealed class DiagnosticsOverlay : MonoBehaviour
     {
-        private const KeyCode ToggleKey = KeyCode.F9;
         private const float RefreshSeconds = 0.25f;
         private const float PanelWidth = 520f;
         private const float Margin = 12f;
@@ -26,7 +25,7 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
 
         private void Update()
         {
-            if (Input.GetKeyDown(ToggleKey))
+            if (Presentation.ModKeys.Down(Presentation.ModKey.Diagnostics))
             {
                 _visible = !_visible;
                 _nextRefreshAt = 0f;
@@ -84,7 +83,7 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
         private static string BuildText()
         {
             var sb = new StringBuilder(2048);
-            sb.AppendLine("DARKWOOD EXTRACTION  [F9]");
+            sb.AppendLine("DARKWOOD EXTRACTION  " + Presentation.ModKeys.Tag(Presentation.ModKey.Diagnostics));
 
             var c = PluginServices.Coordinator;
             if (c != null)

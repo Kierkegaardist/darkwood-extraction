@@ -639,12 +639,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             var audit = HideoutOpeningPolicy.Analyze(PluginServices.Catalog?.Furniture, profile);
             bool baseInvalid = audit != null && !audit.IsCompliant;
-            _baseProblem = baseInvalid ? BaseInvalidPrefix + " " + audit.Summary + " [B]" : string.Empty;
+            _baseProblem = baseInvalid ? BaseInvalidPrefix + " " + audit.Summary + " " + ModKeys.Tag(ModKey.Build) : string.Empty;
 
             _siegePending = siege != null;
             _defend.gameObject.SetActive(_siegePending);
             SovietUiStyle.TopLeft((RectTransform)_kit.parent.parent, 556f, KitTop, 680f, _siegePending ? KitHeightUnderSiege : KitHeight);
-            SovietUiStyle.SetButtonLabel(_deploy, _siegePending ? "DEFEND FIRST" : baseInvalid ? "FIX BASE [B]" : "DEPLOY");
+            SovietUiStyle.SetButtonLabel(_deploy, _siegePending ? "DEFEND FIRST" : baseInvalid ? "FIX BASE " + ModKeys.Tag(ModKey.Build) : "DEPLOY");
             if (_siegePending || baseInvalid || !HasEntryKey(profile, raid))
                 _deploy.interactable = false;
             if (!baseInvalid && _status.text != null && _status.text.StartsWith(BaseInvalidPrefix, StringComparison.Ordinal))
@@ -653,7 +653,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 _defend.interactable = !baseInvalid;
                 string kind = SiegeText.Kind(siege.Kind, siege.AttackerFactionId);
-                SovietUiStyle.SetButtonLabel(_defend, baseInvalid ? "FIX BASE [B] \u2014 " + kind
+                SovietUiStyle.SetButtonLabel(_defend, baseInvalid ? "FIX BASE " + ModKeys.Tag(ModKey.Build) + " \u2014 " + kind
                     : "DEFEND HIDEOUT \u2014 " + kind + " TIER " + siege.ThreatTier);
                 if (_status.text.Length == 0)
                     SetStatus(string.Empty, false);

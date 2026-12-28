@@ -36,6 +36,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private UButton _buildButton;
         private UButton _teamButton;
         private bool _buildButtonPad;
+        private int _keysVersion;
         private string _deployButtonLabel;
         private bool _deployButtonSiege;
         private RaidHudOverlay _hud;
@@ -693,16 +694,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _clean = new CleanHud(hudCanvas.transform);
                 var chromeCanvas = SovietUiStyle.CreateCanvas("HideoutChrome", root.transform, 4850, true);
                 _hideoutChrome = chromeCanvas.gameObject;
-                _deployButton = SovietUiStyle.CreateButton("HideoutDeploy", chromeCanvas.transform, "DEPLOY  [M]", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OpenDeployBriefingFromHud);
+                _deployButton = SovietUiStyle.CreateButton("HideoutDeploy", chromeCanvas.transform, "DEPLOY  " + ModKeys.Tag(ModKey.Deploy), 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OpenDeployBriefingFromHud);
                 SovietUiStyle.Anchor((RectTransform)_deployButton.transform, new Vector2(1f, 1f), new Vector2(-20f, -18f), new Vector2(210f, 42f));
                 _deployButton.gameObject.AddComponent<HideoutChromeHover>();
-                _buildButton = SovietUiStyle.CreateButton("HideoutBuild", chromeCanvas.transform, "BUILD  [B]", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OpenBuildFromHud);
+                _buildButton = SovietUiStyle.CreateButton("HideoutBuild", chromeCanvas.transform, "BUILD  " + ModKeys.Tag(ModKey.Build), 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OpenBuildFromHud);
                 SovietUiStyle.Anchor((RectTransform)_buildButton.transform, new Vector2(1f, 1f), new Vector2(-20f, -66f), new Vector2(210f, 36f));
                 _buildButton.gameObject.AddComponent<HideoutChromeHover>();
-                var teamButton = _teamButton = SovietUiStyle.CreateButton("HideoutTeam", chromeCanvas.transform, "TEAM  [T]", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OpenTeamFromHud);
+                var teamButton = _teamButton = SovietUiStyle.CreateButton("HideoutTeam", chromeCanvas.transform, "TEAM  " + ModKeys.Tag(ModKey.Team), 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OpenTeamFromHud);
                 SovietUiStyle.Anchor((RectTransform)teamButton.transform, new Vector2(1f, 1f), new Vector2(-20f, -108f), new Vector2(210f, 36f));
                 teamButton.gameObject.AddComponent<HideoutChromeHover>();
-                _deployButtonLabel = "DEPLOY  [M]";
+                _deployButtonLabel = "DEPLOY  " + ModKeys.Tag(ModKey.Deploy);
                 _deployButtonSiege = false;
                 _hideoutChrome.SetActive(false);
                 var menuCanvas = SovietUiStyle.CreateCanvas("MainMenu", root.transform, 4950, true);
@@ -835,16 +836,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var placing = _builder.IsActive;
             PadChords.Tick();
             TickBuilder(phase);
-            if (phase == SessionPhase.Hideout && (Input.GetKeyDown(KeyCode.B) || !placing && PadChords.Right))
+            if (phase == SessionPhase.Hideout && (ModKeys.Down(ModKey.Build) || !placing && PadChords.Right))
             {
                 if (placing)
                     CloseBuilder();
                 else if (!AnyModalVisible && !IsSiegeLocked() && !_inputGate.IsModalActive && !Core.mainMenu && !Core.loadingGame && !Core.ForbidInputs && CanUseHideoutDeploy())
                     OpenBuildFromHud();
             }
-            if (!placing && Input.GetKeyDown(KeyCode.V))
+            if (!placing && ModKeys.Down(ModKey.Case))
                 ToggleSecurePouch(phase);
-            if (!placing && phase == SessionPhase.Hideout && (Input.GetKeyDown(KeyCode.M) || PadChords.Down))
+            if (!placing && phase == SessionPhase.Hideout && (ModKeys.Down(ModKey.Deploy) || PadChords.Down))
             {
                 if (_deploy.IsVisible)
                     HideDeployBriefing();
@@ -852,7 +853,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     OpenDeployBriefingFromHud();
             }
 
-            if (!placing && phase == SessionPhase.Hideout && (Input.GetKeyDown(KeyCode.T) || PadChords.Left))
+            if (!placing && phase == SessionPhase.Hideout && (ModKeys.Down(ModKey.Team) || PadChords.Left))
             {
                 if (_team.IsVisible)
                     HideTeam();
@@ -917,7 +918,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             // Its names would lie on top of the open backpack.
             var bagOpen = player != null && ((player.Inventory != null && player.Inventory.open) || player.openedItemInventory != null);
             _squad.Tick(fights && !bagOpen && !WarMap.IsOpen && (!AnyModalVisible || PouchOpenInRaid));
-            _marks.Tick(fights && !AnyModalVisible && !WarMap.IsOpen);
+            _marks.Tick(fights && ModKeys.IsOn(ModKeys.ShowMarks) && !AnyModalVisible && !WarMap.IsOpen);
             var refused = !fights || AnyModalVisible || _inputGate.IsModalActive || Core.loadingGame || Core.ForbidInputs || PluginServices.Team == null
                 || player == null || !player.alive || player.dying || player.inMenu() || (player.Inventory != null && player.Inventory.open);
             PluginServices.Team?.TickAid(!refused, !refused && CleanInput.Held);
@@ -1053,17 +1054,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!visible)
                 return;
 
-            if (_buildButtonPad != UiInput.ControllerMode)
+            if (_buildButtonPad != UiInput.ControllerMode || _keysVersion != ModKeys.Version)
             {
+                _keysVersion = ModKeys.Version;
                 _buildButtonPad = UiInput.ControllerMode;
-                SovietUiStyle.SetButtonLabel(_buildButton, _buildButtonPad ? "BUILD  [" + PadChords.HoldLabel + "]" : "BUILD  [B]");
-                SovietUiStyle.SetButtonLabel(_teamButton, _buildButtonPad ? "TEAM  [" + PadChords.PickLabel + "]" : "TEAM  [T]");
+                SovietUiStyle.SetButtonLabel(_buildButton, _buildButtonPad ? "BUILD  [" + PadChords.HoldLabel + "]" : "BUILD  " + ModKeys.Tag(ModKey.Build));
+                SovietUiStyle.SetButtonLabel(_teamButton, _buildButtonPad ? "TEAM  [" + PadChords.PickLabel + "]" : "TEAM  " + ModKeys.Tag(ModKey.Team));
             }
 
             bool siege = _coordinator.CurrentProfile?.Hideout?.PendingSiege != null;
             string label = siege
-                ? (UiInput.ControllerMode ? "DEFEND  [" + PadChords.OrdersLabel + "]" : "DEFEND HIDEOUT  [M]")
-                : (UiInput.ControllerMode ? "DEPLOY  [" + PadChords.OrdersLabel + "]" : "DEPLOY  [M]");
+                ? (UiInput.ControllerMode ? "DEFEND  [" + PadChords.OrdersLabel + "]" : "DEFEND HIDEOUT  " + ModKeys.Tag(ModKey.Deploy))
+                : (UiInput.ControllerMode ? "DEPLOY  [" + PadChords.OrdersLabel + "]" : "DEPLOY  " + ModKeys.Tag(ModKey.Deploy));
             if (_deployButtonLabel != label)
             {
                 _deployButtonLabel = label;

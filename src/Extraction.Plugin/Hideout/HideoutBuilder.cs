@@ -74,7 +74,25 @@ namespace DarkwoodExtraction.Plugin.Hideout
         /// <summary>Size of the stroke or name of the thing under the pointer.</summary>
         internal string Label { get; private set; } = string.Empty;
         internal string Problem { get; private set; } = string.Empty;
-        internal string Hint { get; private set; } = string.Empty;
+        /// <summary>Written with the default keys, read with the ones that the player set.</summary>
+        internal string Hint
+        {
+            get { return _hint; }
+            private set
+            {
+                if (_hintWritten == value && _hintVersion == ModKeys.Version && _hintPad == UiInput.ControllerMode)
+                    return;
+                _hintWritten = value;
+                _hintVersion = ModKeys.Version;
+                _hintPad = UiInput.ControllerMode;
+                _hint = _hintPad ? value : ModKeys.Builder(value);
+            }
+        }
+
+        private string _hint = string.Empty;
+        private string _hintWritten = string.Empty;
+        private int _hintVersion = -1;
+        private bool _hintPad;
         /// <summary>Goes up with everything that the bar has to show again.</summary>
         internal int Revision { get; private set; }
 
@@ -224,7 +242,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return;
             // Also after a placement, which hands the input back.
             InputGate.Placing = true;
-            if (BuilderInput.GetKeyDown(KeyCode.Space))
+            if (ModKeys.Down(ModKey.WholeHouse))
                 _camera.ToggleOverview();
             _camera.Tick(ReadPan(), overUi);
             _overlay.ShowDirt(HideoutMessPolicy.Of(Profile));
@@ -351,7 +369,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     PickMan(TeamPolicy.TraderId);
                     return;
                 }
-                if (hasCustom && (BuilderInput.GetKeyDown(KeyCode.X) || UiInput.PadDown("X")))
+                if (hasCustom && (ModKeys.Down(ModKey.Scrap) || UiInput.PadDown("X")))
                 {
                     ClearMerchantSpot();
                     Forget();
@@ -392,7 +410,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             {
                 MoveOne(_hovered);
             }
-            else if ((BuilderInput.GetKeyDown(KeyCode.C) || UiInput.PadDown("Y")) && definition != null && !definition.Personal)
+            else if ((ModKeys.Down(ModKey.Copy) || UiInput.PadDown("Y")) && definition != null && !definition.Personal)
             {
                 var refusal = PluginServices.Building.FindBuildRefusal(Profile, definition.TypeId);
                 if (refusal.Length > 0)
@@ -403,7 +421,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 _copiedYaw = _hovered.RotationY;
                 PickFurniture(definition.TypeId);
             }
-            else if (BuilderInput.GetKeyDown(KeyCode.X) || BuilderInput.GetKeyDown(KeyCode.Delete) || UiInput.PadDown("X"))
+            else if (ModKeys.Down(ModKey.Scrap) || UiInput.PadDown("X"))
             {
                 if (!confirming)
                 {
@@ -413,12 +431,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 }
                 Scrap(_hovered.FurnitureId);
             }
-            else if (damaged && (BuilderInput.GetKeyDown(KeyCode.F) || UiInput.PadDown("RB")))
+            else if (damaged && (ModKeys.Down(ModKey.Repair) || UiInput.PadDown("RB")))
             {
                 Coordinator?.RequestRepairBarricade(_hovered.FurnitureId);
                 Forget();
             }
-            else if (isBed && !isPlayerBed && (BuilderInput.GetKeyDown(KeyCode.F) || UiInput.PadDown("RB")))
+            else if (isBed && !isPlayerBed && (ModKeys.Down(ModKey.Repair) || UiInput.PadDown("RB")))
             {
                 Coordinator?.RequestTeamChange("set your bed", service => service.SetPlayerBed(_hovered.FurnitureId));
                 Forget();
@@ -521,7 +539,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private void TickOpening(Vector2 at, bool press, bool overUi)
         {
             Hint = UiInput.ControllerMode ? "[A] PLACE   [RB] TURN   [B] CANCEL" : "[LMB] PLACE   [R] TURN   [RMB] CANCEL";
-            if (BuilderInput.GetKeyDown(KeyCode.R) || UiInput.PadDown("RB"))
+            if (ModKeys.Down(ModKey.Turn) || UiInput.PadDown("RB"))
                 _flip = !_flip;
             Label = Tool == BuilderTool.Window ? "WINDOW" : Tool == BuilderTool.Door ? "DOOR" : "SMALL DOOR";
             if (overUi)

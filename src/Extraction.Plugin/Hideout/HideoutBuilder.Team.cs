@@ -67,7 +67,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     : (UiInput.ControllerMode ? "[HOLD A] PLACE TRADER   " : "[LMB] PLACE TRADER, DRAG TO TURN   ")
                     + (hasCustom ? "[X] RESET DEFAULT   " : string.Empty)
                     + (UiInput.ControllerMode ? "[B] BACK" : "[RMB] BACK");
-                if (!_turning && hasCustom && (BuilderInput.GetKeyDown(KeyCode.X) || UiInput.PadDown("X")))
+                if (!_turning && hasCustom && (ModKeys.Down(ModKey.Scrap) || UiInput.PadDown("X")))
                 {
                     ClearMerchantSpot();
                     return;
@@ -140,7 +140,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             Hint = _turning ? "[MOUSE] TURN   [RELEASE] SET   [RMB] CANCEL"
                 : UiInput.ControllerMode ? "[HOLD A] POST AND DIRECTION   [A] ON BED: ASSIGN   [X] CLEAR POST   [B] BACK" : "[LMB] POST, DRAG TO TURN   [LMB] ON BED: ASSIGN   [X] CLEAR POST   [RMB] BACK";
-            if (!_turning && man.Station != null && (BuilderInput.GetKeyDown(KeyCode.X) || UiInput.PadDown("X")))
+            if (!_turning && man.Station != null && (ModKeys.Down(ModKey.Scrap) || UiInput.PadDown("X")))
             {
                 ClearStation(man.Id);
                 return;
