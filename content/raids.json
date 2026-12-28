@@ -35,8 +35,8 @@
       "highValueLootTierId": "meadow_high_value",
       "sealedTransitionLocations": [],
       "hotZoneLandmarks": [ "big_burned_houses_01", "med_cottage_tree_01", "med_bunker_enter_01", "gridObj_cottageRuin_2_01" ],
-      "hotZoneHighValueWeight": 55,
-      "outskirtsHighValueWeight": 18,
+      "hotZoneHighValueWeight": 12,
+      "outskirtsHighValueWeight": 3,
       "hotZoneKeyChanceMultiplier": 1.5,
       "maxPlannedClashes": 2,
       "mapLayout": {
@@ -309,8 +309,8 @@
       "highValueLootTierId": "forest_high_value",
       "sealedTransitionLocations": [],
       "hotZoneLandmarks": [ "big_pigsheds_01", "big_piotrek_01", "big_farm_02", "border_main_trainWreck_01", "border_main_wolfmanHideout_01", "gridObj_cottageRuin_2_04" ],
-      "hotZoneHighValueWeight": 58,
-      "outskirtsHighValueWeight": 20,
+      "hotZoneHighValueWeight": 15,
+      "outskirtsHighValueWeight": 4,
       "hotZoneKeyChanceMultiplier": 1.5,
       "maxPlannedClashes": 2,
       "mapLayout": {
@@ -641,8 +641,8 @@
       "highValueLootTierId": "woods_high_value",
       "sealedTransitionLocations": [],
       "hotZoneLandmarks": [ "big_church_ruins_01", "big_hunter_01", "big_hideout_03", "med_musican_house_01", "border_main_trainWreck_01", "border_main_wolfmanHideout_01", "gridObj_cottageRuin_2_04" ],
-      "hotZoneHighValueWeight": 62,
-      "outskirtsHighValueWeight": 24,
+      "hotZoneHighValueWeight": 20,
+      "outskirtsHighValueWeight": 6,
       "hotZoneKeyChanceMultiplier": 1.5,
       "maxPlannedClashes": 2,
       "mapLayout": {
@@ -960,8 +960,8 @@
       "highValueLootTierId": "swamp_high_value",
       "sealedTransitionLocations": [],
       "hotZoneLandmarks": [ "med_junkyard_01", "med_hideout_05", "med_mushroomGranny_01", "med_maskFamily_01" ],
-      "hotZoneHighValueWeight": 68,
-      "outskirtsHighValueWeight": 28,
+      "hotZoneHighValueWeight": 25,
+      "outskirtsHighValueWeight": 8,
       "hotZoneKeyChanceMultiplier": 1.5,
       "maxPlannedClashes": 3,
       "mapLayout": {

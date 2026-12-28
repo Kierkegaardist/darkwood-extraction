@@ -13,9 +13,10 @@ namespace DarkwoodExtraction.Plugin.Raid
     public sealed partial class EncounterDirector
     {
         private const float AreaPollSeconds = 0.5f;
-        /// <summary>This close to its landmark the player is told whose area it is.</summary>
-        private const float AreaNoticeRadius = 750f;
-        private const float AreaNoticePause = 180f;
+        /// <summary>The next area has to be this much nearer, so that nobody changes areas by standing on the line.</summary>
+        private const float AreaBorder = 200f;
+        /// <summary>Back in an area sooner than this the player is not told again.</summary>
+        private const float AreaNoticePause = 45f;
 
         private struct PlacedArea
         {
@@ -25,7 +26,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private readonly List<PlacedArea> _areas = new List<PlacedArea>();
         private readonly HashSet<string> _notedLosses = new HashSet<string>(StringComparer.Ordinal);
-        private readonly Dictionary<string, float> _areaNoticeUntil = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, float> _areaLeftAt = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
         private float _areaTimer;
 
         private void InitTerritory()
@@ -50,7 +51,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             CleanupBattlefields();
             _areas.Clear();
             _notedLosses.Clear();
-            _areaNoticeUntil.Clear();
+            _areaLeftAt.Clear();
+            Here = null;
             _areaTimer = 0f;
         }
 
@@ -125,6 +127,11 @@ namespace DarkwoodExtraction.Plugin.Raid
             return area != null ? WarPolicy.LossKey(area.LandmarkId, side) : null;
         }
 
+        /// <summary>Where the player is, for the notice and the map. Null before he is anywhere.</summary>
+        internal AreaFacts Here { get; private set; }
+        /// <summary>Goes up each time the player should be told that he is in another area.</summary>
+        internal int Entered { get; private set; }
+
         private void TickTerritory(float deltaTime)
         {
             _areaTimer += deltaTime;
@@ -132,19 +139,64 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             _areaTimer = 0f;
             Vector3 player;
-            float distance, until;
+            float distance;
             if (!RaidWorldUtil.TryGetPlayerPosition(out player))
                 return;
             RaidAreaConfig area = AreaAt(player, out distance);
-            if (area == null || distance > AreaNoticeRadius)
+            if (Here != null && Here.Area != area && DistanceTo(Here.Area, player) - distance < AreaBorder)
+                area = Here.Area;
+            if (Here != null && Here.Area == area)
+            {
+                // It can change under him: the night comes, or he makes enemies.
+                Here = FactsOf(area);
+                _areaLeftAt[area.LandmarkId] = Time.time;
                 return;
-            bool known = _areaNoticeUntil.TryGetValue(area.LandmarkId, out until) && Time.time < until;
-            // Staying does not repeat it.
-            _areaNoticeUntil[area.LandmarkId] = Time.time + AreaNoticePause;
-            if (!known)
-                PluginServices.Coordinator?.NotifyContractToast(area.DisplayName + ": " + WarPolicy.NameOf(area.Holder)
-                    + (WarPolicy.IsContested(area.Holder, area.Hold, area.Rival) && area.Rival != area.TakenFrom ? " VS " + WarPolicy.NameOf(area.Rival) : string.Empty)
-                    + (area.TakenFrom.Length > 0 ? ", TAKEN FROM " + WarPolicy.NameOf(area.TakenFrom) : string.Empty));
+            }
+
+            float left;
+            bool fresh = !_areaLeftAt.TryGetValue(area.LandmarkId, out left) || Time.time - left > AreaNoticePause;
+            Here = FactsOf(area);
+            _areaLeftAt[area.LandmarkId] = Time.time;
+            if (fresh)
+                Entered++;
+        }
+
+        private float DistanceTo(RaidAreaConfig area, Vector3 position)
+        {
+            return RaidWorldUtil.FlatDistance(_areas.Find(one => one.Area == area).Center, position);
+        }
+
+        internal IEnumerable<AreaFacts> Areas()
+        {
+            return _areas.Select(one => FactsOf(one.Area));
+        }
+
+        private AreaFacts FactsOf(RaidAreaConfig area)
+        {
+            bool isFaction = FactionStandingPolicy.IsKnownFaction(area.Holder);
+            FactionStance stance = isFaction ? GetLiveStance(area.Holder) : string.IsNullOrEmpty(area.Holder) ? FactionStance.Neutral : FactionStance.Hostile;
+            bool night = PluginServices.Coordinator != null && PluginServices.Coordinator.LightPhase == LightPhase.Night;
+            return new AreaFacts
+            {
+                Area = area, Center = _areas.Find(one => one.Area == area).Center, Stance = stance, IsHeld = !string.IsNullOrEmpty(area.Holder),
+                Danger = TerritoryDanger.Of(area, _raid.ThreatTier, stance, night)
+            };
+        }
+    }
+
+    /// <summary>What the player gets to know about an area.</summary>
+    internal sealed class AreaFacts
+    {
+        internal RaidAreaConfig Area;
+        internal Vector3 Center;
+        internal bool IsHeld;
+        /// <summary>Hostile for mutants. Of no meaning where nobody holds it.</summary>
+        internal FactionStance Stance;
+        internal int Danger;
+
+        internal bool IsContested
+        {
+            get { return WarPolicy.IsContested(Area.Holder, Area.Hold, Area.Rival); }
         }
     }
 }

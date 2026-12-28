@@ -69,19 +69,19 @@ namespace DarkwoodExtraction.Domain.Services
             return facts.HasEnabledRandomizer ? RaidContainerAction.PurgeOnly : RaidContainerAction.Reroll;
         }
 
-        /// <summary>Chance that a container with fixed native contents ends up with nothing in this sector.</summary>
-        public static float FixedContainerEmptyChance(LootTableConfig table, string sectorId)
+        /// <summary>Chance that a container holds nothing in this sector.</summary>
+        public static float ContainerEmptyChance(LootTableConfig table, string sectorId)
         {
-            if (table.FixedContainerEmptyChanceBySector != null)
+            if (table.ContainerEmptyChanceBySector != null)
             {
-                foreach (var pair in table.FixedContainerEmptyChanceBySector)
+                foreach (var pair in table.ContainerEmptyChanceBySector)
                 {
                     if (string.Equals(pair.Key, sectorId, StringComparison.OrdinalIgnoreCase))
                         return pair.Value;
                 }
             }
 
-            return table.FixedContainerEmptyChance;
+            return table.ContainerEmptyChance;
         }
 
         /// <summary>
@@ -91,6 +91,26 @@ namespace DarkwoodExtraction.Domain.Services
         {
             var reach = Math.Min(spread, Math.Min(chance, 1f - chance));
             return chance + (float)(rng.NextDouble() * 2.0 - 1.0) * reach;
+        }
+
+        /// <summary>The chance that a container is empty in one place of a raid. A few places have been left alone.</summary>
+        public static float PlaceEmptyChance(LootTableConfig table, float raidChance, Random placeRng)
+        {
+            var chance = Vary(raidChance, table.ContainerEmptyPlaceSpread, placeRng);
+            return placeRng.NextDouble() < table.RichPlaceChance ? Math.Min(chance, table.RichPlaceEmptyChance) : chance;
+        }
+
+        /// <summary>How many stacks one container of this tier holds. Mostly few, now and then many.</summary>
+        public static int RollCount(LootTierConfig tier, Random rng)
+        {
+            var least = Math.Max(0, tier.MinRolls);
+            var most = Math.Max(least, tier.MaxRolls);
+            if (tier.ExtraRollChance <= 0f)
+                return rng.Next(least, most + 1);
+            var count = least;
+            while (count < most && rng.NextDouble() < tier.ExtraRollChance)
+                count++;
+            return count;
         }
 
         /// <summary>Whether this enemy leaves anything. The raid's generator moves the chance, the enemy's decides.</summary>

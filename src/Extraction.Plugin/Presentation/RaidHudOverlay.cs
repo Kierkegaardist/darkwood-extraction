@@ -113,6 +113,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly Image _siegeBannerRule;
         private readonly Text _siegeBannerText;
 
+        private readonly TerritoryNotice _notice;
         private bool _siegeRequested;
         private int _siegeSecond = -1;
         private SiegeKind _siegeKind;
@@ -292,6 +293,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 };
             }
             _activeSkillsStrip.SetActive(false);
+
+            _notice = new TerritoryNotice(root);
 
             // Siege HUD (top-left, right of native health/stamina bars).
             var siege = SovietUiStyle.NewRect("SiegeHud", parent);
@@ -527,6 +530,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (showPrompt && !ReferenceEquals(_promptText.text, _promptValue))
                 _promptText.text = _promptValue;
             SetActive(_prompt, showPrompt);
+            _notice.Tick(_requested && !blocked);
             _hoverName.Tick(!blocked && (_requested || _siegeRequested || PluginServices.IsInExtractionHideout && !InputGate.Placing) && !CommandWheel.HoldsMouse && !UiInput.ControllerMode);
             UpdateActiveSkillsStrip(blocked);
         }

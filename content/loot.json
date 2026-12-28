@@ -1,25 +1,28 @@
 {
   "version": 2,
-  "standardContainerWeight": 75,
-  "highValueContainerWeight": 25,
-  "fixedContainerEmptyChance": 0.35,
-  "fixedContainerEmptyChanceBySector": { "dry_meadow": 0.2, "silent_forest": 0.25, "old_woods": 0.7, "swamp": 0.45 },
-  "fixedContainerEmptyRaidSpread": 0.1,
-  "fixedContainerEmptyPlaceSpread": 0.15,
-  "looseItemKeepChance": 0.5,
+  "standardContainerWeight": 95,
+  "highValueContainerWeight": 5,
+  "containerEmptyChance": 0.7,
+  "containerEmptyChanceBySector": { "dry_meadow": 0.75, "silent_forest": 0.7, "old_woods": 0.7, "swamp": 0.65 },
+  "containerEmptyRaidSpread": 0.15,
+  "containerEmptyPlaceSpread": 0.2,
+  "richPlaceChance": 0.05,
+  "richPlaceEmptyChance": 0.25,
+  "looseItemKeepChance": 0.2,
   "enemyDropRaidSpread": 0.08,
-  "nightBonusChance": 0.3,
+  "nightBonusChance": 0.15,
   "tiers": [
     {
       "tierId": "meadow_standard",
       "minRolls": 1,
-      "maxRolls": 3,
+      "maxRolls": 4,
+      "extraRollChance": 0.25,
       "entries": [
-        { "typeId": "rag", "weight": 20, "minAmount": 1, "maxAmount": 3 },
-        { "typeId": "nail", "weight": 18, "minAmount": 2, "maxAmount": 6 },
-        { "typeId": "wood", "weight": 18, "minAmount": 1, "maxAmount": 3 },
+        { "typeId": "rag", "weight": 20, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "nail", "weight": 18, "minAmount": 1, "maxAmount": 4 },
+        { "typeId": "wood", "weight": 18, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "bottle", "weight": 12, "minAmount": 1, "maxAmount": 2 },
-        { "typeId": "stone", "weight": 10, "minAmount": 2, "maxAmount": 4 },
+        { "typeId": "stone", "weight": 10, "minAmount": 1, "maxAmount": 3 },
         { "typeId": "wire", "weight": 10, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "bandages", "weight": 10, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "tape", "weight": 7, "minAmount": 1, "maxAmount": 1 },
@@ -42,26 +45,27 @@
     },
     {
       "tierId": "meadow_high_value",
-      "minRolls": 2,
-      "maxRolls": 3,
+      "minRolls": 1,
+      "maxRolls": 4,
+      "extraRollChance": 0.25,
       "entries": [
         { "typeId": "tape", "weight": 14, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "gasoline", "weight": 11, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "bandages_alcohol", "weight": 10, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "lockpick", "weight": 10, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "toolbox", "weight": 8, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "shovel_edge", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "toolbox", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "shovel_edge", "weight": 3, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "pipe_metal", "weight": 10, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "battery9v", "weight": 8, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "flashlight", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.85 },
+        { "typeId": "flashlight", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.85 },
         { "typeId": "ammo_single_shotgun", "weight": 6, "minAmount": 1, "maxAmount": 2 },
-        { "typeId": "knife", "weight": 5, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
+        { "typeId": "knife", "weight": 3, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
         { "typeId": "beartrap", "weight": 4, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "chainTrap", "weight": 4, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "lantern", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.9 },
         { "typeId": "chitin", "weight": 7, "minAmount": 1, "maxAmount": 2 },
-        { "typeId": "pigHead", "weight": 5, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "ring_wedding_babahunter", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "pigHead", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "ring_wedding_babahunter", "weight": 2, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "bread", "weight": 6, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "potato_01", "weight": 6, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "antidote_poison", "weight": 6, "minAmount": 1, "maxAmount": 2 }
@@ -70,14 +74,15 @@
     {
       "tierId": "forest_standard",
       "minRolls": 1,
-      "maxRolls": 3,
+      "maxRolls": 4,
+      "extraRollChance": 0.25,
       "entries": [
-        { "typeId": "rag", "weight": 18, "minAmount": 1, "maxAmount": 3 },
-        { "typeId": "nail", "weight": 16, "minAmount": 2, "maxAmount": 5 },
-        { "typeId": "wood", "weight": 15, "minAmount": 1, "maxAmount": 3 },
+        { "typeId": "rag", "weight": 18, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "nail", "weight": 16, "minAmount": 1, "maxAmount": 4 },
+        { "typeId": "wood", "weight": 15, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "wire", "weight": 12, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "bottle", "weight": 10, "minAmount": 1, "maxAmount": 2 },
-        { "typeId": "stone", "weight": 8, "minAmount": 2, "maxAmount": 4 },
+        { "typeId": "stone", "weight": 8, "minAmount": 1, "maxAmount": 3 },
         { "typeId": "tape", "weight": 9, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "fabric", "weight": 8, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "pipe_metal", "weight": 6, "minAmount": 1, "maxAmount": 1 },
@@ -104,8 +109,9 @@
     },
     {
       "tierId": "forest_high_value",
-      "minRolls": 2,
+      "minRolls": 1,
       "maxRolls": 4,
+      "extraRollChance": 0.3,
       "entries": [
         { "typeId": "firecraft_weaponParts", "weight": 14, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "toolbox", "weight": 10, "minAmount": 1, "maxAmount": 1 },
@@ -139,8 +145,9 @@
     },
     {
       "tierId": "woods_standard",
-      "minRolls": 2,
-      "maxRolls": 3,
+      "minRolls": 1,
+      "maxRolls": 4,
+      "extraRollChance": 0.3,
       "entries": [
         { "typeId": "tape", "weight": 14, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "wire", "weight": 12, "minAmount": 1, "maxAmount": 3 },
@@ -168,8 +175,9 @@
     },
     {
       "tierId": "woods_high_value",
-      "minRolls": 3,
-      "maxRolls": 4,
+      "minRolls": 1,
+      "maxRolls": 5,
+      "extraRollChance": 0.35,
       "entries": [
         { "typeId": "firecraft_handgunFrame", "weight": 14, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "firecraft_weaponParts", "weight": 18, "minAmount": 1, "maxAmount": 2 },
@@ -202,8 +210,9 @@
     },
     {
       "tierId": "transmission_cache",
-      "minRolls": 4,
+      "minRolls": 2,
       "maxRolls": 5,
+      "extraRollChance": 0.5,
       "entries": [
         { "typeId": "firecraft_handgunFrame", "weight": 20, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "firecraft_weaponParts", "weight": 22, "minAmount": 1, "maxAmount": 2 },
@@ -229,8 +238,9 @@
     {
       "tierId": "scav_drop",
       "minRolls": 1,
-      "maxRolls": 2,
-      "dropChance": 0.4,
+      "maxRolls": 3,
+      "extraRollChance": 0.15,
+      "dropChance": 0.3,
       "entries": [
         { "typeId": "rag", "weight": 22, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "bandages", "weight": 9, "minAmount": 1, "maxAmount": 1 },
@@ -256,7 +266,7 @@
       "tierId": "mutant_drop",
       "minRolls": 1,
       "maxRolls": 1,
-      "dropChance": 0.25,
+      "dropChance": 0.15,
       "inBody": true,
       "entries": [
         { "typeId": "exp_meat_mutated", "weight": 12, "minAmount": 1, "maxAmount": 1 },
@@ -266,8 +276,8 @@
     },
     {
       "tierId": "sow_drop",
-      "minRolls": 3,
-      "maxRolls": 4,
+      "minRolls": 2,
+      "maxRolls": 3,
       "entries": [
         { "typeId": "pigHead", "weight": 24, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "exp_meat_mutated", "weight": 24, "minAmount": 1, "maxAmount": 2 },
@@ -282,8 +292,8 @@
     },
     {
       "tierId": "hvt_jackpot",
-      "minRolls": 3,
-      "maxRolls": 4,
+      "minRolls": 2,
+      "maxRolls": 3,
       "entries": [
         { "typeId": "firecraft_handgunFrame", "weight": 22, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "firecraft_weaponParts", "weight": 20, "minAmount": 1, "maxAmount": 2 },
@@ -380,8 +390,9 @@
     },
     {
       "tierId": "field_stash_meadow",
-      "minRolls": 2,
-      "maxRolls": 3,
+      "minRolls": 1,
+      "maxRolls": 4,
+      "extraRollChance": 0.4,
       "entries": [
         { "typeId": "bandages", "weight": 14, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "bandages_alcohol", "weight": 10, "minAmount": 1, "maxAmount": 1 },
@@ -407,8 +418,9 @@
     },
     {
       "tierId": "field_stash_forest",
-      "minRolls": 3,
-      "maxRolls": 4,
+      "minRolls": 1,
+      "maxRolls": 5,
+      "extraRollChance": 0.5,
       "entries": [
         { "typeId": "firecraft_weaponParts", "weight": 14, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "firecraft_handgunFrame", "weight": 8, "minAmount": 1, "maxAmount": 1 },
@@ -436,8 +448,9 @@
     },
     {
       "tierId": "field_stash_woods",
-      "minRolls": 3,
-      "maxRolls": 4,
+      "minRolls": 2,
+      "maxRolls": 5,
+      "extraRollChance": 0.35,
       "entries": [
         { "typeId": "firecraft_weaponParts", "weight": 14, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "firecraft_handgunFrame", "weight": 12, "minAmount": 1, "maxAmount": 1 },
@@ -470,8 +483,9 @@
     },
     {
       "tierId": "swamp_standard",
-      "minRolls": 2,
-      "maxRolls": 3,
+      "minRolls": 1,
+      "maxRolls": 4,
+      "extraRollChance": 0.35,
       "entries": [
         { "typeId": "tape", "weight": 10, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "fabric", "weight": 10, "minAmount": 1, "maxAmount": 1 },
@@ -504,8 +518,9 @@
     },
     {
       "tierId": "swamp_high_value",
-      "minRolls": 3,
-      "maxRolls": 4,
+      "minRolls": 1,
+      "maxRolls": 5,
+      "extraRollChance": 0.4,
       "entries": [
         { "typeId": "firecraft_weaponParts", "weight": 14, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "firecraft_handgunFrame", "weight": 10, "minAmount": 1, "maxAmount": 1 },
@@ -538,8 +553,9 @@
     },
     {
       "tierId": "field_stash_swamp",
-      "minRolls": 3,
-      "maxRolls": 4,
+      "minRolls": 2,
+      "maxRolls": 5,
+      "extraRollChance": 0.4,
       "entries": [
         { "typeId": "firecraft_weaponParts", "weight": 12, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "firecraft_longBarrel", "weight": 9, "minAmount": 1, "maxAmount": 1 },
@@ -598,8 +614,8 @@
     },
     {
       "tierId": "swamp_hvt_jackpot",
-      "minRolls": 3,
-      "maxRolls": 4,
+      "minRolls": 2,
+      "maxRolls": 3,
       "entries": [
         { "typeId": "weapon_submachine_01_full", "weight": 5, "minAmount": 1, "maxAmount": 1, "minAmmo": 5, "maxAmmo": 20, "minDurabilityFraction": 0.6, "maxDurabilityFraction": 0.95 },
         { "typeId": "weapon_assault_01_burst", "weight": 4, "minAmount": 1, "maxAmount": 1, "minAmmo": 5, "maxAmmo": 20, "minDurabilityFraction": 0.6, "maxDurabilityFraction": 0.95 },

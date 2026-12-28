@@ -100,6 +100,20 @@ namespace DarkwoodExtraction.Plugin.Presentation
             get { return Extract(UiSprites, "info_popup_background", Vector4.zero, true); }
         }
 
+        private static Sprite _infoPopupBand;
+
+        /// <summary>Only the panel of that picture, without the empty space below it.</summary>
+        internal static Sprite InfoPopupBand
+        {
+            get
+            {
+                Sprite whole = _infoPopupBand == null ? Extract(UiSprites, "info_popup_background", Vector4.zero, false) : null;
+                if (whole != null && whole.rect.width >= 167f && whole.rect.height >= 50f)
+                    _infoPopupBand = Sprite.Create(whole.texture, new Rect(whole.rect.x, whole.rect.yMax - 50f, 167f, 46f), new Vector2(0.5f, 0.5f), 100f);
+                return _infoPopupBand;
+            }
+        }
+
         internal static Sprite InfoKeyIcon
         {
             get { return Extract(UiSprites, "info_popup_key", Vector4.zero, true); }
@@ -425,6 +439,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
             catch (Exception)
             {
                 // Fallback procedural styles remain active if the collection cannot be discovered.
+            }
+            return null;
+        }
+
+        /// <summary>A picture of the map or the journal, by name, from whichever collection has it.</summary>
+        internal static Sprite FindMapSprite(string name)
+        {
+            foreach (var col in Resources.FindObjectsOfTypeAll<tk2dSpriteCollectionData>())
+            {
+                var inst = ResolveInst(col);
+                if (inst != null && inst.spriteDefinitions != null && Array.Exists(inst.spriteDefinitions, one => one != null && one.name == name))
+                    return Extract(inst, name, Vector4.zero, false);
             }
             return null;
         }

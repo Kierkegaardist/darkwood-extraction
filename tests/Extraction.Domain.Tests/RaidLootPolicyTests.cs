@@ -120,15 +120,15 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Theory]
-        [InlineData("dry_meadow", 0.2f)]
-        [InlineData("silent_forest", 0.25f)]
+        [InlineData("dry_meadow", 0.75f)]
+        [InlineData("silent_forest", 0.7f)]
         [InlineData("OLD_WOODS", 0.7f)]
-        [InlineData("swamp", 0.45f)]
-        [InlineData("other", 0.35f)]
-        [InlineData(null, 0.35f)]
+        [InlineData("swamp", 0.65f)]
+        [InlineData("other", 0.7f)]
+        [InlineData(null, 0.7f)]
         public void ASectorCanOverrideTheEmptyChance(string sectorId, float expected)
         {
-            Assert.Equal(expected, RaidLootPolicy.FixedContainerEmptyChance(Catalog.Loot, sectorId));
+            Assert.Equal(expected, RaidLootPolicy.ContainerEmptyChance(Catalog.Loot, sectorId));
         }
 
         [Theory]
@@ -138,20 +138,50 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var rng = new Random(5);
             var table = Catalog.Loot;
-            var raids = Enumerable.Range(0, 20000).Select(_ => RaidLootPolicy.Vary(chance, table.FixedContainerEmptyRaidSpread, rng)).ToList();
-            var places = raids.Select(r => RaidLootPolicy.Vary(r, table.FixedContainerEmptyPlaceSpread, rng)).ToList();
+            var raids = Enumerable.Range(0, 20000).Select(_ => RaidLootPolicy.Vary(chance, table.ContainerEmptyRaidSpread, rng)).ToList();
+            var places = raids.Select(r => RaidLootPolicy.Vary(r, table.ContainerEmptyPlaceSpread, rng)).ToList();
             Assert.All(raids.Concat(places), c => Assert.InRange(c, 0f, 1f));
             Assert.InRange(places.Average(), chance - 0.01f, chance + 0.01f);
-            Assert.InRange(raids.Max() - raids.Min(), 0.15f, 0.21f);
-            Assert.InRange(places.Max() - places.Min(), 0.35f, 0.51f);
+            Assert.InRange(raids.Max() - raids.Min(), 0.25f, 0.31f);
+            Assert.InRange(places.Max() - places.Min(), 0.45f, 0.71f);
+        }
+
+        /// <summary>Ten containers in the hot zone of the first sector, against a backpack of twelve slots.</summary>
+        [Fact]
+        public void OnePlaceRarelyFillsTheBackpackButNowAndThenItIsRich()
+        {
+            var table = Catalog.Loot;
+            var tier = table.Tiers.Single(t => t.TierId == "meadow_standard");
+            var stacks = Enumerable.Range(0, 20000).Select(seed =>
+            {
+                var rng = new Random(seed);
+                var raid = RaidLootPolicy.Vary(RaidLootPolicy.ContainerEmptyChance(table, "dry_meadow"), table.ContainerEmptyRaidSpread, rng);
+                var empty = RaidLootPolicy.PlaceEmptyChance(table, raid, rng);
+                return Enumerable.Range(0, 10).Sum(_ => rng.NextDouble() < empty ? 0 : RaidLootPolicy.RollCount(tier, rng));
+            }).ToList();
+            Assert.InRange(stacks.Average(), 3.0, 4.2);
+            Assert.InRange(stacks.Count(s => s >= 10) / 20000.0, 0.01, 0.06);
+            Assert.InRange(stacks.Count(s => s <= 1) / 20000.0, 0.1, 0.4);
+        }
+
+        [Fact]
+        public void MostContainersHoldOneStackAndSomeHoldMore()
+        {
+            var rng = new Random(3);
+            var tier = Catalog.Loot.Tiers.Single(t => t.TierId == "meadow_standard");
+            var counts = Enumerable.Range(0, 20000).Select(_ => RaidLootPolicy.RollCount(tier, rng)).ToList();
+            Assert.InRange(counts.Count(c => c == 1) / 20000.0, 0.73, 0.77);
+            Assert.Equal((1, 4), (counts.Min(), counts.Max()));
+            var even = new LootTierConfig { MinRolls = 2, MaxRolls = 4 };
+            Assert.Equal(new[] { 2, 3, 4 }, Enumerable.Range(0, 200).Select(_ => RaidLootPolicy.RollCount(even, rng)).Distinct().OrderBy(c => c));
         }
 
         [Fact]
         public void SectorOverridesAreValidated()
         {
             var catalog = Content.Load();
-            catalog.Loot.FixedContainerEmptyChanceBySector["swamp"] = 1.5f;
-            catalog.Loot.FixedContainerEmptyChanceBySector["nowhere"] = 0.5f;
+            catalog.Loot.ContainerEmptyChanceBySector["swamp"] = 1.5f;
+            catalog.Loot.ContainerEmptyChanceBySector["nowhere"] = 0.5f;
             var issues = EconomyCalculator.ValidateNoArbitrage(catalog);
             Assert.Contains("'swamp'", Assert.Single(issues, i => i.Rule == "LootChance").Detail);
             Assert.Contains("'nowhere'", Assert.Single(issues, i => i.Rule == "SectorId").Detail);
@@ -189,20 +219,20 @@ namespace DarkwoodExtraction.Domain.Tests
         public void SweepChancesAreValidated()
         {
             var catalog = Content.Load();
-            Assert.Equal(0.35f, catalog.Loot.FixedContainerEmptyChance);
-            Assert.Equal(0.5f, catalog.Loot.LooseItemKeepChance);
+            Assert.Equal(0.7f, catalog.Loot.ContainerEmptyChance);
+            Assert.Equal(0.2f, catalog.Loot.LooseItemKeepChance);
             Assert.DoesNotContain(EconomyCalculator.ValidateNoArbitrage(catalog), i => i.Rule == "LootChance");
 
-            catalog.Loot.FixedContainerEmptyChance = 1.01f;
+            catalog.Loot.ContainerEmptyChance = 1.01f;
             catalog.Loot.LooseItemKeepChance = -0.01f;
             Assert.Equal(2, EconomyCalculator.ValidateNoArbitrage(catalog).Count(i => i.Rule == "LootChance"));
-            catalog.Loot.FixedContainerEmptyChance = float.NaN;
+            catalog.Loot.ContainerEmptyChance = float.NaN;
             Assert.Equal(2, EconomyCalculator.ValidateNoArbitrage(catalog).Count(i => i.Rule == "LootChance"));
         }
 
         [Theory]
-        [InlineData("mutant_drop", true, 0.20, 0.30)]
-        [InlineData("scav_drop", false, 0.35, 0.45)]
+        [InlineData("mutant_drop", true, 0.12, 0.18)]
+        [InlineData("scav_drop", false, 0.26, 0.34)]
         [InlineData("hvt_jackpot", false, 1.0, 1.0)]
         [InlineData("swamp_hvt_jackpot", false, 1.0, 1.0)]
         [InlineData("sow_drop", false, 1.0, 1.0)]

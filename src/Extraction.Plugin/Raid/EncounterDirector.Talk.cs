@@ -34,6 +34,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float TalkTickSeconds = 0.4f;
         /// <summary>Nobody needs to be clickable any further away than this.</summary>
         private const float TalkRange = 600f;
+        /// <summary>An enemy further away than this, or asleep, keeps nobody from talking.</summary>
+        private const float FightRange = 700f;
+        private const float SilentSeconds = 5f;
         private const float CallRange = 480f;
         private const float CallSeconds = 12f;
         private const float GreetRange = 260f;
@@ -86,6 +89,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 CallForHelp(character, distance);
                 Greet(character, distance);
                 bool willing = distance < TalkRange && CanTalk(character);
+                NoteSilence(character, distance, willing);
                 ExtractionInteractable point;
                 _talkPoints.TryGetValue(character, out point);
                 if (willing && point == null)
@@ -159,7 +163,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         internal bool CanTalk(Character character)
         {
             RaidEncounterIdentity identity = character != null ? character.GetComponent<RaidEncounterIdentity>() : null;
-            if (identity == null || identity.Person == null || !character.alive || character.dying || character.target != null || identity.Wounded || identity.IsPrisoner)
+            if (identity == null || identity.Person == null || !character.alive || character.dying || IsFighting(character) || identity.Wounded || identity.IsPrisoner)
                 return false;
             if (identity.IsTeammate)
             {
@@ -168,6 +172,41 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             return GetLiveStance(identity) != FactionStance.Hostile && !_encounters.Exists(one => one.Man == character && (one.Attackers != null || one.Lying));
+        }
+
+        /// <summary>The game leaves a target set long after the fight: an animal that ran off, a door, a window.</summary>
+        internal static bool IsFighting(Character character)
+        {
+            Transform target = character.target;
+            if (target == null || !target.gameObject.activeInHierarchy || RaidWorldUtil.FlatDistance(target.position, character.transform.position) > FightRange)
+                return false;
+            CharBase enemy = target.GetComponent<CharBase>();
+            return enemy != null && enemy.alive;
+        }
+
+        private readonly Dictionary<Character, float> _silentSince = new Dictionary<Character, float>();
+
+        /// <summary>Logs once why someone beside the player who is no enemy cannot be talked to.</summary>
+        private void NoteSilence(Character character, float distance, bool willing)
+        {
+            RaidEncounterIdentity identity = character.GetComponent<RaidEncounterIdentity>();
+            if (willing || distance > TalkReach || identity == null || identity.Person == null || !character.alive || identity.IsTeammate || GetLiveStance(identity) == FactionStance.Hostile)
+            {
+                _silentSince.Remove(character);
+                return;
+            }
+
+            float since;
+            if (!_silentSince.TryGetValue(character, out since))
+                _silentSince[character] = Time.time;
+            else if (Time.time - since > SilentSeconds)
+            {
+                _silentSince[character] = float.PositiveInfinity;
+                Encounter one = _encounters.Find(e => e.Man == character);
+                PluginServices.Diagnostics?.LogInfo("[Talk] " + identity.Person.Name + " cannot be talked to: target=" + (character.target != null ? character.target.name : "none")
+                    + " behaviour=" + character.behaviour + " wounded=" + identity.Wounded + " prisoner=" + identity.IsPrisoner
+                    + " attackers=" + (one?.Attackers != null ? one.Attackers.Count : 0) + " lying=" + (one != null && one.Lying));
+            }
         }
 
         private static TeamMate MateOf(Character character)
@@ -384,6 +423,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private void CleanupTalk()
         {
             _talkPoints.Clear();
+            _silentSince.Clear();
             _callsAt.Clear();
             _greeted.Clear();
             _seenAt = 0f;

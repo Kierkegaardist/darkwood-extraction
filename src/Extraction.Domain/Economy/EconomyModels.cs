@@ -289,6 +289,8 @@ namespace DarkwoodExtraction.Domain.Economy
         public string TierId { get; set; } = string.Empty;
         public int MinRolls { get; set; } = 1;
         public int MaxRolls { get; set; } = 3;
+        /// <summary>Chance of each further stack after MinRolls, up to MaxRolls. At 0 every number between the two is as likely.</summary>
+        public float ExtraRollChance { get; set; }
         /// <summary>Enemies only: how often one leaves anything at all. Bosses always do.</summary>
         public float DropChance { get; set; } = 1f;
         /// <summary>Enemies only: the loot is in the body, without a backpack.</summary>
@@ -301,14 +303,18 @@ namespace DarkwoodExtraction.Domain.Economy
         public int Version { get; set; } = 1;
         public int StandardContainerWeight { get; set; } = 75;
         public int HighValueContainerWeight { get; set; } = 25;
-        /// <summary>Containers with fixed native contents are rolled like the others, but this share stays empty.</summary>
-        public float FixedContainerEmptyChance { get; set; } = 0.35f;
+        /// <summary>Share of the containers in the world that hold nothing.</summary>
+        public float ContainerEmptyChance { get; set; } = 0.35f;
         /// <summary>How far one raid's own chance may lie from the configured one, either way.</summary>
-        public float FixedContainerEmptyRaidSpread { get; set; } = 0.1f;
+        public float ContainerEmptyRaidSpread { get; set; } = 0.1f;
         /// <summary>How far one place's own chance may lie from the raid's, either way.</summary>
-        public float FixedContainerEmptyPlaceSpread { get; set; } = 0.15f;
-        /// <summary>Overrides FixedContainerEmptyChance by sector id.</summary>
-        public Dictionary<string, float> FixedContainerEmptyChanceBySector { get; set; } = new Dictionary<string, float>();
+        public float ContainerEmptyPlaceSpread { get; set; } = 0.15f;
+        /// <summary>Share of the places nobody has searched yet.</summary>
+        public float RichPlaceChance { get; set; }
+        /// <summary>Chance that a container is empty in such a place.</summary>
+        public float RichPlaceEmptyChance { get; set; } = 0.25f;
+        /// <summary>Overrides ContainerEmptyChance by sector id.</summary>
+        public Dictionary<string, float> ContainerEmptyChanceBySector { get; set; } = new Dictionary<string, float>();
         /// <summary>Share of the native loose items that is replaced. The rest is removed.</summary>
         public float LooseItemKeepChance { get; set; } = 0.5f;
         /// <summary>How far one raid's own enemy drop chance may lie from the tier's, either way.</summary>

@@ -664,19 +664,25 @@ namespace DarkwoodExtraction.Domain.Services
 
             if (catalog.Loot != null)
             {
-                if (!RaidLootPolicy.IsValidChance(catalog.Loot.FixedContainerEmptyChance))
-                    Add(issues, "LootChance", "loot.json fixedContainerEmptyChance must be between 0 and 1.", 0);
-                if (!RaidLootPolicy.IsValidChance(catalog.Loot.FixedContainerEmptyRaidSpread))
-                    Add(issues, "LootChance", "loot.json fixedContainerEmptyRaidSpread must be between 0 and 1.", 0);
-                if (!RaidLootPolicy.IsValidChance(catalog.Loot.FixedContainerEmptyPlaceSpread))
-                    Add(issues, "LootChance", "loot.json fixedContainerEmptyPlaceSpread must be between 0 and 1.", 0);
-                foreach (var pair in catalog.Loot.FixedContainerEmptyChanceBySector ?? new Dictionary<string, float>())
+                if (!RaidLootPolicy.IsValidChance(catalog.Loot.ContainerEmptyChance))
+                    Add(issues, "LootChance", "loot.json containerEmptyChance must be between 0 and 1.", 0);
+                if (!RaidLootPolicy.IsValidChance(catalog.Loot.ContainerEmptyRaidSpread))
+                    Add(issues, "LootChance", "loot.json containerEmptyRaidSpread must be between 0 and 1.", 0);
+                if (!RaidLootPolicy.IsValidChance(catalog.Loot.ContainerEmptyPlaceSpread))
+                    Add(issues, "LootChance", "loot.json containerEmptyPlaceSpread must be between 0 and 1.", 0);
+                foreach (var pair in catalog.Loot.ContainerEmptyChanceBySector ?? new Dictionary<string, float>())
                 {
                     if (!sectors.Contains(pair.Key))
-                        Add(issues, "SectorId", $"loot.json fixedContainerEmptyChanceBySector references unknown sector '{pair.Key}'.", 0);
+                        Add(issues, "SectorId", $"loot.json containerEmptyChanceBySector references unknown sector '{pair.Key}'.", 0);
                     if (!RaidLootPolicy.IsValidChance(pair.Value))
-                        Add(issues, "LootChance", $"loot.json fixedContainerEmptyChanceBySector '{pair.Key}' must be between 0 and 1.", 0);
+                        Add(issues, "LootChance", $"loot.json containerEmptyChanceBySector '{pair.Key}' must be between 0 and 1.", 0);
                 }
+                if (!RaidLootPolicy.IsValidChance(catalog.Loot.RichPlaceChance))
+                    Add(issues, "LootChance", "loot.json richPlaceChance must be between 0 and 1.", 0);
+                if (!RaidLootPolicy.IsValidChance(catalog.Loot.RichPlaceEmptyChance))
+                    Add(issues, "LootChance", "loot.json richPlaceEmptyChance must be between 0 and 1.", 0);
+                foreach (var tier in (catalog.Loot.Tiers ?? new List<LootTierConfig>()).Where(t => t != null && !RaidLootPolicy.IsValidChance(t.ExtraRollChance)))
+                    Add(issues, "LootChance", $"loot.json '{tier.TierId}' extraRollChance must be between 0 and 1.", 0);
                 if (!RaidLootPolicy.IsValidChance(catalog.Loot.LooseItemKeepChance))
                     Add(issues, "LootChance", "loot.json looseItemKeepChance must be between 0 and 1.", 0);
                 if (!RaidLootPolicy.IsValidChance(catalog.Loot.EnemyDropRaidSpread))

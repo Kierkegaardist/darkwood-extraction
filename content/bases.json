@@ -21,8 +21,8 @@
       "hotZoneLandmarks": [
         "big_farm_02"
       ],
-      "hotZoneHighValueWeight": 35,
-      "outskirtsHighValueWeight": 10,
+      "hotZoneHighValueWeight": 15,
+      "outskirtsHighValueWeight": 4,
       "hotZoneKeyChanceMultiplier": 0,
       "maxPlannedClashes": 0,
       "mapLayout": {
@@ -664,8 +664,8 @@
       "hotZoneLandmarks": [
         "big_piotrek_01"
       ],
-      "hotZoneHighValueWeight": 35,
-      "outskirtsHighValueWeight": 10,
+      "hotZoneHighValueWeight": 15,
+      "outskirtsHighValueWeight": 4,
       "hotZoneKeyChanceMultiplier": 0,
       "maxPlannedClashes": 0,
       "mapLayout": {
@@ -1319,8 +1319,8 @@
       "hotZoneLandmarks": [
         "big_hunter_01"
       ],
-      "hotZoneHighValueWeight": 35,
-      "outskirtsHighValueWeight": 10,
+      "hotZoneHighValueWeight": 15,
+      "outskirtsHighValueWeight": 4,
       "hotZoneKeyChanceMultiplier": 0,
       "maxPlannedClashes": 0,
       "mapLayout": {
@@ -1976,8 +1976,8 @@
       "hotZoneLandmarks": [
         "med_hideout_05"
       ],
-      "hotZoneHighValueWeight": 35,
-      "outskirtsHighValueWeight": 10,
+      "hotZoneHighValueWeight": 15,
+      "outskirtsHighValueWeight": 4,
       "hotZoneKeyChanceMultiplier": 0,
       "maxPlannedClashes": 0,
       "mapLayout": {

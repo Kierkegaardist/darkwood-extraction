@@ -48,6 +48,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _shown = true;
             RaidEncounterIdentity identity = character.GetComponent<RaidEncounterIdentity>();
             string name = EncounterDirector.HoverNameOf(character);
+            if (!identity.IsTeammate && identity.IsFriend && EncounterDirector.IsFighting(character))
+                name += ", fighting";
             if (text.text != name)
                 text.text = name;
             text.color = FactionCombatAdapter.GetFactionAccentColor(identity.FactionId);

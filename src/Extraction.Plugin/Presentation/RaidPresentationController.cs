@@ -515,6 +515,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         public void UpdateRaidHud(RaidHudSnapshot snapshot)
         {
+            WarMap.Snapshot = snapshot;
             if (Build())
                 _hud.Update(snapshot);
         }
@@ -899,7 +900,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _debrief.Tick();
             _mainMenu.Tick(AnyModalVisible);
             // The clock and warnings keep counting while the case is open in a raid.
-            _hud.Tick(Core.mainMenu || (AnyModalVisible && !PouchOpenInRaid));
+            _hud.Tick(Core.mainMenu || WarMap.IsOpen || (AnyModalVisible && !PouchOpenInRaid));
             TickSquad(phase);
             var hands = Player.Instance;
             PluginServices.MessView?.Tick(phase == SessionPhase.Hideout && !placing && !AnyModalVisible && !IsSiegeLocked() && !_inputGate.IsModalActive && !Core.mainMenu
@@ -915,8 +916,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var player = Player.Instance;
             // Its names would lie on top of the open backpack.
             var bagOpen = player != null && ((player.Inventory != null && player.Inventory.open) || player.openedItemInventory != null);
-            _squad.Tick(fights && !bagOpen && (!AnyModalVisible || PouchOpenInRaid));
-            _marks.Tick(fights && !AnyModalVisible);
+            _squad.Tick(fights && !bagOpen && !WarMap.IsOpen && (!AnyModalVisible || PouchOpenInRaid));
+            _marks.Tick(fights && !AnyModalVisible && !WarMap.IsOpen);
             var refused = !fights || AnyModalVisible || _inputGate.IsModalActive || Core.loadingGame || Core.ForbidInputs || PluginServices.Team == null
                 || player == null || !player.alive || player.dying || player.inMenu() || (player.Inventory != null && player.Inventory.open);
             PluginServices.Team?.TickAid(!refused, !refused && CleanInput.Held);

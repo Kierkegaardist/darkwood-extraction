@@ -47,6 +47,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const int ManifestSeedSalt = 0x5641554C;
         private const int EnemyDropSeedSalt = 0x3D70B1;
         private const int FixedLootSeedSalt = 0x46495844;
+        private const int EmptySeedSalt = 0x454D5054;
         private const string DroppedItemPrefab = "Items/DroppedItem";
 
         /// <summary>A vault holds at most this many stacks.</summary>
@@ -79,6 +80,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private long _sessionId;
         private int _worldSeed;
         private int _populatedCount;
+        private int _emptyCount;
         private int _lateItemsPurged;
         private string _standardTierId = DefaultStandardTierId;
         private string _highValueTierId = DefaultHighValueTierId;
@@ -97,6 +99,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _keyDropRng = new System.Random(worldSeed ^ KeyDropSeedSalt);
             _containerKeysDroppedThisRaid = 0;
             _populatedCount = 0;
+            _emptyCount = 0;
             _lateItemsPurged = 0;
             _filled.Clear();
             _reportedUnknownItems.Clear();
@@ -208,6 +211,12 @@ namespace DarkwoodExtraction.Plugin.Raid
 
                 Mark(source.gameObject);
                 inventory.clear();
+                if (_rng.NextDouble() < EmptyChanceAt(source.transform))
+                {
+                    _emptyCount++;
+                    return;
+                }
+
                 Fill(inventory, tier, pool, _rng, false);
                 _populatedCount++;
                 _filled.Add(inventory);
@@ -328,7 +337,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         public void Cleanup()
         {
             if (_rng != null)
-                _diagnostics?.LogInfo("Loot: filled " + _populatedCount + " containers this session; " + _lateItemsPurged + " non-catalog items removed from late characters.");
+                _diagnostics?.LogInfo("Loot: filled " + _populatedCount + " containers this session, left " + _emptyCount + " empty; " + _lateItemsPurged + " non-catalog items removed from late characters.");
             _raid = null;
             _hotZoneIds.Clear();
             _hotZonePositions.Clear();
@@ -402,8 +411,6 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 lore.Sweep(sector, SweepMargin, _worldSeed, probe);
                 System.Random rng = new System.Random(_worldSeed ^ FixedLootSeedSalt);
-                counts.EmptyChance = RaidLootPolicy.Vary(
-                    RaidLootPolicy.FixedContainerEmptyChance(table, _raid != null ? _raid.SectorId : null), table.FixedContainerEmptyRaidSpread, rng);
                 foreach (Inventory inventory in RaidSceneProbe.FindInSector<Inventory>(sector, SweepMargin))
                 {
                     try
@@ -426,8 +433,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             int failed = counts.Failed + lore.Failures;
             _diagnostics?.RecordCheck("loot", "fixed_content", failed == 0,
                 "notes_removed=" + lore.NotesRemoved + " notes_defused=" + lore.NotesDefused
-                + " rerolled=" + counts.Rerolled + " emptied=" + counts.Emptied
-                + " empty_chance=" + counts.EmptyChance.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " purged=" + counts.Purged + " ignored=" + counts.Ignored
+                + " random_filled=" + _populatedCount + " random_empty=" + _emptyCount + " rerolled=" + counts.Rerolled + " emptied=" + counts.Emptied
+                + " empty_chance=" + EmptyChanceOfRaid(table).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " purged=" + counts.Purged + " ignored=" + counts.Ignored
                 + " loose_removed=" + counts.LooseRemoved + " loose_replaced=" + counts.LooseReplaced
                 + " noncatalog_removed=" + counts.NonCatalogRemoved
                 + " mushrooms_removed=" + lore.MushroomsRemoved + " mushrooms_kept=" + lore.MushroomsKept + " failed=" + failed);
@@ -436,26 +443,33 @@ namespace DarkwoodExtraction.Plugin.Raid
         private sealed class FixedLootCounts
         {
             public int Rerolled, Emptied, Purged, Ignored, LooseRemoved, LooseReplaced, NonCatalogRemoved, Failed;
-            /// <summary>This raid's chance that a container is empty; every place has its own around it.</summary>
-            public float EmptyChance;
-            private readonly Dictionary<Transform, float> _byPlace = new Dictionary<Transform, float>();
+        }
 
-            public float EmptyChanceAt(Transform container, float spread, System.Random rng)
+        /// <summary>
+        /// Every raid has its own chance around the sector's, and every place its own around the raid's. It follows from
+        /// where the place is, so that containers filled later in the raid keep to it.
+        /// </summary>
+        private float EmptyChanceAt(Transform container)
+        {
+            LootTableConfig table = _catalog.Loot;
+            float raidChance = EmptyChanceOfRaid(table);
+            Transform place = null;
+            for (Transform current = container; current != null; current = current.parent)
             {
-                Transform place = null;
-                for (Transform current = container; current != null; current = current.parent)
-                {
-                    if (current.GetComponent<Location>() != null)
-                        place = current;
-                }
-
-                if (place == null)
-                    return EmptyChance;
-                float chance;
-                if (!_byPlace.TryGetValue(place, out chance))
-                    _byPlace[place] = chance = RaidLootPolicy.Vary(EmptyChance, spread, rng);
-                return chance;
+                if (current.GetComponent<Location>() != null)
+                    place = current;
             }
+
+            if (place == null)
+                return raidChance;
+            int at = unchecked(Mathf.RoundToInt(place.position.x) * 73856093 ^ Mathf.RoundToInt(place.position.z) * 19349663);
+            return RaidLootPolicy.PlaceEmptyChance(table, raidChance, new System.Random(_worldSeed ^ EmptySeedSalt ^ at));
+        }
+
+        private float EmptyChanceOfRaid(LootTableConfig table)
+        {
+            return RaidLootPolicy.Vary(RaidLootPolicy.ContainerEmptyChance(table, _raid != null ? _raid.SectorId : null),
+                table.ContainerEmptyRaidSpread, new System.Random(_worldSeed ^ EmptySeedSalt));
         }
 
         private void ReplaceFixedContent(Inventory inventory, LootTableConfig table, System.Random rng, RaidSceneProbe probe, FixedLootCounts counts)
@@ -516,7 +530,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private void RerollFixedContainer(Inventory inventory, LootTableConfig table, System.Random rng, FixedLootCounts counts)
         {
-            bool empty = rng.NextDouble() < counts.EmptyChanceAt(inventory.transform, table.FixedContainerEmptyPlaceSpread, rng);
+            bool empty = rng.NextDouble() < EmptyChanceAt(inventory.transform);
             bool highValue, inHotZone;
             LootTierConfig tier = PickContainerTier(inventory.transform, rng, out highValue, out inHotZone);
             List<LootEntryConfig> pool;
@@ -781,8 +795,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private static int Fill(Inventory inventory, LootTierConfig tier, List<LootEntryConfig> pool, System.Random rng, bool growToFit)
         {
             ItemsDatabase database = ItemsDatabase.Instance;
-            int minRolls = Math.Max(0, tier.MinRolls);
-            int rolls = rng.Next(minRolls, Math.Max(minRolls, tier.MaxRolls) + 1);
+            int rolls = RaidLootPolicy.RollCount(tier, rng);
             int placed = 0;
             for (int i = 0; i < rolls && pool.Count > 0; i++)
             {
@@ -960,8 +973,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
             else if (TryBuildPool(tier, out pool))
             {
-                int minRolls = Math.Max(0, tier.MinRolls);
-                int rolls = rng.Next(minRolls, Math.Max(minRolls, tier.MaxRolls) + 1);
+                int rolls = RaidLootPolicy.RollCount(tier, rng);
                 for (int i = 0; i < rolls && pool.Count > 0 && manifest.Count < ManifestCapacity; i++)
                 {
                     LootEntryConfig entry = DrawWeighted(pool, rng);

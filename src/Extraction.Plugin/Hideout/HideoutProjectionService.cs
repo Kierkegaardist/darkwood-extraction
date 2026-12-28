@@ -258,12 +258,23 @@ namespace DarkwoodExtraction.Plugin.Hideout
             {
                 // The essence lab, which the player can move, takes its place.
                 var body = BodiesOf(new[] { oven.gameObject });
+                ClearOvenSmoke(oven);
                 oven.gameObject.SetActive(false);
                 UpdatePaths(body);
             }
             else
                 BindNative(oven.gameObject, InteractionKind.HideoutOven, "hideout_oven", "ESSENCE LAB");
             IsOvenFixtureBound = true;
+        }
+
+        /// <summary>The lit oven fills the native house with smoke that is no part of the oven itself. The effect of that area stays.</summary>
+        private static void ClearOvenSmoke(ExperienceMachine oven)
+        {
+            var location = oven.GetComponentInParent<global::Location>();
+            if (location == null || location.shadowWard == null)
+                return;
+            foreach (var smoke in location.shadowWard.GetComponentsInChildren<ParticleSystem>(true))
+                smoke.gameObject.SetActive(false);
         }
 
         private void BindNative(GameObject go, InteractionKind kind, string targetId, string prompt)
