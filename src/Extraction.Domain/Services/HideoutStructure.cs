@@ -224,18 +224,15 @@ namespace DarkwoodExtraction.Domain.Services
             var moved = profile?.Hideout?.MovedFurniture ?? new List<HideoutFurniturePlacementRecord>();
             foreach (var record in profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>())
             {
-                var definition = config?.Find(record?.TypeId);
+                var definition = HideoutBuildPolicy.AsStanding(config?.Find(record?.TypeId), profile);
                 if (definition == null)
                     continue;
                 var spot = moved.Find(m => m != null && string.Equals(m.FurnitureId, record.FurnitureId, StringComparison.OrdinalIgnoreCase));
                 float x = spot?.WorldX ?? record.WorldX, z = spot?.WorldZ ?? record.WorldZ;
-                var angle = (spot?.RotationY ?? record.RotationY) * Math.PI / 180.0;
-                double cos = Math.Abs(Math.Cos(angle)), sin = Math.Abs(Math.Sin(angle));
-                var halfX = (float)(definition.Width * cos + definition.Depth * sin) / 2f;
-                var halfZ = (float)(definition.Width * sin + definition.Depth * cos) / 2f;
+                var body = HideoutBuildPolicy.Around(definition, x, z, spot?.RotationY ?? record.RotationY);
                 found.Add(new PlanObstacle
                 {
-                    Label = HideoutBuildPolicy.LabelOf(config, record), X0 = x - halfX, X1 = x + halfX, Z0 = z - halfZ, Z1 = z + halfZ,
+                    Label = HideoutBuildPolicy.LabelOf(config, record), X0 = body.X0, X1 = body.X1, Z0 = body.Z0, Z1 = body.Z1,
                     NeedsFloor = !HideoutBuildPolicy.StandsOutdoors(definition), OnWall = definition.NeedsWall, Flat = definition.Flat
                 });
             }

@@ -317,23 +317,28 @@
     },
     {
       "typeId": "upgrade_rig", "kind": "upgrade", "upgradeId": "pack_rig", "displayName": "PACK & RIG BENCH", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
-      "width": 88, "depth": 190, "home": [ 547, 460, 0 ]
+      "width": 88, "depth": 190, "home": [ 547, 460, 0 ],
+      "bodies": [ [ -37.5, -37.5, 39, 94.5 ], [ -31.5, -96, 39, 94 ], [ -17.5, -94, 41, 97 ] ]
     },
     {
       "typeId": "upgrade_radio", "kind": "upgrade", "upgradeId": "field_radio", "displayName": "FIELD RADIO", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
-      "width": 200, "depth": 68, "home": [ 93, 401, 0 ]
+      "width": 200, "depth": 68, "home": [ 93, 401, 0 ],
+      "bodies": [ [ -118, -39, 116, 23.5 ], [ -102, -38.5, 113.5, 25 ] ]
     },
     {
       "typeId": "upgrade_med", "kind": "upgrade", "upgradeId": "med_station", "displayName": "MED STATION", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
-      "width": 140, "depth": 66, "home": [ 472.5, 308, 0 ]
+      "width": 140, "depth": 66, "home": [ 472.5, 308, 0 ],
+      "bodies": [ [ -77, -30.5, 72.5, 33 ], [ -73, -30.5, 72.5, 35 ], [ -81, -15.5, 72, 34.5 ] ]
     },
     {
       "typeId": "upgrade_case", "kind": "upgrade", "upgradeId": "secure_case", "displayName": "SECURE CASE", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
-      "width": 140, "depth": 66, "home": [ -186, 525, 0 ]
+      "width": 140, "depth": 66, "home": [ -186, 525, 0 ],
+      "bodies": [ [ -66, -22.5, 74, 24 ] ]
     },
     {
       "typeId": "essence_lab", "kind": "upgrade", "upgradeId": "essence_stove", "displayName": "ESSENCE LAB", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
-      "width": 132, "depth": 62, "home": [ -52, 265, 270 ]
+      "width": 132, "depth": 62, "home": [ -52, 265, 270 ],
+      "bodies": [ [ -55, -29, 45, 41 ], [ -70.5, -27.5, 70.5, 38.5 ], [ -70.5, -27, 70.5, 41.5 ], [ -72, -29, 72.5, 38.5 ] ]
     },
     {
       "typeId": "crate_wood", "displayName": "WOODEN CRATE", "prefab": "loot_containers/_locations/lootcontainer_woodencrate_1b",

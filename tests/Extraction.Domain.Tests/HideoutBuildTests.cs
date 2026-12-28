@@ -517,6 +517,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.False(service.Build("upgrade_med", X, Z + 200f, 0f).Success);
             var record = store.Current.Hideout.BuiltFurniture.Single(b => b.FurnitureId != lab.FurnitureId);
             Assert.Equal("MED STATION", HideoutBuildPolicy.LabelOf(Catalog.Furniture, record));
+            Assert.Equal("MED STATION", HideoutBuildPolicy.LabelOf(Catalog.Furniture, store.Current, record));
             Assert.False(service.Scrap(record.FurnitureId).Success);
             Assert.True(service.Move(record.FurnitureId, X, Z + 20f, 0f).Success);
         }
@@ -533,7 +534,7 @@ namespace DarkwoodExtraction.Domain.Tests
             {
                 var home = Catalog.Furniture.Find(b.TypeId).Home;
                 Assert.True(Math.Abs(home[0] - b.WorldX) <= 64 && Math.Abs(home[1] - b.WorldZ) <= 64, b.TypeId);
-                Assert.Equal(string.Empty, HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, Catalog.Furniture.Find(b.TypeId), b.WorldX, b.WorldZ, b.RotationY));
+                Assert.Equal(string.Empty, HideoutBuildPolicy.FindFloorError(Catalog.Furniture, null, HideoutBuildPolicy.AsStanding(Catalog.Furniture.Find(b.TypeId), store.Current), b.WorldX, b.WorldZ, b.RotationY));
             });
             Assert.False(service.PlaceOldUpgrades());
         }

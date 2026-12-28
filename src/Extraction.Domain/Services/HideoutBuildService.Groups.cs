@@ -88,7 +88,7 @@ namespace DarkwoodExtraction.Domain.Services
                 if (refusal.Length > 0)
                     return refusal;
                 var definition = _catalog.Furniture.Find(spot.TypeId);
-                var error = HideoutBuildPolicy.FindFloorError(_catalog.Furniture, HideoutStructurePolicy.PlanOf(updated), definition, spot.X, spot.Z, spot.Yaw, dirt);
+                var error = HideoutBuildPolicy.FindFloorError(_catalog.Furniture, HideoutStructurePolicy.PlanOf(updated), HideoutBuildPolicy.AsStanding(definition, updated), spot.X, spot.Z, spot.Yaw, dirt);
                 if (error.Length > 0)
                     return "Blocked: " + error + ".";
                 if (Add(updated, definition, spot.X, spot.Z, spot.Yaw) == null)

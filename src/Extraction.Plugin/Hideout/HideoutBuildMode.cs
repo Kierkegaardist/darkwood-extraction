@@ -188,7 +188,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         internal static Ghost MakeGhost(BuilderPiece piece, float yaw)
         {
-            var definition = piece.Definition;
+            var definition = piece.Definition = HideoutBuildPolicy.AsStanding(piece.Definition, PluginServices.CampaignStore?.Current);
             var prefab = piece.Native != null ? piece.Native.gameObject : Resources.Load<GameObject>("Prefabs/" + definition.Prefab);
             if (prefab == null)
                 throw new InvalidOperationException("missing prefab " + definition.Prefab);

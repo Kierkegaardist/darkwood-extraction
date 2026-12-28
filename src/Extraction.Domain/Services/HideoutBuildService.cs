@@ -152,6 +152,35 @@ namespace DarkwoodExtraction.Domain.Services
         public string UpgradeId { get; set; } = string.Empty;
         /// <summary>[x, z, yaw] where a station stood before it could be moved. Its pictures are laid out around this spot.</summary>
         public float[] Home { get; set; }
+        /// <summary>For a station: [x0, z0, x1, z1] of its pictures around that spot at yaw 0, one entry per level.</summary>
+        public List<float[]> Bodies { get; set; } = new List<float[]>();
+        /// <summary>From the spot where it stands to the middle of its body, at yaw 0.</summary>
+        [Newtonsoft.Json.JsonIgnore]
+        public float OffsetX { get; private set; }
+        [Newtonsoft.Json.JsonIgnore]
+        public float OffsetZ { get; private set; }
+        private FurnitureDefinition[] _levels;
+
+        /// <summary>The same piece with the body of this level.</summary>
+        internal FurnitureDefinition WithBodyOf(int level)
+        {
+            if (Bodies == null || Bodies.Count == 0)
+                return this;
+            if (_levels == null)
+            {
+                _levels = Bodies.Select(b =>
+                {
+                    var one = (FurnitureDefinition)MemberwiseClone();
+                    one.Bodies = new List<float[]>();
+                    one.Width = b[2] - b[0];
+                    one.Depth = b[3] - b[1];
+                    one.OffsetX = (b[0] + b[2]) / 2f;
+                    one.OffsetZ = (b[1] + b[3]) / 2f;
+                    return one;
+                }).ToArray();
+            }
+            return _levels[Math.Max(1, Math.Min(_levels.Length, level)) - 1];
+        }
         public string TypeId { get; set; } = string.Empty;
         public string DisplayName { get; set; } = string.Empty;
         public string Prefab { get; set; } = string.Empty;
@@ -288,6 +317,12 @@ namespace DarkwoodExtraction.Domain.Services
         {
             return (config?.Pieces ?? new List<FurnitureDefinition>()).Where(p => IsUpgrade(p) && HideoutVisualPolicy.LevelOf(profile, p.UpgradeId) > 0
                 && CountKind(config, profile, d => d == p) == 0).ToList();
+        }
+
+        /// <summary>With the body it has now: the pictures of a station change with its level.</summary>
+        public static FurnitureDefinition AsStanding(FurnitureDefinition definition, CampaignProfile profile)
+        {
+            return IsUpgrade(definition) ? definition.WithBodyOf(HideoutVisualPolicy.LevelOf(profile, definition.UpgradeId)) : definition;
         }
 
         public static bool IsTraining(FurnitureDefinition definition)
@@ -559,7 +594,7 @@ namespace DarkwoodExtraction.Domain.Services
         public static string LabelOf(FurnitureCatalogConfig config, CampaignProfile profile, HideoutBuiltFurnitureRecord record)
         {
             var definition = config?.Find(record?.TypeId);
-            if (definition != null && definition.Personal && !IsPlayerBed(config, profile, record?.FurnitureId))
+            if (IsBed(definition) && definition.Personal && !IsPlayerBed(config, profile, record?.FurnitureId))
                 return "BED";
             return LabelOf(config, record);
         }
@@ -625,7 +660,7 @@ namespace DarkwoodExtraction.Domain.Services
             }
             else if (!Corners(definition, x, z, yaw).All(c => grid.HasFloor(HideoutPlanGrid.ToCell(c.X), HideoutPlanGrid.ToCell(c.Z))))
                 return "OUTSIDE HOUSE";
-            var reach = (definition.Width + definition.Depth) / 2f;
+            var reach = (definition.Width + definition.Depth) / 2f + Math.Abs(definition.OffsetX) + Math.Abs(definition.OffsetZ);
             return HideoutStructurePolicy.WallsNear(grid, x, z, reach).Any(w => Overlaps(definition, x, z, yaw, w)) ? "WALL" : string.Empty;
         }
 
@@ -639,7 +674,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (definition == null || Math.Abs(Math.IEEERemainder(yaw, 90.0)) > 0.1)
                 return spot;
             var body = Around(definition, x, z, yaw);
-            var walls = HideoutStructurePolicy.WallsNear(new HideoutPlanGrid(plan), x, z, (definition.Width + definition.Depth) / 2f + reach, forSnap: true).ToList();
+            var walls = HideoutStructurePolicy.WallsNear(new HideoutPlanGrid(plan), x, z, (definition.Width + definition.Depth) / 2f + Math.Abs(definition.OffsetX) + Math.Abs(definition.OffsetZ) + reach, forSnap: true).ToList();
             var others = (pieces ?? new List<ReservedFloor>()).Where(p => p != null).ToList();
             float bestX = reach, bestZ = reach;
             void Try(ref float best, int axis, float from, float to)
@@ -721,8 +756,8 @@ namespace DarkwoodExtraction.Domain.Services
             {
                 foreach (var end in new[] { -0.5, 0.5 })
                 {
-                    var a = side * definition.Width;
-                    var b = end * definition.Depth;
+                    var a = side * definition.Width + definition.OffsetX;
+                    var b = end * definition.Depth + definition.OffsetZ;
                     yield return new Point { X = (float)(x + a * cos + b * sin), Z = (float)(z - a * sin + b * cos) };
                 }
             }
@@ -738,8 +773,8 @@ namespace DarkwoodExtraction.Domain.Services
             var cos = Math.Cos(angle);
             var sin = Math.Sin(angle);
             var others = new[] { floor.X0, floor.X1 }.SelectMany(fx => new[] { floor.Z0, floor.Z1 }.Select(fz => new Point { X = fx - x, Z = fz - z })).ToList();
-            var along = others.Select(p => p.X * cos - p.Z * sin).ToList();
-            var across = others.Select(p => p.X * sin + p.Z * cos).ToList();
+            var along = others.Select(p => p.X * cos - p.Z * sin - definition.OffsetX).ToList();
+            var across = others.Select(p => p.X * sin + p.Z * cos - definition.OffsetZ).ToList();
             return along.Min() < definition.Width / 2 && along.Max() > -definition.Width / 2
                 && across.Min() < definition.Depth / 2 && across.Max() > -definition.Depth / 2;
         }
@@ -994,7 +1029,7 @@ namespace DarkwoodExtraction.Domain.Services
             var moved = false;
             foreach (var record in Built(updated))
             {
-                var definition = _catalog.Furniture.Find(record.TypeId);
+                var definition = HideoutBuildPolicy.AsStanding(_catalog.Furniture.Find(record.TypeId), profile);
                 if (definition == null || definition.NeedsWall || HideoutBuildPolicy.IsBarricade(definition))
                     continue;
                 var dragged = updated.Hideout.MovedFurniture.Find(m => m != null && Same(m.FurnitureId, record.FurnitureId));
@@ -1019,7 +1054,8 @@ namespace DarkwoodExtraction.Domain.Services
             return moved && ProfileTransaction.Commit(_store, profile, updated, string.Empty).Success;
         }
 
-        private const int MostOutOfWall = 14;
+        // A new level of a station may be this much larger.
+        private const int MostOutOfWall = 32;
         /// <summary>How far from its old place the station of an old campaign may end up.</summary>
         private const int NearHome = 64;
         private const int HomeStep = 4;
@@ -1056,7 +1092,7 @@ namespace DarkwoodExtraction.Domain.Services
                 if (home == null || home.Length != 3)
                     continue;
                 var obstacles = HideoutStructurePolicy.Obstacles(_catalog.Furniture, updated);
-                var free = around.Select(d => new[] { home[0] + d[0], home[1] + d[1], home[2] }).FirstOrDefault(s => IsFree(plan, obstacles, definition, s));
+                var free = around.Select(d => new[] { home[0] + d[0], home[1] + d[1], home[2] }).FirstOrDefault(s => IsFree(plan, obstacles, HideoutBuildPolicy.AsStanding(definition, updated), s));
                 if (free != null)
                     Add(updated, definition, free[0], free[1], free[2]);
             }
@@ -1176,7 +1212,8 @@ namespace DarkwoodExtraction.Domain.Services
 
         private bool IsFloorFree(FurnitureDefinition definition, float x, float z, float yaw, out string reason)
         {
-            var error = HideoutBuildPolicy.FindFloorError(_catalog.Furniture, HideoutStructurePolicy.PlanOf(_store.Current), definition, x, z, yaw,
+            var error = HideoutBuildPolicy.FindFloorError(_catalog.Furniture, HideoutStructurePolicy.PlanOf(_store.Current),
+                HideoutBuildPolicy.AsStanding(definition, _store.Current), x, z, yaw,
                 HideoutMessPolicy.Reserved(_store.Current));
             reason = "Blocked: " + error + ".";
             return error.Length == 0;

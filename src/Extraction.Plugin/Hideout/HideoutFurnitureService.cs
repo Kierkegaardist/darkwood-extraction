@@ -73,6 +73,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             public bool Shoved;
             public float ShovedAt;
             public Bounds LastBounds;
+            /// <summary>The definition its body was made from. For built pieces.</summary>
+            public FurnitureDefinition Body;
             /// <summary>For the station of an upgrade: the level it looks like.</summary>
             public int Level;
             /// <summary>Set for furniture the player has built, which this service has spawned.</summary>
@@ -311,6 +313,23 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             return _pieces.Where(p => p.Built != null && p.Item != null && AreaOf(p).Contains(spot))
                 .OrderBy(p => AreaOf(p).width * AreaOf(p).height).FirstOrDefault()?.Built;
+        }
+
+        /// <summary>Where a built piece stands now. The middle of its body may be next to that.</summary>
+        internal Vector2 SpotOf(string furnitureId)
+        {
+            var piece = _pieces.Find(p => string.Equals(p.Id, furnitureId, StringComparison.OrdinalIgnoreCase));
+            return piece?.Item != null ? SpotOf(piece) : Vector2.zero;
+        }
+
+        private static Vector2 SpotOf(Piece piece)
+        {
+            var center = AreaOf(piece).center;
+            var body = piece.Body;
+            if (body == null)
+                return center;
+            var offset = HideoutBuildPolicy.Turn(body.OffsetX, body.OffsetZ, LiveYaw(piece));
+            return center - new Vector2(offset[0], offset[1]);
         }
 
         internal float LiveYaw(string furnitureId)
@@ -576,7 +595,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
             foreach (var piece in _pieces.Where(p => p.Item != null && HideoutBuildPolicy.IsUpgrade(DefinitionOf(p)) && p.Level != FurnitureDisplay.LevelShown(DefinitionOf(p))))
             {
                 piece.Level = FurnitureDisplay.LevelShown(DefinitionOf(piece));
-                Guard("dressing " + piece.Id, () => FurnitureDisplay.ShowLevel(piece.Item.gameObject, DefinitionOf(piece), piece.Built, AreaOf(piece).center, LiveYaw(piece)));
+                Guard("dressing " + piece.Id, () =>
+                {
+                    var spot = SpotOf(piece);
+                    var before = BoundsOf(piece.Item);
+                    piece.Body = HideoutBuildPolicy.AsStanding(DefinitionOf(piece), PluginServices.CampaignStore?.Current);
+                    FitBody(piece.Item.gameObject, piece.Body, piece.BaseRotation, spot);
+                    FurnitureDisplay.ShowLevel(piece.Item.gameObject, DefinitionOf(piece), piece.Built, spot, LiveYaw(piece));
+                    Physics.SyncTransforms();
+                    RefreshPaths(piece, before);
+                    piece.LastBounds = BoundsOf(piece.Item);
+                });
             }
             foreach (var record in records.Where(r => _pieces.All(p => !string.Equals(p.Id, r.FurnitureId, StringComparison.OrdinalIgnoreCase))).ToList())
             {
@@ -679,7 +708,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 var piece = new Piece { Item = item, Id = record.FurnitureId, Draggable = HideoutBuildPolicy.IsDraggable(definition) };
                 piece.BaseRotation = BaseRotation(prefab, definition);
                 PutAt(piece, record);
-                FitBody(go, definition, BaseRotation(prefab, definition), new Vector2(record.WorldX, record.WorldZ));
+                piece.Body = HideoutBuildPolicy.AsStanding(definition, PluginServices.CampaignStore?.Current);
+                FitBody(go, piece.Body, BaseRotation(prefab, definition), new Vector2(record.WorldX, record.WorldZ));
                 Guard("dressing " + record.FurnitureId, () => FurnitureDisplay.Attach(go, definition, new Vector2(record.WorldX, record.WorldZ), record.RotationY,
                     stores ? go.GetComponent<global::Inventory>() : null, false, record));
                 if (HideoutBuildPolicy.IsUpgrade(definition))
@@ -780,7 +810,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var onSide = Mathf.Abs(right.z) > Mathf.Abs(right.x);
             float x = onSide ? definition.Depth : definition.Width, y = onSide ? definition.Width : definition.Depth;
             body.size = new Vector3(x / Mathf.Abs(scale.x), y / Mathf.Abs(scale.y), 50f / Mathf.Abs(scale.z));
-            body.center = go.transform.InverseTransformPoint(new Vector3(center.x, go.transform.position.y, center.y));
+            var offset = go.transform.rotation * Quaternion.Inverse(baseRotation) * new Vector3(definition.OffsetX, 0f, definition.OffsetZ);
+            body.center = go.transform.InverseTransformPoint(new Vector3(center.x + offset.x, go.transform.position.y, center.y + offset.z));
             body.enabled = !definition.Flat;
         }
 

@@ -184,7 +184,7 @@ namespace DarkwoodExtraction.Domain.Services
             // What is back or has gone back must still have its place.
             foreach (var record in step.Before.Where(b => !step.After.Any(a => a.FurnitureId == b.FurnitureId && SameSpot(a, b))))
             {
-                var definition = _catalog.Furniture.Find(record.TypeId);
+                var definition = HideoutBuildPolicy.AsStanding(_catalog.Furniture.Find(record.TypeId), profile);
                 var error = HideoutBuildPolicy.FindFloorError(_catalog.Furniture, HideoutStructurePolicy.PlanOf(profile), definition, record.WorldX, record.WorldZ, record.RotationY,
                     HideoutMessPolicy.Reserved(profile));
                 if (error.Length > 0)
