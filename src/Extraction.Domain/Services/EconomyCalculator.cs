@@ -130,6 +130,7 @@ namespace DarkwoodExtraction.Domain.Services
             CheckItemIds(catalog, issues);
             CheckOtherIds(catalog, issues);
             CheckMapLayouts(catalog, issues);
+            EncounterConfigCheck.Run(catalog, (rule, detail) => Add(issues, rule, detail, 0));
             CheckOffers(catalog, assumeFriendlyDiscount, issues);
             CheckRecipes(catalog, assumeFriendlyDiscount, issues);
             CheckVaultsAndKeys(catalog, assumeFriendlyDiscount, issues);
@@ -661,6 +662,21 @@ namespace DarkwoodExtraction.Domain.Services
                     Add(issues, "MerchantId", $"{file} '{contract.ContractId}' references unknown merchant '{contract.IssuerMerchantId}'.", 0);
             }
 
+            if (catalog.Loot != null)
+            {
+                if (!RaidLootPolicy.IsValidChance(catalog.Loot.FixedContainerEmptyChance))
+                    Add(issues, "LootChance", "loot.json fixedContainerEmptyChance must be between 0 and 1.", 0);
+                foreach (var pair in catalog.Loot.FixedContainerEmptyChanceBySector ?? new Dictionary<string, float>())
+                {
+                    if (!sectors.Contains(pair.Key))
+                        Add(issues, "SectorId", $"loot.json fixedContainerEmptyChanceBySector references unknown sector '{pair.Key}'.", 0);
+                    if (!RaidLootPolicy.IsValidChance(pair.Value))
+                        Add(issues, "LootChance", $"loot.json fixedContainerEmptyChanceBySector '{pair.Key}' must be between 0 and 1.", 0);
+                }
+                if (!RaidLootPolicy.IsValidChance(catalog.Loot.LooseItemKeepChance))
+                    Add(issues, "LootChance", "loot.json looseItemKeepChance must be between 0 and 1.", 0);
+            }
+
             var tiers = new HashSet<string>((catalog.Loot?.Tiers ?? new List<LootTierConfig>()).Select(t => t?.TierId ?? string.Empty), StringComparer.Ordinal);
             foreach (var raid in Raids(catalog))
             {
@@ -673,6 +689,8 @@ namespace DarkwoodExtraction.Domain.Services
                     used.Add(raid.FieldCaches.GuardDropTierId);
                 }
                 used.AddRange((raid.PoiDefenders ?? new List<PoiDefenderGroupConfig>())
+                    .Where(p => !string.IsNullOrEmpty(p?.DropTierId)).Select(p => p.DropTierId));
+                used.AddRange((raid.LandmarkEncounters?.Groups ?? new List<LandmarkGroupConfig>())
                     .Where(p => !string.IsNullOrEmpty(p?.DropTierId)).Select(p => p.DropTierId));
                 foreach (var tierId in used.Where(t => !tiers.Contains(t ?? string.Empty)).Distinct())
                     Add(issues, "LootTierId", $"raids.json '{raid.SectorId}' references unknown loot tier '{tierId}'.", 0);

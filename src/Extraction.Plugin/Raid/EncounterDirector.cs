@@ -304,6 +304,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
                 try
                 {
+                    PlanSites(worldSeed);
                     SpawnPoiDefenders(spawn, sites);
                 }
                 catch (Exception ex)
@@ -379,6 +380,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             TickOutsiders(deltaTime);
             TickRecruits(deltaTime);
             TickTerritorialWarnings(deltaTime);
+            TickStrangers();
         }
 
         internal static void ReportGunfire(Vector3 position)
@@ -495,7 +497,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Groups that hold a place. Patrols on the open road have no turf to defend.</summary>
         private static bool IsTerritorial(EncounterOrigin origin)
         {
-            return origin == EncounterOrigin.PoiDefender || origin == EncounterOrigin.FieldCacheGuard || origin == EncounterOrigin.TransmissionGuard;
+            return origin == EncounterOrigin.PoiDefender || origin == EncounterOrigin.FieldCacheGuard || origin == EncounterOrigin.TransmissionGuard
+                || origin == EncounterOrigin.LandmarkEncounter;
         }
 
         private void ClearTerritorialWarning(string factionId)
@@ -523,6 +526,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _patrols.Cleanup();
             _wounded.Cleanup();
             CleanupOutsiders();
+            CleanupLandmarks();
             RaidPeople.End();
             _nightCalled = false;
             _walkingGroups.Clear();
@@ -586,6 +590,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (identity == null || _raid == null || identity.SessionGenerationId != _sessionId || !_countedSpawns.Add(identity.SpawnId))
                 return;
             RaidPeople.MarkDead(identity);
+            // A killing blow never gets as far as the game's own event.
+            if (identity.IsResident)
+                RouseHerd("death");
 
             if (identity.IsHvt)
             {
@@ -884,7 +891,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             identity.HvtName = config.BossName ?? string.Empty;
             identity.BossId = config.BossId ?? string.Empty;
             if (!string.IsNullOrEmpty(config.AllyFactionId))
+            {
                 FactionCombatAdapter.ConfigureFactionAlly(boss, config.AllyFactionId);
+                MakeRenegade(boss, config.AllyFactionId);
+                if (RaidEncounterIdentity.IsHumanPrefab(config.BossPrefab))
+                    FactionCombatAdapter.DressAs(boss, config.AllyFactionId);
+            }
 
             bool isHuman = RaidEncounterIdentity.IsHumanPrefab(config.BossPrefab);
             sites.Add(new GroupSite { Center = post, IsHuman = isHuman, SideId = isHuman ? "army" : "mutant" });
@@ -932,6 +944,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                 RaidEncounterIdentity.MutantCategory, config.DropTierId);
             identity.BossId = config.BossId ?? string.Empty;
             identity.HvtName = config.BossName ?? string.Empty;
+            identity.IsResident = true;
+            _resident = boss;
+            _residentSite = NativeEncounterStripper.Current?.SiteOf(boss.transform);
             boss.gameObject.AddComponent<HvtBehaviorController>().Initialize(boss, config.Fight, this, _diagnostics);
             _diagnostics?.RecordCheck("encounters", "resident_boss", true, config.BossName + " [" + config.Fight.Label + "]");
         }
@@ -955,6 +970,11 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Character ally = Spawn(position, prefab, "summon", EncounterOrigin.HvtGuard, isHuman ? "scav_drop" : "mutant_drop", isHuman, false, null);
                 if (ally == null)
                     continue;
+                if (isHuman)
+                {
+                    FactionCombatAdapter.ConfigureFactionMember(ally, true, _homeFactionId, true);
+                    MakeRenegade(ally, _homeFactionId);
+                }
                 ally.afraidOfGunshots = false;
                 // Pigs only stroll by nature.
                 ally.chaseSpeed = Mathf.Max(ally.chaseSpeed, MinSummonChaseSpeed);
@@ -1052,6 +1072,12 @@ namespace DarkwoodExtraction.Plugin.Raid
                 guard.afraidOfGunshots = false;
                 if (!string.IsNullOrEmpty(config.AllyFactionId))
                     FactionCombatAdapter.ConfigureFactionAlly(guard, config.AllyFactionId);
+                if (RaidEncounterIdentity.IsHumanPrefab(prefab))
+                {
+                    string faction = string.IsNullOrEmpty(config.AllyFactionId) ? _homeFactionId : config.AllyFactionId;
+                    FactionCombatAdapter.ConfigureFactionMember(guard, true, faction, true);
+                    MakeRenegade(guard, faction);
+                }
                 spawned++;
             }
 
@@ -1149,12 +1175,10 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             int groups = 0;
             int defenders = 0;
-            foreach (PoiDefenderGroupConfig config in _raid.PoiDefenders)
+            List<SiteEncounter> rolled = _sitePlan.FindAll(entry => entry.Kind == SiteEncounterKind.Defenders);
+            foreach (SiteEncounter entry in rolled)
             {
-                if (config == null || string.IsNullOrEmpty(config.LandmarkId) || config.MaxCount <= 0
-                    || config.Prefabs == null || config.Prefabs.Count == 0)
-                    continue;
-
+                PoiDefenderGroupConfig config = entry.Defenders;
                 float x, y, z;
                 if (!_sector.TryGetLandmarkPosition(config.LandmarkId, out x, out y, out z))
                 {
@@ -1171,8 +1195,9 @@ namespace DarkwoodExtraction.Plugin.Raid
 
                 bool isHuman = IsScavRole(config.Role);
                 string factionId = isHuman ? _homeFactionId : string.Empty;
-                int spawned = SpawnGroup(post, config.Prefabs, config.MinCount, config.MaxCount, config.GroupId,
+                int spawned = SpawnGroup(post, config.Prefabs, entry.Count, entry.Count, config.GroupId,
                     EncounterOrigin.PoiDefender, config.DropTierId, isHuman, config.RangedArmed, config.RangedArchetype, factionId);
+                NoteSite(entry.Site);
                 if (spawned == 0)
                     continue;
 
@@ -1184,7 +1209,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             _diagnostics?.RecordCheck("encounters", "poi_defenders_placed", true,
-                groups + "/" + _raid.PoiDefenders.Count + " compounds, " + defenders + " defenders");
+                groups + "/" + rolled.Count + " rolled compounds of " + _raid.PoiDefenders.Count + ", " + defenders + " defenders");
         }
 
         private bool TryFindPoiPost(Vector3 landmark, Vector3 spawn, out Vector3 post)
@@ -1976,10 +2001,10 @@ namespace DarkwoodExtraction.Plugin.Raid
             return !_hasHvtPosition || RaidWorldUtil.FlatDistance(position, _hvtPosition) >= minDistance;
         }
 
-        /// <summary>Core chunks only: in the narrow border skirts a group would be stranded.</summary>
-        private bool IsUsable(Vector3 position, Vector3 reachableFrom)
+        /// <summary>Core chunks only, unless the group belongs to a place in the border skirts: anyone else would be stranded there.</summary>
+        private bool IsUsable(Vector3 position, Vector3 reachableFrom, bool inBorder = false)
         {
-            return _sector.IsPointInCoreSector(position.x, position.z, SectorInset)
+            return (inBorder || _sector.IsPointInCoreSector(position.x, position.z, SectorInset))
                 && RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z, SectorInset)
                 && Core.isPointWalkable(position)
                 && !BiomeRaidSector.IsWater(position)
@@ -1988,14 +2013,14 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>A free spot 80 to 200 from the group's centre. False when there is none; the member is then left out.</summary>
-        private bool TryFindMemberSpot(Vector3 center, out Vector3 spot)
+        private bool TryFindMemberSpot(Vector3 center, out Vector3 spot, bool inBorder = false)
         {
             for (int attempt = 0; attempt < 24; attempt++)
             {
                 float angle = RaidWorldUtil.Range(_rng, 0f, Mathf.PI * 2f);
                 float radius = RaidWorldUtil.Range(_rng, 80f, 200f);
                 spot = center + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
-                if (IsUsable(spot, center) && IsClearOfMembers(spot))
+                if (IsUsable(spot, center, inBorder) && IsClearOfMembers(spot))
                     return true;
             }
 

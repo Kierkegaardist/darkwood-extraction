@@ -670,7 +670,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                                 : (encounters != null ? encounters.GetLiveStance(id) : FactionStance.Neutral);
                             bool isTerritorial = id.Origin == EncounterOrigin.PoiDefender
                                 || id.Origin == EncounterOrigin.FieldCacheGuard
-                                || id.Origin == EncounterOrigin.TransmissionGuard;
+                                || id.Origin == EncounterOrigin.TransmissionGuard
+                                || id.Origin == EncounterOrigin.LandmarkEncounter;
                             bool warning = !_siegeRequested && descriptor != null && stance == FactionStance.Neutral && isTerritorial
                                 && encounters != null && encounters.IsFactionWarningPlayer(descriptor.FactionId);
                             string labelText = (id.Person != null ? id.Person.Name + " \u00b7 " : string.Empty)

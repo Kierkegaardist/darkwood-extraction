@@ -496,7 +496,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             if (identity.IsOutsider)
                 return identity.HitByPlayer || identity.HasGrudge ? FactionStance.Hostile : identity.IsFriend ? FactionStance.Friendly : FactionStance.Neutral;
-            if (identity.HasGrudge)
+            if (identity.HasGrudge || identity.IsRenegade)
                 return FactionStance.Hostile;
             return identity.IsFriend ? FactionStance.Friendly : GetLiveStance(identity.FactionId);
         }
@@ -504,7 +504,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>He came after the player on his own account, so his faction takes no offence.</summary>
         private bool IsPrivateFight(RaidEncounterIdentity identity)
         {
-            return identity.HasGrudge && !IsFactionHostile(identity.FactionId);
+            return identity.IsRenegade || (identity.HasGrudge && !IsFactionHostile(identity.FactionId));
         }
 
         internal void OnHitByPlayer(Character victim, RaidEncounterIdentity identity)

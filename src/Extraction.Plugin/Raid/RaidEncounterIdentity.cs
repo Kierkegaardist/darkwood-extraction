@@ -20,7 +20,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         TransmissionGuard,
         NightPursuit,
         PoiDefender,
-        FieldCacheGuard
+        FieldCacheGuard,
+        /// <summary>A random group at one of the sector's places.</summary>
+        LandmarkEncounter
     }
 
     public enum EncounterLootPolicy
@@ -77,6 +79,12 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         /// <summary>The player has helped him during this raid.</summary>
         public bool Helped;
+
+        /// <summary>Of a boss's crew: his faction neither sends nor misses him.</summary>
+        public bool IsRenegade;
+
+        /// <summary>The boss that lives at its place, whom the player's men let be until the fight is on.</summary>
+        public bool IsResident;
 
         /// <summary>One of the player's own men.</summary>
         public bool IsTeammate;

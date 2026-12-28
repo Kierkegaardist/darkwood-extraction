@@ -1173,7 +1173,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     PluginServices.SceneSanitizer.UnsealApprovedLocations(raid);
                 if (!sector.InitializeForSession(gen, raid, out error))
                     throw new InvalidOperationException("Sector setup failed: " + error);
-                PluginServices.SceneSanitizer?.SanitizeRaidWorld(gen, raid, sector);
+                PluginServices.SceneSanitizer?.SanitizeRaidWorld(gen, raid, sector, _worldSeed);
 
                 float x, y, z;
                 if (!sector.TryPickSpawnPoint(_worldSeed, out x, out y, out z))
@@ -1205,8 +1205,11 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     gen, spawn, _worldSeed, PluginServices.FieldCaches as FieldCacheService));
                 Guarded("outsiders", () => (PluginServices.Encounters as EncounterDirector)?.SpawnOutsiders(
                     gen, spawn, _worldSeed, PluginServices.FieldCaches as FieldCacheService));
+                Guarded("landmarks", () => (PluginServices.Encounters as EncounterDirector)?.SpawnLandmarks(gen, spawn));
                 Guarded("scouted", () => (PluginServices.Encounters as EncounterDirector)?.ShowScouted(PluginServices.FieldCaches as FieldCacheService));
                 Guarded("team.raid", () => PluginServices.Team?.BeginRaid(gen, spawn));
+                Guarded("unmarked humans", () => (PluginServices.Encounters as EncounterDirector)?.CheckForStrangers(gen));
+                Guarded("occupied sites", () => (PluginServices.Encounters as EncounterDirector)?.LogOccupiedSites(gen));
                 Guarded("atmosphere.ambient", () => _atmosphere.ApplyAmbientCondition(ActiveCondition.ConditionId));
                 PluginServices.RaidClock.StartRaidClock(gen, raid);
                 PluginServices.Threats.InitializeForSession(gen, raid, sector);
@@ -2579,6 +2582,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 SiegeSummaryReport report;
                 store.CommitSiegeSettlement(
                     pending.SiegeId, PluginServices.Catalog, store.Current.CampaignRevision, out report);
+                Guarded("save.notice", NoteCampaignSaved);
 
                 PendingSiegeSummary = report ?? BuildProvisionalSiegeReport(pending);
                 SettlementRetryPending = false;
@@ -2901,6 +2905,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 RaidSummaryReport report;
                 store.CommitSettlement(
                     pending.RunId, PluginServices.Catalog, store.Current.CampaignRevision, out report);
+                // The player may leave right from the debrief.
+                Guarded("save.notice", NoteCampaignSaved);
 
                 PendingSummary = report ?? BuildProvisionalReport(pending);
                 SettlementRetryPending = false;

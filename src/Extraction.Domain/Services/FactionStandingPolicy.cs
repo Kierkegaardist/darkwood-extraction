@@ -204,6 +204,29 @@ namespace DarkwoodExtraction.Domain.Services
         }
 
         /// <summary>
+        /// Whose men the attackers of a siege are: the faction it was announced for, else the one that likes the player
+        /// least, even if that is not hostile. Ties go by seed.
+        /// </summary>
+        public static string PickSiegeCrew(CampaignProfile profile, string announcedFactionId, int seed)
+        {
+            if (IsKnownFaction(announcedFactionId))
+                return Find(announcedFactionId).FactionId;
+            var standings = new int[All.Count];
+            for (var i = 0; i < All.Count; i++)
+                standings[i] = profile != null ? GetStanding(profile, All[i].FactionId) : All[i].DefaultStanding;
+            var lowest = int.MaxValue;
+            foreach (var standing in standings)
+                lowest = Math.Min(lowest, standing);
+            var tied = new List<string>();
+            for (var i = 0; i < All.Count; i++)
+            {
+                if (standings[i] == lowest)
+                    tied.Add(All[i].FactionId);
+            }
+            return tied[(int)(unchecked((uint)seed) % (uint)tied.Count)];
+        }
+
+        /// <summary>
         /// Picks the faction with the lowest negative standing, breaking ties deterministically by seed.
         /// Returns empty string and lowestStanding = 0 when no faction is hostile.
         /// </summary>

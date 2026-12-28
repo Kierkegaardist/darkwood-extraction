@@ -1,0 +1,102 @@
+using System;
+using DarkwoodExtraction.Domain.Economy;
+using DarkwoodExtraction.Domain.Raids;
+
+namespace DarkwoodExtraction.Domain.Services
+{
+    public enum RaidContainerAction
+    {
+        Ignore,
+        /// <summary>Only items that are not in the catalog are taken out.</summary>
+        PurgeOnly,
+        Reroll,
+        /// <summary>A single item lying in the world, taken with one click.</summary>
+        LooseItem
+    }
+
+    /// <summary>What the raid sweep knows about one native inventory.</summary>
+    public sealed class RaidContainerFacts
+    {
+        public string Name { get; set; } = string.Empty;
+        /// <summary>An item container or a corpse, with at least one slot.</summary>
+        public bool IsStandardInventory { get; set; }
+        public bool HasItemComponent { get; set; }
+        /// <summary>Belongs to a character, or to a prop that talks like one.</summary>
+        public bool IsCharacter { get; set; }
+        public bool IsTeammate { get; set; }
+        public bool HasTrigger { get; set; }
+        public bool HasLure { get; set; }
+        public bool IsStation { get; set; }
+        public bool IsDroppedItem { get; set; }
+        public bool IsInPlayerBase { get; set; }
+        public bool IsUnderEvents { get; set; }
+        /// <summary>Filled by the mod: a rolled container, a vault, a cache or a pouch.</summary>
+        public bool IsPopulated { get; set; }
+        /// <summary>Darkwood's own randomizer is on. The loot patches replace what it rolls.</summary>
+        public bool HasEnabledRandomizer { get; set; }
+    }
+
+    /// <summary>Which native content may stay in a raid.</summary>
+    public static class RaidLootPolicy
+    {
+        /// <summary>Share of the mushrooms inside buildings that stays.</summary>
+        public const double IndoorMushroomKeepChance = 0.5;
+
+        private const string LarvaEggPrefix = "larva_egg";
+        private const string IndoorMushroomPrefix = "expObj_mushroom_interior";
+
+        /// <summary>The catalog is the allow-list, so notes, quest parts and native keys need no list of their own.</summary>
+        public static bool IsAllowedRaidItem(string typeId, ContentCatalog catalog)
+        {
+            return catalog?.FindItem(typeId) != null;
+        }
+
+        public static RaidContainerAction ClassifyContainer(RaidContainerFacts facts)
+        {
+            if (facts == null || !facts.IsStandardInventory || facts.IsInPlayerBase || facts.IsUnderEvents)
+                return RaidContainerAction.Ignore;
+            if (facts.IsCharacter)
+                return facts.IsTeammate ? RaidContainerAction.Ignore : RaidContainerAction.PurgeOnly;
+            if (!facts.HasItemComponent || facts.HasTrigger || facts.HasLure || facts.IsStation)
+                return RaidContainerAction.Ignore;
+            if (StartsWith(facts.Name, LarvaEggPrefix))
+                return RaidContainerAction.PurgeOnly;
+            // Before the populated check: a loose item with a randomizer has been rolled, but its spot is still fixed.
+            if (facts.IsDroppedItem)
+                return RaidContainerAction.LooseItem;
+            if (facts.IsPopulated)
+                return RaidContainerAction.Ignore;
+            return facts.HasEnabledRandomizer ? RaidContainerAction.PurgeOnly : RaidContainerAction.Reroll;
+        }
+
+        /// <summary>Chance that a container with fixed native contents ends up with nothing in this sector.</summary>
+        public static float FixedContainerEmptyChance(LootTableConfig table, string sectorId)
+        {
+            if (table.FixedContainerEmptyChanceBySector != null)
+            {
+                foreach (var pair in table.FixedContainerEmptyChanceBySector)
+                {
+                    if (string.Equals(pair.Key, sectorId, StringComparison.OrdinalIgnoreCase))
+                        return pair.Value;
+                }
+            }
+
+            return table.FixedContainerEmptyChance;
+        }
+
+        public static bool IsIndoorMushroom(string name)
+        {
+            return StartsWith(name, IndoorMushroomPrefix);
+        }
+
+        public static bool IsValidChance(float chance)
+        {
+            return chance >= 0f && chance <= 1f;
+        }
+
+        private static bool StartsWith(string name, string prefix)
+        {
+            return name != null && name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+}

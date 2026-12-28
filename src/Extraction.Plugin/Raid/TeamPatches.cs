@@ -27,7 +27,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 // His swing also stops short of whoever has nothing to do with it.
                 TeamMate mate = TeamMate.Of(__instance.attackerTransform);
                 Character other = mate != null ? _collider.GetComponentInParent<Character>() : null;
-                return other == null || mate.Character.attacksFaction(other.faction);
+                return other == null || FactionCombatAdapter.IsEnemy(mate.Character, other);
             }
         }
 
@@ -134,7 +134,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             TeamMate caller = TeamMate.Of(target);
             CharBase enemy = caller != null && caller.Character != null && caller.Character.target != null
                 ? caller.Character.target.GetComponent<CharBase>() : null;
-            if (enemy == null || !enemy.alive || !character.attacksFaction(enemy.faction))
+            if (enemy == null || !enemy.alive || !FactionCombatAdapter.IsEnemy(character, enemy))
                 return false;
             target = enemy.transform;
             return true;

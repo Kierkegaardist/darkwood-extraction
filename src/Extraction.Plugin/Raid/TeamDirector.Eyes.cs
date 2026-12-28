@@ -105,7 +105,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 Character one = InView[i] != null ? InView[i].GetComponent<Character>() : null;
                 if (one == null || !one.alive || one.dying || one.npc != null || one.invisible || TeamMate.Of(one) != null
-                    || !(TeamMate.IsOwnSide(one.target) || mate.Character.attacksFaction(one.faction)) || LeaveAlone(one))
+                    || !(TeamMate.IsOwnSide(one.target) || FactionCombatAdapter.IsEnemy(mate.Character, one)) || LeaveAlone(one))
                     continue;
                 Vector3 way = one.transform.position - here;
                 way.y = 0f;

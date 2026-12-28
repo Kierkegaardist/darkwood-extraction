@@ -58,7 +58,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     continue;
                 global::CharBase enemy = character.target.GetComponent<global::CharBase>();
                 RaidEncounterIdentity identity = character.GetComponent<RaidEncounterIdentity>();
-                if (enemy == null || !enemy.alive || identity == null || identity.BossId.Length > 0 || identity.IsHvt
+                if (enemy == null || !enemy.alive || identity == null || identity.BossId.Length > 0 || identity.IsHvt || identity.IsRenegade
                     || identity.CategoryTag != RaidEncounterIdentity.ScavCategory)
                     continue;
                 _decided.Add(character);

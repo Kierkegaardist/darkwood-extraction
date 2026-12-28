@@ -568,7 +568,7 @@ namespace DarkwoodExtraction.Domain.Contracts
     public interface IRaidSceneSanitizer
     {
         void UnsealApprovedLocations(RaidDefinition raid);
-        void SanitizeRaidWorld(long sessionGenerationId, RaidDefinition raid, ISectorContainment sector);
+        void SanitizeRaidWorld(long sessionGenerationId, RaidDefinition raid, ISectorContainment sector, int worldSeed);
         void Cleanup();
     }
 

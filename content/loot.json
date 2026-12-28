@@ -2,6 +2,9 @@
   "version": 2,
   "standardContainerWeight": 75,
   "highValueContainerWeight": 25,
+  "fixedContainerEmptyChance": 0.35,
+  "fixedContainerEmptyChanceBySector": { "dry_meadow": 0.2, "silent_forest": 0.25, "old_woods": 0.7, "swamp": 0.45 },
+  "looseItemKeepChance": 0.5,
   "tiers": [
     {
       "tierId": "meadow_standard",

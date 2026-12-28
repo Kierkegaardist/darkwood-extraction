@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Plugin.Runtime;
 using HarmonyLib;
 using UnityEngine;
 
@@ -95,7 +96,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _diagnostics?.LogInfo("Scene sanitizer: unsealed " + _unsealedLocations.Count + " player base locations.");
         }
 
-        public void SanitizeRaidWorld(long sessionGenerationId, RaidDefinition raid, ISectorContainment sector)
+        public void SanitizeRaidWorld(long sessionGenerationId, RaidDefinition raid, ISectorContainment sector, int worldSeed)
         {
             if (sector == null || !sector.IsInitialized || raid == null)
                 return;
@@ -107,6 +108,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             int stations = 0, npcs = 0, triggers = 0, hatches = 0, locks = 0, doors = 0;
             bool passed = Run("stations", () => stations = DisableStations());
             passed &= Run("npcs", () => npcs = DisableStoryNpcs());
+            // After the story characters and before their triggers: it still needs to see what the events are about.
+            passed &= Run("native encounters", () => NativeEncounterStripper.Run(
+                _diagnostics, PluginServices.Catalog?.Raids?.NativeEncounters, worldSeed, at => sector.IsPointInSector(at.x, at.z, SweepMargin)));
             passed &= Run("triggers", () => DisableStoryTriggers(out triggers, out hatches));
             passed &= Run("locks", () => OpenLocks(out locks, out doors));
             _sector = null;
@@ -120,6 +124,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             _unsealedLocations.Clear();
             _sector = null;
+            NativeEncounterStripper.Forget();
         }
 
         // ---- Stations and NPCs ----

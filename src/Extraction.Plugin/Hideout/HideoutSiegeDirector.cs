@@ -122,6 +122,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private long _sessionId;
         private SiegeKind _kind;
         private string _attackerFactionId = string.Empty;
+        /// <summary>Whose colors the human attackers wear. Also set when the siege was announced for no faction.</summary>
+        private string _crewFactionId = string.Empty;
         private int _threatTier = 1;
         private System.Random _rng;
         private int _nextWave;
@@ -212,6 +214,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _sessionId = sessionGenerationId;
             _kind = ledger.Kind;
             _attackerFactionId = _kind == SiegeKind.ScavengerRaid ? (ledger.AttackerFactionId ?? string.Empty) : string.Empty;
+            _crewFactionId = FactionStandingPolicy.PickSiegeCrew(profile, _attackerFactionId, ledger.Seed);
             _threatTier = Mathf.Clamp(ledger.ThreatTier, 1, 3);
             _rng = new System.Random(ledger.Seed ^ 0x53494547);
             TotalDurationSeconds = _kind == SiegeKind.ScavengerRaid ? ScavengerDuration : SwarmDuration;
@@ -251,7 +254,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 : "SOMETHING IN THE TREES");
             UpdateHud();
             _diagnostics?.LogInfo(LogTag + _kind + " tier " + _threatTier + " started, standalone=" + _standalone
-                + ", generator " + (_lightsOn ? "on" : "off") + ", fuel reserve " + _fuelReserved + "/" + _totalFuelAtStart
+                + ", attackers of " + _crewFactionId + ", generator " + (_lightsOn ? "on" : "off") + ", fuel reserve " + _fuelReserved + "/" + _totalFuelAtStart
                 + ", " + _trackedOpenings.Count + " openings across " + _occupiedSides.Count + " sides.");
             return true;
         }
@@ -352,6 +355,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _sessionId = 0;
             _kind = SiegeKind.None;
             _attackerFactionId = string.Empty;
+            _crewFactionId = string.Empty;
             _threatTier = 1;
             _rng = null;
             _nextWave = 0;
@@ -674,11 +678,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             // One side per siege, so the attackers do not fight each other or the merchant.
             bool isHuman = RaidEncounterIdentity.IsHumanPrefab(prefab);
-            bool factionSiege = _kind == SiegeKind.ScavengerRaid && isHuman && FactionStandingPolicy.IsKnownFaction(_attackerFactionId);
-            if (factionSiege)
-                FactionCombatAdapter.ConfigureFactionMember(character, true, _attackerFactionId, true);
-            else if (isHuman)
-                FactionCombatAdapter.ConfigureScav(character);
+            if (isHuman)
+                FactionCombatAdapter.ConfigureFactionMember(character, true, _crewFactionId, true);
             else
                 FactionCombatAdapter.ConfigureMutant(character);
             if (prefab == Gunman)
@@ -689,11 +690,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
             // A territorial character walks home once it is 1300 from its spawn point.
             character.territorial = false;
             // DenyAll strips every native drop; the reward comes from the ledger's manifest.
-            RaidEncounterIdentity.Attach(
+            RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
                 character, _sessionId, "siege", "siege/" + _nextSpawnNumber++, EncounterOrigin.NightPursuit,
                 EncounterLootPolicy.DenyAll, RaidEncounterIdentity.CategoryForPrefab(prefab), string.Empty,
-                factionSiege ? _attackerFactionId : string.Empty)
-                .KillCreditEligible = false;
+                isHuman ? _crewFactionId : string.Empty);
+            identity.KillCreditEligible = false;
+            identity.IsRenegade = isHuman;
             character.attackPlayer();
         }
 

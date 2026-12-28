@@ -1,5 +1,23 @@
 {
   "version": 2,
+  "nativeEncounters": {
+    "bossSites": [ "big_pigsheds_01" ],
+    "sometimesSites": [
+      "border_burnedCottage_01",
+      "gridObj_spiders_3_01",
+      "gridObj_spiders_swamp_2_01",
+      "big_swamp_lake_02",
+      "border_doctor_01",
+      "border_main_wolfmanHideout_01",
+      "med_junkyard_01",
+      "med_mushroomGranny_01",
+      "gridObj_mushrooms_3_02b",
+      "gridObj_mushrooms_3_03b",
+      "gridObj_mushrooms_swamp_4_01"
+    ],
+    "keepNativeChance": 0.4,
+    "maxOccupancy": 0.62
+  },
   "raids": [
     {
       "sectorId": "dry_meadow",
@@ -149,9 +167,10 @@
           "groupId": "meadow_burned_pack",
           "landmarkId": "big_burned_houses_01",
           "role": "mutant",
-          "prefabs": [ "Dog" ],
-          "minCount": 2,
-          "maxCount": 2,
+          "prefabs": [ "Dog", "DogMutated" ],
+          "minCount": 1,
+          "maxCount": 3,
+          "presenceChance": 0.5,
           "rangedArmed": false,
           "dropTierId": "mutant_drop"
         },
@@ -159,9 +178,10 @@
           "groupId": "meadow_cottage_scavs",
           "landmarkId": "med_cottage_tree_01",
           "role": "scav",
-          "prefabs": [ "VillagerPitchfork", "VillagerTorch" ],
+          "prefabs": [ "VillagerPitchfork", "VillagerTorch", "Villager3_plank" ],
           "minCount": 1,
-          "maxCount": 2,
+          "maxCount": 3,
+          "presenceChance": 0.5,
           "rangedArmed": false,
           "dropTierId": "scav_drop"
         },
@@ -169,13 +189,30 @@
           "groupId": "meadow_bunker_hounds",
           "landmarkId": "med_bunker_enter_01",
           "role": "mutant",
-          "prefabs": [ "Dog", "DogMutated" ],
+          "prefabs": [ "Dog", "DogMutated", "ChomperRed" ],
           "minCount": 1,
           "maxCount": 2,
+          "presenceChance": 0.5,
           "rangedArmed": false,
           "dropTierId": "mutant_drop"
         }
       ],
+      "landmarkEncounters": {
+        "enabled": true,
+        "presenceChance": 0.45,
+        "sceneryPresenceChance": 0.12,
+        "minEnemies": 8,
+        "maxEnemies": 32,
+        "sleepingShare": 0.25,
+        "standingShare": 0.25,
+        "groups": [
+          { "groupId": "meadow_lm_dogs", "role": "mutant", "prefabs": [ "Dog" ], "minCount": 1, "maxCount": 3, "weight": 5, "dropTierId": "mutant_drop", "dropChance": 0.4 },
+          { "groupId": "meadow_lm_mutated", "role": "mutant", "prefabs": [ "DogMutated" ], "minCount": 1, "maxCount": 2, "weight": 3, "dropTierId": "mutant_drop", "dropChance": 0.4 },
+          { "groupId": "meadow_lm_chomper", "role": "mutant", "prefabs": [ "ChomperRed" ], "minCount": 1, "maxCount": 1, "weight": 1, "maxGroups": 1, "dropTierId": "mutant_drop", "dropChance": 0.4 },
+          { "groupId": "meadow_lm_scavs", "role": "scav", "prefabs": [ "VillagerPitchfork", "VillagerTorch", "Villager3_plank" ], "minCount": 1, "maxCount": 2, "weight": 3, "maxGroups": 2, "dropTierId": "scav_drop", "dropChance": 0.4 },
+          { "groupId": "meadow_lm_outsider", "role": "outsider", "minCount": 1, "maxCount": 1, "weight": 1, "maxGroups": 1 }
+        ]
+      },
       "fieldCaches": {
         "enabled": true,
         "count": 2,
@@ -190,6 +227,7 @@
       "hvtBoss": {
         "enabled": true,
         "bossName": "THE PACKMASTER",
+        "allyFactionId": "wolfman",
         "bossPrefab": "Redneck",
         "rangedArmed": false,
         "healthMultiplier": 1.8,
@@ -321,7 +359,7 @@
         "ambientCharacters": [
           { "prefabName": "Dog", "totalAcrossSector": 4 },
           { "prefabName": "DogMutated", "totalAcrossSector": 4 },
-          { "prefabName": "Redneck02", "totalAcrossSector": 2 },
+          { "prefabName": "Redneck02", "totalAcrossSector": 0 },
           { "prefabName": "Rabbit", "totalAcrossSector": 8 }
         ],
         "borderVariants": [
@@ -404,9 +442,10 @@
           "groupId": "forest_farm_mutants",
           "landmarkId": "big_farm_02",
           "role": "mutant",
-          "prefabs": [ "DogMutated", "ChomperRed" ],
-          "minCount": 2,
-          "maxCount": 2,
+          "prefabs": [ "DogMutated", "ChomperRed", "Dog" ],
+          "minCount": 1,
+          "maxCount": 3,
+          "presenceChance": 0.5,
           "rangedArmed": false,
           "dropTierId": "mutant_drop"
         },
@@ -414,9 +453,10 @@
           "groupId": "forest_piotrek_scavs",
           "landmarkId": "big_piotrek_01",
           "role": "scav",
-          "prefabs": [ "Villager", "VillagerPitchfork" ],
-          "minCount": 2,
-          "maxCount": 2,
+          "prefabs": [ "Villager", "VillagerPitchfork", "VillagerTorch" ],
+          "minCount": 1,
+          "maxCount": 3,
+          "presenceChance": 0.5,
           "rangedArmed": true,
           "dropTierId": "scav_drop"
         },
@@ -424,13 +464,31 @@
           "groupId": "forest_hideout_mutants",
           "landmarkId": "med_musicianHideout_01",
           "role": "mutant",
-          "prefabs": [ "ChomperRed", "DogMutated" ],
+          "prefabs": [ "ChomperRed", "DogMutated", "Spider01" ],
           "minCount": 1,
-          "maxCount": 2,
+          "maxCount": 3,
+          "presenceChance": 0.5,
           "rangedArmed": false,
           "dropTierId": "mutant_drop"
         }
       ],
+      "landmarkEncounters": {
+        "enabled": true,
+        "presenceChance": 0.45,
+        "sceneryPresenceChance": 0.12,
+        "minEnemies": 10,
+        "maxEnemies": 38,
+        "sleepingShare": 0.25,
+        "standingShare": 0.25,
+        "groups": [
+          { "groupId": "forest_lm_dogs", "role": "mutant", "prefabs": [ "DogMutated", "Dog" ], "minCount": 1, "maxCount": 3, "weight": 4, "dropTierId": "mutant_drop", "dropChance": 0.4 },
+          { "groupId": "forest_lm_chompers", "role": "mutant", "prefabs": [ "ChomperRed" ], "minCount": 1, "maxCount": 2, "weight": 4, "dropTierId": "mutant_drop", "dropChance": 0.4 },
+          { "groupId": "forest_lm_spiders", "role": "mutant", "prefabs": [ "Spider01" ], "minCount": 1, "maxCount": 3, "weight": 2, "maxGroups": 3, "dropTierId": "mutant_drop", "dropChance": 0.4 },
+          { "groupId": "forest_lm_scavs", "role": "scav", "prefabs": [ "VillagerPitchfork", "VillagerTorch" ], "minCount": 1, "maxCount": 3, "weight": 2, "maxGroups": 2, "nearBoss": true, "dropTierId": "scav_drop", "dropChance": 0.4 },
+          { "groupId": "forest_lm_gunmen", "role": "scav", "prefabs": [ "Villager", "VillagerPitchfork" ], "minCount": 1, "maxCount": 2, "weight": 1, "maxGroups": 1, "nearBoss": true, "rangedArmed": true, "rangedArchetype": "pistol", "dropTierId": "scav_drop", "dropChance": 0.4 },
+          { "groupId": "forest_lm_outsider", "role": "outsider", "minCount": 1, "maxCount": 1, "weight": 1, "maxGroups": 1, "nearBoss": true }
+        ]
+      },
       "fieldCaches": {
         "enabled": true,
         "count": 3,
@@ -446,6 +504,7 @@
         "enabled": true,
         "weight": 7,
         "bossName": "THE POACHER CAPTAIN",
+        "allyFactionId": "wolfman",
         "bossPrefab": "Villager",
         "rangedArmed": true,
         "rangedArchetype": "shotgun",
@@ -708,9 +767,10 @@
           "groupId": "woods_church_chompers",
           "landmarkId": "big_church_ruins_01",
           "role": "mutant",
-          "prefabs": [ "ChomperBlack", "ChomperRed" ],
-          "minCount": 2,
-          "maxCount": 2,
+          "prefabs": [ "ChomperBlack", "ChomperRed", "DogMutated" ],
+          "minCount": 1,
+          "maxCount": 3,
+          "presenceChance": 0.5,
           "rangedArmed": false,
           "dropTierId": "mutant_drop"
         },
@@ -719,8 +779,9 @@
           "landmarkId": "big_hideout_03",
           "role": "scav",
           "prefabs": [ "Villager", "Villager3_plank" ],
-          "minCount": 2,
-          "maxCount": 2,
+          "minCount": 1,
+          "maxCount": 3,
+          "presenceChance": 0.5,
           "rangedArmed": true,
           "rangedArchetype": "shotgun",
           "dropTierId": "scav_drop"
@@ -729,13 +790,32 @@
           "groupId": "woods_musican_mutants",
           "landmarkId": "med_musican_house_01",
           "role": "mutant",
-          "prefabs": [ "ChomperRed", "DogMutated" ],
+          "prefabs": [ "ChomperRed", "DogMutated", "Banshee" ],
           "minCount": 1,
-          "maxCount": 2,
+          "maxCount": 3,
+          "presenceChance": 0.5,
           "rangedArmed": false,
           "dropTierId": "mutant_drop"
         }
       ],
+      "landmarkEncounters": {
+        "enabled": true,
+        "presenceChance": 0.45,
+        "sceneryPresenceChance": 0.12,
+        "minEnemies": 12,
+        "maxEnemies": 40,
+        "sleepingShare": 0.25,
+        "standingShare": 0.25,
+        "groups": [
+          { "groupId": "woods_lm_chompers", "role": "mutant", "prefabs": [ "ChomperRed" ], "minCount": 1, "maxCount": 3, "weight": 4, "dropTierId": "mutant_drop", "dropChance": 0.4 },
+          { "groupId": "woods_lm_black", "role": "mutant", "prefabs": [ "ChomperBlack" ], "minCount": 1, "maxCount": 1, "weight": 2, "maxGroups": 2, "dropTierId": "mutant_drop", "dropChance": 0.4 },
+          { "groupId": "woods_lm_dogs", "role": "mutant", "prefabs": [ "DogMutated" ], "minCount": 1, "maxCount": 3, "weight": 3, "dropTierId": "mutant_drop", "dropChance": 0.4 },
+          { "groupId": "woods_lm_banshee", "role": "mutant", "prefabs": [ "Banshee" ], "minCount": 1, "maxCount": 1, "weight": 1, "maxGroups": 1, "dropTierId": "mutant_drop", "dropChance": 0.4 },
+          { "groupId": "woods_lm_scavs", "role": "scav", "prefabs": [ "Villager3_plank", "VillagerPitchfork" ], "minCount": 1, "maxCount": 3, "weight": 2, "maxGroups": 2, "dropTierId": "scav_drop", "dropChance": 0.4 },
+          { "groupId": "woods_lm_gunmen", "role": "scav", "prefabs": [ "Villager", "Villager3_plank" ], "minCount": 1, "maxCount": 2, "weight": 1, "maxGroups": 1, "rangedArmed": true, "rangedArchetype": "pistol", "dropTierId": "scav_drop", "dropChance": 0.4 },
+          { "groupId": "woods_lm_outsider", "role": "outsider", "minCount": 1, "maxCount": 1, "weight": 1, "maxGroups": 1 }
+        ]
+      },
       "fieldCaches": {
         "enabled": true,
         "count": 3,
@@ -1008,8 +1088,9 @@
           "landmarkId": "med_junkyard_01",
           "role": "scav",
           "prefabs": [ "Villager", "Villager3_plank" ],
-          "minCount": 2,
-          "maxCount": 2,
+          "minCount": 1,
+          "maxCount": 3,
+          "presenceChance": 0.5,
           "rangedArmed": true,
           "rangedArchetype": "shotgun",
           "dropTierId": "scav_drop"
@@ -1018,13 +1099,32 @@
           "groupId": "swamp_hideout_mutants",
           "landmarkId": "med_hideout_05",
           "role": "mutant",
-          "prefabs": [ "ChomperRed", "Swamper1" ],
-          "minCount": 2,
-          "maxCount": 2,
+          "prefabs": [ "ChomperRed", "Swamper1", "HumanSpider" ],
+          "minCount": 1,
+          "maxCount": 3,
+          "presenceChance": 0.5,
           "rangedArmed": false,
           "dropTierId": "mutant_drop"
         }
       ],
+      "landmarkEncounters": {
+        "enabled": true,
+        "presenceChance": 0.45,
+        "sceneryPresenceChance": 0.12,
+        "minEnemies": 10,
+        "maxEnemies": 38,
+        "sleepingShare": 0.25,
+        "standingShare": 0.25,
+        "groups": [
+          { "groupId": "swamp_lm_chompers", "role": "mutant", "prefabs": [ "ChomperRed" ], "minCount": 1, "maxCount": 3, "weight": 4, "dropTierId": "mutant_drop", "dropChance": 0.4 },
+          { "groupId": "swamp_lm_swampers", "role": "mutant", "prefabs": [ "Swamper1" ], "minCount": 1, "maxCount": 2, "weight": 3, "dropTierId": "mutant_drop", "dropChance": 0.4 },
+          { "groupId": "swamp_lm_spider", "role": "mutant", "prefabs": [ "HumanSpider" ], "minCount": 1, "maxCount": 1, "weight": 2, "maxGroups": 2, "dropTierId": "mutant_drop", "dropChance": 0.4 },
+          { "groupId": "swamp_lm_kamikaze", "role": "mutant", "prefabs": [ "Kamikaze" ], "minCount": 1, "maxCount": 2, "weight": 1, "maxGroups": 2, "dropTierId": "mutant_drop", "dropChance": 0.4 },
+          { "groupId": "swamp_lm_scavs", "role": "scav", "prefabs": [ "Villager3_plank", "VillagerPitchfork" ], "minCount": 1, "maxCount": 3, "weight": 2, "maxGroups": 2, "dropTierId": "scav_drop", "dropChance": 0.4 },
+          { "groupId": "swamp_lm_gunmen", "role": "scav", "prefabs": [ "Villager", "Villager3_plank" ], "minCount": 1, "maxCount": 2, "weight": 1, "maxGroups": 1, "rangedArmed": true, "rangedArchetype": "pistol", "dropTierId": "scav_drop", "dropChance": 0.4 },
+          { "groupId": "swamp_lm_outsider", "role": "outsider", "minCount": 1, "maxCount": 1, "weight": 1, "maxGroups": 1 }
+        ]
+      },
       "fieldCaches": {
         "enabled": true,
         "count": 3,

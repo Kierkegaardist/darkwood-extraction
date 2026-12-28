@@ -343,11 +343,80 @@ namespace DarkwoodExtraction.Domain.Raids
         public bool RangedArmed { get; set; }
         public string RangedArchetype { get; set; } = "pistol";
         public string DropTierId { get; set; } = "mutant_drop";
+        /// <summary>The share of raids in which anyone at all is at the landmark.</summary>
+        public float PresenceChance { get; set; } = 0.5f;
 
         public PoiDefenderGroupConfig Clone()
         {
             var copy = (PoiDefenderGroupConfig)MemberwiseClone();
             copy.Prefabs = CloneList.Values(Prefabs);
+            return copy;
+        }
+    }
+
+    /// <summary>A kind of group that may turn up at any place of a sector.</summary>
+    public sealed class LandmarkGroupConfig
+    {
+        public string GroupId { get; set; } = string.Empty;
+        /// <summary>"mutant", "scav" for the sector's faction, or "outsider".</summary>
+        public string Role { get; set; } = "mutant";
+        public List<string> Prefabs { get; set; } = new List<string>();
+        public int MinCount { get; set; } = 1;
+        public int MaxCount { get; set; } = 2;
+        public int Weight { get; set; } = 1;
+        /// <summary>Per raid. Zero for no limit.</summary>
+        public int MaxGroups { get; set; }
+        /// <summary>May also stand in a boss area, whose own creatures leave it alone.</summary>
+        public bool NearBoss { get; set; }
+        public bool RangedArmed { get; set; }
+        public string RangedArchetype { get; set; } = "pistol";
+        public string DropTierId { get; set; } = string.Empty;
+        /// <summary>For each of them; without it he carries nothing.</summary>
+        public float DropChance { get; set; } = 0.5f;
+
+        public LandmarkGroupConfig Clone()
+        {
+            var copy = (LandmarkGroupConfig)MemberwiseClone();
+            copy.Prefabs = CloneList.Values(Prefabs);
+            return copy;
+        }
+    }
+
+    /// <summary>Random groups in place of the enemies the game always puts at the same spots.</summary>
+    public sealed class LandmarkEncounterConfig
+    {
+        public bool Enabled { get; set; }
+        public float PresenceChance { get; set; } = 0.45f;
+        /// <summary>For places that never had anyone and hold no containers.</summary>
+        public float SceneryPresenceChance { get; set; } = 0.12f;
+        public int MinEnemies { get; set; }
+        public int MaxEnemies { get; set; } = 20;
+        public float SleepingShare { get; set; } = 0.25f;
+        public float StandingShare { get; set; } = 0.25f;
+        public List<LandmarkGroupConfig> Groups { get; set; } = new List<LandmarkGroupConfig>();
+
+        public LandmarkEncounterConfig Clone()
+        {
+            var copy = (LandmarkEncounterConfig)MemberwiseClone();
+            copy.Groups = CloneList.Deep(Groups, x => x.Clone());
+            return copy;
+        }
+    }
+
+    /// <summary>Which places keep the enemies the game itself puts there. Everywhere else they are removed.</summary>
+    public sealed class NativeEncountersConfig
+    {
+        public List<string> BossSites { get; set; } = new List<string>();
+        public List<string> SometimesSites { get; set; } = new List<string>();
+        public float KeepNativeChance { get; set; } = 0.4f;
+        /// <summary>The largest share of raids in which a "sometimes" site may be taken, by whomever.</summary>
+        public float MaxOccupancy { get; set; } = 0.62f;
+
+        public NativeEncountersConfig Clone()
+        {
+            var copy = (NativeEncountersConfig)MemberwiseClone();
+            copy.BossSites = CloneList.Values(BossSites);
+            copy.SometimesSites = CloneList.Values(SometimesSites);
             return copy;
         }
     }
@@ -401,6 +470,7 @@ namespace DarkwoodExtraction.Domain.Raids
         public float HotZoneKeyChanceMultiplier { get; set; } = 1.5f;
         public int MaxPlannedClashes { get; set; } = 1;
         public List<PoiDefenderGroupConfig> PoiDefenders { get; set; } = new List<PoiDefenderGroupConfig>();
+        public LandmarkEncounterConfig LandmarkEncounters { get; set; } = new LandmarkEncounterConfig();
         public FieldCacheConfig FieldCaches { get; set; } = new FieldCacheConfig();
         public float DaylightDurationSeconds { get; set; } = 660f;
         public float TwilightWarningSeconds { get; set; } = 300f;
@@ -442,6 +512,7 @@ namespace DarkwoodExtraction.Domain.Raids
             copy.MapLayout = MapLayout?.Clone();
             copy.HotZoneLandmarks = CloneList.Values(HotZoneLandmarks);
             copy.PoiDefenders = CloneList.Deep(PoiDefenders, x => x.Clone());
+            copy.LandmarkEncounters = LandmarkEncounters?.Clone();
             copy.FieldCaches = FieldCaches?.Clone();
             copy.LastTransmissionGuards = CloneList.Values(LastTransmissionGuards);
             copy.ShortcutExtract = ShortcutExtract?.Clone();
@@ -457,6 +528,7 @@ namespace DarkwoodExtraction.Domain.Raids
     public sealed class RaidsCatalogConfig
     {
         public int Version { get; set; } = 2;
+        public NativeEncountersConfig NativeEncounters { get; set; } = new NativeEncountersConfig();
         public List<RaidDefinition> Raids { get; set; } = new List<RaidDefinition>();
     }
 

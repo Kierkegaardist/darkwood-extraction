@@ -136,6 +136,7 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
                     .Concat(HvtRosterPolicy.All(r).SelectMany(b => new[] { b.BossPrefab }.Concat(b.GuardPrefabs.OrEmpty())
                         .Concat(b.Fights.OrEmpty().SelectMany(f => f.GuardPrefabs.OrEmpty().Concat(f.SummonPrefabs.OrEmpty())))))
                     .Concat(r.PoiDefenders.OrEmpty().SelectMany(p => p.Prefabs.OrEmpty()))
+                    .Concat((r.LandmarkEncounters?.Groups).OrEmpty().SelectMany(p => p.Prefabs.OrEmpty()))
                     .Concat(r.FieldCaches != null && r.FieldCaches.Enabled ? r.FieldCaches.GuardPrefabs.OrEmpty() : Enumerable.Empty<string>()));
             Report("raids.json enemies", enemies, EnemyPrefabExists);
 

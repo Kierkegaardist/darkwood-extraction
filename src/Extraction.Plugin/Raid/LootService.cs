@@ -4,6 +4,7 @@ using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Darkwood.Inventory;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
@@ -12,6 +13,9 @@ namespace DarkwoodExtraction.Plugin.Raid
 {
     using Character = global::Character;
     using Core = global::Core;
+    using CullableObject = global::CullableObject;
+    using ExperienceMachine = global::ExperienceMachine;
+    using Generator = global::Generator;
     using Inventory = global::Inventory;
     using InventoryRandom = global::InventoryRandom;
     using InvItem = global::InvItem;
@@ -21,9 +25,13 @@ namespace DarkwoodExtraction.Plugin.Raid
     using Item = global::Item;
     using Location = global::Location;
     using Locked = global::Locked;
+    using Lure = global::Lure;
     using Padlock = global::Padlock;
     using Trigger = global::Trigger;
     using NPC = global::NPC;
+    using Saw = global::Saw;
+    using Workbench = global::Workbench;
+    using WorldGrid = global::WorldGrid;
 
     /// <summary>Marks a container already filled by the extraction loot tables in a given session.</summary>
     public sealed class LootPopulatedMarker : MonoBehaviour
@@ -37,6 +45,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const int SeedSalt = 0x51F07E57;
         private const int KeyDropSeedSalt = 0x4B455953;
         private const int ManifestSeedSalt = 0x5641554C;
+        private const int FixedLootSeedSalt = 0x46495844;
+        private const string DroppedItemPrefab = "Items/DroppedItem";
 
         /// <summary>A vault holds at most this many stacks.</summary>
         private const int ManifestCapacity = 8;
@@ -68,6 +78,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private long _sessionId;
         private int _worldSeed;
         private int _populatedCount;
+        private int _lateItemsPurged;
         private string _standardTierId = DefaultStandardTierId;
         private string _highValueTierId = DefaultHighValueTierId;
 
@@ -85,6 +96,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _keyDropRng = new System.Random(worldSeed ^ KeyDropSeedSalt);
             _containerKeysDroppedThisRaid = 0;
             _populatedCount = 0;
+            _lateItemsPurged = 0;
             _filled.Clear();
             _reportedUnknownItems.Clear();
 
@@ -95,6 +107,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (_hotZonePositions.Count == 0)
                 ResolveHotZonePositions();
             PopulateAlreadyRolledContainers();
+            ReplaceFixedContent();
         }
 
         /// <summary>
@@ -172,7 +185,10 @@ namespace DarkwoodExtraction.Plugin.Raid
 
                 // Corpses keep their native drops: night waves are endless, so rolling loot on them would be farmable.
                 // Disabled randomizers are containers Darkwood deliberately leaves alone.
-                if (source.disabled || source.GetComponent<NPC>() != null || source.GetComponent<Character>() != null)
+                bool isCharacter = source.GetComponent<NPC>() != null || source.GetComponent<Character>() != null;
+                if (isCharacter)
+                    PurgeLateCharacter(inventory);
+                if (source.disabled || isCharacter)
                     return;
                 if (IsInsidePlayerBase(source.transform))
                     return;
@@ -180,7 +196,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     return;
 
                 bool highValue, inHotZone;
-                LootTierConfig tier = PickContainerTier(source.transform, out highValue, out inHotZone);
+                LootTierConfig tier = PickContainerTier(source.transform, _rng, out highValue, out inHotZone);
                 if (tier == null)
                     return;
 
@@ -311,7 +327,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         public void Cleanup()
         {
             if (_rng != null)
-                _diagnostics?.LogInfo("Loot: filled " + _populatedCount + " containers this session.");
+                _diagnostics?.LogInfo("Loot: filled " + _populatedCount + " containers this session; " + _lateItemsPurged + " non-catalog items removed from late characters.");
             _raid = null;
             _hotZoneIds.Clear();
             _hotZonePositions.Clear();
@@ -321,6 +337,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _sessionId = 0;
             _worldSeed = 0;
             _populatedCount = 0;
+            _lateItemsPurged = 0;
             _filled.Clear();
             _standardTierId = DefaultStandardTierId;
             _highValueTierId = DefaultHighValueTierId;
@@ -362,6 +379,250 @@ namespace DarkwoodExtraction.Plugin.Raid
                 PopulateContainer(source);
         }
 
+        // ---- Fixed native content ----
+
+        /// <summary>
+        /// Darkwood also types items straight into containers, corpses and loose pickups, the same ones every time.
+        /// Runs once, before the mod places anything of its own, and draws from its own random stream.
+        /// </summary>
+        private void ReplaceFixedContent()
+        {
+            ISectorContainment sector = PluginServices.SectorContainment;
+            LootTableConfig table = _catalog != null ? _catalog.Loot : null;
+            if (!RaidLoreGuard.IsActive || sector == null || !sector.IsInitialized || table == null)
+                return;
+
+            RaidSceneProbe probe = new RaidSceneProbe();
+            RaidLoreSweeper lore = new RaidLoreSweeper(_diagnostics);
+            // Characters with a randomizer have already been purged on the way here.
+            FixedLootCounts counts = new FixedLootCounts { NonCatalogRemoved = _lateItemsPurged };
+            _lateItemsPurged = 0;
+            try
+            {
+                lore.Sweep(sector, SweepMargin, _worldSeed, probe);
+                System.Random rng = new System.Random(_worldSeed ^ FixedLootSeedSalt);
+                foreach (Inventory inventory in RaidSceneProbe.FindInSector<Inventory>(sector, SweepMargin))
+                {
+                    try
+                    {
+                        ReplaceFixedContent(inventory, table, rng, probe, counts);
+                    }
+                    catch (Exception ex)
+                    {
+                        counts.Failed++;
+                        _diagnostics?.LogWarning("Loot: could not replace the contents of '" + inventory.gameObject.name + "': " + ex.Message);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                counts.Failed++;
+                _diagnostics?.LogWarning("Loot: fixed content sweep failed: " + ex);
+            }
+
+            int failed = counts.Failed + lore.Failures;
+            _diagnostics?.RecordCheck("loot", "fixed_content", failed == 0,
+                "notes_removed=" + lore.NotesRemoved + " notes_defused=" + lore.NotesDefused
+                + " rerolled=" + counts.Rerolled + " emptied=" + counts.Emptied + " purged=" + counts.Purged + " ignored=" + counts.Ignored
+                + " loose_removed=" + counts.LooseRemoved + " loose_replaced=" + counts.LooseReplaced
+                + " noncatalog_removed=" + counts.NonCatalogRemoved
+                + " mushrooms_removed=" + lore.MushroomsRemoved + " mushrooms_kept=" + lore.MushroomsKept + " failed=" + failed);
+        }
+
+        private sealed class FixedLootCounts
+        {
+            public int Rerolled, Emptied, Purged, Ignored, LooseRemoved, LooseReplaced, NonCatalogRemoved, Failed;
+        }
+
+        private void ReplaceFixedContent(Inventory inventory, LootTableConfig table, System.Random rng, RaidSceneProbe probe, FixedLootCounts counts)
+        {
+            switch (RaidLootPolicy.ClassifyContainer(DescribeContainer(inventory)))
+            {
+                case RaidContainerAction.PurgeOnly:
+                    counts.NonCatalogRemoved += RemoveNonCatalogItems(inventory);
+                    counts.Purged++;
+                    break;
+                case RaidContainerAction.Reroll:
+                    RerollFixedContainer(inventory, table, rng, counts);
+                    break;
+                case RaidContainerAction.LooseItem:
+                    ReplaceLooseItem(inventory, table, rng, probe, counts);
+                    break;
+                default:
+                    counts.Ignored++;
+                    break;
+            }
+        }
+
+        private RaidContainerFacts DescribeContainer(Inventory inventory)
+        {
+            GameObject go = inventory.gameObject;
+            InventoryRandom randomizer = go.GetComponent<InventoryRandom>();
+            Item item = go.GetComponent<Item>();
+            RaidEncounterIdentity identity = RaidSceneProbe.FindInParents<RaidEncounterIdentity>(go.transform);
+            return new RaidContainerFacts
+            {
+                Name = go.name,
+                IsStandardInventory = IsStandardInventory(inventory),
+                HasItemComponent = item != null,
+                IsCharacter = IsCharacter(go.transform),
+                IsTeammate = identity != null && identity.IsTeammate,
+                HasTrigger = go.GetComponent<Trigger>() != null,
+                HasLure = go.GetComponent<Lure>() != null,
+                IsStation = go.GetComponent<Workbench>() != null || go.GetComponent<Saw>() != null
+                    || go.GetComponent<Generator>() != null || go.GetComponent<ExperienceMachine>() != null,
+                IsDroppedItem = item != null && item.isDroppedItem,
+                IsInPlayerBase = IsInsidePlayerBase(go.transform),
+                IsUnderEvents = RaidSceneProbe.IsUnderEvents(go.transform),
+                IsPopulated = IsPopulated(go) || (PluginServices.Vaults != null && PluginServices.Vaults.IsVaultInventory(inventory)),
+                HasEnabledRandomizer = randomizer != null && !randomizer.disabled
+            };
+        }
+
+        private static bool IsStandardInventory(Inventory inventory)
+        {
+            return inventory.slots != null && inventory.slots.Count > 0
+                && (inventory.invType == Inventory.InvType.itemInv || inventory.invType == Inventory.InvType.deathDrop);
+        }
+
+        private static bool IsCharacter(Transform transform)
+        {
+            return RaidSceneProbe.FindInParents<Character>(transform) != null || RaidSceneProbe.FindInParents<NPC>(transform) != null;
+        }
+
+        private void RerollFixedContainer(Inventory inventory, LootTableConfig table, System.Random rng, FixedLootCounts counts)
+        {
+            bool empty = rng.NextDouble() < RaidLootPolicy.FixedContainerEmptyChance(table, _raid != null ? _raid.SectorId : null);
+            bool highValue, inHotZone;
+            LootTierConfig tier = PickContainerTier(inventory.transform, rng, out highValue, out inHotZone);
+            List<LootEntryConfig> pool;
+            if (tier == null || !TryBuildPool(tier, out pool))
+            {
+                counts.NonCatalogRemoved += RemoveNonCatalogItems(inventory);
+                counts.Purged++;
+                return;
+            }
+
+            counts.NonCatalogRemoved += RemoveNonCatalogItems(inventory);
+            StopNativeRoll(inventory);
+            Mark(inventory.gameObject);
+            inventory.clear();
+            if (empty)
+            {
+                counts.Emptied++;
+                return;
+            }
+
+            Fill(inventory, tier, pool, rng, false);
+            counts.Rerolled++;
+            // Nobody may walk to a container that waits, invisible, for a story event.
+            if (!RaidSceneProbe.IsDormant(inventory.transform))
+                _filled.Add(inventory);
+        }
+
+        /// <summary>Some loose items have a picture of their own, so what replaces them is a new object.</summary>
+        private void ReplaceLooseItem(Inventory inventory, LootTableConfig table, System.Random rng, RaidSceneProbe probe, FixedLootCounts counts)
+        {
+            GameObject go = inventory.gameObject;
+            bool keep = rng.NextDouble() < table.LooseItemKeepChance;
+            LootTierConfig tier = FindTier(_standardTierId);
+            List<LootEntryConfig> pool;
+            if (tier == null || !TryBuildPool(tier, out pool))
+            {
+                counts.NonCatalogRemoved += RemoveNonCatalogItems(inventory);
+                counts.Purged++;
+                return;
+            }
+
+            LootEntryConfig entry = DrawWeighted(pool, rng);
+            counts.NonCatalogRemoved += RemoveNonCatalogItems(inventory);
+            StopNativeRoll(inventory);
+            if (probe.IsNeededByEvents(go))
+            {
+                Mark(go);
+                inventory.clear();
+                CreateItem(inventory.slots[0], entry, ItemsDatabase.Instance, rng);
+                counts.LooseReplaced++;
+                return;
+            }
+
+            // Drawn from its own seed, so an item that is not placed does not shift the containers after it.
+            int itemSeed = rng.Next();
+            if (keep && !RaidSceneProbe.IsDormant(go.transform)
+                && SpawnLooseItem(go.transform, entry, new System.Random(itemSeed)))
+                counts.LooseReplaced++;
+            else
+                counts.LooseRemoved++;
+            _filled.Remove(inventory);
+            go.SetActive(false);
+            UnityEngine.Object.Destroy(go);
+        }
+
+        private bool SpawnLooseItem(Transform place, LootEntryConfig entry, System.Random rng)
+        {
+            GameObject dropped = Core.AddPrefab(DroppedItemPrefab, Core.getYPos(place.position, PosType.items1, false),
+                Quaternion.Euler(90f, place.rotation.eulerAngles.y, 0f), Core.ItemContainer, true);
+            Inventory inventory = dropped.GetComponent<Inventory>();
+            InvSlot slot = inventory.slots[0];
+            slot.inventory = inventory;
+            if (!CreateItem(slot, entry, ItemsDatabase.Instance, rng))
+            {
+                UnityEngine.Object.Destroy(dropped);
+                return false;
+            }
+
+            Mark(dropped);
+            WorldGrid grid = Singleton<WorldGrid>.Instance;
+            if (grid != null)
+            {
+                grid.registerToNode(dropped);
+                // The grid shows it when the player comes near.
+                CullableObject cullable = dropped.GetComponent<CullableObject>();
+                if (cullable != null && cullable.node != null && !cullable.node.entered)
+                    dropped.SetActive(false);
+            }
+
+            return true;
+        }
+
+        private static void StopNativeRoll(Inventory inventory)
+        {
+            InventoryRandom native = inventory.GetComponent<InventoryRandom>();
+            if (native == null)
+                return;
+            native.disabled = true;
+            native.spawnedItems = true;
+        }
+
+        /// <summary>For characters that appear during the raid. Their catalog items stay.</summary>
+        internal void PurgeLateCharacter(Inventory inventory)
+        {
+            if (_rng == null || inventory == null || !IsStandardInventory(inventory) || !IsCharacter(inventory.transform)
+                || RaidSceneProbe.IsUnderEvents(inventory.transform))
+                return;
+            RaidEncounterIdentity identity = RaidSceneProbe.FindInParents<RaidEncounterIdentity>(inventory.transform);
+            if (identity == null || !identity.IsTeammate)
+                _lateItemsPurged += RemoveNonCatalogItems(inventory);
+        }
+
+        private int RemoveNonCatalogItems(Inventory inventory)
+        {
+            int removed = 0;
+            foreach (InvSlot slot in inventory.slots)
+            {
+                if (slot == null)
+                    continue;
+                // Until its inventory wakes up, a slot only has the item typed into the prefab.
+                string typeId = !InvItemClass.isNull(slot.invItem) ? slot.invItem.type : slot.item != null ? slot.item.type : null;
+                if (string.IsNullOrEmpty(typeId) || RaidLootPolicy.IsAllowedRaidItem(typeId, _catalog))
+                    continue;
+                slot.removeItem();
+                removed++;
+            }
+
+            return removed;
+        }
+
         private bool IsPopulated(GameObject go)
         {
             LootPopulatedMarker marker = go.GetComponent<LootPopulatedMarker>();
@@ -376,7 +637,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             marker.SessionGenerationId = _sessionId;
         }
 
-        private static bool IsInsidePlayerBase(Transform transform)
+        internal static bool IsInsidePlayerBase(Transform transform)
         {
             // GetComponentInParent skips inactive parents, and distant locations are inactive.
             for (Transform current = transform; current != null; current = current.parent)
@@ -422,7 +683,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         /// <param name="highValue">True when the high-value tier was drawn and exists.</param>
         /// <param name="inHotZone">Always false in a sector without hot zones.</param>
-        private LootTierConfig PickContainerTier(Transform sourceTransform, out bool highValue, out bool inHotZone)
+        private LootTierConfig PickContainerTier(Transform sourceTransform, System.Random rng, out bool highValue, out bool inHotZone)
         {
             highValue = false;
             inHotZone = false;
@@ -436,7 +697,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 inHotZone = IsInHotZone(sourceTransform);
                 int highValueWeight = inHotZone ? _raid.HotZoneHighValueWeight : _raid.OutskirtsHighValueWeight;
-                pickHigh = _rng.Next(100) < Mathf.Clamp(highValueWeight + perkBonus, 0, 95);
+                pickHigh = rng.Next(100) < Mathf.Clamp(highValueWeight + perkBonus, 0, 95);
             }
             else
             {
@@ -444,7 +705,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 int highValueWeight = Math.Max(0, table.HighValueContainerWeight);
                 // The bonus comes out of the standard share: the total, and with it the seeded roll, stays the same.
                 int total = standard + highValueWeight;
-                pickHigh = total > 0 && _rng.Next(total) >= total - Mathf.Clamp(highValueWeight + perkBonus, 0, 95);
+                pickHigh = total > 0 && rng.Next(total) >= total - Mathf.Clamp(highValueWeight + perkBonus, 0, 95);
             }
 
             LootTierConfig tier = pickHigh ? FindTier(_highValueTierId) : null;

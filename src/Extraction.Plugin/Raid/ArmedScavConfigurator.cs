@@ -715,7 +715,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return false;
             // The player's men do not start fights by accident.
             Character bystander = _mate != null ? victim as Character : null;
-            if (bystander != null && _shooterChar != null && !_shooterChar.attacksFaction(bystander.faction) && _shooterChar.target != bystander.transform)
+            if (bystander != null && _shooterChar != null && !FactionCombatAdapter.IsEnemy(_shooterChar, bystander) && _shooterChar.target != bystander.transform)
                 return false;
             return true;
         }

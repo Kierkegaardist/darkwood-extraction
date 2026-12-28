@@ -22,6 +22,7 @@ namespace DarkwoodExtraction.Plugin.Raid
     {
         private const float PlayerCreditWindowSeconds = 10f;
         private const string BansheeBabyName = "BansheeBaby";
+        internal const string BansheeBroodId = "banshee_brood";
         private const int NightBonusSeedSalt = 0x4E524E52;
         private const int SecondNightBonusSeedSalt = NightBonusSeedSalt ^ 0x5A3C9E1B;
 
@@ -31,6 +32,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             public Character Victim;
             public bool ByPlayer;
             public bool HasAttacker;
+            /// <summary>The game counts it as the player's too, and fires its own events for it.</summary>
+            public bool NativeByPlayer;
             public float HealthBefore;
             public bool Committed;
             /// <summary>The player's man who dealt it.</summary>
@@ -135,6 +138,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 {
                     identity.LastPlayerHitTime = Time.time;
                     (PluginServices.Encounters as EncounterDirector)?.OnHitByPlayer(victim, identity);
+                    if (identity.IsResident && !hit.NativeByPlayer)
+                        (PluginServices.Encounters as EncounterDirector)?.RouseHerd("hit");
                 }
                 return;
             }
@@ -160,12 +165,13 @@ namespace DarkwoodExtraction.Plugin.Raid
                 try
                 {
                     FactionCombatAdapter.EnsureAmbientHostileSeesFactions(__instance);
+                    EncounterDirector.NoteStranger(__instance);
                     if (!IsBansheeBaby(__instance))
                         return;
                     var coordinator = PluginServices.Coordinator;
                     // Attach also removes the native loot, because of DenyAll.
                     RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
-                        __instance, coordinator != null ? coordinator.SessionGenerationId : 0, "banshee_brood",
+                        __instance, coordinator != null ? coordinator.SessionGenerationId : 0, BansheeBroodId,
                         "baby_" + __instance.GetInstanceID(), EncounterOrigin.NightPursuit, EncounterLootPolicy.DenyAll,
                         RaidEncounterIdentity.MutantCategory, string.Empty);
                     identity.KillCreditEligible = false;
@@ -279,6 +285,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 {
                     Victim = __instance,
                     ByPlayer = player,
+                    NativeByPlayer = byPlayer,
                     HasAttacker = attacker != null && attacker != __instance,
                     HealthBefore = __instance.health,
                     Mate = mate

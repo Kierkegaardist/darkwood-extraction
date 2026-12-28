@@ -916,7 +916,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 bool attacksUs = one.target != null && one.behaviour == Character.Behaviour.chasingTarget && TeamMate.IsOwnSide(one.target) || IsOpened(one);
                 if (mate.Order != MateOrder.Attack && !FirePolicy.MayFight(RuleOf(mate), attacksUs, IsOpened(one), distance <= CorneredDistance) || IsHelpless(mate, one, distance))
                     continue;
-                if (!attacksUs && (!(_siege && Security?.Sees(one) == true) && distance > (MayShoot(mate, one) ? Mathf.Max(NoticeDistance, mate.Weapon.Range) : NoticeDistance) || !mate.Character.attacksFaction(one.faction)))
+                if (!attacksUs && (!(_siege && Security?.Sees(one) == true) && distance > (MayShoot(mate, one) ? Mathf.Max(NoticeDistance, mate.Weapon.Range) : NoticeDistance) || !FactionCombatAdapter.IsEnemy(mate.Character, one)))
                     continue;
                 float priority = Priority(mate, one, distance);
                 if (priority >= bestDistance || (!attacksUs || distance > HelpBlindDistance)

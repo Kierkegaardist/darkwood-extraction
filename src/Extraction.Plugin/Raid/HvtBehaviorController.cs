@@ -124,7 +124,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     continue;
                 // Patrols of a merchant's faction decide for themselves whether the player is an enemy.
                 RaidEncounterIdentity identity = ally.GetComponent<RaidEncounterIdentity>();
-                if (identity == null || string.IsNullOrEmpty(identity.FactionId))
+                if (identity == null || identity.IsRenegade || string.IsNullOrEmpty(identity.FactionId))
                     ally.beAlerted(_boss.target, isAggressiveAction);
             }
         }

@@ -550,7 +550,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _locations.Add(entry);
         }
 
-        private static bool TryGetFootprint(Location location, out SectorRect rect)
+        internal static bool TryGetFootprint(Location location, out SectorRect rect)
         {
             rect = new SectorRect();
             Collider collider = location.GetComponent<Collider>();

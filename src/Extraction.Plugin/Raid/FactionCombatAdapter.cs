@@ -86,6 +86,34 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
         }
 
+        /// <summary>By side, except that a boss and its crew, dogs included, are after the player even while their faction is not.</summary>
+        internal static bool IsEnemy(Character character, global::CharBase other)
+        {
+            if (character.attacksFaction(other.faction))
+                return true;
+            if (character.faction != Faction.player || TeamMate.IsOwnSide(other))
+                return false;
+            // Whoever goes for them, whatever he is: the pigs count as peaceful animals even then.
+            Character attacker = other as Character;
+            if (attacker != null && attacker.behaviour == Character.Behaviour.chasingTarget && TeamMate.IsOwnSide(attacker.target))
+                return true;
+            RaidEncounterIdentity identity = other.GetComponent<RaidEncounterIdentity>();
+            if (identity == null)
+                return false;
+            // One that lives there minds its own business until somebody starts on it.
+            if (identity.IsResident)
+                return identity.HitByPlayer || character.target == other.transform;
+            return identity.IsRenegade || identity.Origin == EncounterOrigin.HvtBoss || identity.Origin == EncounterOrigin.HvtGuard;
+        }
+
+        /// <summary>The faction's clothes, without its ties.</summary>
+        internal static void DressAs(Character character, string factionId)
+        {
+            var descriptor = FactionStandingPolicy.Find(factionId);
+            if (character != null && descriptor != null)
+                FactionClothes.Dress(character, descriptor.FactionId, GetFactionTint(descriptor.FactionId));
+        }
+
         /// <summary>At peace with all four factions, which recruit from people like him.</summary>
         internal static void ConfigureOutsider(Character character)
         {

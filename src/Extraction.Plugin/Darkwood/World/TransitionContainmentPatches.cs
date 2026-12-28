@@ -161,10 +161,18 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
         [HarmonyPatch(typeof(GameEvent), "fire", new[] { typeof(UnityEngine.GameObject) })]
         internal static class GameEventFirePatch
         {
-            private static bool Prefix(GameEvent __instance, ref IEnumerator __result)
+            private static bool Prefix(GameEvent __instance, UnityEngine.GameObject thisGO, ref IEnumerator __result)
             {
                 if (!PluginServices.IsInExtractionMode || __instance == null)
                     return true;
+
+                if (PluginServices.IsInExtractionRun && thisGO != null
+                    && Raid.NativeEncounterStripper.Current?.BlocksSpawn(thisGO.transform, __instance) == true)
+                {
+                    Report("native spawn at " + thisGO.name);
+                    __result = EmptyCoroutine();
+                    return false;
+                }
 
                 switch (__instance.type)
                 {
