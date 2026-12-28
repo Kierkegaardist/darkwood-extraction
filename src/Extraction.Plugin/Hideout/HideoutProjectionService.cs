@@ -502,13 +502,20 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Guard("updating paths", () =>
             {
                 Physics.SyncTransforms();
-                foreach (var bounds in changed)
+                Action<AstarPath> scan = astar =>
                 {
-                    var area = bounds;
-                    area.Expand(20f);
-                    AstarPath.active.UpdateGraphs(area);
-                }
-                AstarPath.active.FlushGraphUpdates();
+                    foreach (var bounds in changed)
+                    {
+                        var area = bounds;
+                        area.Expand(20f);
+                        astar.UpdateGraphs(area);
+                    }
+                    astar.FlushGraphUpdates();
+                };
+                if (PluginServices.Furniture != null)
+                    PluginServices.Furniture.Barricades.Rescan(scan);
+                else
+                    scan(AstarPath.active);
             });
         }
 

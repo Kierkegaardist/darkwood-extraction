@@ -190,6 +190,13 @@ namespace DarkwoodExtraction.Plugin.Raid
             return TeamMate.All.Any(one => one != null && one.Rest != RestKind.None && RaidWorldUtil.FlatDistance(one.RestAt, seat) < 40f);
         }
 
+        /// <summary>Someone sits or lies on this piece, which stands there.</summary>
+        internal static bool IsRestingOn(string furnitureId, Vector3 at)
+        {
+            return TeamMate.All.Any(one => one != null && (one.AtRest && one.RestPiece != null && string.Equals(one.RestPiece.FurnitureId, furnitureId, StringComparison.OrdinalIgnoreCase)
+                || one.Lying && RaidWorldUtil.FlatDistance(one.transform.position, at) < 60f));
+        }
+
         private static bool IsTaken(Vector3 seat, TeamMate except)
         {
             return Hideout.PlayerRestController.IsOccupying(seat)

@@ -46,7 +46,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
             public uint Tag;
         }
 
+        /// <summary>What the game puts on the ground below furniture: paths lead around it as long as there is another way.</summary>
+        private const uint PushedPenalty = 100000;
+        /// <summary>So close to furniture nobody can stand.</summary>
+        internal const float PushedMargin = 14f;
+
         private readonly IDiagnosticsService _diagnostics;
+        private readonly Dictionary<Pathfinding.GraphNode, uint> _pushedNodes = new Dictionary<Pathfinding.GraphNode, uint>();
         private readonly List<Barricade> _all = new List<Barricade>();
         private readonly List<TaggedNode> _tagged = new List<TaggedNode>();
         // Ground that a piece has left since the last path update.
@@ -56,6 +62,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             _diagnostics = diagnostics;
         }
+
+        /// <summary>The bodies of furniture that gives way to whoever runs into it.</summary>
+        internal Func<IEnumerable<Collider>> Pushed;
 
         internal int Standing
         {
@@ -105,6 +114,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         internal void Clear()
         {
             RestoreTags();
+            RestorePushed();
             _all.Clear();
             _left.Clear();
         }
@@ -164,7 +174,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         // ---- paths -----------------------------------------------------------------------
 
         /// <summary>
-        /// Runs a rescan of the path grid as if the barricades were not there. Otherwise the ground below them would be
+        /// Runs a rescan of the path grid as if barricades and furniture were not there. Otherwise the ground below them would be
         /// closed to everyone, and a house behind barricades could not be attacked at all.
         /// </summary>
         internal void Rescan(Action<AstarPath> scan)
@@ -173,7 +183,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (astar == null)
                 return;
             RestoreTags();
-            var bodies = _all.Where(b => b.Item != null).Select(b => b.Item.GetComponent<BoxCollider>()).Where(b => b != null && b.enabled).ToList();
+            RestorePushed();
+            var bodies = _all.Where(b => b.Item != null).Select(b => (Collider)b.Item.GetComponent<BoxCollider>()).Where(b => b != null && b.enabled)
+                .Concat(PushedNow()).Distinct().ToList();
             try
             {
                 foreach (var body in bodies)
@@ -194,7 +206,43 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     body.enabled = true;
                 Physics.SyncTransforms();
                 TagPaths();
+                MarkPushed();
             }
+        }
+
+        private List<Collider> PushedNow()
+        {
+            return (Pushed?.Invoke() ?? Enumerable.Empty<Collider>()).ToList();
+        }
+
+        /// <summary>Again whenever furniture has moved.</summary>
+        internal void MarkPushed()
+        {
+            RestorePushed();
+            var grid = AstarPath.active != null && AstarPath.active.astarData != null ? AstarPath.active.astarData.gridGraph : null;
+            if (grid == null)
+                return;
+            foreach (var body in PushedNow())
+            {
+                var area = body.bounds;
+                area.Expand(new Vector3(PushedMargin * 2f, 2000f, PushedMargin * 2f));
+                foreach (var node in grid.GetNodesInArea(area) ?? new List<Pathfinding.GraphNode>())
+                {
+                    var at = (Vector3)node.position;
+                    at.y = body.bounds.center.y;
+                    if (_pushedNodes.ContainsKey(node) || (body.ClosestPoint(at) - at).sqrMagnitude > PushedMargin * PushedMargin)
+                        continue;
+                    _pushedNodes[node] = node.Penalty;
+                    node.Penalty = PushedPenalty;
+                }
+            }
+        }
+
+        private void RestorePushed()
+        {
+            foreach (var pushed in _pushedNodes.Where(p => p.Key.Penalty == PushedPenalty))
+                pushed.Key.Penalty = pushed.Value;
+            _pushedNodes.Clear();
         }
 
         private void TagPaths()

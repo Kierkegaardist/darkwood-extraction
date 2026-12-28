@@ -24,7 +24,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private const float SlideSeconds = 0.25f;
         private const float StandSlideSeconds = 0.2f;
         private const float GraceSeconds = 0.25f;
-        private const float PillowOffset = 43f;
+        /// <summary>From the middle of the bed. The head of the sleeping picture is 20 units ahead of its center.</summary>
+        private const float PillowOffset = 40f;
+        /// <summary>In the sleeping picture he lies askew.</summary>
+        private const float CurledTurn = 36f;
         private const float LookLimitDegrees = 75f;
         private const float LookSmooth = 10f;
         private const float FurnitureFrontReach = 160f;
@@ -66,6 +69,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
         internal static bool IsResting
         {
             get { return _active != null && _active._mode != Mode.None; }
+        }
+
+        /// <summary>He sits or lies on this piece.</summary>
+        internal static bool Uses(string furnitureId)
+        {
+            return IsResting && string.Equals(_active._furnitureId, furnitureId, StringComparison.OrdinalIgnoreCase);
         }
 
         internal static bool IsRestingPlayer(Player player)
@@ -143,10 +152,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
             var playerY = Core.getYpos(PosType.player, false);
             var center = new Vector3(worldPos.x, playerY, worldPos.z);
-            var bedYaw = yaw + 180f;
-            var pillowPos = center - Quaternion.Euler(90f, bedYaw, 0f) * Vector3.right * PillowOffset;
-            pillowPos.y = playerY;
-            Enter(player, Mode.Lying, furnitureId, worldPos, yaw, center, pillowPos, bedYaw);
+            // The pillow is on the left at yaw 0.
+            var toPillow = Quaternion.Euler(0f, yaw, 0f) * Vector3.left;
+            Enter(player, Mode.Lying, furnitureId, worldPos, yaw, center, center + toPillow * PillowOffset, yaw - 90f + CurledTurn);
         }
 
         internal void Tick(CampaignProfile profile)
@@ -345,14 +353,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 }
                 else
                 {
-                    var clip = animator.GetClipByName("DeathFake")
-                        ?? animator.GetClipByName("Death1")
-                        ?? animator.GetClipByName("Sleep");
+                    // It starts with him curled up on his side. The rest of it is getting up.
+                    var clip = animator.GetClipByName("Sleep");
                     if (clip != null && !clip.Empty)
                     {
-                        var frame = clip.name == "Sleep" ? 0 : Math.Max(0, clip.frames.Length - 1);
                         animator.Play(clip);
-                        animator.SetFrame(frame, false);
+                        animator.SetFrame(0, false);
                         animator.Pause();
                     }
                 }

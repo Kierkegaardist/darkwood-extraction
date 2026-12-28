@@ -306,6 +306,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return;
             // Also during a siege, when the power can fail.
             PluginServices.Furniture?.Lamps.Tick((PluginServices.HideoutProjection as HideoutProjectionService)?.IsPowered ?? false);
+            PluginServices.Furniture?.Tick();
             if (!_coordinator.IsSessionCurrent(_sessionId) || _coordinator.Phase != SessionPhase.Hideout)
             {
                 Guard("player rest", () => _rest.StandUp(true));

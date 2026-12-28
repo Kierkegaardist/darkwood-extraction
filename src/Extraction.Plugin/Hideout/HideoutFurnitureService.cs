@@ -1,10 +1,13 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Darkwood.Inventory;
+using DarkwoodExtraction.Plugin.Presentation;
+using DarkwoodExtraction.Plugin.Raid;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 using UObject = UnityEngine.Object;
@@ -51,7 +54,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             public string Id;
             public Origin Origin;
             public bool Draggable;
-            /// <summary>The generator or the saw: too heavy to drag, but build mode moves it, indoors or in the yard.</summary>
+            /// <summary>The workbench, the generator or the saw. Build mode knows their size.</summary>
             public bool Machine;
 
             public bool Movable
@@ -60,8 +63,15 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
 
             public Quaternion BaseRotation;
-            /// <summary>The body was added here and only moves while it is dragged.</summary>
+            /// <summary>The body was added or set free here.</summary>
             public bool OwnsBody;
+            /// <summary>Whoever runs into it pushes it. Barricades only move by hand, or attackers would not have to break them.</summary>
+            public bool Pushable;
+            public Vector3 SeenAt;
+            public Quaternion SeenTurn;
+            /// <summary>It was moved without a drag, and not saved yet.</summary>
+            public bool Shoved;
+            public float ShovedAt;
             public Bounds LastBounds;
             /// <summary>For the station of an upgrade: the level it looks like.</summary>
             public int Level;
@@ -79,11 +89,25 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private float _floorY;
         private bool _savesPositions;
         private bool _moved;
+        private float _nextPushCheck;
+        private const float PushCheckSeconds = 0.2f;
+        private const float PushSettleSeconds = 0.8f;
+        private const float PushedDistance = 3f;
+        private const float PushedAngle = 3f;
+        private const float FarFromPiece = 260f;
+        // The player weighs 2, a native stool 4 and a native wardrobe 5.
+        private const float AreaPerWeight = 1800f;
+        private const float LightestPiece = 1.5f;
+        private const float HeaviestPiece = 4f;
+        private const float DragCheckSeconds = 0.5f;
+        /// <summary>Layers of walls, and of furniture that hides what is behind it.</summary>
+        private const int BetweenMask = 32769;
+        private const float SmallPiece = 3000f;
 
         public HideoutFurnitureService(IDiagnosticsService diagnostics)
         {
             _diagnostics = diagnostics;
-            Barricades = new HideoutBarricades(diagnostics);
+            Barricades = new HideoutBarricades(diagnostics) { Pushed = PushedBodies };
         }
 
         internal HideoutBarricades Barricades { get; }
@@ -156,15 +180,24 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 Guard("preparing " + piece.Id, () => PrepareBody(piece));
             BindStorages(storages);
             Physics.SyncTransforms();
+            // The ground below what came with the house was closed when the scene was loaded.
+            var scanned = _pieces.Where(p => p.OwnsBody).Select(p => BoundsOf(p.Item)).ToList();
             Guard("restoring positions", () => RestorePositions(profile));
             foreach (var piece in _pieces)
             {
                 piece.LastBounds = BoundsOf(piece.Item);
-                if (piece.Built != null)
-                    RefreshPaths(piece, piece.LastBounds);
+                Settle(piece);
+                if (piece.OwnsBody || piece.Built != null)
+                    scanned.Add(piece.LastBounds);
             }
-            if (CanBuild)
-                Guard("updating paths", () => Barricades.Rescan(null));
+            Guard("updating paths", () => Barricades.Rescan(astar =>
+            {
+                foreach (var area in scanned)
+                {
+                    area.Expand(20f);
+                    astar.UpdateGraphs(area);
+                }
+            }));
 
             _diagnostics?.LogInfo(LogTag + "Storage: " + Names(storages) + ". Draggable: " + Names(_pieces.Where(p => p.Draggable)));
             _diagnostics?.RecordCheck("Hideout", "FurnitureBound", true, storages.Count + " storage, " + _pieces.Count(p => p.Draggable) + " draggable");
@@ -198,7 +231,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                         item.transform.position += Vector3.left * GeneratorShift;
                     _origins[item] = origin = new Origin { Position = item.transform.position, Rotation = item.transform.rotation };
                 }
-                _pieces.Add(new Piece { Item = item, Id = id, Origin = origin, Machine = true });
+                _pieces.Add(new Piece { Item = item, Id = id, Origin = origin, Machine = true, Draggable = true });
             }
         }
 
@@ -611,7 +644,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     foreach (var text in go.GetComponentsInChildren<Examinable>(true))
                         UObject.DestroyImmediate(text);
                 }
-                // PrepareBody adds one that only moves while it is dragged.
+                // PrepareBody adds its own.
                 foreach (var body in go.GetComponentsInChildren<Rigidbody>(true))
                     UObject.DestroyImmediate(body);
                 if (barricade)
@@ -995,6 +1028,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             transform.rotation = Quaternion.AngleAxis(yaw - YawOf(piece.Origin.Rotation), Vector3.up) * piece.Origin.Rotation;
             transform.position = new Vector3(x, transform.position.y, z);
             Halt(piece.Item);
+            Settle(piece);
         }
 
         private static void Halt(Item item)
@@ -1062,6 +1096,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private void PrepareBody(Piece piece)
         {
+            piece.Pushable = !HideoutBuildPolicy.IsBarricade(DefinitionOf(piece));
             var item = piece.Item;
             if ((DragMask & (1 << item.gameObject.layer)) == 0)
             {
@@ -1074,11 +1109,171 @@ namespace DarkwoodExtraction.Plugin.Hideout
             {
                 body = item.gameObject.AddComponent<Rigidbody>();
                 body.isKinematic = true;
-                body.useGravity = false;
                 _ownBodies.Add(item);
             }
+            else if (body.isKinematic || (body.constraints & (RigidbodyConstraints.FreezePositionX | RigidbodyConstraints.FreezePositionZ)) != 0)
+                _ownBodies.Add(item);
             piece.OwnsBody = _ownBodies.Contains(item);
+            if (piece.OwnsBody)
+            {
+                body.useGravity = false;
+                // The end of a drag applies it again, and some hold a piece in place for good.
+                item.rigidBodyPresetType = RigidBodyPresetType.none;
+                // A body that moves cannot have any others.
+                foreach (var mesh in item.GetComponentsInChildren<MeshCollider>(true).Where(m => !m.convex && !m.isTrigger))
+                    mesh.convex = true;
+                var size = BoundsOf(item).size;
+                var weight = Mathf.Clamp(size.x * size.z / AreaPerWeight, LightestPiece, HeaviestPiece);
+                body.constraints = FlatConstraints;
+                body.mass = weight;
+                body.drag = 12f;
+                body.angularDrag = 18f;
+                body.isKinematic = !piece.Pushable;
+            }
+            Settle(piece);
+            EnsureSounds(item);
             item.draggable = piece.Built == null || HideoutBuildPolicy.IsDraggable(DefinitionOf(piece));
+        }
+
+        /// <summary>The game plays them, and alerts whoever is near, while the body moves. Much of its art has none.</summary>
+        private static void EnsureSounds(Item item)
+        {
+            var sounds = item.GetComponent<ItemSounds>();
+            if (sounds == null)
+            {
+                sounds = item.gameObject.AddComponent<ItemSounds>();
+                sounds.switchSound = sounds.startSound = sounds.endSound = sounds.loopSound = sounds.hitSound = sounds.destroySound = string.Empty;
+            }
+            sounds.enabled = true;
+            if (string.IsNullOrEmpty(sounds.movingSound))
+            {
+                var size = BoundsOf(item).size;
+                sounds.movingSound = size.x * size.z < SmallPiece ? "moving_light" : "moving_heavy";
+            }
+            if (string.IsNullOrEmpty(sounds.movingSound_grass))
+                sounds.movingSound_grass = "moving_ground";
+        }
+
+        // ---- pushing ---------------------------------------------------------------------
+
+        private IEnumerable<Collider> PushedBodies()
+        {
+            return _pieces.Where(p => p.Pushable && p.OwnsBody && p.Item != null)
+                .SelectMany(p => p.Item.GetComponentsInChildren<Collider>()).Where(c => c.enabled && !c.isTrigger);
+        }
+
+        /// <summary>Something that can be pushed stands there. Paths may lead through it, but nobody should be sent to it.</summary>
+        internal bool StandsAt(Vector3 point)
+        {
+            foreach (var piece in _pieces)
+            {
+                if (!piece.Pushable || !piece.OwnsBody || piece.Item == null)
+                    continue;
+                var at = piece.Item.transform.position;
+                if (Mathf.Abs(at.x - point.x) > FarFromPiece || Mathf.Abs(at.z - point.z) > FarFromPiece)
+                    continue;
+                foreach (var body in piece.Item.GetComponents<Collider>())
+                {
+                    if (IsSolid(body) && Gap(body, Flat(point)) < HideoutBarricades.PushedMargin)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Notices what has been pushed. Also during a siege.</summary>
+        internal void Tick()
+        {
+            var now = Time.unscaledTime;
+            if (now < _nextPushCheck)
+                return;
+            _nextPushCheck = now + PushCheckSeconds;
+            Guard("pushed furniture", () => WatchPushed(now));
+        }
+
+        private void WatchPushed(float now)
+        {
+            var moving = false;
+            foreach (var piece in _pieces)
+            {
+                if (!piece.Pushable || piece.Item == null || piece.Item.beingDragged)
+                    continue;
+                var body = piece.Item.GetComponent<Rigidbody>();
+                if (body == null)
+                    continue;
+                if (piece.OwnsBody)
+                {
+                    var held = InputGate.Placing || PlayerRestController.Uses(piece.Id) || TeamDirector.IsRestingOn(piece.Id, piece.Item.transform.position);
+                    if (held && !body.isKinematic)
+                        Halt(piece.Item);
+                    if (body.isKinematic != held)
+                        body.isKinematic = held;
+                }
+                var transform = piece.Item.transform;
+                if (Vector2.Distance(Flat(transform.position), Flat(piece.SeenAt)) > PushedDistance || Quaternion.Angle(transform.rotation, piece.SeenTurn) > PushedAngle)
+                {
+                    piece.SeenAt = transform.position;
+                    piece.SeenTurn = transform.rotation;
+                    piece.Shoved = true;
+                    piece.ShovedAt = now;
+                    moving = true;
+                }
+                else if (piece.Shoved && now - piece.ShovedAt > PushSettleSeconds)
+                {
+                    KeepInYard(piece.Item);
+                    Settle(piece);
+                    piece.LastBounds = BoundsOf(piece.Item);
+                    moving = true;
+                    if (_savesPositions && !HideoutRules.IsSiegeLocked())
+                        _moved = true;
+                }
+            }
+            if (moving)
+                Barricades.MarkPushed();
+            KeepFromMen();
+        }
+
+        /// <summary>
+        /// The men live here and would have the whole house rearranged within minutes. They walk around furniture, and slip past
+        /// it where that is too narrow. Again and again, as switching a body off and on makes the game forget it.
+        /// </summary>
+        private void KeepFromMen()
+        {
+            foreach (var mate in TeamMate.All)
+            {
+                var man = mate != null ? mate.GetComponent<Collider>() : null;
+                if (man == null || !man.enabled || !man.gameObject.activeInHierarchy)
+                    continue;
+                foreach (var piece in _pieces)
+                {
+                    if (!piece.Pushable || piece.Item == null || Vector2.Distance(Flat(piece.Item.transform.position), Flat(man.transform.position)) > FarFromPiece)
+                        continue;
+                    foreach (var body in piece.Item.GetComponentsInChildren<Collider>())
+                    {
+                        if (body.enabled && !body.isTrigger)
+                            Physics.IgnoreCollision(man, body, true);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Where it stands now is where it belongs.</summary>
+        private static void Settle(Piece piece)
+        {
+            piece.SeenAt = piece.Item.transform.position;
+            piece.SeenTurn = piece.Item.transform.rotation;
+            piece.Shoved = false;
+        }
+
+        /// <summary>Out of the player's reach otherwise.</summary>
+        private void KeepInYard(Item item)
+        {
+            var position = item.transform.position;
+            if (_yard.Contains(Flat(position)))
+                return;
+            item.transform.position = new Vector3(Mathf.Clamp(position.x, _yard.xMin + 5f, _yard.xMax - 5f), position.y,
+                Mathf.Clamp(position.z, _yard.yMin + 5f, _yard.yMax - 5f));
+            Physics.SyncTransforms();
         }
 
         /// <summary>Before the native drag starts, which needs a body that can move.</summary>
@@ -1088,15 +1283,34 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var body = piece != null ? item.GetComponent<Rigidbody>() : null;
             if (body == null)
                 return;
-            if (piece.OwnsBody)
-            {
-                // As the native preset of a wardrobe. The piece's own preset may be a frozen one.
-                body.constraints = FlatConstraints;
-                body.mass = 6f;
-                body.drag = 12f;
-                body.angularDrag = 18f;
-            }
             body.isKinematic = false;
+        }
+
+        /// <summary>
+        /// Lets go when a wall comes between the player and the piece. The native check also lets go for its own parts and for
+        /// other furniture, and looks from the pivot, which is not in the middle of every piece.
+        /// </summary>
+        internal IEnumerator WatchDrag(Item item)
+        {
+            while (item != null && item.beingDragged)
+            {
+                var player = Player.Instance;
+                if (player != null && player.dragging && IsWallBetween(item, player))
+                {
+                    item.stopDragging();
+                    yield break;
+                }
+                yield return new WaitForSeconds(DragCheckSeconds);
+            }
+        }
+
+        private static bool IsWallBetween(Item item, Player player)
+        {
+            var from = BoundsOf(item).center;
+            var way = player.transform.position - from;
+            way.y = 0f;
+            return Physics.RaycastAll(from, way, way.magnitude, BetweenMask, QueryTriggerInteraction.Ignore)
+                .Any(hit => hit.rigidbody == null && !hit.transform.IsChildOf(item.transform) && !hit.transform.IsChildOf(player.transform));
         }
 
         /// <summary>After a drag attempt that may have been refused for distance.</summary>
@@ -1113,13 +1327,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return;
             Halt(item);
             Freeze(piece);
-            var position = item.transform.position;
-            if (!_yard.Contains(Flat(position)))
-            {
-                // Out of the player's reach otherwise.
-                item.transform.position = new Vector3(Mathf.Clamp(position.x, _yard.xMin + 5f, _yard.xMax - 5f), position.y,
-                    Mathf.Clamp(position.z, _yard.yMin + 5f, _yard.yMax - 5f));
-            }
+            KeepInYard(item);
+            Settle(piece);
             Physics.SyncTransforms();
             if (Barricades.Owns(item))
             {
@@ -1136,7 +1345,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private static void Freeze(Piece piece)
         {
-            if (piece == null || !piece.OwnsBody)
+            if (piece == null || !piece.OwnsBody || piece.Pushable)
                 return;
             var body = piece.Item.GetComponent<Rigidbody>();
             if (body == null)
@@ -1158,6 +1367,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             if (!piece.OwnsBody || AstarPath.active == null)
                 return;
+            // The ground below it is always open.
+            if (piece.Pushable)
+            {
+                Guard("updating paths", Barricades.MarkPushed);
+                return;
+            }
             Guard("updating paths", () => Barricades.Rescan(astar =>
             {
                 before.Expand(20f);

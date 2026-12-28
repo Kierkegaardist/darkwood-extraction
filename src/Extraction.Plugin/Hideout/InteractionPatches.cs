@@ -88,6 +88,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
                         player.cursor.actionText.text = Language.Get("Drag", "UI");
                     ShowIcon(player.cursor, selected, "Hand");
                 }
+                else if (HideoutRules.Active && selectedItem != null && player.cursor != null && HideoutFurnitureService.IsBench(selectedItem) && HideoutRules.IsDraggableFurniture(selectedItem))
+                {
+                    // The game counts what the bench can do and finds only the dragging.
+                    player.cursor.hasItemMenu = true;
+                    PluginServices.Presentation?.SetInteractionPrompt("WORKBENCH  [HOLD] DRAG");
+                    if (player.MouseText != null)
+                        player.MouseText.SetActive(false);
+                }
                 return;
             }
 
@@ -393,6 +401,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
         }
     }
 
+    /// <summary>Paths may lead through furniture, which gives way, but it is no place to stand, spawn or put anything.</summary>
+    [HarmonyPatch(typeof(Core), "isPointWalkable", new[] { typeof(Vector3) })]
+    internal static class FurnitureGroundPatch
+    {
+        private static void Postfix(Vector3 position, ref bool __result)
+        {
+            if (__result && PluginServices.IsInExtractionHideout && PluginServices.Furniture != null && PluginServices.Furniture.StandsAt(position))
+                __result = false;
+        }
+    }
+
     /// <summary>The item menu switches the generator on and off without going through Item.activate.</summary>
     [HarmonyPatch(typeof(Item), "switchMe", new Type[0])]
     internal static class ItemSwitchPatch
@@ -434,6 +453,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
             if (HideoutTraps.IsTracked(__instance))
             {
                 HideoutTraps.Disarm(Player.Instance, __instance);
+                return false;
+            }
+            var bench = __instance.GetComponent<Workbench>();
+            if (bench != null && !HideoutRules.IsSiegeLocked() && bench == (PluginServices.Hideout as HideoutController)?.HubWorkbench)
+            {
+                bench.open();
                 return false;
             }
             var inventory = __instance.GetComponent<Inventory>();
@@ -560,6 +585,18 @@ namespace DarkwoodExtraction.Plugin.Hideout
         {
             if (PluginServices.IsInExtractionHideout)
                 PluginServices.Furniture?.AfterDragAttempt(__instance);
+        }
+    }
+
+    [HarmonyPatch(typeof(Item), "waitToCheckWhileDragging", new Type[0])]
+    internal static class ItemWatchDragPatch
+    {
+        private static bool Prefix(Item __instance, ref System.Collections.IEnumerator __result)
+        {
+            if (!HideoutRules.Active || !HideoutRules.IsDraggableFurniture(__instance))
+                return true;
+            __result = PluginServices.Furniture.WatchDrag(__instance);
+            return false;
         }
     }
 
