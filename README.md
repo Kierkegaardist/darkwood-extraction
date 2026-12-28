@@ -1,6 +1,6 @@
 # Darkwood: Extraction
 
-A **BepInEx 5** + **Harmony** singleplayer extraction overhaul mod for **Darkwood** (`v0.7.2`).
+A **BepInEx 5** + **Harmony** singleplayer extraction overhaul mod for **Darkwood** (`v0.7.3`).
 
 It turns Darkwood into a persistent extraction loop built around a safe hideout (`med_hideout_04`) with isolated saves, rotating merchants, 16-step merchant questlines, contracts, raid insurance, a secure case, locked vaults, base power/perks/fortifications/sieges, dynamic raid conditions, and four expanded dedicated single-biome raid maps.
 
@@ -8,7 +8,7 @@ It turns Darkwood into a persistent extraction loop built around a safe hideout 
 
 ---
 
-## Features (`v0.7.2`)
+## Features (`v0.7.3`)
 
 - **Four Raid Sectors:**
   - **Dry Meadow (`3×3`, 9 chunks, 14 min daylight)** — dedicated single-biome map with physical sealed borders, unsealed `med_cottage_tree_01` and `med_bunker_enter_01` exteriors, 6 major POIs, scaled micro-POIs, 6 patrol groups, POI defenders, 2 unmarked guarded field stashes, and 3 standard extraction radios + 1 shortcut evac beacon.
@@ -44,13 +44,25 @@ It turns Darkwood into a persistent extraction loop built around a safe hideout 
 
 ## Quick Install (For Players)
 
+### Installer (Steam and GOG)
+
+1. Close Darkwood and run `DarkwoodExtraction-v<version>-Setup.exe` from [Releases](https://github.com/Kierkegaardist/darkwood-extraction/releases).
+2. Pick the Steam or GOG copy, or `OTHER FOLDER`.
+
+It adds BepInEx 5.4.23.6 if BepInEx 5 is missing or older than 5.4.23. Run a newer setup to update. Uninstall through Windows Settings > Apps: saves and other mods stay, and BepInEx is only removed if the installer added it and no other mod uses it.
+
+The setup is not code-signed, so Windows SmartScreen may show a warning.
+
+### Manual
+
 1. **Install BepInEx 5 (x64):**
    - Download **BepInEx 5.4.23.x (win_x64)** from [BepInEx Releases](https://github.com/BepInEx/BepInEx/releases).
    - Extract it into your Darkwood folder (where `Darkwood.exe` is), typically:
-     `C:\Program Files (x86)\Steam\steamapps\common\Darkwood\`
+     - Steam: `C:\Program Files (x86)\Steam\steamapps\common\Darkwood\`
+     - GOG: `C:\GOG Games\Darkwood\` or `C:\Program Files (x86)\GOG Galaxy\Games\Darkwood\`
    - Launch Darkwood once and close it so BepInEx creates `BepInEx\plugins\`.
 2. **Install Darkwood: Extraction:**
-   - Download `DarkwoodExtraction-v0.7.2.zip` or the latest release zip from this repo's [Releases](https://github.com/Kierkegaardist/darkwood-extraction/releases) page.
+   - Download `DarkwoodExtraction-v0.7.3.zip` or the latest release zip from this repo's [Releases](https://github.com/Kierkegaardist/darkwood-extraction/releases) page.
    - Extract the zip into `<Darkwood>\BepInEx\plugins\` so you end up with:
      ```
      BepInEx\plugins\DarkwoodExtraction\Extraction.Plugin.dll
@@ -101,4 +113,9 @@ dotnet test tests\Extraction.Domain.Tests\Extraction.Domain.Tests.csproj -c Rele
 dotnet test tests\Extraction.Persistence.Tests\Extraction.Persistence.Tests.csproj -c Release
 ```
 
-This repository contains **only mod source, JSON content configs, and tests** — no Darkwood or BepInEx binaries are distributed here.
+```powershell
+# Build the installer (needs Inno Setup 6; downloads BepInEx and checks its SHA256)
+installer\build.ps1
+```
+
+This repository contains **only mod source, JSON content configs, and tests** — no Darkwood or BepInEx binaries. The installer on the Releases page includes unmodified [BepInEx](https://github.com/BepInEx/BepInEx) (LGPL-2.1).
