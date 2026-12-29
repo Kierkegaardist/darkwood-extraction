@@ -1585,8 +1585,6 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
             if (Phase == SessionPhase.InRaid && PlayerPhase == PlayerPhase.Alive && _settlement == null)
             {
-                Guarded("pouch.resolve", () =>
-                    (PluginServices.SecurePouch as DarkwoodExtraction.Plugin.Raid.RaidSecurePouch)?.ResolvePendingCompletion(SessionGenerationId));
                 Guarded("vault.resolve", () =>
                     (PluginServices.Vaults as DarkwoodExtraction.Plugin.Raid.VaultService)?.ResolvePendingCompletion(SessionGenerationId));
             }
@@ -1650,7 +1648,6 @@ namespace DarkwoodExtraction.Plugin.Runtime
             _dyingSince = Time.realtimeSinceStartup;
             Guarded("extraction.cancel", () => PluginServices.Extracts.CancelExtraction("Killed in action"));
             Guarded("vault.cancel", () => PluginServices.Vaults?.CancelUnlockChannel("Killed in action"));
-            Guarded("pouch.hide", () => PluginServices.Presentation?.HideSecurePouch());
             Guarded("pouch.freeze", () =>
             {
                 if (_frozenPouch == null && PluginServices.SecurePouch != null)
@@ -1698,14 +1695,10 @@ namespace DarkwoodExtraction.Plugin.Runtime
             ToastCompletedContracts(ContractObjectiveKind.LootLastTransmission, _lootedTransmissions.Count);
         }
 
-        public void NotifyEnemyKilled(long sessionGenerationId, string category, bool isHvt, string hvtName)
+        public void NotifyEnemyKilled(long sessionGenerationId)
         {
             if (!IsSessionCurrent(sessionGenerationId) || Phase != SessionPhase.InRaid)
                 return;
-            if (isHvt)
-            {
-                ShowBanner("TARGET KILLED: " + (string.IsNullOrEmpty(hvtName) ? "UNKNOWN" : hvtName.ToUpperInvariant()));
-            }
             var facts = PluginServices.Encounters?.CapturedFacts;
             if (facts == null)
                 return;
@@ -1730,7 +1723,6 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 return;
             if (!string.IsNullOrEmpty(vaultId) && !_unlockedVaultIds.Contains(vaultId, StringComparer.Ordinal))
                 _unlockedVaultIds.Add(vaultId);
-            ShowBanner("VAULT UNLOCKED: " + (string.IsNullOrEmpty(vaultName) ? "VAULT" : vaultName.ToUpperInvariant()));
             ToastCompletedContracts(ContractObjectiveKind.OpenVault, _unlockedVaultIds.Count);
         }
 
@@ -1856,13 +1848,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
             }
             CommitBeforePanel();
             LastError = string.Empty;
-            OpenQuartermasterTab(QuartermasterPanel.Tab.Upgrades);
-        }
-
-        private void OpenQuartermasterTab(QuartermasterPanel.Tab tab)
-        {
             if (PluginServices.Presentation is RaidPresentationController controller)
-                Guarded("presentation", () => controller.ShowQuartermaster(tab));
+                Guarded("presentation", () => controller.ShowQuartermaster(QuartermasterPanel.Tab.Upgrades, "med_station"));
             else
                 Present(p => p.ShowQuartermaster());
         }
@@ -2156,8 +2143,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 else
                 {
                     LastError = string.Empty;
-                    if (ReapplyHomeAfterMutation(false))
-                        TellPlayer(result.Message);
+                    ReapplyHomeAfterMutation(false);
                 }
             }
             catch (Exception ex)
@@ -2189,8 +2175,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 else
                 {
                     LastError = string.Empty;
-                    if (ReapplyHomeAfterMutation(false))
-                        TellPlayer(result.Message);
+                    ReapplyHomeAfterMutation(false);
                 }
             }
             catch (Exception ex)
@@ -2484,12 +2469,12 @@ namespace DarkwoodExtraction.Plugin.Runtime
             try
             {
                 return actions.QuoteEquipPreset(profile, CaptureHomeOrLastSaved(profile), slot)
-                       ?? new LoadoutEquipQuote { RefusalReason = "Loadout preset unavailable." };
+                       ?? new LoadoutEquipQuote { RefusalReason = "Kit unavailable." };
             }
             catch (Exception ex)
             {
                 _diagnostics.LogError("[Coordinator] Quoting loadout preset " + slot + " failed: " + ex);
-                return new LoadoutEquipQuote { RefusalReason = "Loadout preset check failed: " + ex.Message };
+                return new LoadoutEquipQuote { RefusalReason = "Kit check failed: " + ex.Message };
             }
         }
 
@@ -2824,7 +2809,6 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 return;
 
             Guarded("vault.cancel", () => PluginServices.Vaults?.CancelUnlockChannel("Raid ended"));
-            Guarded("pouch.hide", () => PluginServices.Presentation?.HideSecurePouch());
             var frozenPouch = _frozenPouch;
             Guarded("pouch.freeze", () =>
             {
@@ -3089,6 +3073,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             {
                 // Something native left without us. An active ledger is recovered on the next entry.
                 _diagnostics.LogWarning("[Coordinator] Main menu loaded during " + Phase + "; ending the session.");
+                LastError = string.Empty;
                 ResetToMainMenu();
                 return;
             }
@@ -3187,7 +3172,6 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     Guarded("treatment.poll", TryTriggerEmergencyTreatment);
                 if (PlayerPhase == PlayerPhase.Alive)
                 {
-                    TickWhileInRaid(gen, "pouch", () => PluginServices.SecurePouch?.Tick(gen, delta));
                     TickWhileInRaid(gen, "vault", () => PluginServices.Vaults?.Tick(gen, delta));
                     TickWhileInRaid(gen, "extracts", () => PluginServices.Extracts.Tick(gen, delta));
                     if (Phase == SessionPhase.InRaid && IsSessionCurrent(gen))
@@ -3280,8 +3264,6 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 ShortcutAvailable = points.Any(p => p.Kind == ExtractionPointKind.ConditionalShortcut),
                 HvtIntel = encounters?.HvtIntel ?? new HvtIntelState(),
                 Vault = PluginServices.Vaults?.HudState ?? new VaultHudState(),
-                SecurePouchCapacity = PluginServices.SecurePouch != null ? PluginServices.SecurePouch.Capacity : 0,
-                SecurePouchUsedSlots = InventoryOperations.EnumerateItems(PluginServices.SecurePouch?.CurrentSnapshot).Count(),
                 EmergencyTreatmentReady = _emergencyTreatmentArmed,
                 EmergencyTreatmentTriggered = _emergencyTreatmentTriggered,
                 BoundaryDamageActive = (PluginServices.SectorContainment as DarkwoodExtraction.Plugin.Raid.BiomeRaidSector)?.IsBoundaryDamageActive ?? false,
@@ -3297,7 +3279,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             var before = _previousDaylight;
             _previousDaylight = remaining;
             if (Crossed(before, remaining, 0f))
-                ShowBanner("NIGHTFALL \u2014 NIGHT BONUS ACTIVE. GET TO A RADIO.");
+                ShowBanner(NightfallBanner);
             else if (Crossed(before, remaining, ActiveRaid.FinalWarningSeconds))
                 ShowBanner("ALMOST DARK");
             else if (Crossed(before, remaining, ActiveRaid.AmberWarningSeconds))
@@ -3310,6 +3292,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
         {
             return before > threshold && now <= threshold;
         }
+
+        internal const string NightfallBanner = "NIGHT BONUS ACTIVE, GET TO A RADIO";
 
         private void ShowBanner(string text)
         {
@@ -3353,6 +3337,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 default:
                     if (!CommitBeforeLeavingHideout())
                         return false;
+                    LastError = string.Empty; // the menu shows it as what went wrong
                     ResetToMainMenu();
                     return true;
             }

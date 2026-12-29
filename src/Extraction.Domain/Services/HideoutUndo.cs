@@ -22,9 +22,12 @@ namespace DarkwoodExtraction.Domain.Services
             public List<HideoutBuiltFurnitureRecord> Before;
             public List<HideoutBuiltFurnitureRecord> After;
             public List<HideoutFurniturePlacementRecord> MovedBefore;
+            public List<HideoutFurniturePlacementRecord> MovedAfter;
             /// <summary>Paid is above zero, received is below.</summary>
             public Dictionary<string, int> Materials;
             public int Credits;
+            /// <summary>The player's own bed, if it was taken down.</summary>
+            public string PlayerBedId = string.Empty;
             /// <summary>Doors, windows and traps before and after, or null.</summary>
             public Defense DefenseBefore;
             public Defense DefenseAfter;
@@ -91,11 +94,16 @@ namespace DarkwoodExtraction.Domain.Services
                 step.Before = Copy(before.Hideout.BuiltFurniture);
                 step.After = Copy(after.Hideout.BuiltFurniture);
                 step.MovedBefore = CopyMoved(before);
+                step.MovedAfter = CopyMoved(after);
                 step.Credits = before.Credits - after.Credits;
                 step.Materials = new Dictionary<string, int>(StringComparer.Ordinal);
                 // By the price and not by the stock, as part of it may wait with the unclaimed items.
                 foreach (var gone in step.Before.Where(b => step.After.All(a => a.FurnitureId != b.FurnitureId)))
-                    Add(step.Materials, HideoutBuildPolicy.Refund(_catalog.Furniture, gone, before), -1);
+                {
+                    Add(step.Materials, HideoutBuildPolicy.Refund(_catalog.Furniture, gone, before).Concat(FarmPolicy.Uprooted(_catalog.Furniture, gone)), -1);
+                    if (gone.FurnitureId == before.Hideout.PlayerBedId)
+                        step.PlayerBedId = gone.FurnitureId;
+                }
                 foreach (var added in step.After.Where(a => step.Before.All(b => b.FurnitureId != a.FurnitureId)))
                     Add(step.Materials, HideoutBuildPolicy.Materials(_catalog.Furniture.Find(added.TypeId)), 1);
             }
@@ -154,6 +162,15 @@ namespace DarkwoodExtraction.Domain.Services
             return error.Length > 0 ? ProfileTransaction.Fail(profile, error) : ProfileTransaction.Commit(_store, profile, updated, "Undone.");
         }
 
+        /// <summary>The step built, scrapped or moved it.</summary>
+        private static bool IsOfStep(Step step, string furnitureId)
+        {
+            HideoutBuiltFurnitureRecord was = step.Before.Find(b => b.FurnitureId == furnitureId), now = step.After.Find(b => b.FurnitureId == furnitureId);
+            if (was == null != (now == null) || was != null && !SameSpot(was, now))
+                return true;
+            return !SameMoves(step.MovedBefore.FindAll(m => m.FurnitureId == furnitureId), step.MovedAfter.FindAll(m => m.FurnitureId == furnitureId));
+        }
+
         private string RestoreDefense(CampaignProfile profile, CampaignProfile updated, Step step)
         {
             updated.Hideout.Fortifications = step.DefenseBefore.Fixtures.Select(f => f.Clone()).ToList();
@@ -177,7 +194,12 @@ namespace DarkwoodExtraction.Domain.Services
                     record.Health = now.Health;
             }
             updated.Hideout.BuiltFurniture = Copy(step.Before);
-            updated.Hideout.MovedFurniture = step.MovedBefore.Select(m => m.Clone()).ToList();
+            // He may have picked another one since.
+            if (updated.Hideout.BuiltFurniture.All(b => b.FurnitureId != updated.Hideout.PlayerBedId))
+                updated.Hideout.PlayerBedId = step.PlayerBedId;
+            // What was dragged or pushed since then, and has nothing to do with this step, stays where it is.
+            updated.Hideout.MovedFurniture = CopyMoved(profile).Where(m => !IsOfStep(step, m.FurnitureId))
+                .Concat(step.MovedBefore.Where(m => IsOfStep(step, m.FurnitureId)).Select(m => m.Clone())).ToList();
             updated.HomeInventory.FurnitureContainers.RemoveAll(c => c == null || step.After.Any(a => a.FurnitureId == c.ContainerId)
                 && step.Before.All(b => b.FurnitureId != c.ContainerId));
 

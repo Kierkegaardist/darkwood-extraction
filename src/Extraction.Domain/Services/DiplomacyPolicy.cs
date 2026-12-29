@@ -120,7 +120,26 @@ namespace DarkwoodExtraction.Domain.Services
         public static string SupplyRefusal(CampaignProfile profile, string factionId)
         {
             return Common(profile, factionId, 1, SupplyCredits)
-                ?? (FactionStandingPolicy.GetStanding(profile, factionId) >= SupplyMaxStanding && !HasEnemies(profile, factionId) ? "REP " + SupplyMaxStanding + " MAX" : null)
+                ?? SupplyTermsRefusal(profile, factionId);
+        }
+
+        /// <summary>Same terms as sending supplies over the radio, without needing a radio desk or being in the hideout.</summary>
+        public static string InPersonSupplyRefusal(CampaignProfile profile, string factionId, long creditsLeft, bool sentThisRaid)
+        {
+            if (profile?.War == null || !FactionStandingPolicy.IsKnownFaction(factionId))
+                return "UNAVAILABLE";
+            if (sentThisRaid || WasSent(profile, "supplies", factionId))
+                return "1 PER RAID";
+            if (IsRivalOfJoined(profile, factionId))
+                return "RIVAL OF YOUR FACTION";
+            if (FactionStandingPolicy.GetStanding(profile, factionId) >= SupplyMaxStanding && !HasEnemies(profile, factionId))
+                return "REP " + SupplyMaxStanding + " MAX";
+            return creditsLeft < SupplyCredits ? "NEEDS " + SupplyCredits + " CR" : null;
+        }
+
+        private static string SupplyTermsRefusal(CampaignProfile profile, string factionId)
+        {
+            return (FactionStandingPolicy.GetStanding(profile, factionId) >= SupplyMaxStanding && !HasEnemies(profile, factionId) ? "REP " + SupplyMaxStanding + " MAX" : null)
                 ?? (IsRivalOfJoined(profile, factionId) ? "RIVAL OF YOUR FACTION" : null)
                 ?? (WasSent(profile, "supplies", factionId) ? "1 PER RAID" : null);
         }
@@ -128,12 +147,21 @@ namespace DarkwoodExtraction.Domain.Services
         public static void SendSupplies(CampaignProfile profile, string factionId)
         {
             profile.Credits -= SupplyCredits;
-            profile.War.Sent.Add("supplies:" + Id(factionId));
-            if (FactionStandingPolicy.GetStanding(profile, factionId) < SupplyMaxStanding)
-                FactionStandingPolicy.Adjust(profile, factionId, 1);
-            PeopleRoster.Known(profile, factionId, out _, out var enemies);
+            ApplySupplies(profile, factionId, null);
+        }
+
+        private static bool ApplySupplies(CampaignProfile profile, string factionId, Dictionary<string, int> deltas)
+        {
+            var id = Id(factionId);
+            if (string.IsNullOrEmpty(id) || WasSent(profile, "supplies", id))
+                return false;
+            profile.War.Sent.Add("supplies:" + id);
+            if (FactionStandingPolicy.GetStanding(profile, id) < SupplyMaxStanding)
+                Count(deltas, id, FactionStandingPolicy.Adjust(profile, id, 1));
+            PeopleRoster.Known(profile, id, out _, out var enemies);
             foreach (var man in enemies)
                 man.GrudgeFor = Math.Max(0, man.GrudgeFor - SupplyGrudge);
+            return true;
         }
 
         public static bool HasEnemies(CampaignProfile profile, string factionId)
@@ -307,6 +335,12 @@ namespace DarkwoodExtraction.Domain.Services
 
         private const int MaxSiegeHelp = 3;
 
+        /// <summary>How many of the faction's men come when people attack the hideout.</summary>
+        public static int SiegeHelpSize(WarState war)
+        {
+            return Math.Min(MaxSiegeHelp, Rank(war));
+        }
+
         /// <summary>How many of the faction's men come along on a raid.</summary>
         public static int EscortSize(WarState war)
         {
@@ -332,7 +366,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>The men of the player's faction who help him against people at his hideout: one more with every rank, up to three.</summary>
         public static List<Person> SiegeHelp(CampaignProfile profile, SiegeKind kind)
         {
-            var size = kind == SiegeKind.ScavengerRaid ? Math.Min(MaxSiegeHelp, Rank(profile?.War)) : 0;
+            var size = kind == SiegeKind.ScavengerRaid ? SiegeHelpSize(profile?.War) : 0;
             return size == 0 ? new List<Person>() : BestMen(profile, size);
         }
 
@@ -549,7 +583,7 @@ namespace DarkwoodExtraction.Domain.Services
                     continue;
                 Pay(profile, call, deltas);
                 if (call.Kind == RadioCallKind.Rescue)
-                    profile.Population.People.Find(p => p.Id == call.PersonId).Grateful = true;
+                    PeopleRoster.Befriend(profile.Population.People.Find(p => p.Id == call.PersonId));
                 lines.Add("JOB DONE, " + WarPolicy.NameOf(call.FactionId) + (call.Credits > 0 ? ": +" + call.Credits + " CR" : string.Empty));
             }
 
@@ -565,6 +599,12 @@ namespace DarkwoodExtraction.Domain.Services
                     lines.Add("EXPELLED: " + WarPolicy.NameOf(war.JoinedFactionId));
                     Release(war);
                 }
+            }
+
+            foreach (var supplied in facts?.SuppliedFactions ?? new List<string>())
+            {
+                if (!IsRivalOfJoined(profile, supplied) && ApplySupplies(profile, supplied, deltas))
+                    lines.Add(WarPolicy.NameOf(supplied) + ": SUPPLIES DELIVERED");
             }
 
             if (!timePasses)
@@ -643,8 +683,15 @@ namespace DarkwoodExtraction.Domain.Services
                 profile.Credits = (int)Math.Min(int.MaxValue, (long)profile.Credits + part);
                 lines.Add("JOB ENDED, " + WarPolicy.NameOf(call.FactionId) + ": " + WarPolicy.NameOf(call.Enemy) + " GONE" + (part > 0 ? ", +" + part + " CR" : string.Empty));
             }
-            war.Calls.RemoveAll(c => c.Done < c.Amount && (c.Kind == RadioCallKind.Chief && BasePolicy.StateOf(war, c.Enemy).ChiefGoneFor > 0
-                || IsBaseJob(c.Kind) && AreAtPeace(war, c.FactionId, c.Enemy)));
+            foreach (var call in war.Calls.Where(c => IsBaseJob(c.Kind) && c.Done < c.Amount).ToList())
+            {
+                var peace = AreAtPeace(war, call.FactionId, call.Enemy);
+                if (!peace && (call.Kind != RadioCallKind.Chief || BasePolicy.StateOf(war, call.Enemy).ChiefGoneFor == 0))
+                    continue;
+                war.Calls.Remove(call);
+                if (call.Accepted)
+                    lines.Add("JOB CANCELED, " + WarPolicy.NameOf(call.FactionId) + ": " + (peace ? "CEASEFIRE" : "CHIEF GONE"));
+            }
             foreach (var call in war.Calls.Where(c => c.Kind == RadioCallKind.Burn && c.Done < c.Amount).ToList())
             {
                 var area = war.Areas.Find(a => Same(a.SectorId, call.SectorId) && Same(a.LandmarkId, call.LandmarkId));

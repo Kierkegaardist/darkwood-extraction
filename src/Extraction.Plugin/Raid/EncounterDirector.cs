@@ -202,6 +202,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private ISectorContainment _sector;
         private System.Random _rng;
         private long _sessionId;
+        private int _worldSeed;
         private int _nextSpawnNumber;
         private float _cullingTimer;
         private float _territorialPollTimer;
@@ -234,7 +235,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// </summary>
         internal string HvtLandmarkId { get; private set; } = string.Empty;
 
-        /// <summary>The boss's actual post, not its landmark. For placement only; the player is never told.</summary>
+        /// <summary>The boss's actual post, not its landmark.</summary>
         public bool TryGetHvtPosition(out float x, out float y, out float z)
         {
             x = _hvtPosition.x;
@@ -266,6 +267,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
 
             _sessionId = sessionGenerationId;
+            _worldSeed = worldSeed;
             _raid = raid;
             _sector = sector;
             _rng = new System.Random(worldSeed ^ SeedSalt);
@@ -615,6 +617,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _hvtKeyRng = null;
             _hasHvtPosition = false;
             _hvtPosition = Vector3.zero;
+            _bosses.Clear();
             _sessionId = 0;
             _nextSpawnNumber = 0;
             _cullingTimer = 0f;
@@ -632,6 +635,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             RaidPeople.MarkDead(identity);
             NoteLoss(identity);
+            NoteBossDeath(identity);
             // A killing blow never gets as far as the game's own event.
             if (identity.IsResident)
                 RouseHerd("death");
@@ -934,6 +938,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             identity.IsHvt = true;
             identity.HvtName = config.BossName ?? string.Empty;
             identity.BossId = config.BossId ?? string.Empty;
+            NoteBoss(identity, post);
             if (!string.IsNullOrEmpty(config.AllyFactionId))
             {
                 FactionCombatAdapter.ConfigureFactionAlly(boss, config.AllyFactionId);
@@ -948,6 +953,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             HvtPlaced = true;
 
             boss.gameObject.AddComponent<HvtBehaviorController>().Initialize(boss, config.Fight, this, _diagnostics);
+            BossLook.Apply(boss, config.BossPrefab);
             if (config.Campfire)
                 PlaceHvtCamp(post);
 
@@ -989,6 +995,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             identity.BossId = config.BossId ?? string.Empty;
             identity.HvtName = config.BossName ?? string.Empty;
             identity.IsResident = true;
+            NoteBoss(identity, boss.transform.position);
             _resident = boss;
             _residentSite = NativeEncounterStripper.Current?.SiteOf(boss.transform);
             boss.gameObject.AddComponent<HvtBehaviorController>().Initialize(boss, config.Fight, this, _diagnostics);
@@ -1159,7 +1166,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             return ordered;
         }
 
-        /// <summary>Deliberately vague: an area name and one of eight directions, never a position or a pin.</summary>
+        /// <summary>For the diagnostics.</summary>
         private void PublishIntel(HvtBossConfig config, string area, Vector3 areaPosition, Vector3 spawn)
         {
             int octant = Mathf.RoundToInt(RaidWorldUtil.Bearing(spawn, areaPosition) / 45f) % 8;
@@ -1634,10 +1641,17 @@ namespace DarkwoodExtraction.Plugin.Raid
                     party.AddRange(_lastGroup);
             }
 
+            if (party.Count == 0)
+            {
+                // Everyone the faction can send is out here already.
+                _diagnostics?.RecordCheck("encounters", "hunters", true, label + " have nobody left to send");
+                return;
+            }
+
             foreach (Character hunter in party)
                 hunter.GetComponent<RaidEncounterIdentity>().MutantDamageTaken = HunterDamageShare;
             _patrols.Add(label, party, route, false, new System.Random(_rng.Next()), null, null, hunt);
-            _diagnostics?.RecordCheck("encounters", "hunters", party.Count > 0,
+            _diagnostics?.RecordCheck("encounters", "hunters", true,
                 party.Count + " men after " + hunt.Prey.Count + " mutants, round trip " + Mathf.RoundToInt(route.Length));
         }
 

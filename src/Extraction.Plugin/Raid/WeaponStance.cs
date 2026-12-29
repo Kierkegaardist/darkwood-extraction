@@ -89,6 +89,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 clip = _library.GetClipByName(IdleClip);
             if (clip != null && !clip.Empty && clip != before)
                 animator.Play(clip);
+            // He was turning to strike with the other weapon: these hands do not know that blow, and he would never end it.
+            character.turningToMatchTargetRotation = false;
             character.attacks = _attacks;
             character.sensorTypes = _sensors;
             character.attackIntervals = _intervals;

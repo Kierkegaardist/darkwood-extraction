@@ -100,6 +100,10 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         /// <summary>The melee weapon. Null for the look of all gunmen.</summary>
         internal string Melee;
+        /// <summary>The player's animations this look is made of, if it is.</summary>
+        internal string Men;
+        /// <summary>The model's own animations.</summary>
+        internal string Native;
         internal tk2dSpriteAnimation Armed;
         internal tk2dSpriteAnimation Empty;
         /// <summary>The blows, whose poses go by step.</summary>
@@ -122,6 +126,40 @@ namespace DarkwoodExtraction.Plugin.Raid
             ByLibrary[look.Armed] = look;
             ByLibrary[look.Empty] = look;
             return look;
+        }
+
+        /// <summary>The clips of the model with those of the player's pictures in place of what they cover. Null if there are none.</summary>
+        internal static WeaponLook CreateMen(string typeId, string melee, tk2dSpriteAnimation source, tk2dSpriteAnimationClip[] clips, string group, string blow, string shot)
+        {
+            string men = MenArt.NameFor(typeId);
+            tk2dSpriteDefinition villager = men != null ? Find(source, "PistolAim", MenArt.CapSprite) : null;
+            if (villager == null)
+                return null;
+            tk2dSpriteCollectionData sheet = source.GetClipByName("PistolAim").frames[0].spriteCollection;
+            tk2dSpriteAnimationClip[] armed = new tk2dSpriteAnimationClip[clips.Length];
+            for (int i = 0; i < clips.Length; i++)
+            {
+                tk2dSpriteAnimationClip clip = clips[i];
+                if (clip == null)
+                    continue;
+                bool shoots = shot != null && clip.name == shot;
+                armed[i] = MenArt.ClipFor(men, shoots ? "Shoot" : clip.name, clip, blow, villager) ?? Suited(clip, group, sheet);
+                armed[i].name = clip.name;
+            }
+
+            WeaponLook look = Create(melee, armed, clips);
+            look.Men = men;
+            look.Native = source.name;
+            return look;
+        }
+
+        private static tk2dSpriteDefinition Find(tk2dSpriteAnimation source, string clipName, string sprite)
+        {
+            tk2dSpriteAnimationClip clip = source.GetClipByName(clipName);
+            if (clip == null || clip.Empty)
+                return null;
+            tk2dSpriteDefinition[] all = clip.frames[0].spriteCollection.inst.spriteDefinitions;
+            return Array.Find(all, one => one.name == sprite);
         }
 
         /// <summary>From his next clip on.</summary>

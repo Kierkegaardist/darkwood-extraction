@@ -39,7 +39,8 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>What the present merchant charges for one bundle, including the discount for a trusted customer.</summary>
         public int GetBuyPrice(TraderOfferEntry offer)
         {
-            return EconomyCalculator.GetBuyPriceForTrust(offer, ActiveMerchantTrust(_store.Current), _catalog);
+            var profile = _store.Current;
+            return EconomyCalculator.GetMarketPrice(offer, GetActiveMerchant().MerchantId, profile?.MerchantState?.VisitSequence ?? 0, ActiveMerchantTrust(profile), _catalog);
         }
 
         public IReadOnlyList<TraderOfferEntry> GetVisibleOffers()

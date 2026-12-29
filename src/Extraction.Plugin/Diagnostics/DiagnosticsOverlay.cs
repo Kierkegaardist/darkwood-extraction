@@ -177,9 +177,6 @@ namespace DarkwoodExtraction.Plugin.Diagnostics
                     sb.Append("Pouch ").Append(used).Append('/').Append(pouch.Capacity);
                     if (pouch.IsFrozen)
                         sb.Append(" [FROZEN]");
-                    else if (pouch.IsChannelActive)
-                        sb.Append(" [").Append(pouch.ActiveChannelKind).Append(' ')
-                            .Append((pouch.ChannelProgress01 * 100f).ToString("0")).Append("%]");
                     sb.AppendLine();
                 }
 

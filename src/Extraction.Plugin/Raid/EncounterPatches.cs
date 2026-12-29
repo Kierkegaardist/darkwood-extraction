@@ -337,9 +337,27 @@ namespace DarkwoodExtraction.Plugin.Raid
         [HarmonyPatch(typeof(Character), "die2", new[] { typeof(bool) })]
         internal static class Die2Patch
         {
+            private static readonly AccessTools.FieldRef<Character, string> DeathAnim = AccessTools.FieldRefAccess<Character, string>("deathAnim");
+
+            /// <summary>
+            /// Whoever lies down is shown by the stopped last picture of a death. It has to go on, or that death never ends and
+            /// the body cannot be opened. He stays as he lies.
+            /// </summary>
+            private static void EndLying(Character character)
+            {
+                tk2dSpriteAnimator animator = character != null ? character.GetComponent<tk2dSpriteAnimator>() : null;
+                if (animator == null || !animator.Paused || animator.CurrentClip == null)
+                    return;
+                if (animator.CurrentClip.name.StartsWith("Death", StringComparison.Ordinal))
+                    DeathAnim(character) = animator.CurrentClip.name;
+                character.playingCustomAni = false;
+                animator.Resume();
+            }
+
             private static void Prefix(Character __instance, bool soundless, out DeathState __state)
             {
                 __state = null;
+                EndLying(__instance);
                 TeamMate fallen = !soundless ? TeamMate.Of(__instance) : null;
                 if (fallen != null)
                 {
@@ -500,7 +518,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             WidenHuman(character);
             string category = RaidEncounterIdentity.CategoryForPrefab(character.name);
             director.OnAmbientPlayerKill(coordinator.SessionGenerationId, instanceId, category);
-            coordinator.NotifyEnemyKilled(coordinator.SessionGenerationId, category, false, string.Empty);
+            coordinator.NotifyEnemyKilled(coordinator.SessionGenerationId);
         }
 
         internal static void Settle(Character character, RaidEncounterIdentity identity)
@@ -550,7 +568,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             if (credited)
-                coordinator.NotifyEnemyKilled(identity.SessionGenerationId, identity.CategoryTag, identity.BossId.Length > 0, identity.HvtName);
+                coordinator.NotifyEnemyKilled(identity.SessionGenerationId);
         }
 
         /// <summary>A dead man who leaves nothing opens like the others.</summary>

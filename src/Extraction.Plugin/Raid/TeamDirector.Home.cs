@@ -71,6 +71,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 TeamMate mate = _mates.Find(one => one.Person.Id == person.Id);
                 HideoutBuiltFurnitureRecord bed;
                 beds.TryGetValue(person.Id, out bed);
+                bed = HideoutFurniturePolicy.Standing(profile, bed);
                 bool lies = person.WoundedFor > 0 && bed != null;
                 if (mate != null && !mate.Down && mate.Lying == lies && (!lies || IsOnBed(mate, bed)) && HasSameWeapons(mate.Person, person))
                 {
@@ -367,7 +368,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             HideoutBuiltFurnitureRecord bed;
             if (Random.value < BedChance && TeamPolicy.AssignBeds(PluginServices.Catalog.Furniture, PluginServices.Coordinator?.CurrentProfile).TryGetValue(mate.Person.Id, out bed))
-                spot = HomeSpot(bed);
+                spot = HomeSpot(HideoutFurniturePolicy.Standing(PluginServices.Coordinator?.CurrentProfile, bed));
             mate.Spot = spot;
             mate.View = Quaternion.Euler(0f, Random.Range(0, 4) * 90f, 0f) * Vector3.forward;
             mate.Settled = false;

@@ -90,6 +90,15 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void OnlyTheFirstSectorFillsEmptyContainersWithBuildingMaterialAndNotAllOfThem()
+        {
+            Assert.InRange(RaidLootPolicy.SalvageChance(Catalog.Loot, "DRY_MEADOW"), 0.2f, 0.7f);
+            Assert.All(new[] { "silent_forest", "old_woods", "swamp", "no_such_sector" }, id => Assert.Equal(0f, RaidLootPolicy.SalvageChance(Catalog.Loot, id)));
+            var tier = Catalog.Loot.Tiers.Single(t => t.TierId == Catalog.Loot.SalvageTierId);
+            Assert.All(new[] { "wood", "nail", "rag" }, id => Assert.Contains(tier.Entries, e => e.TypeId == id));
+        }
+
+        [Fact]
         public void HazardsBaitStationsAndProtectedObjectsAreIgnored()
         {
             AssertAction(RaidContainerAction.Ignore, f => f.HasTrigger = true);

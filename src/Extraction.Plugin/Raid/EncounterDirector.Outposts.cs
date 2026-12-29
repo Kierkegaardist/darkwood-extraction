@@ -212,7 +212,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private void Reinforce(RaidCamp camp, RaidAreaConfig area)
         {
-            long credits = (long)(PluginServices.Coordinator?.CurrentProfile?.Credits ?? 0) + CapturedFacts.TradeCredits;
+            long credits = CreditsLeft;
             if (credits < WarPolicy.ReinforceCost)
             {
                 PluginServices.Coordinator?.NotifyContractToast("NEED " + WarPolicy.ReinforceCost + " CR, HAVE " + credits);

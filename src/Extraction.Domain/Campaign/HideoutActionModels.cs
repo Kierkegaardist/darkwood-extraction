@@ -124,7 +124,6 @@ namespace DarkwoodExtraction.Domain.Campaign
         public float FovBonusFraction { get; set; }
         public bool VigilantInventoryVision { get; set; }
         public bool FarsightUnlocked { get; set; }
-        public float PouchChannelMultiplier { get; set; } = 1f;
         public float ElectricityDrainMultiplier { get; set; } = 1f;
         public int BonusNightRawEssence { get; set; }
         public int BonusCookBatchSize { get; set; }

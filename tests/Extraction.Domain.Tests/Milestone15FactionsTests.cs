@@ -93,17 +93,18 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Contains(wolfOffers, o => o.TypeId == "knife" && o.MinStanding == 0);
             Assert.DoesNotContain(wolfOffers, o => o.TypeId == "shovel");
             var knife = wolfOffers.Single(o => o.TypeId == "knife");
-            Assert.Equal(170, trade.GetBuyPrice(knife));
+            Assert.InRange(trade.GetBuyPrice(knife), 170, 191);
 
             // Switch to Trader (trust 4): gets 10% buy discount.
             store.ApplyProfileMutation(p => { p.MerchantState.ActiveMerchantId = "trader"; return p; }, store.Current.CampaignRevision);
             var traderOffers = trade.GetVisibleOffers();
             var bandage = traderOffers.Single(o => o.TypeId == "bandages");
-            Assert.Equal(43, trade.GetBuyPrice(bandage)); // floor(48 * 0.90) = 43
+            Assert.InRange(trade.GetBuyPrice(bandage), 43, 48); // floor(48 * 0.90) = 43, up to 12% more
+            var price = trade.GetBuyPrice(bandage);
             var beforeCredits = store.Current.Credits;
             var buy = trade.BuyOffer("bandages", 2);
             Assert.True(buy.Success, buy.Message);
-            Assert.Equal(beforeCredits - 86, store.Current.Credits);
+            Assert.Equal(beforeCredits - 2 * price, store.Current.Credits);
             // Wolfman stays hostile and unaffected.
             Assert.Equal(-3, FactionStandingPolicy.GetStanding(store.Current, "wolfman"));
         }

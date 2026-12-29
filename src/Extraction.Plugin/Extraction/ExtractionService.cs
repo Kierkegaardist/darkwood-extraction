@@ -430,22 +430,26 @@ namespace DarkwoodExtraction.Plugin.Extraction
         {
             int perChunk = _layout.Chunks.Count >= LargeSectorChunks ? CandidatesPerLargeSectorChunk : CandidatesPerChunk;
             List<Candidate> candidates = new List<Candidate>();
-            for (int chunk = 0; chunk < _layout.Chunks.Count; chunk++)
+            // Radios stand in different chunks. Where there is only one, its four sides count as such.
+            bool bySide = _layout.Chunks.Count == 1;
+            int parts = bySide ? 4 : _layout.Chunks.Count;
+            for (int chunk = 0; chunk < parts; chunk++)
             {
+                SectorRect rect = _layout.Chunks[bySide ? 0 : chunk];
                 int accepted = 0;
                 for (int attempt = 0; attempt < AttemptsPerChunk && accepted < perChunk; attempt++)
                 {
                     // Two thirds near chunk edges, away from the big location in the middle of each chunk.
-                    bool nearEdge = attempt % 3 != 2;
+                    bool nearEdge = bySide || attempt % 3 != 2;
                     Vector3 probe = nearEdge
-                        ? _layout.RandomEdgePoint(rng, _layout.Chunks[chunk], rng.Next(4))
-                        : _layout.RandomInteriorPoint(rng, _layout.Chunks[chunk]);
+                        ? _layout.RandomEdgePoint(rng, rect, bySide ? chunk : rng.Next(4))
+                        : _layout.RandomInteriorPoint(rng, rect);
 
                     Vector3 position;
                     if (!_layout.TrySnapToWalkable(probe, true, out position))
                         continue;
                     // Snapping can wander into a neighbour; the chunk index has to stay truthful.
-                    if (!_layout.Chunks[chunk].Contains(position.x, position.z, 0f) || !Core.canWalkFromTo(spawn, position))
+                    if (!rect.Contains(position.x, position.z, 0f) || (bySide && SideOf(rect, position) != chunk) || !Core.canWalkFromTo(spawn, position))
                         continue;
 
                     candidates.Add(new Candidate
@@ -461,6 +465,13 @@ namespace DarkwoodExtraction.Plugin.Extraction
             }
 
             return candidates;
+        }
+
+        /// <summary>The closest side, numbered as in <see cref="SectorLayout.RandomEdgePoint"/>.</summary>
+        private static int SideOf(SectorRect rect, Vector3 at)
+        {
+            float x = at.x - rect.CenterX, z = at.z - rect.CenterZ;
+            return Mathf.Abs(x) > Mathf.Abs(z) ? x < 0f ? 0 : 1 : z < 0f ? 2 : 3;
         }
 
         /// <summary>

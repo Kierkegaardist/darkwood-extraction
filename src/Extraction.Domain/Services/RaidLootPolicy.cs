@@ -90,6 +90,18 @@ namespace DarkwoodExtraction.Domain.Services
             return table.ContainerEmptyChance;
         }
 
+        /// <summary>Chance that a container which would stand empty in this sector holds building material.</summary>
+        public static float SalvageChance(LootTableConfig table, string sectorId)
+        {
+            foreach (var pair in table.SalvageChanceBySector ?? new System.Collections.Generic.Dictionary<string, float>())
+            {
+                if (string.Equals(pair.Key, sectorId, StringComparison.OrdinalIgnoreCase))
+                    return pair.Value;
+            }
+
+            return 0f;
+        }
+
         /// <summary>
         /// A chance of its own around the given one. The spread shrinks near 0 and 1, so the average stays the same.
         /// </summary>

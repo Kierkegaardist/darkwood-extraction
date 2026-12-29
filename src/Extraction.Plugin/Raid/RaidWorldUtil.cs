@@ -78,6 +78,15 @@ namespace DarkwoodExtraction.Plugin.Raid
             return degrees < 0f ? degrees + 360f : degrees;
         }
 
+        /// <summary>The words above an open container. The game leaves a placeholder there when it does not know the thing.</summary>
+        public static void Caption(global::Inventory inventory, string words)
+        {
+            if (inventory == null || inventory.thisLabel == null || inventory.thisLabel.leftText == null)
+                return;
+            inventory.thisLabel.leftText.text = words;
+            inventory.thisLabel.leftText.Commit();
+        }
+
         /// <summary>Shows a short line over the player, the way Darkwood shows its own thoughts.</summary>
         public static void Say(string message, float longevity = 4f)
         {

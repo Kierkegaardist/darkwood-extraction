@@ -1,285 +1,192 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
+using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Inventory;
+using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
-using UnityEngine.UI;
-using UButton = UnityEngine.UI.Button;
 
 namespace DarkwoodExtraction.Plugin.Presentation
 {
-    /// <summary>Stark monochrome debrief report shown after every run and siege.</summary>
-    internal sealed class RaidDebriefPanel
+    /// <summary>The page after every raid and siege: how it went on the left, what it brought or cost on the right.</summary>
+    internal sealed class RaidDebriefPanel : PaperPanel
     {
-        private const float Width = 1060f;
-        private const float Height = 890f;
-        private const float Inner = Width - 48f;
-        private const int MaxUpdateLines = 6;
-        private const float ContractLineHeight = 19f;
-        private const float ListTop = 232f;
-        private const float ListBottom = 610f;
-        private const float ButtonOffset = 206f;
+        private const float ClickLock = 2f;
+        private const float Left = 1040f;
+        private const float Right = 1504f;
+        private const string ContinueName = "Continue";
 
-        private readonly GameObject _root;
-        private readonly Text _title;
-        private readonly Text _stamp;
-        private readonly Text _facts;
-        private readonly Text _combat;
-        private readonly GameObject _hvtBadge;
-        private readonly Text _hvtText;
-        private readonly Text _badges;
-        private readonly Text _contracts;
-        private readonly Text _next;
-        private readonly Text _heat;
-        private readonly Text _credits;
-        private readonly Text _listHeading;
-        private readonly Text _totals;
-        private readonly GameObject _essenceBadge;
-        private readonly Text _essenceText;
-        private readonly Text _error;
-        private readonly GameObject _errorBanner;
-        private readonly RectTransform _items;
-        private readonly UButton _action;
-        private readonly UButton _abandon;
+        private struct Entry
+        {
+            internal string Label;
+            internal string Text;
+            internal bool IsBad;
+        }
+
+        private struct Section
+        {
+            internal List<SummaryItemLine> Items;
+            internal bool IsLost;
+            /// <summary>In front of the amount, for items that share the page with others.</summary>
+            internal string Mark;
+        }
+
+        private string _outcome = string.Empty;
+        private bool _isGood;
+        private bool _isDead;
+        private string _place = string.Empty;
+        private string _survived = string.Empty;
+        private List<string> _icons = new List<string>();
+        private string _listTitle = string.Empty;
+        private bool _isListBad;
+        private readonly List<Entry> _stats = new List<Entry>();
+        private readonly List<Entry> _totals = new List<Entry>();
+        private readonly List<Entry> _report = new List<Entry>();
+        private readonly List<Section> _sections = new List<Section>();
+        private List<SquadReportLine> _team = new List<SquadReportLine>();
         private bool _retry;
+        private bool _canAbandon;
         private bool _siege;
+        private int _tab;
         private float _clickedAt = -100f;
 
         internal RaidDebriefPanel(Transform parent)
+            : base(parent, "Debrief", null)
         {
-            var card = SovietUiStyle.CreateDocumentCard("Debrief", parent, new Vector2(Width, Height), "RAID SUMMARY", string.Empty);
-            _root = card.gameObject;
-            _title = card.Find("Title").GetComponent<Text>();
-
-            _stamp = SovietUiStyle.CreateStamp("Outcome", card, "EXTRACTED", 22, SovietUiStyle.MossBright, new Vector2(340f, 54f), 0f);
-            SovietUiStyle.Anchor((RectTransform)_stamp.transform.parent, new Vector2(1f, 1f), new Vector2(-24f, -68f), new Vector2(340f, 54f));
-
-            _facts = SovietUiStyle.CreateText("Facts", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Normal);
-            SovietUiStyle.FitText(_facts, 10);
-            _facts.lineSpacing = 1.25f;
-            SovietUiStyle.TopLeft(_facts.rectTransform, 24f, 68f, 620f, 96f);
-
-            _combat = SovietUiStyle.CreateText("Combat", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_combat, 10);
-            SovietUiStyle.TopLeft(_combat.rectTransform, 24f, 170f, 500f, 24f);
-
-            var hvt = SovietUiStyle.CreatePanel("HvtBadge", card, SovietUiStyle.Rgb(0x1E, 0x26, 0x1C), false);
-            SovietUiStyle.TopLeft(hvt.rectTransform, 540f, 168f, 496f, 26f);
-            _hvtBadge = hvt.gameObject;
-            SovietUiStyle.CreateFrame("Rule", hvt.transform, SovietUiStyle.Alpha(SovietUiStyle.MossBright, 0.72f));
-            _hvtText = SovietUiStyle.CreateText("Text", hvt.transform, string.Empty, 12, SovietUiStyle.MossBright, TextAnchor.MiddleCenter, FontStyle.Bold);
-            SovietUiStyle.FitText(_hvtText, 9);
-            SovietUiStyle.Stretch(_hvtText.rectTransform, 8f, 2f, 8f, 2f);
-
-            _badges = SovietUiStyle.CreateText("Badges", card, string.Empty, 12, SovietUiStyle.Ember, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_badges, 9);
-            SovietUiStyle.TopLeft(_badges.rectTransform, 24f, 200f, Inner, 24f);
-
-            _contracts = SovietUiStyle.CreateText("Contracts", card, string.Empty, 12, SovietUiStyle.MossBright, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_contracts, 9);
-
-            _listHeading = SovietUiStyle.CreateHeading("ListHeading", card, string.Empty, 14, SovietUiStyle.Ember, TextAnchor.UpperLeft);
-            _items = SovietUiStyle.CreateScrollArea("Items", card, 24f, ListTop + 28f, Inner, ListBottom - ListTop - 28f, 2f);
-
-            _totals = SovietUiStyle.CreateText("Totals", card, string.Empty, 14, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_totals, 10);
-            SovietUiStyle.TopLeft(_totals.rectTransform, 24f, 622f, Inner, 90f);
-
-            var essence = SovietUiStyle.CreatePanel("EssenceBadge", card, SovietUiStyle.EmberDeep, false);
-            SovietUiStyle.TopLeft(essence.rectTransform, 756f, 622f, 280f, 38f);
-            _essenceBadge = essence.gameObject;
-            SovietUiStyle.CreateFrame("Rule", essence.transform, SovietUiStyle.Alpha(SovietUiStyle.Ember, 0.78f));
-            _essenceText = SovietUiStyle.CreateHeading("Text", essence.transform, string.Empty, 15, SovietUiStyle.Ember, TextAnchor.MiddleCenter);
-            SovietUiStyle.FitText(_essenceText, 11);
-            SovietUiStyle.Stretch(_essenceText.rectTransform, 8f, 2f, 8f, 2f);
-
-            _next = SovietUiStyle.CreateText("NextVisitor", card, string.Empty, 12, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_next, 9);
-            SovietUiStyle.TopLeft(_next.rectTransform, 24f, 718f, 420f, 24f);
-            _heat = SovietUiStyle.CreateText("Heat", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleRight, FontStyle.Bold);
-            SovietUiStyle.FitText(_heat, 10);
-            SovietUiStyle.TopLeft(_heat.rectTransform, 454f, 718f, 582f, 24f);
-
-            _credits = SovietUiStyle.CreateText("Credits", card, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.UpperLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_credits, 12);
-            SovietUiStyle.TopLeft(_credits.rectTransform, 24f, 622f, 700f, 28f);
-
-            var banner = SovietUiStyle.CreatePanel("ErrorBanner", card, SovietUiStyle.Rgb(0x4E, 0x12, 0x12), false);
-            SovietUiStyle.TopLeft(banner.rectTransform, 24f, 750f, Inner, 42f);
-            _errorBanner = banner.gameObject;
-            SovietUiStyle.CreateFrame("Rule", banner.transform, SovietUiStyle.BloodBright);
-            _error = SovietUiStyle.CreateText("Error", banner.transform, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.AddOutline(_error);
-            SovietUiStyle.FitText(_error, 10);
-            SovietUiStyle.Stretch(_error.rectTransform, 12f, 2f, 12f, 2f);
-
-            _action = SovietUiStyle.CreateButton("Action", card, string.Empty, 15, SovietUiStyle.Moss, SovietUiStyle.Bone, OnAction);
-            _abandon = SovietUiStyle.CreateButton("Abandon", card, "ABANDON RAID", 15, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OnAbandon);
-            PlaceButton(_action, 0f);
-            PlaceButton(_abandon, ButtonOffset);
-            _abandon.gameObject.SetActive(false);
-            _root.SetActive(false);
         }
 
-        internal bool IsVisible
+        protected override string FirstName
         {
-            get { return _root.activeSelf; }
-        }
-
-        internal GameObject FirstSelected
-        {
-            get { return _action.gameObject; }
+            get { return ContinueName; }
         }
 
         internal void Show(RaidSummaryReport summary, bool retryRequired, string errorMessage)
         {
             summary = summary ?? new RaidSummaryReport();
-            Open(false, retryRequired);
+            Begin(false, retryRequired);
+            bool extracted = summary.Outcome == RunOutcomeKind.Extracted, refunded = summary.Outcome == RunOutcomeKind.Refunded;
+            _outcome = OutcomeText(summary.Outcome);
+            _isGood = extracted;
+            _isDead = !extracted && !refunded;
+            _place = summary.SectorDisplayName;
+            _survived = SovietUiStyle.Clock(summary.SurvivalSeconds);
+            RaidDefinition raid = FindRaid(summary.SectorDisplayName);
+            _icons = (raid?.Territory ?? new List<RaidAreaConfig>()).Take(3).Select(area => area.LandmarkId).ToList();
 
-            bool extracted = summary.Outcome == RunOutcomeKind.Extracted;
-            bool refunded = summary.Outcome == RunOutcomeKind.Refunded;
-            bool kept = extracted || refunded;
-            SovietUiStyle.SetStamp(_stamp, OutcomeText(summary.Outcome), extracted ? SovietUiStyle.MossBright : refunded ? SovietUiStyle.Ember : SovietUiStyle.BloodBright);
-
-            string facts = "SECTOR: " + summary.SectorDisplayName + "\nSURVIVED: " + SovietUiStyle.Clock(summary.SurvivalSeconds);
-            if (extracted && !string.IsNullOrEmpty(summary.ExtractionPointName))
-                facts += "\nEXIT: " + summary.ExtractionPointName;
-            if (extracted)
-                facts += "\nMETHOD: " + MethodText(summary);
-            _facts.text = facts;
-
-            _combat.text = "KILLS: " + summary.PlayerKills + "  (SCAVS: " + summary.ScavKills + " / MUTANTS: " + summary.MutantKills + ")";
-            _hvtBadge.SetActive(summary.HvtDefeated);
-            _hvtText.text = "HVT DEFEATED: " + (string.IsNullOrEmpty(summary.HvtName) ? "UNKNOWN" : summary.HvtName.ToUpperInvariant());
-            FillUpdates(summary.ContractUpdates, summary.QuestUpdates);
-            _next.text = string.IsNullOrEmpty(summary.NextMerchantName) ? string.Empty : "NEXT VISITOR: " + summary.NextMerchantName.ToUpperInvariant();
-
-            var badges = new List<string>();
-            if (ConditionText.IsSpecial(summary.ConditionDisplayName))
-                badges.Add("CONDITION: " + summary.ConditionDisplayName.ToUpperInvariant());
-            // CreditsDelta already includes the bounties.
-            int conditionCredits = Math.Max(0, summary.CreditsDelta - summary.FactionBountyCredits);
-            if (conditionCredits > 0)
-                badges.Add("+" + conditionCredits + " CR CONDITION BONUS");
-            if (summary.ReachedNightfall)
-                badges.Add("NIGHTFALL REACHED");
-            if (summary.LootedLastTransmission)
-                badges.Add("RADIO CACHE RECOVERED");
-            if (summary.VaultsUnlocked > 0)
-                badges.Add("VAULTS UNLOCKED: " + summary.VaultsUnlocked);
-            _badges.text = string.Join("  \u2022  ", badges.ToArray());
-
-            string heading = extracted ? "BROUGHT BACK" : refunded ? "RETURNED" : "LOST";
-            var secured = summary.SecuredItems;
-            bool anySecured = secured != null && secured.Count > 0;
-            SovietUiStyle.Clear(_items);
-            _listHeading.text = string.Empty;
-            AddTeam(summary.Squad);
-            if (anySecured)
+            _stats.Add(new Entry { Label = "KILLS", Text = summary.PlayerKills.ToString() });
+            _stats.Add(new Entry { Label = "SCAVS", Text = summary.ScavKills.ToString() });
+            _stats.Add(new Entry { Label = "MUTANTS", Text = summary.MutantKills.ToString() });
+            _stats.Add(new Entry { Label = "VAULTS", Text = summary.VaultsUnlocked.ToString() });
+            if (!retryRequired)
             {
-                Head("SECURED (" + (summary.SecuredItemCount > 0 ? summary.SecuredItemCount : secured.Count) + ")");
-                FillItems(secured);
+                _stats.Add(new Entry { Label = summary.SiegeTriggered ? "HEAT / ATTACK INCOMING" : "HEAT", IsBad = summary.SiegeTriggered,
+                    Text = (summary.HeatDelta != 0 ? SovietUiStyle.Signed(summary.HeatDelta) + "   " : string.Empty) + summary.HeatAfter + " / " + SiegeText.MaxHeat });
             }
-            Head(heading);
-            FillItems(kept ? summary.RecoveredItems : summary.LostItems);
 
-            string totals = extracted ? "HAUL VALUE: " + summary.EstimatedHaulValue + " CR"
-                : refunded ? "NO LOSSES"
-                : "LOST VALUE: " + summary.LostKitValue + " CR";
-            totals += "     RENOWN: " + SovietUiStyle.Signed(summary.StandingDelta);
-            if (summary.TradeCredits != 0)
-                totals += "     TRADE: " + SovietUiStyle.Signed(summary.TradeCredits) + " CR";
-            if (summary.IsVisit)
-                totals += "     VISIT: NO TIME PASSED";
+            if (summary.HvtDefeated)
+                _stats.Add(new Entry { Label = "BOSS", Text = string.IsNullOrEmpty(summary.HvtName) ? "KILLED" : summary.HvtName });
+
+            _listTitle = extracted ? "RECOVERED" : refunded ? "RETURNED" : "LOST";
+            _isListBad = _isDead;
+            _sections.Add(new Section { Items = extracted || refunded ? summary.RecoveredItems : summary.LostItems, IsLost = _isDead });
+            _sections.Add(new Section { Items = summary.SecuredItems, Mark = "CASE" });
+
+            CampaignProfile profile = PluginServices.Coordinator?.CurrentProfile;
+            if (summary.RawEssenceEarned > 0)
+                _totals.Add(new Entry { Label = "ESSENCE", Text = "+" + summary.RawEssenceEarned });
+            else if (extracted)
+                _totals.Add(new Entry { Label = "HAUL VALUE", Text = summary.EstimatedHaulValue + " CR" });
+            else
+                _totals.Add(new Entry { Label = "SECURE CASE", Text = SecureCaseSlots.UsedSlots(profile?.SecurePouch) + " / " + SecureCaseSlots.PlannedCapacity(profile) });
+            AddCredits(profile, summary.CreditsDelta + summary.TradeCredits);
+
+            if (extracted)
+                Report("EXIT", (string.IsNullOrEmpty(summary.ExtractionPointName) ? string.Empty : summary.ExtractionPointName + " / ") + MethodText(summary));
+            Report(extracted ? "HAUL VALUE" : refunded ? "LOSSES" : "LOST VALUE", extracted ? summary.EstimatedHaulValue + " CR" : refunded ? "NONE" : summary.LostKitValue + " CR", _isDead);
+            if (ConditionText.IsSpecial(summary.ConditionDisplayName))
+                Report("CONDITION", summary.ConditionDisplayName);
+            // CreditsDelta already includes the bounties.
+            if (summary.CreditsDelta - summary.FactionBountyCredits > 0)
+                Report("BONUS", "+" + (summary.CreditsDelta - summary.FactionBountyCredits) + " CR");
             if (summary.FactionBountyCredits > 0)
-                totals += "     RIVAL BOUNTY: +" + summary.FactionBountyCredits + " CR";
-            string factionRep = FormatFactionDeltas(summary.FactionStandingDeltas);
-            if (factionRep.Length > 0)
-                totals += "\nFACTION REP: " + factionRep;
-            if (summary.WarUpdates != null && summary.WarUpdates.Count > 0)
-                totals += "\nWAR: " + string.Join("  \u2022  ", summary.WarUpdates.ToArray());
-            if (summary.PeopleUpdates != null && summary.PeopleUpdates.Count > 0)
-                totals += "\nMEN: " + string.Join("  \u2022  ", summary.PeopleUpdates.ToArray());
+                Report("BOUNTY", "+" + summary.FactionBountyCredits + " CR");
+            if (summary.TradeCredits != 0)
+                Report("TRADE", SovietUiStyle.Signed(summary.TradeCredits) + " CR");
+            if (summary.IsVisit)
+                Report("VISIT", "NO TIME PASSED");
+            if (summary.ReachedNightfall)
+                Report("NIGHTFALL", "REACHED");
+            if (summary.LootedLastTransmission)
+                Report("RADIO CACHE", "RECOVERED");
+            Report("RENOWN", SovietUiStyle.Signed(summary.StandingDelta));
+            Report("REP", FormatFactionDeltas(summary.FactionStandingDeltas));
+            ReportAll("QUEST", summary.QuestUpdates);
+            ReportAll("CONTRACT", summary.ContractUpdates);
+            ReportAll("WAR", summary.WarUpdates);
+            ReportAll("MEN", summary.PeopleUpdates);
             if (!string.IsNullOrEmpty(summary.EntryKeyConsumedName))
-                totals += (summary.EntryKeyRefunded ? "\nENTRY KEY REFUNDED: " : "\nENTRY KEY USED: ") + summary.EntryKeyConsumedName.ToUpperInvariant();
+                Report("ENTRY KEY", summary.EntryKeyConsumedName + (summary.EntryKeyRefunded ? " REFUNDED" : " USED"));
             if (summary.InsuranceFeePaid > 0 || !string.IsNullOrEmpty(summary.InsuranceStatus))
-                totals += "\n" + InsuranceText(summary);
+                Report("INSURANCE", InsuranceText(summary));
             if (summary.ReclaimedIssuedCount > 0)
-                totals += "\nISSUED ITEMS RECLAIMED: " + summary.ReclaimedIssuedCount;
-            if (!string.IsNullOrEmpty(summary.Notes))
-                totals += "\n" + summary.Notes;
-            _totals.text = totals;
-            FillEssence(summary.RawEssenceEarned, 622f, 90f, extracted && summary.ReachedNightfall);
-
-            _heat.text = retryRequired ? string.Empty
-                : (summary.HeatDelta < 0 ? string.Empty : "+") + summary.HeatDelta + " HEAT \u2192 " + summary.HeatAfter + "/" + SiegeText.MaxHeat
-                    + (summary.SiegeTriggered ? "   ATTACK INCOMING" : string.Empty);
-            _heat.color = summary.SiegeTriggered ? SovietUiStyle.BloodBright : SiegeText.HeatColor(summary.HeatAfter);
-            FillFooter(retryRequired, errorMessage);
-
-            bool canAbandon = retryRequired && (PluginServices.Coordinator as RaidCoordinator)?.ActivationMirrorPending == true;
-            _abandon.gameObject.SetActive(canAbandon);
-            _abandon.interactable = true;
-            PlaceButton(_action, canAbandon ? -ButtonOffset : 0f);
+                Report("ISSUED", summary.ReclaimedIssuedCount + " RECLAIMED");
+            Report("NEXT VISIT", summary.NextMerchantName);
+            Report("NOTE", summary.Notes);
+            _team = summary.Squad ?? new List<SquadReportLine>();
+            _canAbandon = retryRequired && (PluginServices.Coordinator as RaidCoordinator)?.ActivationMirrorPending == true;
+            Finish(errorMessage);
         }
 
         internal void ShowSiege(SiegeSummaryReport summary, bool retryRequired, string errorMessage)
         {
             summary = summary ?? new SiegeSummaryReport();
-            Open(true, retryRequired);
+            Begin(true, retryRequired);
+            bool victory = summary.Outcome == SiegeOutcomeKind.Victory, refunded = summary.Outcome == SiegeOutcomeKind.Refunded;
+            _outcome = victory ? "DEFENDED" : refunded ? "REFUNDED" : summary.Outcome == SiegeOutcomeKind.Defeat ? "OVERRUN" : "UNRESOLVED";
+            _isGood = victory;
+            _isDead = summary.Outcome == SiegeOutcomeKind.Defeat;
+            _place = "HIDEOUT";
+            _survived = SovietUiStyle.Clock(summary.SurvivalSeconds);
+            _icons = new List<string> { "big_hideout_03" };
 
-            bool victory = summary.Outcome == SiegeOutcomeKind.Victory;
-            bool refunded = summary.Outcome == SiegeOutcomeKind.Refunded;
-            SovietUiStyle.SetStamp(_stamp, SiegeText.Outcome(summary.Outcome),
-                victory ? SovietUiStyle.MossBright : refunded ? SovietUiStyle.Ember : SovietUiStyle.BloodBright);
-            _facts.text = "ATTACK: " + SiegeText.Kind(summary.Kind, summary.AttackerFactionId) + "\nTHREAT: TIER " + summary.ThreatTier
-                + "\nSURVIVED: " + SovietUiStyle.Clock(summary.SurvivalSeconds) + "\nFUEL BURNED: " + summary.FuelConsumed;
-            _combat.text = "KILLS: " + summary.EnemiesDefeated;
-            _hvtBadge.SetActive(false);
-            _badges.text = string.Empty;
-            _next.text = string.Empty;
-            FillUpdates(summary.ContractUpdates, summary.QuestUpdates);
+            _stats.Add(new Entry { Label = "KILLS", Text = summary.EnemiesDefeated.ToString() });
+            _stats.Add(new Entry { Label = "TIER", Text = summary.ThreatTier.ToString() });
+            _stats.Add(new Entry { Label = "FUEL BURNED", Text = summary.FuelConsumed.ToString() });
+            if (!retryRequired)
+                _stats.Add(new Entry { Label = "HEAT", Text = summary.HeatAfter + " / " + SiegeText.MaxHeat });
 
-            SovietUiStyle.Clear(_items);
-            _listHeading.text = string.Empty;
-            AddTeam(summary.Squad);
-            if (victory)
-                AddSection("REWARDS", summary.RewardItems);
-            AddSection("LOST IN SIEGE", summary.LostItems);
-            if (!victory)
-                AddSection("REWARDS", summary.RewardItems);
-            AddSection(refunded ? "RETURNED" : "KEPT", summary.RecoveredItems);
-            if (_listHeading.text.Length == 0)
-            {
-                _listHeading.text = "ITEMS";
-                FillItems(null);
-            }
+            bool anyReward = summary.RewardItems != null && summary.RewardItems.Count > 0, anyLost = summary.LostItems != null && summary.LostItems.Count > 0;
+            Section rewards = new Section { Items = summary.RewardItems, Mark = "NEW" }, lost = new Section { Items = summary.LostItems, IsLost = true };
+            _isListBad = !victory && anyLost;
+            _listTitle = _isListBad ? "LOST" : anyReward ? "REWARDS" : refunded ? "RETURNED" : "ITEMS";
+            _sections.Add(_isListBad ? lost : rewards);
+            _sections.Add(_isListBad ? rewards : lost);
+            _sections.Add(new Section { Items = summary.RecoveredItems, Mark = "KEPT" });
 
-            _credits.text = "CREDITS: " + SovietUiStyle.Signed(summary.CreditsDelta) + " CR";
-            _credits.color = summary.CreditsDelta > 0 ? SovietUiStyle.MossBright : summary.CreditsDelta < 0 ? SovietUiStyle.BloodBright : SovietUiStyle.Bone;
-            string totals = "RENOWN: " + SovietUiStyle.Signed(summary.StandingDelta);
+            if (summary.RawEssenceEarned > 0)
+                _totals.Add(new Entry { Label = "ESSENCE", Text = "+" + summary.RawEssenceEarned });
+            else
+                _totals.Add(new Entry { Label = "LOST VALUE", Text = summary.LostKitValue + " CR", IsBad = summary.LostKitValue > 0 });
+            AddCredits(PluginServices.Coordinator?.CurrentProfile, summary.CreditsDelta);
+
+            Report("ATTACK", SiegeText.Kind(summary.Kind, summary.AttackerFactionId) + " / TIER " + summary.ThreatTier);
+            Report("CREDITS", SovietUiStyle.Signed(summary.CreditsDelta) + " CR", summary.CreditsDelta < 0);
+            Report("RENOWN", SovietUiStyle.Signed(summary.StandingDelta));
             if (summary.LostKitValue > 0)
-                totals += "     LOST VALUE: " + summary.LostKitValue + " CR";
+                Report("LOST VALUE", summary.LostKitValue + " CR", true);
             if (summary.ReclaimedIssuedCount > 0)
-                totals += "\nISSUED ITEMS RECLAIMED: " + summary.ReclaimedIssuedCount;
-            if (!string.IsNullOrEmpty(summary.Notes))
-                totals += "\n" + summary.Notes;
-            if (summary.PeopleUpdates != null && summary.PeopleUpdates.Count > 0)
-                totals += "\nMEN: " + string.Join("  \u2022  ", summary.PeopleUpdates.ToArray());
-            if (!string.IsNullOrEmpty(summary.BonusNotes))
-                totals += "\n" + summary.BonusNotes;
-            _totals.text = totals;
-            FillEssence(summary.RawEssenceEarned, 654f, 60f);
-            _heat.text = retryRequired ? string.Empty : "HEAT NOW: " + summary.HeatAfter + "/" + SiegeText.MaxHeat;
-            _heat.color = SiegeText.HeatColor(summary.HeatAfter);
-
-            FillFooter(retryRequired, errorMessage);
-            bool canAbandon = retryRequired && (PluginServices.Coordinator as RaidCoordinator)?.SiegeActivationMirrorPending == true;
-            _abandon.gameObject.SetActive(canAbandon);
-            _abandon.interactable = true;
-            PlaceButton(_action, canAbandon ? -ButtonOffset : 0f);
+                Report("ISSUED", summary.ReclaimedIssuedCount + " RECLAIMED");
+            ReportAll("QUEST", summary.QuestUpdates);
+            ReportAll("CONTRACT", summary.ContractUpdates);
+            ReportAll("MEN", summary.PeopleUpdates);
+            Report("BONUS", summary.BonusNotes);
+            Report("NOTE", summary.Notes);
+            _team = summary.Squad ?? new List<SquadReportLine>();
+            _canAbandon = retryRequired && (PluginServices.Coordinator as RaidCoordinator)?.SiegeActivationMirrorPending == true;
+            Finish(errorMessage);
         }
 
         internal void HideSiege()
@@ -288,99 +195,213 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 Hide();
         }
 
-        private void Open(bool siege, bool retryRequired)
+        internal void Hide()
         {
+            Close();
+        }
+
+        private void Begin(bool siege, bool retryRequired)
+        {
+            if (!IsVisible || _siege != siege)
+                _tab = 0;
             _siege = siege;
             _retry = retryRequired;
             _clickedAt = -100f;
-            _title.text = siege ? "SIEGE SUMMARY" : "RAID SUMMARY";
-            _credits.gameObject.SetActive(siege);
-            _items.anchoredPosition = Vector2.zero;
-            _root.SetActive(true);
+            _stats.Clear();
+            _totals.Clear();
+            _report.Clear();
+            _sections.Clear();
         }
 
-        private void FillEssence(int earned, float totalsTop, float totalsHeight, bool night = false)
+        private void Finish(string errorMessage)
         {
-            bool harvested = earned > 0;
-            _essenceBadge.SetActive(harvested);
-            _essenceText.text = "+" + earned + " RAW ESSENCE" + (night ? " (NIGHT)" : string.Empty);
-            SovietUiStyle.TopLeft(_totals.rectTransform, 24f, totalsTop, harvested ? 716f : Inner, totalsHeight);
+            Open();
+            Redraw();
+            SetStatus(!string.IsNullOrEmpty(errorMessage) ? errorMessage : _retry ? "NOT SAVED YET. RETRY BEFORE LEAVING." : string.Empty, false);
         }
 
-        private void AddSection(string heading, List<SummaryItemLine> lines)
+        private void AddCredits(CampaignProfile profile, int change)
         {
-            if (lines == null || lines.Count == 0)
-                return;
-            Head(heading);
-            FillItems(lines);
+            _totals.Add(new Entry { Label = "CREDITS", Text = (change != 0 ? "(" + SovietUiStyle.Signed(change) + ")  " : string.Empty) + (profile?.Credits ?? 0) + " CR" });
         }
 
-        /// <summary>The first one has its place above the list.</summary>
-        private void Head(string heading)
+        private void Report(string label, string text, bool isBad = false)
         {
-            if (_listHeading.text.Length == 0)
-                _listHeading.text = heading;
-            else
-                AddHeading(heading);
+            if (!string.IsNullOrEmpty(text))
+                _report.Add(new Entry { Label = label, Text = text, IsBad = isBad });
         }
 
-        private void AddTeam(List<SquadReportLine> men)
+        private void ReportAll(string label, List<string> lines)
         {
-            if (men == null || men.Count == 0)
-                return;
-            Head("TEAM");
-            foreach (var man in men)
+            foreach (string line in lines ?? new List<string>())
+                Report(label, line);
+        }
+
+        private static RaidDefinition FindRaid(string displayName)
+        {
+            ContentCatalog catalog = PluginServices.Catalog;
+            return catalog == null ? null : (catalog.Raids?.Raids ?? new List<RaidDefinition>()).Concat(catalog.Bases?.Raids ?? new List<RaidDefinition>())
+                .FirstOrDefault(raid => raid != null && string.Equals(raid.DisplayName, displayName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // ---- Pages ----
+
+        protected override void DrawSheets()
+        {
+            Paper.OpenBook(Sheets, Paper.LastSpread);
+        }
+
+        protected override void Draw()
+        {
+            Paper.Tabs(Under, 1648f, 84f, _team.Count > 0 ? new[] { "ITEMS", "REPORT", "TEAM" } : new[] { "ITEMS", "REPORT" }, _tab, index =>
             {
-                var row = SovietUiStyle.CreateRow(_items, 30f, SovietUiStyle.RowTint);
-                Cell(row, man.Name, 10f, 210f, SovietUiStyle.Bone);
-                var bad = man.Status == SquadReportLine.Killed || man.Status == SquadReportLine.Hurt || man.Status == SquadReportLine.StillMissing;
-                Cell(row, man.Status + (man.WentDown && man.Status != SquadReportLine.Killed ? "  \u2022  WENT DOWN" : string.Empty), 226f, 210f, bad ? SovietUiStyle.BloodBright : SovietUiStyle.MossBright);
-                Cell(row, man.Rank + (man.Promoted ? "  \u2022  PROMOTED" : string.Empty), 442f, 190f, man.Promoted ? SovietUiStyle.Ember : SovietUiStyle.Ash);
-                Cell(row, "KILLS " + man.Kills, 640f, 90f, man.Kills > 0 ? SovietUiStyle.Bone : SovietUiStyle.Ash);
-                Cell(row, "SHOTS " + man.Shots, 736f, 100f, SovietUiStyle.Ash);
-                Cell(row, "FIRST AID " + man.Aid, 842f, 130f, man.Aid > 0 ? SovietUiStyle.Bone : SovietUiStyle.Ash);
+                _tab = index;
+                Redraw();
+            });
+            DrawOutcome();
+            if (_tab == 0)
+                DrawItems();
+            else if (_tab == 1)
+                DrawReport();
+            else
+                DrawTeam();
+
+            if (_retry)
+            {
+                Paper.Verb(Body, ContinueName, 1275f, 914f, "RETRY SAVE", Paper.Title, Paper.Red, Side.Center, 420f, OnAction);
+                Paper.Ring(Body, 1270f, 896f, 380f, 92f, Paper.Red);
+                if (_canAbandon)
+                    Paper.Verb(Body, "Abandon", 1275f, 986f, _siege ? "ABANDON SIEGE" : "ABANDON RAID", Paper.Body, Paper.Ink, Side.Center, 420f, OnAbandon);
+                return;
+            }
+
+            Paper.Verb(Body, ContinueName, 1275f, 931f, "CONTINUE", Paper.Title, Paper.Red, Side.Center, 420f, OnAction);
+            Paper.Ring(Body, 1270f, 911f, 329f, 108f, Paper.Red);
+        }
+
+        private void DrawOutcome()
+        {
+            Paper.Write(Body, 381f, 168f, _outcome, Paper.Title, _isDead ? Paper.Red : Paper.Ink, Side.Left);
+            Paper.Rule(Body, 379f, 187f, 478f);
+            Paper.MapIcon(Body, "gridObj_trees_3_01", 435f, 288f, 2f);
+            Paper.MapIcon(Body, "gridObj_blackTrees_4_01", 774f, 247f, 2f);
+            Paper.MapIcon(Body, "gridObj_trees_3_01", 802f, 369f, 2f);
+            float[] across = { 599f, 476f, 620f }, down = { 269f, 392f, 388f };
+            for (int i = 0; i < _icons.Count && i < across.Length; i++)
+                Paper.MapIcon(Body, _icons[i], across[i], down[i], 2f);
+            if (_isDead)
+            {
+                Paper.Stroke(Body, Paper.Red, 5f, new Vector2(746f, 318f), new Vector2(710f, 362f));
+                Paper.Stroke(Body, Paper.Red, 5f, new Vector2(710f, 318f), new Vector2(746f, 362f));
+                Paper.Ring(Body, 728f, 340f, 72f, 74f, Paper.Red);
+            }
+            else if (_isGood)
+            {
+                Paper.Stroke(Body, Paper.Ink, 5f, new Vector2(704f, 318f), new Vector2(742f, 342f), new Vector2(704f, 352f));
+            }
+
+            Paper.WriteFit(Body, 616f, 479f, _place, Paper.Title, Paper.Ink, Side.Center, 470f);
+            Paper.Write(Body, 616f, 540f, "SURVIVED   " + _survived, Paper.Body, Paper.Grey, Side.Center);
+            Paper.Rule(Body, 381f, 594f, 471f);
+            for (int i = 0; i < _stats.Count; i++)
+            {
+                Writing value = Paper.WriteFit(Body, 846f, 658f + i * 62f, _stats[i].Text, Paper.Body, _stats[i].IsBad ? Paper.Red : Paper.Ink, Side.Right, 330f);
+                Paper.WriteFit(Body, 385f, 658f + i * 62f, _stats[i].Label, Paper.Body, _stats[i].IsBad ? Paper.Red : Paper.Ink, Side.Left, 445f - value.Width);
             }
         }
 
-        private static void Cell(Transform row, string text, float x, float width, Color color)
+        private void Head(string title, bool isBad)
         {
-            var cell = SovietUiStyle.CreateText("Cell", row, text, 13, color, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(cell, 9);
-            SovietUiStyle.TopLeft(cell.rectTransform, x, 0f, width, 30f);
+            Paper.Write(Body, 1042f, 166f, title, Paper.Title, isBad ? Paper.Red : Paper.Ink, Side.Left);
+            Paper.Rule(Body, 1040f, 187f, 475f);
         }
 
-        private void FillFooter(bool retryRequired, string errorMessage)
+        private void DrawItems()
         {
-            bool hasError = retryRequired || !string.IsNullOrEmpty(errorMessage);
-            _errorBanner.SetActive(hasError);
-            _error.text = string.IsNullOrEmpty(errorMessage)
-                ? "NOT SAVED YET. RETRY BEFORE LEAVING."
-                : errorMessage;
+            Head(_listTitle, _isListBad);
+            int count = _sections.Sum(section => section.Items?.Count(item => item != null) ?? 0);
+            float pitch = count <= 4 ? 109f : 72f, y = 0f;
+            RectTransform list = Roll("Items", 1030f, 204f, 486f, 458f);
+            foreach (Section section in _sections)
+            {
+                foreach (SummaryItemLine item in section.Items ?? new List<SummaryItemLine>())
+                {
+                    if (item == null)
+                        continue;
+                    float middle = y + pitch / 2f, line = middle + 13f;
+                    string name = string.IsNullOrEmpty(item.DisplayName) ? ItemText.Name(item.TypeId) : item.DisplayName;
+                    Paper.Item(list, item.TypeId, 54f, middle, Mathf.Min(96f, pitch - 4f));
+                    Writing amount = Paper.Write(list, 465f, line, (section.Mark != null ? section.Mark + "  " : string.Empty) + Mathf.Max(1, item.Amount), Paper.Body, Paper.Ink, Side.Right);
+                    Writing word = Paper.WriteFit(list, 130f, line, name, Paper.Body, Paper.Ink, Side.Left, 312f - amount.Width);
+                    if (section.IsLost)
+                        Paper.Strike(list, 130f, line, word.rectTransform.sizeDelta.x, Paper.Red);
+                    string detail = name.ToUpperInvariant() + ItemText.Condition(item.TypeId, item.Durability, item.Ammo) + "   "
+                        + (item.Origin == ItemOrigin.IssuedRecovery ? "ISSUED" : item.EstimatedValue + " CR") + (item.Origin == ItemOrigin.FoundInRaid ? "   FOUND" : string.Empty)
+                        + (section.IsLost ? "   LOST" : section.Mark == "CASE" ? "   IN THE SECURE CASE" : string.Empty);
+                    Paper.Zone(list, "Item" + y, 0f, y, 480f, pitch, 130f, line + 11f, 150f, null).Entered = () =>
+                    {
+                        if (!_retry)
+                            SetStatus(detail, true);
+                    };
+                    y += pitch;
+                }
+            }
 
-            SovietUiStyle.SetButtonLabel(_action, retryRequired ? "RETRY SAVE" : "RETURN TO HIDEOUT");
-            SovietUiStyle.SetButtonFill(_action, retryRequired ? SovietUiStyle.Blood : SovietUiStyle.Moss);
-            SovietUiStyle.SetButtonLabel(_abandon, _siege ? "ABANDON SIEGE" : "ABANDON RAID");
-            _action.interactable = true;
+            Paper.SetHeight(list, y);
+            if (count == 0)
+                Paper.Write(Body, 1042f, 266f, "NOTHING", Paper.Body, Paper.Grey, Side.Left);
+            Paper.Rule(Body, 1040f, 673f, 476f);
+            for (int i = 0; i < _totals.Count; i++)
+            {
+                Paper.Write(Body, Left, 732f + i * 62f, _totals[i].Label, Paper.Body, Paper.Ink, Side.Left);
+                Paper.Write(Body, Right, 732f + i * 62f, _totals[i].Text, Paper.Body, _totals[i].IsBad ? Paper.Red : Paper.Ink, Side.Right);
+            }
         }
 
-        private static void PlaceButton(UButton button, float x)
+        private void DrawReport()
         {
-            SovietUiStyle.Anchor((RectTransform)button.transform, new Vector2(0.5f, 0f), new Vector2(x, 26f), new Vector2(380f, 48f));
+            Head("REPORT", false);
+            RectTransform list = Roll("Report", 1030f, 204f, 486f, 624f);
+            float y = 48f;
+            string last = null;
+            foreach (Entry entry in _report)
+            {
+                if (entry.Label != last)
+                {
+                    y += last == null ? 0f : 10f;
+                    Paper.WriteFit(list, 12f, y, entry.Label, Paper.Body, Paper.Grey, Side.Left, 170f);
+                }
+
+                last = entry.Label;
+                y = Paper.WriteLines(list, 196f, y, entry.Text, Paper.Body, entry.IsBad ? Paper.Red : Paper.Ink, 284f);
+            }
+
+            Paper.SetHeight(list, y);
         }
 
-        internal void Hide()
+        private void DrawTeam()
         {
-            _root.SetActive(false);
+            Head("TEAM", false);
+            RectTransform list = Roll("Team", 1030f, 204f, 486f, 624f);
+            float y = 48f;
+            foreach (SquadReportLine man in _team)
+            {
+                bool isBad = man.Status == SquadReportLine.Killed || man.Status == SquadReportLine.Hurt || man.Status == SquadReportLine.StillMissing;
+                Writing status = Paper.Write(list, 474f, y, man.Status, Paper.Body, isBad ? Paper.Red : Paper.Ink, Side.Right);
+                Writing name = Paper.WriteFit(list, 12f, y, man.Name, Paper.Body, Paper.Ink, Side.Left, 446f - status.Width);
+                if (man.Status == SquadReportLine.Killed)
+                    Paper.Strike(list, 12f, y, name.Width, Paper.Red);
+                Paper.WriteFit(list, 12f, y + 36f, man.Rank + (man.Promoted ? " / PROMOTED" : string.Empty) + (man.WentDown && man.Status != SquadReportLine.Killed ? " / WENT DOWN" : string.Empty),
+                    Paper.Body, Paper.Grey, Side.Left, 462f);
+                Paper.WriteFit(list, 12f, y + 72f, "KILLS " + man.Kills + "   SHOTS " + man.Shots + "   FIRST AID " + man.Aid, Paper.Body, Paper.Grey, Side.Left, 462f);
+                Paper.Rule(list, 10f, y + 94f, 466f);
+                y += 140f;
+            }
+
+            Paper.SetHeight(list, y - 40f);
         }
 
-        internal void Tick()
-        {
-            if (!IsVisible)
-                return;
-            bool ready = Time.unscaledTime - _clickedAt > 2f;
-            _action.interactable = ready;
-            _abandon.interactable = ready;
-        }
+        // ---- Words ----
 
         private static string MethodText(RaidSummaryReport summary)
         {
@@ -394,88 +415,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             switch (summary.InsuranceStatus)
             {
-                case "Refunded": return "INSURANCE: REFUNDED (+" + summary.InsuranceFeePaid + " CR)";
-                case "Expired": return "INSURANCE: EXPIRED (KIT EXTRACTED)";
-                case "Forfeited": return "INSURANCE: FORFEITED";
+                case "Refunded": return "REFUNDED (+" + summary.InsuranceFeePaid + " CR)";
+                case "Expired": return "EXPIRED / KIT EXTRACTED";
+                case "Forfeited": return "FORFEITED";
                 default:
-                    return "INSURANCE: " + summary.InsuranceRecoveredCount + " OF " + summary.InsuranceEligibleCount + " RECOVERED"
-                        + (summary.InsuranceRecoveredCount > 0 ? " \u2014 ARRIVES AFTER NEXT RAID OR SIEGE" : string.Empty);
+                    return summary.InsuranceRecoveredCount + " OF " + summary.InsuranceEligibleCount + " RECOVERED"
+                        + (summary.InsuranceRecoveredCount > 0 ? " / ARRIVES AFTER NEXT RAID OR SIEGE" : string.Empty);
             }
-        }
-
-        private static void AddUpdates(List<string> lines, string label, List<string> updates)
-        {
-            if (updates == null)
-                return;
-            foreach (var update in updates)
-            {
-                if (!string.IsNullOrEmpty(update))
-                    lines.Add(label + " \u2014 " + update);
-            }
-        }
-
-        private void FillUpdates(List<string> contracts, List<string> quests)
-        {
-            var lines = new List<string>();
-            AddUpdates(lines, "QUEST", quests);
-            AddUpdates(lines, "CONTRACT", contracts);
-            if (lines.Count > MaxUpdateLines)
-            {
-                int hidden = lines.Count - (MaxUpdateLines - 1);
-                lines.RemoveRange(MaxUpdateLines - 1, hidden);
-                lines.Add("+" + hidden + " MORE UPDATES");
-            }
-            _contracts.text = string.Join("\n", lines.ToArray());
-
-            float height = lines.Count * ContractLineHeight;
-            float top = ListTop + (lines.Count > 0 ? height + 12f : 0f);
-            SovietUiStyle.TopLeft(_contracts.rectTransform, 24f, ListTop, Inner, height + 4f);
-            SovietUiStyle.TopLeft(_listHeading.rectTransform, 24f, top, Inner, 24f);
-            SovietUiStyle.TopLeft((RectTransform)_items.parent.parent, 24f, top + 28f, Inner, ListBottom - top - 28f);
-        }
-
-        private void FillItems(List<SummaryItemLine> lines)
-        {
-            if (lines == null || lines.Count == 0)
-            {
-                AddLine(null, "\u2014 NONE \u2014", string.Empty);
-                return;
-            }
-            foreach (var line in lines)
-            {
-                if (line == null)
-                    continue;
-                string name = string.IsNullOrEmpty(line.DisplayName) ? ItemText.Name(line.TypeId) : line.DisplayName;
-                if (line.Amount > 1)
-                    name += " x" + line.Amount;
-                name += ItemText.Condition(line.TypeId, line.Durability, line.Ammo);
-                if (line.Origin == ItemOrigin.FoundInRaid)
-                    name += "  \u2022  FOUND";
-                AddLine(line.TypeId, name, line.Origin == ItemOrigin.IssuedRecovery ? "ISSUED" : line.EstimatedValue + " CR");
-            }
-        }
-
-        private void AddHeading(string text)
-        {
-            var row = SovietUiStyle.CreateRow(_items, 32f, Color.clear);
-            var label = SovietUiStyle.CreateHeading("Heading", row, text, 14, SovietUiStyle.Ember, TextAnchor.LowerLeft);
-            SovietUiStyle.Stretch(label.rectTransform, 4f, 0f, 4f, 3f);
-        }
-
-        private void AddLine(string typeId, string left, string right)
-        {
-            var row = SovietUiStyle.CreateRow(_items, 38f, SovietUiStyle.RowTint);
-            float nameLeft = 10f;
-            if (!string.IsNullOrEmpty(typeId))
-            {
-                SovietUiStyle.CreateItemSlot(row, typeId, 8f, 5f, 28f);
-                nameLeft = 46f;
-            }
-            var name = SovietUiStyle.CreateText("Name", row, left, 13, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Normal);
-            SovietUiStyle.FitText(name, 10);
-            SovietUiStyle.Stretch(name.rectTransform, nameLeft, 0f, 136f, 0f);
-            var value = SovietUiStyle.CreateText("Value", row, right, 13, right == "ISSUED" ? SovietUiStyle.Ash : SovietUiStyle.Ember, TextAnchor.MiddleRight, FontStyle.Bold);
-            SovietUiStyle.Anchor(value.rectTransform, new Vector2(1f, 0.5f), new Vector2(-10f, 0f), new Vector2(124f, 38f));
         }
 
         private static string FormatFactionDeltas(Dictionary<string, int> deltas)
@@ -503,7 +449,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 if (delta != 0)
                     parts.Add(descriptor.ShortName + " " + SovietUiStyle.Signed(delta));
             }
-            return string.Join("  \u2022  ", parts.ToArray());
+            return string.Join(", ", parts.ToArray());
         }
 
         private static string OutcomeText(RunOutcomeKind outcome)
@@ -511,12 +457,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
             switch (outcome)
             {
                 case RunOutcomeKind.Extracted: return "EXTRACTED";
-                case RunOutcomeKind.KilledInAction: return "KILLED IN ACTION";
+                case RunOutcomeKind.KilledInAction: return "DEAD";
                 case RunOutcomeKind.Abandoned: return "ABANDONED";
-                case RunOutcomeKind.Refunded: return "DEPLOYMENT REFUNDED";
+                case RunOutcomeKind.Refunded: return "REFUNDED";
                 default: return "UNRESOLVED";
             }
         }
+
+        // ---- What can be done ----
 
         private void OnAction()
         {
@@ -545,17 +493,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void Run(Action action)
         {
+            if (Time.unscaledTime - _clickedAt < ClickLock)
+                return;
             _clickedAt = Time.unscaledTime;
-            _action.interactable = false;
-            _abandon.interactable = false;
             try
             {
                 action();
             }
             catch (Exception ex)
             {
-                _errorBanner.SetActive(true);
-                _error.text = ex.Message;
+                SetStatus(ex.Message, false);
                 PluginServices.Diagnostics?.LogError("[Debrief] Action failed: " + ex);
             }
         }

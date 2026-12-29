@@ -15,18 +15,13 @@ namespace DarkwoodExtraction.Plugin.Raid
     using Player = global::Player;
 
     /// <summary>
-    /// Sole owner of the live secure pouch. Main thread only. At home every transfer is one campaign write. In a
+    /// Sole owner of the live secure pouch. Main thread only. Every transfer is instant. At home it is one campaign write. In a
     /// raid the pouch lives here, and the campaign keeps a floor of deployed items that survive a crash. An item
     /// leaves that floor on disk before it leaves the pouch, so a crash can lose it but never duplicate it.
     /// </summary>
     public sealed class RaidSecurePouch : ISecurePouchService
     {
         private const int MaxCapacity = 2;
-        private const float DepositSeconds = 2f;
-        private const float WithdrawSeconds = 1f;
-        private const float DamageCooldownSeconds = 3f;
-        private const float MaxChannelDrift = 8f;
-        private const float HealthEpsilon = 0.001f;
 
         private enum Mode
         {
@@ -44,20 +39,6 @@ namespace DarkwoodExtraction.Plugin.Raid
         private Mode _mode;
         private long _sessionId;
 
-        private NativeItemReference _depositSource;
-        private int _withdrawSlotIndex = -1;
-        private string _withdrawInstanceId = string.Empty;
-        private float _channelDuration;
-        private float _channelElapsed;
-        private Vector3 _channelStart;
-
-        // The time is up, but damage and cancel input later in the same frame still win. See ResolvePendingCompletion.
-        private bool _pendingCompletion;
-
-        // The highest health seen since the last hit, so that slow damage adds up instead of slipping under the epsilon.
-        private float _lastHealth;
-        private float _lastDamageTime = float.NegativeInfinity;
-
         public RaidSecurePouch(ICampaignStore store, IInventoryBridge bridge, ContentCatalog catalog, IDiagnosticsService diagnostics)
         {
             _store = store ?? throw new ArgumentNullException(nameof(store));
@@ -73,23 +54,6 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         public int Capacity { get; private set; } = 1;
         public bool IsFrozen { get; private set; }
-        public PouchTransferKind ActiveChannelKind { get; private set; }
-        public string ActiveChannelLabel { get; private set; } = string.Empty;
-
-        public bool IsChannelActive
-        {
-            get { return ActiveChannelKind != PouchTransferKind.None; }
-        }
-
-        public float ChannelProgress01
-        {
-            get { return IsChannelActive ? Mathf.Clamp01(_channelElapsed / _channelDuration) : 0f; }
-        }
-
-        public float ChannelRemainingSeconds
-        {
-            get { return IsChannelActive ? Mathf.Max(0f, _channelDuration - _channelElapsed) : 0f; }
-        }
 
         // ---- lifecycle -------------------------------------------------------------------
 
@@ -110,13 +74,10 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private void Load(Mode mode, long sessionId, SerializedInventory contents, int capacity)
         {
-            ClearChannel();
             _mode = mode;
             _sessionId = sessionId;
             Capacity = Mathf.Clamp(capacity, 1, MaxCapacity);
             IsFrozen = false;
-            _lastDamageTime = float.NegativeInfinity;
-            _lastHealth = Player.Instance != null ? Player.Instance.Health : 0f;
             SetContents(contents);
         }
 
@@ -136,7 +97,6 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             if (_mode != Mode.Raid || sessionGenerationId != _sessionId)
                 _diagnostics.LogWarning($"[Pouch] Frozen for session {sessionGenerationId} while holding session {_sessionId}.");
-            CancelChannel("the raid is over");
             IsFrozen = true;
             return _livePouch.Clone();
         }
@@ -160,7 +120,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 if (!CanStore(item, fresh, out error))
                     return Transfer.Refuse(error);
                 if (FreePouchSlot(_livePouch) < 0)
-                    return Transfer.Refuse("The secure pouch is full.");
+                    return Transfer.Refuse("The secure case is full.");
 
                 return Transfer.Do(item, "Secured " + NameOf(item) + ".", (h, p) =>
                 {
@@ -184,7 +144,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 var item = ItemAt(_livePouch, pouchSlotIndex);
                 if (item == null)
-                    return Transfer.Refuse("That pouch slot is empty.");
+                    return Transfer.Refuse("That case slot is empty.");
                 if (!_bridge.TryFindEmptyCarrySlot(true, out var kind, out var index))
                     return Transfer.Refuse("There is no free slot for it.");
 
@@ -223,9 +183,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             var profile = _store.Current;
             if (_mode != Mode.Hideout || !PluginServices.IsInExtractionHideout || profile == null || profile.ActiveRun != null)
-                return Fail("The secure pouch is not available right now.");
+                return Fail("The secure case is not available right now.");
             if (IsFrozen)
-                return Fail("The secure pouch is locked.");
+                return Fail("The secure case is locked.");
 
             try
             {
@@ -263,70 +223,71 @@ namespace DarkwoodExtraction.Plugin.Raid
             return TradeResult.Fail(message, profile?.Credits ?? 0, profile?.CampaignRevision ?? 0);
         }
 
-        // ---- raid channels ---------------------------------------------------------------
+        // ---- raid ------------------------------------------------------------------------
 
-        public bool TryBeginRaidDeposit(long sessionGenerationId, NativeItemReference source, out string error)
+        public bool TryRaidDeposit(long sessionGenerationId, NativeItemReference source, out string error)
         {
-            if (!CanBeginChannel(sessionGenerationId, out error) || !CheckDeposit(source, out var fresh, out var item, out error))
-                return false;
-            _depositSource = fresh;
-            var channelMult = PluginServices.OvenPerks?.ResolveModifiers(PluginServices.Coordinator?.CurrentProfile)?.PouchChannelMultiplier ?? 1f;
-            StartChannel(PouchTransferKind.Deposit, Mathf.Max(0.35f, DepositSeconds * channelMult), "SECURING " + NameOf(item).ToUpperInvariant());
-            return true;
+            return RunRaidTransfer(sessionGenerationId, "deposit", out error, () => CommitDeposit(source, out var refusal) ? null : refusal);
         }
 
-        public bool TryBeginRaidWithdraw(long sessionGenerationId, int pouchSlotIndex, out string error)
+        public bool TryRaidDepositHeld(long sessionGenerationId, out string error)
         {
-            if (!CanBeginChannel(sessionGenerationId, out error))
+            if (!IsRaidUsable(sessionGenerationId, true, out error))
                 return false;
-            var item = ItemAt(_livePouch, pouchSlotIndex);
-            if (item == null)
+            try
             {
-                error = "That pouch slot is empty.";
+                var item = _bridge.PeekHeldItem(out var native);
+                if (item == null)
+                    error = "There is no item to put away.";
+                else if (CanStore(item, native, out error) && FreePouchSlot(_livePouch) < 0)
+                    error = "The secure case is full.";
+                if (error.Length > 0)
+                    return false;
+                // The cursor first: a failure loses nothing the player still sees there.
+                _bridge.ClearHeldItem();
+                PutInactive(_livePouch, FreePouchSlot(_livePouch), item);
+                RegisterIds();
+                _diagnostics.LogInfo($"[Pouch] Secured {item.Amount}x '{item.TypeId}' from the cursor.");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _diagnostics.LogError("[Pouch] The deposit from the cursor failed: " + ex);
+                error = "The item could not be moved.";
                 return false;
             }
-            if (!_bridge.TryFindEmptyCarrySlot(false, out _, out _))
-            {
-                error = "You have no free slot for it.";
-                return false;
-            }
-            _withdrawSlotIndex = pouchSlotIndex;
-            _withdrawInstanceId = item.InstanceId;
-            var channelMult = PluginServices.OvenPerks?.ResolveModifiers(PluginServices.Coordinator?.CurrentProfile)?.PouchChannelMultiplier ?? 1f;
-            StartChannel(PouchTransferKind.Withdraw, Mathf.Max(0.35f, WithdrawSeconds * channelMult), "TAKING OUT " + NameOf(item).ToUpperInvariant());
-            return true;
         }
 
-        private bool CanBeginChannel(long sessionGenerationId, out string error)
+        public bool TryRaidWithdraw(long sessionGenerationId, int pouchSlotIndex, out string error)
         {
-            if (IsChannelActive)
-                error = "Already moving an item.";
-            else if (!IsRaidUsable(sessionGenerationId, out error))
-                return false;
-            else if (PluginServices.Vaults != null && PluginServices.Vaults.IsUnlockChannelActive)
-                error = "You are busy with the vault.";
-            else if (Time.time - _lastDamageTime < DamageCooldownSeconds)
-                error = "You were just hit.";
-            else if (!IsModalOpen())
-                error = "Open the secure pouch first.";
-            return string.IsNullOrEmpty(error);
+            return RunRaidTransfer(sessionGenerationId, "withdrawal", out error, () => CommitWithdraw(pouchSlotIndex, out var refusal) ? null : refusal);
         }
 
-        /// <summary>Everything that has to hold at the start of a channel and again when it completes.</summary>
-        private bool IsRaidUsable(long sessionGenerationId, out string error)
+        private bool RunRaidTransfer(long sessionGenerationId, string what, out string error, Func<string> commit)
+        {
+            try
+            {
+                if (IsRaidUsable(sessionGenerationId, false, out error))
+                    error = commit() ?? string.Empty;
+            }
+            catch (Exception ex)
+            {
+                _diagnostics.LogError($"[Pouch] The {what} failed: {ex}");
+                error = "The item could not be moved.";
+            }
+            return error.Length == 0;
+        }
+
+        private bool IsRaidUsable(long sessionGenerationId, bool isItemHeld, out string error)
         {
             var player = Player.Instance;
             if (!IsLiveRaid(sessionGenerationId))
-                error = "The secure pouch is not available right now.";
+                error = "The secure case is not available right now.";
             else if (IsFrozen)
-                error = "The secure pouch is locked.";
+                error = "The secure case is locked.";
             else if (player == null || !player.alive || player.dying)
                 error = "You cannot do that now.";
-            else if (IsExtracting())
-                error = "You are extracting.";
-            else if ((player.Inventory != null && player.Inventory.open) || player.openedItemInventory != null)
-                error = "Close your inventory first.";
-            else if (!_bridge.IsInventoryStateStable(out var unstable))
+            else if (!isItemHeld && !_bridge.IsInventoryStateStable(out var unstable))
                 error = "The inventory is busy: " + unstable + ".";
             else
                 error = string.Empty;
@@ -343,211 +304,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 && _store.Current?.ActiveRun?.Status == RunLedgerStatus.Active;
         }
 
-        private static bool IsExtracting()
-        {
-            return PluginServices.Extracts != null && PluginServices.Extracts.Phase != ExtractionPhase.Idle;
-        }
-
-        /// <summary>False as well while an exclusive modal, such as the pause menu, covers the pouch.</summary>
-        private static bool IsModalOpen()
-        {
-            var gate = PluginServices.InputGate;
-            return gate != null && gate.IsModalActive && gate.IsCombatVulnerableActive;
-        }
-
-        private void StartChannel(PouchTransferKind kind, float seconds, string label)
-        {
-            ActiveChannelKind = kind;
-            ActiveChannelLabel = label;
-            _channelDuration = seconds;
-            _channelElapsed = 0f;
-            _channelStart = Player.Instance.transform.position;
-            _lastHealth = Player.Instance.Health;
-        }
-
-        public void CancelChannel(string reason)
-        {
-            if (!IsChannelActive)
-                return;
-            _diagnostics.LogInfo($"[Pouch] {ActiveChannelKind} cancelled: {reason}");
-            ClearChannel();
-        }
-
-        private void ClearChannel()
-        {
-            ActiveChannelKind = PouchTransferKind.None;
-            ActiveChannelLabel = string.Empty;
-            _channelElapsed = 0f;
-            _channelDuration = 0f;
-            _pendingCompletion = false;
-            _depositSource = null;
-            _withdrawSlotIndex = -1;
-            _withdrawInstanceId = string.Empty;
-        }
-
-        public void Tick(long sessionGenerationId, float deltaTime)
-        {
-            if (_mode != Mode.Raid || IsFrozen)
-                return;
-            if (!IsLiveRaid(sessionGenerationId))
-            {
-                CancelChannel("the session ended");
-                return;
-            }
-
-            var player = Player.Instance;
-            if (player == null || !player.alive || player.dying)
-            {
-                CancelChannel("the player is down");
-                ClosePouchModal();
-                return;
-            }
-            // Covers damage that does not go through getHit, such as bleeding.
-            if (IsHurt(player))
-                OnPlayerDamaged(sessionGenerationId);
-            else if (player.Health > _lastHealth)
-                _lastHealth = player.Health;
-
-            if (IsCancelPressed() && (IsChannelActive || IsPouchModalOpen()))
-            {
-                CancelChannel("cancelled by the player");
-                ClosePouchModal();
-            }
-
-            // Asked only while this is the pouch's to answer, so that a vault channel can see it otherwise.
-            if ((IsChannelActive || IsPouchModalOpen()) && InputGate.Current != null && InputGate.Current.ConsumeMovementCancelIntent())
-            {
-                CancelChannel("the player moved");
-                ClosePouchModal();
-            }
-
-            if (!IsChannelActive)
-                return;
-            if (HasDrifted(player))
-                CancelChannel("the player moved");
-            else if (IsExtracting())
-                CancelChannel("extraction started");
-            else if (!IsModalOpen())
-                CancelChannel("the pouch was closed");
-            if (!IsChannelActive)
-                return;
-
-            _channelElapsed += deltaTime;
-            if (_channelElapsed >= _channelDuration)
-                _pendingCompletion = true;
-        }
-
-        /// <summary>
-        /// Runs in LateUpdate, once this frame's combat has landed: a hit or a cancel on the last frame of a channel
-        /// beats its completion.
-        /// </summary>
-        public void ResolvePendingCompletion(long sessionGenerationId)
-        {
-            if (!_pendingCompletion)
-                return;
-
-            var player = Player.Instance;
-            if (!IsLiveRaid(sessionGenerationId) || IsFrozen)
-            {
-                CancelChannel("the session ended");
-                return;
-            }
-            if (player == null || !player.alive || player.dying)
-            {
-                CancelChannel("the player is down");
-                ClosePouchModal();
-                return;
-            }
-            if (IsHurt(player))
-            {
-                OnPlayerDamaged(sessionGenerationId);
-                return;
-            }
-            if (IsExtracting())
-            {
-                CancelChannel("extraction started");
-                return;
-            }
-            if (!IsModalOpen())
-            {
-                CancelChannel("the pouch was closed");
-                return;
-            }
-            var moved = InputGate.Current != null && InputGate.Current.ConsumeMovementCancelIntent();
-            if (moved || HasDrifted(player) || IsCancelPressed())
-            {
-                CancelChannel("cancelled by the player");
-                ClosePouchModal();
-                return;
-            }
-            CompleteChannel(sessionGenerationId);
-        }
-
-        private bool IsHurt(Player player)
-        {
-            return player.Health < _lastHealth - HealthEpsilon;
-        }
-
-        private bool HasDrifted(Player player)
-        {
-            var drift = player.transform.position - _channelStart;
-            drift.y = 0f;
-            return drift.magnitude > MaxChannelDrift;
-        }
-
-        private static bool IsCancelPressed()
-        {
-            return Input.GetKeyDown(KeyCode.Escape) || ModKeys.Down(ModKey.Case) || UiInput.PadDown("B");
-        }
-
-        public void OnPlayerDamaged(long sessionGenerationId)
-        {
-            if (_mode != Mode.Raid || sessionGenerationId != _sessionId)
-                return;
-            _lastDamageTime = Time.time;
-            if (Player.Instance != null)
-                _lastHealth = Player.Instance.Health; // or Tick would report the same hit again
-            CancelChannel("the player was hit");
-            ClosePouchModal();
-            InputGate.Current?.ReleaseMovementForDamageInterrupt();
-        }
-
-        private static bool IsPouchModalOpen()
-        {
-            return IsModalOpen() && PluginServices.InputGate.CurrentOwner.IndexOf("pouch", StringComparison.OrdinalIgnoreCase) >= 0;
-        }
-
-        private static void ClosePouchModal()
-        {
-            PluginServices.Presentation?.HideSecurePouch();
-        }
-
         // ---- raid commits ----------------------------------------------------------------
-
-        /// <summary>Runs from start to end within one call; nothing may be put off to a later frame.</summary>
-        private void CompleteChannel(long sessionGenerationId)
-        {
-            var kind = ActiveChannelKind;
-            var source = _depositSource;
-            var slotIndex = _withdrawSlotIndex;
-            var instanceId = _withdrawInstanceId;
-            ClearChannel();
-
-            string error;
-            try
-            {
-                if (IsRaidUsable(sessionGenerationId, out error)
-                    && (kind == PouchTransferKind.Deposit ? CommitDeposit(source, out error) : CommitWithdraw(slotIndex, instanceId, out error)))
-                    return;
-            }
-            catch (Exception ex)
-            {
-                _diagnostics.LogError($"[Pouch] {kind} failed: {ex}");
-                error = "The item could not be moved.";
-            }
-            _diagnostics.LogWarning($"[Pouch] {kind} not completed: {error}");
-            PluginServices.Coordinator?.NotifyContractToast(error);
-        }
 
         private bool CommitDeposit(NativeItemReference source, out string error)
         {
@@ -562,12 +319,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             return true;
         }
 
-        private bool CommitWithdraw(int slotIndex, string instanceId, out string error)
+        private bool CommitWithdraw(int slotIndex, out string error)
         {
             var item = ItemAt(_livePouch, slotIndex);
-            if (item == null || item.InstanceId != instanceId)
+            if (item == null)
             {
-                error = "That item is no longer in the pouch.";
+                error = "That case slot is empty.";
                 return false;
             }
             if (!_bridge.TryFindEmptyCarrySlot(false, out var kind, out var target))
@@ -618,7 +375,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return true;
             }
             _diagnostics.LogError($"[Pouch] Checkpoint for '{item.TypeId}' not confirmed: {burn?.Message}");
-            error = "The raid checkpoint could not be saved. The item stays in the pouch.";
+            error = "The raid checkpoint could not be saved. The item stays in the case.";
             return false;
         }
 
@@ -638,17 +395,17 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             if (!IsLiveRaid(sessionGenerationId) || _store.Current.ActiveRun.RunId != runId)
             {
-                error = "The secure pouch is not available right now.";
+                error = "The secure case is not available right now.";
                 return false;
             }
             if (IsFrozen)
             {
-                error = "The secure pouch is locked.";
+                error = "The secure case is locked.";
                 return false;
             }
             if (!TryFindKeyInPouch(keyTypeId, out var slotIndex, out var key))
             {
-                error = "The key is not in the secure pouch.";
+                error = "The key is not in the secure case.";
                 return false;
             }
             if (!TryBurnFloor(runId, key, out error))
@@ -681,7 +438,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return false;
             if (FreePouchSlot(_livePouch) < 0)
             {
-                error = "The secure pouch is full.";
+                error = "The secure case is full.";
                 return false;
             }
             return true;

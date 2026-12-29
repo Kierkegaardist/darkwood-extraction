@@ -71,7 +71,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private GameObject _painting;
         private tk2dBaseSprite _picture;
         private Transform _wallLamp;
-        private Vector3 _wallLampAt;
         private Transform _location;
         private Transform _tiles;
 
@@ -126,10 +125,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _painting = null;
             _picture = null;
             if (_wallLamp != null)
-            {
-                _wallLamp.position = _wallLampAt;
                 _wallLamp.gameObject.SetActive(true);
-            }
             _wallLamp = null;
             _shell.Clear();
             _grass.Clear();
@@ -158,7 +154,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             Guard("floor", LayFloors);
             Guard("walls", RaiseWalls);
             Guard("shade", CastShade);
-            Guard("wall lamp", HangWallLamp);
+            Guard("wall lamp", HideWallLamp);
             Guard("doors and windows", HangOpenings);
             Guard("grass", GrowGrass);
             Guard("location", CoverGrounds);
@@ -197,8 +193,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var update = door != null ? door.graphUpdateScene : window != null ? window.graphUpdate : null;
             if (update == null)
                 return;
-            update.setTag = door != null ? door.barricaded ? 5 : door.opened || door.destroyed ? 0 : 7 : window.barricaded ? 5 : window.blocked ? 10 : 4;
+            update.setTag = door != null ? door.barricaded ? 5 : door.opened || door.destroyed ? 0 : IsLocked(door) ? 9 : 7 : window.barricaded ? 5 : window.blocked ? 10 : 4;
             update.Apply();
+        }
+
+        private static bool IsLocked(Door door)
+        {
+            var locked = door.GetComponent<global::Locked>();
+            return locked != null && locked.locked;
         }
 
         // ---- native scene ----------------------------------------------------------------
@@ -341,21 +343,15 @@ namespace DarkwoodExtraction.Plugin.Hideout
             return Mathf.Clamp01((z - south) / PaintingStep + 1f);
         }
 
-        /// <summary>The native lamp on the south wall of the shed. It goes and comes with that wall.</summary>
-        private void HangWallLamp()
+        /// <summary>The native lamp on the south wall of the shed gives way to one that the player can move.</summary>
+        private void HideWallLamp()
         {
             if (_wallLamp == null)
             {
                 _wallLamp = _location.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name.StartsWith(WallLampName, StringComparison.Ordinal));
-                if (_wallLamp == null)
-                    return;
-                _wallLampAt = _wallLamp.position;
             }
-            int line = HideoutPlanGrid.ToLine(_wallLampAt.z), at = HideoutPlanGrid.ToCell(_wallLampAt.x);
-            var hangs = Grid.HasWall(false, line, at) && Grid.OpeningAt(false, line, at) == null && Grid.HasFloor(at, line);
-            _wallLamp.gameObject.SetActive(hangs);
-            if (hangs)
-                _wallLamp.position = _wallLampAt + new Vector3(0f, 0f, Grid.IsInnerWall(false, line, at) ? 0f : HideoutPlanSurface.OuterArt - HideoutPlanSurface.InnerArt);
+            if (_wallLamp != null)
+                _wallLamp.gameObject.SetActive(false);
         }
 
         /// <summary>The floor is darker at the foot of the walls, in old rooms and new ones alike.</summary>
@@ -601,10 +597,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 Guard(entry.Key, () => _openings[entry.Key] = Hang(entry.Value, _tiles, Vector3.zero));
         }
 
-        internal static GameObject Hang(HideoutPlanOpening opening, Transform parent, Vector3 center)
+        internal static GameObject Hang(HideoutPlanOpening opening, Transform parent, Vector3 center, GameObject special = null)
         {
             var name = HideoutPlanGeometry.PrefabName(opening.Kind);
-            var prefab = Resources.Load<GameObject>("Prefabs/Tiles/" + (opening.Kind == HideoutPlanOpening.KindWindow ? "Window/" : "Door/") + name);
+            var prefab = special != null ? special : Resources.Load<GameObject>("Prefabs/Tiles/" + (opening.Kind == HideoutPlanOpening.KindWindow ? "Window/" : "Door/") + name);
             if (prefab == null)
                 throw new InvalidOperationException("missing prefab " + name);
             HideoutPlanGeometry.Pivot(opening, out var x, out var z, out var yaw);

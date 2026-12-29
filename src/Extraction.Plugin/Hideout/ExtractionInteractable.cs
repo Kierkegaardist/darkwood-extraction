@@ -111,7 +111,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
         }
 
-        private static void EnsureSelectable(GameObject go)
+        internal static void EnsureSelectable(GameObject go)
         {
             var selectable = go.GetComponent<Selectable>();
             if (selectable == null)

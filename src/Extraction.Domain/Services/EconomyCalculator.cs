@@ -93,6 +93,20 @@ namespace DarkwoodExtraction.Domain.Services
             return GetBuyPriceForTrust(offer, standing, catalog);
         }
 
+        /// <summary>
+        /// By how much a merchant asks more for some of his wares, from one visit to the next. Never less, or what is
+        /// crafted from them could be sold on at a profit.
+        /// </summary>
+        private const double MarketSpread = 0.12;
+
+        /// <summary>What this merchant charges on this visit for one bundle.</summary>
+        public static int GetMarketPrice(TraderOfferEntry offer, string merchantId, long visit, int merchantTrust, ContentCatalog catalog)
+        {
+            var price = GetBuyPriceForTrust(offer, merchantTrust, catalog);
+            var rng = new Random(PeopleRoster.Hash((merchantId ?? string.Empty).ToLowerInvariant() + "|" + offer.TypeId + "|" + visit));
+            return Math.Max(price, ToCredits(Math.Round(price * (1.0 + MarketSpread * rng.NextDouble()))));
+        }
+
         public static int ComputeLiquidatableValue(HomeInventorySnapshot home, ContentCatalog catalog)
         {
             return ToCredits(InventoryOperations.EnumerateItems(home).Sum(i => (double)GetStackSellValue(i, catalog)));
@@ -676,6 +690,15 @@ namespace DarkwoodExtraction.Domain.Services
                         Add(issues, "SectorId", $"loot.json containerEmptyChanceBySector references unknown sector '{pair.Key}'.", 0);
                     if (!RaidLootPolicy.IsValidChance(pair.Value))
                         Add(issues, "LootChance", $"loot.json containerEmptyChanceBySector '{pair.Key}' must be between 0 and 1.", 0);
+                }
+                foreach (var pair in catalog.Loot.SalvageChanceBySector ?? new Dictionary<string, float>())
+                {
+                    if (!sectors.Contains(pair.Key))
+                        Add(issues, "SectorId", $"loot.json salvageChanceBySector references unknown sector '{pair.Key}'.", 0);
+                    if (!RaidLootPolicy.IsValidChance(pair.Value))
+                        Add(issues, "LootChance", $"loot.json salvageChanceBySector '{pair.Key}' must be between 0 and 1.", 0);
+                    if (!(catalog.Loot.Tiers ?? new List<LootTierConfig>()).Any(t => t?.TierId == catalog.Loot.SalvageTierId))
+                        Add(issues, "LootTierId", $"loot.json salvageTierId references unknown loot tier '{catalog.Loot.SalvageTierId}'.", 0);
                 }
                 if (!RaidLootPolicy.IsValidChance(catalog.Loot.RichPlaceChance))
                     Add(issues, "LootChance", "loot.json richPlaceChance must be between 0 and 1.", 0);

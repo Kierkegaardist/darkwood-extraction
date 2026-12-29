@@ -26,7 +26,7 @@ namespace DarkwoodExtraction.Domain.Tests
         private HideoutState Hideout => _store.Current.Hideout;
 
         [Fact]
-        public void AllSpecimensAreNonSellableExcludedFromPouchAndInsuranceAndNoArbitrage()
+        public void AllSpecimensAreNonSellableExcludedFromInsuranceAndNoArbitrage()
         {
             var specimens = _catalog.Items.Items.Where(i => i.Category == "essence").ToList();
             Assert.Equal(10, specimens.Count);
@@ -36,7 +36,7 @@ namespace DarkwoodExtraction.Domain.Tests
                 Assert.Equal(0, s.BaseBuyPrice);
                 Assert.Equal(0, s.BaseSellPrice);
                 var item = Make.Item(s.TypeId);
-                Assert.False(SecurePouchEligibilityPolicy.CanStore(item, _catalog, out _));
+                Assert.True(SecurePouchEligibilityPolicy.CanStore(item, _catalog, out _));
                 Assert.False(RaidInsurancePolicy.IsEligible(item, _catalog));
             });
             Assert.Equal(0, _catalog.FindItem("mushroom_rotten").EssenceValue);

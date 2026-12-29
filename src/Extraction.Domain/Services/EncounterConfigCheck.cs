@@ -54,8 +54,8 @@ namespace DarkwoodExtraction.Domain.Services
                 report(Rule, $"{where} lists '{id}' twice.");
             foreach (var area in areas)
             {
-                // Only these are in every raid.
-                if (raid.MapLayout?.MajorLocationPool?.Contains(area.LandmarkId, StringComparer.OrdinalIgnoreCase) != true)
+                // Only these are in every raid. A base has its compound instead of a landmark.
+                if (!raid.IsBase && raid.MapLayout?.MajorLocationPool?.Contains(area.LandmarkId, StringComparer.OrdinalIgnoreCase) != true)
                     report(Rule, $"{where} '{area.LandmarkId}' is not in majorLocationPool.");
                 if (!string.IsNullOrEmpty(area.Holder) && !WarPolicy.IsSide(area.Holder))
                     report(Rule, $"{where} '{area.LandmarkId}' has the unknown holder '{area.Holder}'.");

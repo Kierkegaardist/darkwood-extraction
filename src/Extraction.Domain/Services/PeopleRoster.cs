@@ -76,7 +76,6 @@ namespace DarkwoodExtraction.Domain.Services
                 profile.Population.People.Add(Create(profile.Population, string.Empty, rng));
         }
 
-        /// <summary>How many men a faction has, the wounded included.</summary>
         /// <summary>Puts the final numbers of men into lines written before the war cost more of them.</summary>
         public static void Recount(List<string> lines, CampaignProfile profile)
         {
@@ -101,6 +100,23 @@ namespace DarkwoodExtraction.Domain.Services
             var men = profile?.Population == null ? new List<Person>() : MenOf(profile.Population, factionId).ToList();
             enemies = men.Where(p => p.GrudgeFor > 0).OrderByDescending(p => p.GrudgeFor).ThenBy(p => p.Name, StringComparer.Ordinal).ToList();
             friends = men.Where(p => p.Grateful && p.GrudgeFor == 0).OrderBy(p => p.Name, StringComparer.Ordinal).ToList();
+        }
+
+        /// <summary>Whatever was between them is forgotten.</summary>
+        public static void Befriend(Person person)
+        {
+            if (person == null)
+                return;
+            person.GrudgeFor = 0;
+            person.Grateful = true;
+        }
+
+        /// <summary>He is no friend any more, and will not forget it for a while.</summary>
+        public static void Wrong(Person person)
+        {
+            person.GrudgeFor = GrudgeRaids;
+            person.Grateful = false;
+            person.Bond = 0;
         }
 
         public const int BattlesForFriend = 2;
@@ -202,19 +218,23 @@ namespace DarkwoodExtraction.Domain.Services
                     comrades.Add(person);
                 if (fate.Recruited && extracted && !fate.HitByPlayer)
                     recruits.Add(fate);
-                if (fate.Helped)
+                if (fate.Helped || fate.Treated && !fate.Wounded)
                     person.WoundedFor = 0;
                 else if (fate.Wounded)
                     person.WoundedFor = WoundedRaids;
                 if (fate.HitByPlayer)
                 {
-                    person.GrudgeFor = GrudgeRaids;
-                    person.Grateful = false;
+                    Wrong(person);
                 }
-                else if (fate.Helped)
+                else
                 {
-                    person.GrudgeFor = 0;
-                    person.Grateful = true;
+                    person.Bond = PersonBondPolicy.Add(person.Bond, Math.Max(0, fate.Bond) + (fate.Escort && extracted ? PersonBondPolicy.EscortBond : 0));
+                    if (fate.Helped || person.Bond >= PersonBondPolicy.FriendBond)
+                    {
+                        if (fate.Escort && !fate.Helped && !person.Grateful)
+                            lines.Add("NEW FRIEND: " + person.Name);
+                        Befriend(person);
+                    }
                 }
             }
 
@@ -222,7 +242,7 @@ namespace DarkwoodExtraction.Domain.Services
             var friends = comrades.Where(p => p.Raids >= BattlesForFriend && !p.Grateful && p.GrudgeFor == 0)
                 .OrderByDescending(p => p.Raids).ThenByDescending(p => p.Kills).ThenBy(p => p.Id, StringComparer.Ordinal).Take(FriendsPerBattle).ToList();
             foreach (var friend in friends)
-                friend.Grateful = true;
+                Befriend(friend);
             if (comrades.Count > 0)
                 lines.Add("FOUGHT BESIDE YOU: " + comrades.Count + (friends.Count > 0 ? ", NEW FRIENDS: " + string.Join(", ", friends.Select(p => p.Name)) : string.Empty));
 

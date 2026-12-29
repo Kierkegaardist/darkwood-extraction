@@ -135,8 +135,8 @@ namespace DarkwoodExtraction.Domain.Services
             {
                 if (config.Find(record?.TypeId) == null)
                     continue;
-                var spot = moves.Find(m => m != null && string.Equals(m.FurnitureId, record.FurnitureId, StringComparison.OrdinalIgnoreCase));
-                var key = Key(HideoutPlanGrid.ToCell(spot?.WorldX ?? record.WorldX), HideoutPlanGrid.ToCell(spot?.WorldZ ?? record.WorldZ));
+                var spot = moves.Find(m => m != null && string.Equals(m.FurnitureId, record.FurnitureId, StringComparison.OrdinalIgnoreCase))?.Stand();
+                var key = Key(HideoutPlanGrid.ToCell(spot?[0] ?? record.WorldX), HideoutPlanGrid.ToCell(spot?[1] ?? record.WorldZ));
                 if (!inside.TryGetValue(key, out var list))
                     inside[key] = list = new List<HideoutBuiltFurnitureRecord>();
                 list.Add(record);

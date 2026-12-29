@@ -190,7 +190,6 @@ namespace DarkwoodExtraction.Domain.Services
             if (m.FovBonusFraction > 0.001f) lines.Add("FOV CONE +" + Pct(m.FovBonusFraction) + "%");
             if (m.VigilantInventoryVision) lines.Add("LOOT VISION: ACTIVE");
             if (m.FarsightUnlocked) lines.Add("FARSIGHT: ACTIVE");
-            if (m.PouchChannelMultiplier < 0.999f) lines.Add("POUCH CHANNEL -" + Pct(1f - m.PouchChannelMultiplier) + "%");
             if (m.ElectricityDrainMultiplier < 0.999f) lines.Add("BATTERY DRAIN -" + Pct(1f - m.ElectricityDrainMultiplier) + "%");
             if (m.BonusNightRawEssence > 0) lines.Add("NIGHT EXTRACT +" + m.BonusNightRawEssence + " RAW");
             if (m.BonusCookBatchSize > 0) lines.Add("OVEN BATCH +" + m.BonusCookBatchSize);
@@ -241,7 +240,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (profile == null)
                 return "No campaign is loaded.";
             if (profile.ActiveRun != null || profile.ActiveSiege != null)
-                return "The oven is cold while a raid or siege is unresolved.";
+                return "Oven closed while a raid or siege is unresolved.";
             if (CanonicalBranchId(branchId) == null)
                 return "Unknown perk branch.";
             if (rank < 1 || rank > MaxRank)
@@ -262,7 +261,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (profile == null)
                 return "No campaign is loaded.";
             if (profile.ActiveRun != null || profile.ActiveSiege != null)
-                return "The oven is cold while a raid or siege is unresolved.";
+                return "Oven closed while a raid or siege is unresolved.";
             var entry = Lookup(skillId);
             if (entry == null)
                 return "Unknown skill.";
@@ -652,8 +651,8 @@ namespace DarkwoodExtraction.Domain.Services
                     m => m.ExtractionDurationDeltaSeconds += -1.5f,
                     legacyBranchId: ScavengerBranchId, legacyRank: 2),
                 Skill("scav_deep_pockets", HideoutPerkBranch.Scavenger, "SCAVENGER", 1, 2, 2, 4, "scav_safecracker", "skill_hotbarPlus",
-                    "SLEIGHT OF HAND", "-40% POUCH, +6% LOOT", "-40% SECURE POUCH CHANNEL, +6% HIGH-VALUE LOOT",
-                    m => { m.PouchChannelMultiplier *= 0.60f; m.BonusHighValueContainerWeight += 6; }),
+                    "SLEIGHT OF HAND", "+10% LOOT", "+10% HIGH-VALUE LOOT",
+                    m => m.BonusHighValueContainerWeight += 10),
                 Skill("scav_farsight", HideoutPerkBranch.Scavenger, "SCAVENGER", 2, 0, 3, 5, "scav_wide_sight", "skill_farSight",
                     "FARSIGHT", "FAR-LOOK + CURSOR", "LONGER FAR-LOOK CAMERA, WIDER CURSOR SIGHT",
                     m => m.FarsightUnlocked = true),

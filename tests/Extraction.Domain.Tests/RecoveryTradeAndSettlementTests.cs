@@ -334,11 +334,11 @@ namespace DarkwoodExtraction.Domain.Tests
         // ---- eligibility and capacity ----
 
         [Theory]
-        [InlineData("torch", false)]
-        [InlineData("weapon_pistol_02_semi", false)]
-        [InlineData("weapon_shotgun_02_pumpAction", false)]
-        [InlineData("knife", false)]
-        [InlineData("axe", false)]
+        [InlineData("torch", true)]
+        [InlineData("weapon_pistol_02_semi", true)]
+        [InlineData("weapon_shotgun_02_pumpAction", true)]
+        [InlineData("knife", true)]
+        [InlineData("axe", true)]
         [InlineData("not_in_the_catalog", false)]
         [InlineData(Key, true)]
         [InlineData("ammo_single_shotgun", true)]
@@ -347,7 +347,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [InlineData("flashlight", true)]
         [InlineData("gasoline", true)]
         [InlineData("molotov", true)]
-        public void ThePouchHoldsNoWeaponsAndNothingUnknown(string typeId, bool allowed)
+        public void ThePouchHoldsEverythingKnown(string typeId, bool allowed)
         {
             Assert.Equal(allowed, SecurePouchEligibilityPolicy.CanStore(Make.Item(typeId), _catalog, out var reason));
             Assert.Equal(allowed, reason.Length == 0);
@@ -454,7 +454,7 @@ namespace DarkwoodExtraction.Domain.Tests
         public void AnExtractionRoutesWhatThePouchMayNotHoldToTheStashThenTheOverflow()
         {
             var issued = Make.Item("bandages", origin: ItemOrigin.IssuedRecovery);
-            var captured = Make.Pouch(Make.Item("axe", origin: ItemOrigin.FoundInRaid), issued, Make.Item("pills"), Make.Item("tape", 2), Make.Item("nail", 3));
+            var captured = Make.Pouch(Make.Item("no_such_item", origin: ItemOrigin.FoundInRaid), issued, Make.Item("pills"), Make.Item("tape", 2), Make.Item("nail", 3));
             var profile = Raid(RunOutcomeKind.Extracted, captured, Make.Pouch(), Make.Pouch());
             profile.HomeInventory.Stash = SerializedInventory.Empty(44);
             for (var i = 0; i < 42; i++)
@@ -462,12 +462,12 @@ namespace DarkwoodExtraction.Domain.Tests
 
             var after = Settle(profile, out var report);
             Assert.Equal("pills", Assert.Single(after.SecurePouch.Slots).Item.TypeId);
-            Assert.Equal(new[] { "axe", "tape" }, after.HomeInventory.Stash.Slots.Skip(42).Select(s => s.Item.TypeId));
+            Assert.Equal(new[] { "no_such_item", "tape" }, after.HomeInventory.Stash.Slots.Skip(42).Select(s => s.Item.TypeId));
             Assert.Equal(ItemOrigin.Standard, after.HomeInventory.Stash.Slots[42].Item.Origin);
             Assert.Equal(44, after.HomeInventory.Stash.Capacity);
             Assert.Equal("nail", Assert.Single(after.OverflowItems).TypeId);
             Assert.Equal((1, 1), (report.ReclaimedIssuedCount, report.SecuredItemCount));
-            Assert.Equal(new[] { "axe", "tape", "nail" }, report.RecoveredItems.Select(l => l.TypeId));
+            Assert.Equal(new[] { "no_such_item", "tape", "nail" }, report.RecoveredItems.Select(l => l.TypeId));
         }
 
         [Theory]
@@ -475,7 +475,7 @@ namespace DarkwoodExtraction.Domain.Tests
         [InlineData(RunOutcomeKind.Abandoned)]
         public void AFailedRaidDropsWhatThePouchMayNotHoldWithoutBlockingSettlement(RunOutcomeKind outcome)
         {
-            var pouch = Make.Pouch(Make.Item("axe"), Make.Item("no_such_item"), Make.Item("torch", origin: ItemOrigin.IssuedRecovery), Make.Item("pills"));
+            var pouch = Make.Pouch(Make.Item("no_such_item"), Make.Item("torch", origin: ItemOrigin.IssuedRecovery), Make.Item("pills"));
             var after = Settle(Raid(outcome, pouch, pouch.Clone(), pouch.Clone()), out var report);
             Assert.Equal("pills", Assert.Single(InventoryOperations.EnumerateOwned(after)).TypeId);
             Assert.Equal((1, 1), (report.ReclaimedIssuedCount, report.SecuredItemCount));

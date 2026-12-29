@@ -227,9 +227,8 @@ namespace DarkwoodExtraction.Domain.Services
                 var definition = HideoutBuildPolicy.AsStanding(config?.Find(record?.TypeId), profile);
                 if (definition == null)
                     continue;
-                var spot = moved.Find(m => m != null && string.Equals(m.FurnitureId, record.FurnitureId, StringComparison.OrdinalIgnoreCase));
-                float x = spot?.WorldX ?? record.WorldX, z = spot?.WorldZ ?? record.WorldZ;
-                var body = HideoutBuildPolicy.Around(definition, x, z, spot?.RotationY ?? record.RotationY);
+                var spot = moved.Find(m => m != null && string.Equals(m.FurnitureId, record.FurnitureId, StringComparison.OrdinalIgnoreCase))?.Stand();
+                var body = HideoutBuildPolicy.Around(definition, spot?[0] ?? record.WorldX, spot?[1] ?? record.WorldZ, spot?[2] ?? record.RotationY);
                 found.Add(new PlanObstacle
                 {
                     Label = HideoutBuildPolicy.LabelOf(config, record), X0 = body.X0, X1 = body.X1, Z0 = body.Z0, Z1 = body.Z1,

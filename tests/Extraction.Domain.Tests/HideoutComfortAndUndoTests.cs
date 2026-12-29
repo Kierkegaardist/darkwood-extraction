@@ -85,6 +85,43 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.False(house.Undo.Undo().Success);
         }
 
+        [Fact]
+        public void UndoingAScrappedMushroomBedTakesTheMushroomsBack()
+        {
+            var house = Rich();
+            var spot = Spot(house, "farm_mushrooms");
+            Assert.True(house.Building.Build("farm_mushrooms", spot[0], spot[1], 0f).Success);
+            var crop = Catalog.Furniture.Crops[0];
+            house.Store.Current.Hideout.BuiltFurniture.Last().CropTypeId = crop.TypeId;
+            house.Store.Current.Hideout.BuiltFurniture.Last().CropAge = crop.Raids;
+            var id = house.Store.Current.Hideout.BuiltFurniture.Last().FurnitureId;
+            var had = house.Count(crop.TypeId);
+
+            house.Do(() => house.Building.Scrap(id));
+            Assert.Equal(had + crop.Yield, house.Count(crop.TypeId));
+            Assert.True(house.Undo.Undo().Success);
+            Assert.Equal(had, house.Count(crop.TypeId));
+            Assert.Equal(crop.Raids, house.Store.Current.Hideout.BuiltFurniture.Single(b => b.FurnitureId == id).CropAge);
+        }
+
+        [Fact]
+        public void UndoingTheScrapOfThePlayersBedGivesItBackToHim()
+        {
+            var house = Rich();
+            var type = Catalog.Furniture.Pieces.First(p => HideoutBuildPolicy.IsBed(p) && house.Building.FindBuildRefusal(house.Store.Current, p.TypeId).Length == 0).TypeId;
+            var spot = Spot(house, type);
+            Assert.True(house.Building.Build(type, spot[0], spot[1], 0f).Success);
+            var id = house.Store.Current.Hideout.BuiltFurniture.Last().FurnitureId;
+            var other = Spot(house, type, 6);
+            Assert.True(house.Building.Build(type, other[0], other[1], 0f).Success);
+            house.Store.Current.Hideout.PlayerBedId = id;
+
+            house.Do(() => house.Building.Scrap(id));
+            Assert.Equal(string.Empty, house.Store.Current.Hideout.PlayerBedId);
+            Assert.True(house.Undo.Undo().Success);
+            Assert.Equal(id, house.Store.Current.Hideout.PlayerBedId);
+        }
+
         private static (float, float) At(House house, string id)
         {
             var record = house.Store.Current.Hideout.BuiltFurniture.Single(b => b.FurnitureId == id);

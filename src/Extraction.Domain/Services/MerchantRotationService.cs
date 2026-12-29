@@ -60,13 +60,13 @@ namespace DarkwoodExtraction.Domain.Services
             if (profile == null)
                 return "No campaign is loaded.";
             if (profile.ActiveRun != null || profile.ActiveSiege != null)
-                return "The radio is silent while a raid or siege is unresolved.";
+                return "Radio closed while a raid or siege is unresolved.";
             if ((profile.Upgrades?.FieldRadioLevel ?? 0) < 2 || !CapacityPlanResolver.Resolve(profile, catalog).MerchantCallInUnlocked)
                 return "Radio call-ins need Field Radio Desk level 2.";
 
             var merchant = catalog.FindMerchant(merchantId);
             if (merchant == null)
-                return "Nobody answers on that frequency.";
+                return "Unknown merchant.";
             if (string.Equals(ResolveActive(profile, catalog).MerchantId, merchant.MerchantId, StringComparison.OrdinalIgnoreCase))
                 return $"{merchant.DisplayName} is already here.";
 

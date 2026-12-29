@@ -580,9 +580,11 @@ namespace DarkwoodExtraction.Domain.Services
             return Math.Min(1.0, FitMen(profile, factionId).Count / (double)PeopleRoster.FactionSize) * BasePolicy.Strength(profile.War, factionId);
         }
 
+        /// <summary>Without those whom the enemy holds: they neither fight nor fall in the field.</summary>
         private static List<Person> FitMen(CampaignProfile profile, string factionId)
         {
-            return (profile.Population?.People ?? new List<Person>()).FindAll(p => p != null && p.WoundedFor == 0 && Same(p.FactionId, factionId));
+            return (profile.Population?.People ?? new List<Person>()).FindAll(p => p != null && p.WoundedFor == 0 && Same(p.FactionId, factionId)
+                && !DiplomacyPolicy.IsHeld(profile.War, p.Id));
         }
 
         private static WarArea DrawArea(List<WarArea> areas, Func<WarArea, double> weight, Random rng)

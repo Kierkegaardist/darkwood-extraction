@@ -1113,6 +1113,13 @@ namespace DarkwoodExtraction.Plugin.Raid
             man.Waypoint = null;
         }
 
+        internal void ClearWound(Character character)
+        {
+            Man man = _men.Find(one => one.Character == character);
+            if (man != null)
+                man.IsWounded = false;
+        }
+
         internal void Release()
         {
             foreach (Man man in _men)

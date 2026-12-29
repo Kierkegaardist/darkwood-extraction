@@ -322,16 +322,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             if (sessionGenerationId != _sessionId || _armory == null || _armory.open || !RaidWorldUtil.IsPlayerAlive())
                 return;
-            WarState war = PluginServices.Coordinator?.CurrentProfile?.War;
-            bool member = DiplomacyPolicy.IsMember(war, _baseFactionId);
-            bool guarded = _chief != null && _chief.alive && !_chief.dying;
-            bool issued = !CapturedFacts.BaseChiefKilled && member && DiplomacyPolicy.IsOfficer(war) && !IsFactionHostile(_baseFactionId);
-            if (guarded && !issued)
-            {
-                RaidWorldUtil.Say("KEY: " + WarPolicy.NameOf(_baseFactionId) + " CHIEF" + (member ? " OR RANK OFFICER" : string.Empty));
+            bool issued;
+            if (!HasArmoryKey(out issued))
                 return;
-            }
-
             Player player = Player.Instance;
             try
             {
@@ -347,6 +340,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (!_armory.open)
                 return;
             _armory.RefreshingItems = true;
+            RaidWorldUtil.Caption(_armory, "ARMORY");
             RaidWorldUtil.PlayFirstValid(_armory.transform.position, 1f, "open_drawer");
             player.deselectObject(true);
             if (issued)
@@ -361,6 +355,25 @@ namespace DarkwoodExtraction.Plugin.Raid
             PluginServices.Coordinator?.NotifyContractToast(WarPolicy.NameOf(_baseFactionId) + " ARMORY OPENED");
             if (!IsFactionHostile(_baseFactionId))
                 ProvokeFaction(_baseFactionId, "ARMORY OPENED", _armory.transform.position, BaseReach);
+        }
+
+        /// <summary>For the door in front of it.</summary>
+        internal bool TryUnlockArmory()
+        {
+            return _baseFactionId.Length > 0 && RaidWorldUtil.IsPlayerAlive() && HasArmoryKey(out _);
+        }
+
+        /// <summary>The dead chief's, or that of an officer. Says so if there is none.</summary>
+        private bool HasArmoryKey(out bool issued)
+        {
+            WarState war = PluginServices.Coordinator?.CurrentProfile?.War;
+            bool member = DiplomacyPolicy.IsMember(war, _baseFactionId);
+            bool guarded = _chief != null && _chief.alive && !_chief.dying;
+            issued = !CapturedFacts.BaseChiefKilled && member && DiplomacyPolicy.IsOfficer(war) && !IsFactionHostile(_baseFactionId);
+            if (!guarded || issued)
+                return true;
+            RaidWorldUtil.Say("KEY: " + WarPolicy.NameOf(_baseFactionId) + " CHIEF" + (member ? " OR RANK OFFICER" : string.Empty));
+            return false;
         }
 
         /// <summary>Null if the merchant trades with the player now.</summary>

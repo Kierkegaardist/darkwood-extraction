@@ -156,11 +156,11 @@ namespace DarkwoodExtraction.Domain.Services
                 var definition = config?.Find(record?.TypeId);
                 if (definition == null || definition.Personal || HideoutBuildPolicy.IsTrophy(definition))
                     continue;
-                var spot = moves.Find(m => m != null && string.Equals(m.FurnitureId, record.FurnitureId, StringComparison.OrdinalIgnoreCase));
-                float px = spot?.WorldX ?? record.WorldX, pz = spot?.WorldZ ?? record.WorldZ;
+                var spot = moves.Find(m => m != null && string.Equals(m.FurnitureId, record.FurnitureId, StringComparison.OrdinalIgnoreCase))?.Stand();
+                float px = spot?[0] ?? record.WorldX, pz = spot?[1] ?? record.WorldZ;
                 int cx = HideoutPlanGrid.ToCell(px), cz = HideoutPlanGrid.ToCell(pz);
                 if (cells.Any(c => c[0] == cx && c[1] == cz))
-                    pieces.Add(new BlueprintPiece { TypeId = definition.TypeId, X = px - middleX, Z = pz - middleZ, Yaw = spot?.RotationY ?? record.RotationY });
+                    pieces.Add(new BlueprintPiece { TypeId = definition.TypeId, X = px - middleX, Z = pz - middleZ, Yaw = spot?[2] ?? record.RotationY });
             }
             return new RoomBlueprint { DisplayName = "ROOM " + width + "x" + depth, Width = width, Depth = depth, Plan = room.ToPlan(), Pieces = pieces };
         }

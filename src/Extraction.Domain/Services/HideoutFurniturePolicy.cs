@@ -160,6 +160,19 @@ namespace DarkwoodExtraction.Domain.Services
 
         // ---- positions -------------------------------------------------------------------
 
+        /// <summary>The built piece where it stands now: dragged and pushed ones are not where they were built.</summary>
+        public static HideoutBuiltFurnitureRecord Standing(CampaignProfile profile, HideoutBuiltFurnitureRecord record)
+        {
+            var at = record == null ? null : profile?.Hideout?.MovedFurniture?.Find(m => m != null && SameId(m.FurnitureId, record.FurnitureId))?.Stand();
+            if (at == null)
+                return record;
+            var standing = record.Clone();
+            standing.WorldX = at[0];
+            standing.WorldZ = at[1];
+            standing.RotationY = at[2];
+            return standing;
+        }
+
         public static bool HasMoved(float fromX, float fromZ, float fromRotationY, float toX, float toZ, float toRotationY)
         {
             return Distance(fromX, fromZ, toX, toZ) > MovedDistance || Math.Abs(AngleDelta(fromRotationY, toRotationY)) > MovedAngle;
@@ -241,7 +254,7 @@ namespace DarkwoodExtraction.Domain.Services
                 if (match != null)
                 {
                     current.Remove(match);
-                    result.Add(HasMoved(record.WorldX, record.WorldZ, record.RotationY, match.WorldX, match.WorldZ, match.RotationY)
+                    result.Add(HasMoved(record.WorldX, record.WorldZ, record.RotationY, match.WorldX, match.WorldZ, match.RotationY) || record.Spot == null && match.Spot != null
                         ? match
                         : record.Clone());
                 }
@@ -261,7 +274,8 @@ namespace DarkwoodExtraction.Domain.Services
             for (var i = 0; i < (a?.Count ?? 0); i++)
             {
                 if (a[i] == null || b[i] == null || a[i].FurnitureId != b[i].FurnitureId || !a[i].WorldX.Equals(b[i].WorldX)
-                    || !a[i].WorldZ.Equals(b[i].WorldZ) || !a[i].RotationY.Equals(b[i].RotationY))
+                    || !a[i].WorldZ.Equals(b[i].WorldZ) || !a[i].RotationY.Equals(b[i].RotationY)
+                    || !a[i].Stand().SequenceEqual(b[i].Stand()))
                     return false;
             }
             return true;

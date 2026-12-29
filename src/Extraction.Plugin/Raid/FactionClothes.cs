@@ -16,39 +16,36 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>The only model without a coat. One of the player's men can put another on with a gun.</summary>
         private const string BareArmedSprites = "VillagerPitchfork";
 
-        private static readonly int MainTexture = Shader.PropertyToID("_MainTex");
         // Few and small: one per model and faction met. Kept for the session.
         private static readonly Dictionary<string, Texture2D> Sheets = new Dictionary<string, Texture2D>();
         private static readonly Dictionary<int, byte[]> Cloth = new Dictionary<int, byte[]>();
 
         public static void Dress(Component character, string factionId, Color color)
         {
+            DyedCoat.Put(character, factionId, color);
+        }
+
+        /// <summary>The dyed copy of the sheet his picture is on. Null leaves him his own clothes.</summary>
+        internal static Texture2D SheetOf(Component character, tk2dBaseSprite sprite, string factionId, Color color)
+        {
             try
             {
-                Renderer renderer = character.GetComponent<Renderer>();
-                Material material = renderer != null ? renderer.sharedMaterial : null;
+                tk2dSpriteDefinition picture = sprite.CurrentSprite;
+                Material material = picture != null ? picture.materialInst != null ? picture.materialInst : picture.material : null;
                 Texture source = material != null ? material.mainTexture : null;
                 if (source == null)
                 {
                     PluginServices.Diagnostics?.LogWarning("Encounters: '" + character.name + "' has no sprite sheet to dye.");
-                    return;
+                    return null;
                 }
 
-                tk2dBaseSprite sprite = character.GetComponent<tk2dBaseSprite>();
-                bool bareArms = sprite != null && sprite.Collection != null && sprite.Collection.name.StartsWith(BareArmedSprites, StringComparison.OrdinalIgnoreCase);
-                Texture2D sheet = SheetFor(source, factionId, color, bareArms);
-                if (sheet == null)
-                    return;
-
-                MaterialPropertyBlock block = new MaterialPropertyBlock();
-                renderer.GetPropertyBlock(block);
-                block.SetTexture(MainTexture, sheet);
-                renderer.SetPropertyBlock(block);
+                return SheetFor(source, factionId, color, sprite.Collection.name.StartsWith(BareArmedSprites, StringComparison.OrdinalIgnoreCase));
             }
             catch (Exception ex)
             {
                 // Only looks: he stays in his own clothes.
                 PluginServices.Diagnostics?.LogWarning("Encounters: dressing '" + character.name + "' failed: " + ex.Message);
+                return null;
             }
         }
 

@@ -98,6 +98,7 @@ namespace DarkwoodExtraction.Domain.Tests
             if (type == typeof(long)) return 7L;
             if (type == typeof(float)) return 7.5f;
             if (type == typeof(DateTime)) return new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+            if (type == typeof(float[])) return new[] { 7.5f, 1f, 2f };
             if (type.IsEnum) return Enum.GetValues(type).GetValue(1);
             var value = Activator.CreateInstance(type);
             if (value is IDictionary map)

@@ -5,7 +5,7 @@
   "maxBarricades": 14,
   "repairPercent": 60,
   "maxBeds": 6,
-  "maxLamps": 12,
+  "maxLamps": 16,
   "maxDevices": 8,
   "comfortCopies": 2,
   "bedsPerFarmer": 2,
@@ -65,7 +65,8 @@
     { "key": "lamp_east", "typeId": "lamp_floor", "spots": [ [ 1080, 310, 0 ], [ 650, -54, 0 ] ] },
     { "key": "lamp_north_east", "typeId": "lamp_floor", "spots": [ [ 650, 560, 0 ], [ 1080, 400, 0 ] ] },
     { "key": "lamp_workshop", "typeId": "lamp_floor", "spots": [ [ -340, 566, 0 ], [ -480, 260, 0 ] ] },
-    { "key": "lamp_west", "typeId": "lamp_floor", "spots": [ [ -950, 120, 0 ], [ -950, -54, 0 ] ] }
+    { "key": "lamp_west", "typeId": "lamp_floor", "spots": [ [ -950, 120, 0 ], [ -950, -54, 0 ] ] },
+    { "key": "lamp_shed", "typeId": "lamp_wall", "spots": [ [ 238, -582, 180 ] ] }
   ],
   "structure": {
     "maxFloor": 600, "maxLine": 26, "minRoomSide": 3, "yardMargin": 450, "refundPercent": 50,
@@ -124,6 +125,11 @@
       "typeId": "lamp_yard", "kind": "lamp", "displayName": "YARD LAMP", "prefab": "furnitures/lamps/lamp_old_green_02",
       "width": 60, "depth": 60, "outdoors": true, "shine": 1.8, "maxCount": 6, "workbenchLevel": 1, "credits": 30,
       "materials": [ { "typeId": "wire", "amount": 1 }, { "typeId": "wood", "amount": 1 }, { "typeId": "junk", "amount": 1 } ]
+    },
+    {
+      "typeId": "lamp_wall", "kind": "lamp", "displayName": "WALL LAMP", "prefab": "furnitures/lamps/lamp_wall_01",
+      "width": 36, "depth": 14, "needsWall": true, "outdoors": true, "maxCount": 16, "workbenchLevel": 2, "credits": 25,
+      "materials": [ { "typeId": "wire", "amount": 1 }, { "typeId": "nail", "amount": 2 } ]
     },
     {
       "typeId": "decor_stool", "kind": "decor", "displayName": "STOOL", "prefab": "furnitures/cottage/stool",
@@ -321,9 +327,9 @@
       "bodies": [ [ -37.5, -37.5, 39, 94.5 ], [ -31.5, -96, 39, 94 ], [ -17.5, -94, 41, 97 ] ]
     },
     {
-      "typeId": "upgrade_radio", "kind": "upgrade", "upgradeId": "field_radio", "displayName": "FIELD RADIO", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
-      "width": 200, "depth": 68, "home": [ 93, 401, 0 ],
-      "bodies": [ [ -118, -39, 116, 23.5 ], [ -102, -38.5, 113.5, 25 ] ]
+      "typeId": "upgrade_radio", "kind": "upgrade", "upgradeId": "field_radio", "fromStart": true, "displayName": "FIELD RADIO", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
+      "width": 148, "depth": 76, "home": [ 93, 401, 0 ],
+      "bodies": [ [ -52, -37, 52, 37 ], [ -73, -37, 73, 37 ] ]
     },
     {
       "typeId": "upgrade_med", "kind": "upgrade", "upgradeId": "med_station", "displayName": "MED STATION", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
@@ -371,9 +377,7 @@
       "width": 170, "depth": 56, "slots": 6, "aim": 5, "mends": 25, "maxCount": 3, "workbenchLevel": 1, "credits": 105,
       "materials": [ { "typeId": "wood", "amount": 2 }, { "typeId": "nail", "amount": 3 } ],
       "parts": [
-        { "prefab": "furnitures/cottage/table_3", "x": 2, "z": -3, "scaleX": 1.52, "scaleZ": 0.66 },
-        { "prefab": "furnitures/cottage/wardrobe_big_1_burned", "x": 0, "z": 12, "scaleX": 1.16, "scaleZ": 0.075 },
-        { "prefab": "furnitures/cottage/wardrobe_big_1_burned", "x": 0, "z": -15, "scaleX": 1.16, "scaleZ": 0.075 }
+        { "prefab": "furnitures/cottage/table_3", "x": 2, "z": -3, "scaleX": 1.52, "scaleZ": 0.66 }
       ],
       "display": [ { "x": -62.5, "z": -3 }, { "x": -37.5, "z": -3 }, { "x": -12.5, "z": -3 }, { "x": 12.5, "z": -3 }, { "x": 37.5, "z": -3 }, { "x": 62.5, "z": -3 } ]
     },
@@ -382,23 +386,39 @@
       "width": 40, "depth": 88, "maxCount": 1
     },
     {
-      "typeId": "trophy_deer", "kind": "trophy", "comfort": 3, "bossId": "silent_forest", "displayName": "DEER HEAD", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
-      "width": 90, "depth": 14, "maxCount": 1, "needsWall": true, "scaleX": 0.1, "scaleZ": 0.06,
+      "typeId": "decor_deer_head", "kind": "decor", "personal": true, "comfort": 1, "displayName": "DEER HEAD", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
+      "width": 90, "depth": 14, "needsWall": true, "scaleX": 0.1, "scaleZ": 0.06,
       "parts": [
         { "prefab": "furnitures/cottage/trophy_deer", "x": 0, "z": -12.8, "yaw": 90, "scaleX": 0.68, "scaleZ": 0.68 }
       ]
     },
     {
-      "typeId": "trophy_bear", "kind": "trophy", "comfort": 3, "bossId": "old_woods", "displayName": "BEAR RUG", "prefab": "furnitures/cottage/rug_2_bear",
-      "width": 196, "depth": 150, "maxCount": 1, "flat": true
+      "typeId": "decor_bear_rug", "kind": "decor", "personal": true, "comfort": 1, "displayName": "BEAR RUG", "prefab": "furnitures/cottage/rug_2_bear",
+      "width": 196, "depth": 150, "flat": true
     },
     {
-      "typeId": "trophy_swamper", "kind": "trophy", "comfort": 3, "bossId": "swamp", "displayName": "SWAMPER TUB", "prefab": "furnitures/bath",
+      "typeId": "trophy_deer", "kind": "trophy", "comfort": 3, "bossId": "silent_forest", "displayName": "CAPTAIN'S TROPHY", "prefab": "furnitures/cottage/wardrobe_big_1_burned",
+      "width": 90, "depth": 14, "maxCount": 1, "needsWall": true, "scaleX": 0.1, "scaleZ": 0.06,
+      "parts": [
+        { "prefab": "furnitures/cottage/trophy_deer", "x": 0, "z": -12.8, "yaw": 90, "scaleX": 0.68, "scaleZ": 0.68 },
+        { "prefab": "furnitures/cottage/trophy_deer", "image": "trophy_captain_hat.png", "x": 30, "z": -20, "yaw": 0, "scaleX": 0.68, "scaleZ": 0.68 }
+      ]
+    },
+    {
+      "typeId": "trophy_bear", "kind": "trophy", "comfort": 3, "bossId": "old_woods", "displayName": "STALKER LIMBS", "prefab": "furnitures/cottage/rug_2_bear",
+      "width": 116, "depth": 92, "maxCount": 1, "flat": true,
+      "parts": [
+        { "prefab": "furnitures/cottage/rug_2_bear", "image": "trophy_alpha.png", "x": 0, "z": 0, "yaw": 0, "scaleX": 1, "scaleZ": 1 }
+      ]
+    },
+    {
+      "typeId": "trophy_swamper", "kind": "trophy", "comfort": 3, "bossId": "swamp", "displayName": "DROWNED TUB", "prefab": "furnitures/bath",
       "width": 66, "depth": 130, "maxCount": 1,
       "parts": [
         { "prefab": "furnitures/bath", "x": 0, "z": 1, "scaleX": 0.8, "scaleZ": 0.86, "color": [0.20, 0.33, 0.22, 0.93] },
-        { "prefab": "characters/swamper1", "x": -1, "z": 2, "scaleX": 0.78, "scaleZ": 1.05, "drifts": true,
-          "frames": [ "idle_underwater1_06", "idle_underwater1_07", "idle_underwater1_08", "idle_underwater1_09", "idle_underwater1_10", "idle_underwater1_11", "idle_underwater1_12", "idle_underwater1_13", "idle_underwater1_14", "idle_underwater1_15" ] }
+        { "prefab": "characters/swamper1", "x": -1, "z": 2, "scaleX": 0.84, "scaleZ": 1.095, "color": [0.728, 0.658, 0.658, 1.0], "drifts": true,
+          "frames": [ "idle_underwater1_06", "idle_underwater1_07", "idle_underwater1_08", "idle_underwater1_09", "idle_underwater1_10", "idle_underwater1_11", "idle_underwater1_12", "idle_underwater1_13", "idle_underwater1_14", "idle_underwater1_15" ] },
+        { "prefab": "characters/swamper1", "image": "boss_conk.png", "x": 0.54, "z": -2.575, "yaw": 0, "scaleX": 0.70, "scaleZ": 0.81, "color": [0.93, 0.95, 0.87, 0.93], "drifts": true }
       ]
     },
     {

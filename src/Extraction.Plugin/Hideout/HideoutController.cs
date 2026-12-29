@@ -1197,7 +1197,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var radio = FindExisting("radio", anchor, 700f);
             if (radio == null)
                 radio = SpawnProp(RadioPrefab, "DWX_QuartermasterRadio", PickSpot(anchor, player, 110f));
-            Mark(radio, InteractionKind.QuartermasterHatch, "quartermaster_hatch", "RAISE THE QUARTERMASTER", 45f);
+            Mark(radio, InteractionKind.QuartermasterHatch, "quartermaster_hatch", "TRADE", 45f);
             _activeMerchantGo = radio;
             _activeMerchantId = string.Empty;
             SpawnLamp(radio.transform.position, WarmLamp);

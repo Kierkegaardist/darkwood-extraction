@@ -151,7 +151,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Contains(trade.GetVisibleOffers(), o => o.TypeId == Pass);
             var bought = trade.BuyOffer(Pass, 1);
             Assert.True(bought.Success, bought.Message);
-            Assert.Equal(1145, store.Current.Credits);
+            Assert.InRange(store.Current.Credits, 2000 - (int)Math.Ceiling(855 * 1.12), 1145);
             Assert.Equal(Pass, Assert.Single(InventoryOperations.EnumerateItems(store.Current.HomeInventory)).TypeId);
 
             store.Current.Standing = 4;

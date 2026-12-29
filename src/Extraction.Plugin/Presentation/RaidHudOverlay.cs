@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
@@ -13,17 +14,20 @@ namespace DarkwoodExtraction.Plugin.Presentation
     /// <summary>In-raid and siege readouts styled directly after Darkwood's minimal dark UI popups.</summary>
     internal sealed class RaidHudOverlay
     {
-        private const float UnitsPerMetre = 20f;
-        private const float CompassWidth = 560f;
-        private const float CompassRange = 180f;
-        private const float CompassHeight = 50f;
-        private const float MarkerTop = -17f;
-        private const float MarkerRowHeight = 16f;
-        private const float MarkerGap = 14f;
+        private const float PanelTop = 8f;
+        private const float PanelWidth = 228f;
+        private const float ClockHeight = 60f;
+        private const float PanelMiddle = PanelWidth / 2f;
+        private const float RowPitch = 26f;
+        private const float SignalBottom = 45f;
+        private const float SignalWidth = 524f;
+        private const float SignalHeight = 153f;
+        private const float WarningBottom = 164f;
+        private const float PromptBottom = 118f;
+        private const float BannerWidth = 524f;
         private const float NoteWidth = 390f;
         private const float NoteHeight = 36f;
         private const float ToastLine = 15f;
-        private const float VaultUnlockingHeight = 62f;
         private const float CornerMargin = 20f;
         private const float StackGap = 6f;
         private const float SiegeWidth = 340f;
@@ -35,65 +39,38 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const string DuskTitle = "DUSK";
         private const string WatchTitle = "NOTICE";
 
-        private sealed class Marker
-        {
-            internal GameObject Root;
-            internal RectTransform Rect;
-            internal Text Label;
-            internal Image Tick;
-            internal float BearingX;
-            internal float X;
-            internal float Width;
-            internal int Row;
-            internal int LastMetres = -1;
-            internal string LastName;
-        }
-
         private readonly HoverName _hoverName = new HoverName();
         private readonly GameObject _root;
-        private readonly Text _clock;
-        private readonly Text _clockSub;
-        private readonly Image _clockAccent;
-        private readonly RectTransform _compass;
-        private readonly List<Marker> _markers = new List<Marker>();
-        private readonly List<Marker> _markerOrder = new List<Marker>();
-        private readonly GameObject _signal;
-        private readonly Text _signalText;
-        private readonly RectTransform _signalBar;
-        private readonly Image _signalRule;
-        private readonly GameObject _banner;
-        private readonly Text _bannerTitle;
-        private readonly Text _bannerText;
-        private readonly Image _bannerPaper;
+        private readonly RectTransform _panel;
+        private readonly Print _clock;
+        private readonly RaidCompass _compass;
+        private readonly RectTransform _signal;
+        private readonly Print _signalKind;
+        private readonly Print _signalTask;
+        private readonly Print _signalTime;
+        private readonly Print _signalLoud;
+        private readonly Tally _signalFill;
+        private readonly RectTransform _banner;
+        private readonly RectTransform _bannerLines;
+        private string _bannerShown;
+        private float _panelHeight;
         private readonly GameObject _warning;
-        private readonly Text _warningText;
-        private readonly GameObject _intel;
-        private readonly Image _intelPaper;
-        private readonly Image _intelAccent;
-        private readonly Text _intelText;
-        private readonly GameObject _case;
-        private readonly Text _caseText;
-        private readonly GameObject _condition;
-        private readonly Text _conditionText;
-        private readonly Image _vault;
-        private readonly Image _vaultAccent;
-        private readonly Text _vaultText;
-        private readonly RectTransform _vaultBar;
-        private float _vaultHeight = NoteHeight;
+        private readonly Print _warningText;
+        private readonly Image _status;
+        private readonly Text _statusText;
         private readonly GameObject _treatment;
         private readonly Image _treatmentRule;
         private readonly Text _treatmentText;
-        private sealed class ActiveSkillTile
+        private sealed class ActiveSkillSlot
         {
-            internal GameObject Root;
-            internal Image Border;
             internal Image Icon;
-            internal Text Key;
-            internal Text Charges;
-            internal Text Timer;
+            internal Print Key;
+            internal Print Charges;
+            internal Print Timer;
         }
         private readonly GameObject _activeSkillsStrip;
-        private readonly ActiveSkillTile[] _activeSkillTiles = new ActiveSkillTile[3];
+        private readonly List<ActiveSkillSlot> _activeSkillSlots = new List<ActiveSkillSlot>();
+        private string _shownSkills;
         private readonly GameObject _toast;
         private readonly CanvasGroup _toastFade;
         private readonly Text _toastText;
@@ -128,11 +105,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private bool _requested;
         private string _promptValue = string.Empty;
         private int _lastClockSecond = int.MinValue;
-        private int _lastKills = -1;
-        private int _lastCaseUsed = -1;
-        private int _lastCaseCapacity = -1;
-        private bool _lastCasePad;
-        private int _lastCaseKeys = -1;
         private LightPhase _lastPhase;
 
         internal RaidHudOverlay(Transform parent)
@@ -143,103 +115,36 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var top = new Vector2(0.5f, 1f);
             var bottom = new Vector2(0.5f, 0f);
 
-            // Top-center compact watch (210x62).
-            var watch = CreateCard("Watch", root, SovietUiStyle.SurfaceDeep, 0.80f);
-            SovietUiStyle.Anchor(watch.rectTransform, top, new Vector2(0f, -12f), new Vector2(210f, 62f));
-            SovietUiStyle.CreateFrame("Outer", watch.transform, SovietUiStyle.BorderDim);
-            _clockAccent = SovietUiStyle.CreateDivider(watch.transform, 1f, 1f, 208f, 1f, SovietUiStyle.Rgb(0x34, 0x34, 0x36));
-            _clock = SovietUiStyle.CreateHeading("Clock", watch.transform, "--:--", 24, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
-            _clock.horizontalOverflow = HorizontalWrapMode.Overflow;
-            SovietUiStyle.Stretch(_clock.rectTransform, 6f, 4f, 6f, 22f);
-            _clockSub = CreateLabel("Subline", watch.transform, "DAYLIGHT  \u2022  0 KILLS", 11, SovietUiStyle.Ash, TextAnchor.MiddleCenter);
-            SovietUiStyle.Stretch(_clockSub.rectTransform, 6f, 38f, 6f, 4f);
-            SovietUiStyle.FitText(_clockSub, 9);
+            // The clock by itself, for those who switched the compass off.
+            _panel = Paper.Frame("Watch", root, top, -PanelTop, PanelWidth, ClockHeight);
+            _clock = Paper.Type(_panel, PanelMiddle, 14f, "--:--", 3f, Paper.Bone, Side.Center, true);
+            _compass = new RaidCompass(root);
 
-            // Secure Case pill (10px right of watch, 140x28).
-            var secure = CreateCard("SecureCase", root, SovietUiStyle.SurfaceDeep, 0.78f);
-            SovietUiStyle.Anchor(secure.rectTransform, top, new Vector2(185f, -12f), new Vector2(140f, 28f));
-            SovietUiStyle.CreateFrame("Outer", secure.transform, SovietUiStyle.BorderDim);
-            _case = secure.gameObject;
-            AddTinyIcon(secure.transform, DarkwoodAssetBridge.InfoKeyIcon, 7f, 6f, 16f);
-            _caseText = CreateLabel("Text", secure.transform, string.Empty, 12, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
-            SovietUiStyle.Stretch(_caseText.rectTransform, 27f, 2f, 6f, 2f);
-            SovietUiStyle.FitText(_caseText, 9);
+            // Extraction signal or the lock of the vault, on the same axis.
+            _signal = Paper.Frame("Signal", root, bottom, SignalBottom, SignalWidth, SignalHeight);
+            _signalKind = Paper.Type(_signal, 40f, 28f, "RADIO", 2f, Paper.Rust, Side.Left, true);
+            _signalTask = Paper.Type(_signal, SignalWidth / 2f, 28f, "HOLD POSITION", 2f, Paper.Bone, Side.Center, false);
+            _signalTime = Paper.Type(_signal, 484f, 25f, string.Empty, 3f, Paper.Bone, Side.Right, true);
+            Paper.Divider(_signal, 37f, 65f, 450f);
+            _signalFill = Paper.Scratches(_signal, 39f, 80f, 50, 9f, 31f, 6f, Paper.Rust, Paper.Unlit);
+            _signalLoud = Paper.Type(_signal, SignalWidth / 2f, 126f, "LOUD", 2f, Paper.Alarm, Side.Center, true);
 
-            // Raid condition pill, mirroring the case pill on the left of the watch.
-            var condition = CreateCard("Condition", root, SovietUiStyle.SurfaceDeep, 0.62f);
-            SovietUiStyle.Anchor(condition.rectTransform, top, new Vector2(-185f, -12f), new Vector2(140f, 28f));
-            SovietUiStyle.CreateFrame("Outer", condition.transform, SovietUiStyle.BorderDim);
-            _condition = condition.gameObject;
-            _conditionText = CreateLabel("Text", condition.transform, string.Empty, 12, SovietUiStyle.Ash, TextAnchor.MiddleCenter);
-            SovietUiStyle.Stretch(_conditionText.rectTransform, 6f, 2f, 6f, 2f);
-            SovietUiStyle.FitText(_conditionText, 9);
-            _condition.SetActive(false);
+            // Radio, daylight and other notices, below the clock.
+            _banner = Paper.Frame("Transmission", root, top, -136f, BannerWidth, 96f);
+            _bannerLines = SovietUiStyle.Stretch(SovietUiStyle.NewRect("Lines", _banner), 0f, 0f, 0f, 0f);
 
-            // Subtle translucent compass strip with top/bottom hairlines only.
-            var compass = SovietUiStyle.CreatePanel("Compass", root, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.58f), false);
-            _compass = SovietUiStyle.Anchor(compass.rectTransform, top, new Vector2(0f, -78f), new Vector2(CompassWidth, CompassHeight));
-            SovietUiStyle.CreateDivider(_compass, 0f, 0f, CompassWidth, 1f, SovietUiStyle.Rgb(0x2A, 0x2A, 0x2C));
-            SovietUiStyle.CreateDivider(_compass, 0f, CompassHeight - 1f, CompassWidth, 1f, SovietUiStyle.Rgb(0x2A, 0x2A, 0x2C));
-            AddCardinal("W", -90f);
-            AddCardinal("N", 0f);
-            AddCardinal("E", 90f);
-            AddCardinal("S", -180f);
-            AddCardinal("S", 180f);
-
-            // Extraction signal panel (bottom-center).
-            var signal = CreateCard("Signal", root, SovietUiStyle.SurfaceDeep, 0.88f);
-            SovietUiStyle.Anchor(signal.rectTransform, bottom, new Vector2(0f, 214f), new Vector2(480f, 74f));
-            _signal = signal.gameObject;
-            _signalRule = SovietUiStyle.CreateFrame("Rule", signal.transform, SovietUiStyle.BloodBright);
-            SovietUiStyle.Stretch(_signalRule.rectTransform, 1f, 1f, 1f, 1f);
-            SovietUiStyle.CreateFrame("Outer", signal.transform, SovietUiStyle.BorderDim);
-            _signalText = SovietUiStyle.CreateHeading("Text", signal.transform, string.Empty, 15, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
-            SovietUiStyle.Stretch(_signalText.rectTransform, 12f, 8f, 12f, 36f);
-            SovietUiStyle.FitText(_signalText, 11);
-            _signalBar = SovietUiStyle.CreateProgressBar("Bar", signal.transform, BarStyle.Crimson);
-            SovietUiStyle.Anchor(_signalBar, bottom, new Vector2(0f, 10f), new Vector2(440f, 20f));
-
-            // Top-center radio / nightfall notice banner (below compass, clear of native top-left bars).
-            _bannerPaper = CreateCard("Transmission", root, SovietUiStyle.SurfaceDeep, 0.84f);
-            SovietUiStyle.Anchor(_bannerPaper.rectTransform, top, new Vector2(0f, -136f), new Vector2(460f, 74f));
-            _banner = _bannerPaper.gameObject;
-            SovietUiStyle.CreateFrame("Outer", _bannerPaper.transform, SovietUiStyle.BorderDim);
-            SovietUiStyle.CreateDivider(_bannerPaper.transform, 0f, 0f, 2f, 74f, SovietUiStyle.Ember);
-            _bannerTitle = SovietUiStyle.CreateHeading("Title", _bannerPaper.transform, WatchTitle, 12, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
-            SovietUiStyle.TopLeft(_bannerTitle.rectTransform, 12f, 7f, 434f, 18f);
-            SovietUiStyle.FitText(_bannerTitle, 10);
-            _bannerText = CreateLabel("Text", _bannerPaper.transform, string.Empty, 14, SovietUiStyle.Bone, TextAnchor.UpperLeft);
-            _bannerText.fontStyle = FontStyle.Normal;
-            SovietUiStyle.Stretch(_bannerText.rectTransform, 12f, 28f, 12f, 8f);
-            SovietUiStyle.FitText(_bannerText, 10);
-
-            // Perimeter warning bar.
-            var warning = SovietUiStyle.CreatePanel("Perimeter", root, SovietUiStyle.Alpha(SovietUiStyle.Rgb(0x4E, 0x12, 0x12), 0.92f), false);
-            SovietUiStyle.Anchor(warning.rectTransform, bottom, new Vector2(0f, 164f), new Vector2(560f, 38f));
-            SovietUiStyle.CreateFrame("Rule", warning.transform, SovietUiStyle.BloodBright);
+            // Perimeter warning.
+            var warning = Paper.Frame("Perimeter", root, bottom, WarningBottom, 700f, 58f);
             _warning = warning.gameObject;
-            _warningText = SovietUiStyle.CreateHeading("Text", warning.transform, string.Empty, 15, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
-            SovietUiStyle.Stretch(_warningText.rectTransform, 10f, 3f, 10f, 3f);
-            SovietUiStyle.FitText(_warningText, 11);
+            _warningText = Paper.Type(warning, 350f, 21f, string.Empty, 2f, Paper.Alarm, Side.Center, true);
 
             // Bottom-right cards styled after Darkwood's native discovery popups (top-right stays clear for native notices).
             var corner = new Vector2(1f, 0f);
-            _vault = CreatePopupCard("VaultIntel", root, new Vector2(NoteWidth, NoteHeight), corner);
-            _vaultAccent = AddRightAccent(_vault.transform, SovietUiStyle.Ember);
-            AddRightIcon(_vault.transform, DarkwoodAssetBridge.InfoKeyIcon, -10f, -8f, 20f);
-            _vaultText = CreateLabel("Text", _vault.transform, string.Empty, 13, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
-            SovietUiStyle.TopLeft(_vaultText.rectTransform, 22f, 4f, NoteWidth - 62f, 28f);
-            SovietUiStyle.FitText(_vaultText, 10);
-            _vaultBar = SovietUiStyle.CreateProgressBar("Bar", _vault.transform, BarStyle.Neutral);
-            SovietUiStyle.TopLeft(_vaultBar, 22f, 38f, NoteWidth - 36f, 14f);
-
-            _intelPaper = CreatePopupCard("HvtIntel", root, new Vector2(NoteWidth, NoteHeight), corner);
-            _intel = _intelPaper.gameObject;
-            _intelAccent = AddRightAccent(_intelPaper.transform, SovietUiStyle.Ember);
-            AddRightIcon(_intelPaper.transform, DarkwoodAssetBridge.InfoJournalIcon, -10f, -8f, 20f);
-            _intelText = CreateLabel("Text", _intelPaper.transform, string.Empty, 13, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
-            SovietUiStyle.Stretch(_intelText.rectTransform, 22f, 3f, 38f, 3f);
-            SovietUiStyle.FitText(_intelText, 10);
+            _status = CreatePopupCard("Status", root, new Vector2(NoteWidth, NoteHeight), corner);
+            AddRightAccent(_status.transform, SovietUiStyle.Ember);
+            _statusText = CreateLabel("Text", _status.transform, string.Empty, 13, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
+            SovietUiStyle.Stretch(_statusText.rectTransform, 22f, 3f, 14f, 3f);
+            SovietUiStyle.FitText(_statusText, 10);
 
             var toast = CreatePopupCard("ContractToast", root, new Vector2(NoteWidth, NoteHeight), corner);
             _toast = toast.gameObject;
@@ -265,34 +170,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             // Bottom-left Active Essence Skill strip ([Z], [X], [C]).
             var skillsStrip = SovietUiStyle.NewRect("ActiveSkillsStrip", parent);
-            SovietUiStyle.Anchor(skillsStrip, Vector2.zero, new Vector2(24f, 200f), new Vector2(194f, 58f));
+            SovietUiStyle.Anchor(skillsStrip, Vector2.zero, new Vector2(24f, 200f), new Vector2(186f, 84f));
             _activeSkillsStrip = skillsStrip.gameObject;
-            string[] hotkeys = { "Z", "X", "C" };
-            for (int i = 0; i < _activeSkillTiles.Length; i++)
-            {
-                var tile = CreateCard("ActiveSkill" + hotkeys[i], skillsStrip, SovietUiStyle.SurfaceDeep, 0.85f);
-                SovietUiStyle.TopLeft(tile.rectTransform, i * 64f, 0f, 58f, 58f);
-                var border = SovietUiStyle.CreateFrame("Rule", tile.transform, SovietUiStyle.BorderMid);
-                var icon = SovietUiStyle.CreatePanel("Icon", tile.transform, Color.white, false);
-                icon.preserveAspect = true;
-                SovietUiStyle.Stretch(icon.rectTransform, 6f, 6f, 6f, 12f);
-                var key = CreateLabel("Key", tile.transform, hotkeys[i], 10, SovietUiStyle.Ember, TextAnchor.UpperLeft);
-                SovietUiStyle.TopLeft(key.rectTransform, 4f, 2f, 18f, 14f);
-                var charges = CreateLabel("Charges", tile.transform, string.Empty, 10, SovietUiStyle.Bone, TextAnchor.UpperRight);
-                SovietUiStyle.TopLeft(charges.rectTransform, 32f, 2f, 22f, 14f);
-                var timer = CreateLabel("Timer", tile.transform, string.Empty, 10, SovietUiStyle.MossBright, TextAnchor.LowerCenter);
-                SovietUiStyle.TopLeft(timer.rectTransform, 2f, 40f, 54f, 16f);
-                tile.gameObject.SetActive(false);
-                _activeSkillTiles[i] = new ActiveSkillTile
-                {
-                    Root = tile.gameObject,
-                    Border = border,
-                    Icon = icon,
-                    Key = key,
-                    Charges = charges,
-                    Timer = timer
-                };
-            }
             _activeSkillsStrip.SetActive(false);
 
             _notice = new TerritoryNotice(root);
@@ -410,11 +289,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             }
             _requested = true;
-            UpdateClockAndKills(snapshot);
-            UpdateIntel(snapshot.HvtIntel);
-            UpdateCase(snapshot);
-            UpdateCondition(snapshot.ActiveConditionName);
-            UpdateVault(snapshot.Vault);
+            UpdateClock(snapshot);
+            UpdateStatus();
             UpdateToast(snapshot);
             UpdateTreatment(snapshot);
             UpdateCompass(snapshot);
@@ -428,8 +304,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void LayoutBottomRight()
         {
             float y = CornerMargin;
-            y = StackCard(_vault.rectTransform, _vaultHeight, y);
-            y = StackCard(_intelPaper.rectTransform, NoteHeight, y);
+            y = StackCard(_status.rectTransform, NoteHeight, y);
             StackCard((RectTransform)_toast.transform, NoteHeight, y);
         }
 
@@ -447,6 +322,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             _requested = false;
             _lastClockSecond = int.MinValue;
+            _compass.Forget();
             SetActive(_root, false);
         }
 
@@ -544,174 +420,95 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!show)
                 return;
 
-            var slots = ctrl.All;
-            float x = 0f;
-            for (int i = 0; i < _activeSkillTiles.Length; i++)
+            ActiveSkillState[] slots = ctrl.All.Where(one => one != null && one.Unlocked).ToArray();
+            string shown = ModKeys.Version + "|" + string.Join("|", slots.Select(one => one.SkillId).ToArray());
+            if (shown != _shownSkills)
             {
-                var tile = _activeSkillTiles[i];
-                var state = i < slots.Length ? slots[i] : null;
-                bool visible = state != null && state.Unlocked;
-                SetActive(tile.Root, visible);
-                if (!visible)
-                    continue;
+                _shownSkills = shown;
+                BuildActiveSkills(slots);
+            }
 
-                SovietUiStyle.TopLeft((RectTransform)tile.Root.transform, x, 0f, 58f, 58f);
-                x += 64f;
-
-                if (tile.Icon.sprite == null)
-                    tile.Icon.sprite = DarkwoodAssetBridge.GetSkillIcon(state.IconSpriteName);
-
-                bool active = state.ActiveRemaining > 0f;
-                bool cooling = !active && state.CooldownRemaining > 0f;
-                bool empty = state.UsesLeft <= 0 && !active;
-
-                tile.Icon.color = active ? Color.white : (cooling || empty ? new Color(0.45f, 0.45f, 0.45f, 0.7f) : Color.white);
-                tile.Border.color = active ? SovietUiStyle.MossBright : (empty ? SovietUiStyle.BorderDim : cooling ? SovietUiStyle.AshDim : SovietUiStyle.Ember);
-                tile.Key.text = ModKeys.Short(state.Key);
-                tile.Key.color = active ? SovietUiStyle.MossBright : SovietUiStyle.Ember;
-                tile.Charges.text = state.UsesLeft.ToString();
-                tile.Charges.color = state.UsesLeft > 0 ? SovietUiStyle.Bone : SovietUiStyle.BloodBright;
-                if (active)
-                {
-                    tile.Timer.text = Mathf.CeilToInt(state.ActiveRemaining) + "s";
-                    tile.Timer.color = SovietUiStyle.MossBright;
-                }
-                else if (cooling)
-                {
-                    tile.Timer.text = Mathf.CeilToInt(state.CooldownRemaining) + "s";
-                    tile.Timer.color = SovietUiStyle.Ash;
-                }
-                else
-                {
-                    tile.Timer.text = empty ? "EMPTY" : "READY";
-                    tile.Timer.color = empty ? SovietUiStyle.BloodBright : SovietUiStyle.AshDim;
-                }
+            for (int i = 0; i < slots.Length; i++)
+            {
+                ActiveSkillState state = slots[i];
+                ActiveSkillSlot slot = _activeSkillSlots[i];
+                bool active = state.ActiveRemaining > 0f, cooling = !active && state.CooldownRemaining > 0f, empty = state.UsesLeft <= 0;
+                slot.Icon.color = new Color(1f, 1f, 1f, active || !cooling && !empty ? 1f : 0.52f);
+                slot.Key.color = active ? Paper.Bone : Paper.Rust;
+                slot.Charges.Text = state.UsesLeft.ToString();
+                slot.Charges.color = empty ? Paper.Alarm : Paper.Bone;
+                // The plus tells what is left of the effect from what is left to wait.
+                slot.Timer.Text = active ? "+" + Mathf.CeilToInt(state.ActiveRemaining) + "s" : cooling ? Mathf.CeilToInt(state.CooldownRemaining) + "s" : empty ? "EMPTY" : "READY";
+                slot.Timer.color = active ? Paper.Rust : cooling ? Paper.Ash : empty ? Paper.Alarm : Paper.Bone;
             }
         }
 
-        private void UpdateClockAndKills(RaidHudSnapshot snapshot)
+        private void BuildActiveSkills(ActiveSkillState[] slots)
+        {
+            const float height = 84f, keyRoom = 44f;
+            RectTransform strip = (RectTransform)_activeSkillsStrip.transform;
+            SovietUiStyle.Clear(strip);
+            _activeSkillSlots.Clear();
+            string[] keys = slots.Select(one => ModKeys.Short(one.Key)).ToArray();
+            float[] sizes = new float[keys.Length], wider = new float[keys.Length];
+            float width = 40f;
+            for (int i = 0; i < keys.Length; i++)
+            {
+                sizes[i] = 2f;
+                while (sizes[i] > 1.5f && Print.WidthOf(keys[i], sizes[i], true) > keyRoom)
+                    sizes[i] -= 0.125f;
+                wider[i] = Mathf.Max(0f, Mathf.Ceil(Print.WidthOf(keys[i], sizes[i], true) - keyRoom));
+                width += 146f + wider[i];
+            }
+
+            strip.sizeDelta = new Vector2(width, height);
+            Paper.Frame("Frame", strip, Vector2.zero, 0f, width, height);
+            float x = 20f;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (i > 0)
+                {
+                    RectTransform line = Paper.Divider(strip, x - 27f, 39f, 54f).rectTransform;
+                    line.pivot = new Vector2(0.5f, 0.5f);
+                    line.anchoredPosition = new Vector2(x, -42f);
+                    line.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                }
+
+                _activeSkillSlots.Add(new ActiveSkillSlot
+                {
+                    Icon = OvenPerkPanel.SkillPrint(strip, slots[i].IconSpriteName, x + 32f, 42f, 48f, 1f),
+                    Key = Paper.Type(strip, x + 82f + wider[i] / 2f, 18f, keys[i], sizes[i], Paper.Rust, Side.Center, true),
+                    Charges = Paper.Type(strip, x + 123f + wider[i], 18f, string.Empty, 2f, Paper.Bone, Side.Center, true),
+                    Timer = Paper.Type(strip, x + 101f + wider[i] / 2f, 49f, string.Empty, 2f, Paper.Bone, Side.Center, true)
+                });
+                x += 146f + wider[i];
+            }
+        }
+
+        private void UpdateClock(RaidHudSnapshot snapshot)
         {
             bool night = snapshot.LightPhase == LightPhase.Night || snapshot.RemainingDaylightSeconds <= 0f;
             int second = night ? Mathf.FloorToInt(snapshot.ElapsedNightSeconds) : Mathf.CeilToInt(snapshot.RemainingDaylightSeconds);
             var phase = night ? LightPhase.Night : snapshot.LightPhase;
-            if (second == _lastClockSecond && phase == _lastPhase && snapshot.SessionKills == _lastKills)
+            if (second == _lastClockSecond && phase == _lastPhase)
                 return;
             _lastClockSecond = second;
             _lastPhase = phase;
-            _lastKills = snapshot.SessionKills;
 
             var raid = PluginServices.Coordinator != null ? PluginServices.Coordinator.ActiveRaid : null;
             float amberAt = raid != null ? raid.AmberWarningSeconds : 150f;
-            Color color = night ? SovietUiStyle.BloodBright : second <= amberAt ? SovietUiStyle.Ember : SovietUiStyle.Bone;
-            _clock.color = color;
-            _clockAccent.color = night ? SovietUiStyle.BloodBright : second <= amberAt ? SovietUiStyle.Ember : SovietUiStyle.Rgb(0x34, 0x34, 0x36);
-            _clock.fontSize = night ? 18 : 24;
-            _clock.text = night ? "NIGHTFALL +" + SovietUiStyle.Clock(second) : SovietUiStyle.Clock(second);
-            _clockSub.color = night ? SovietUiStyle.BloodBright : SovietUiStyle.Ash;
-            _clockSub.text = (night ? "GET OUT" : "DAYLIGHT") + "  \u2022  " + _lastKills + " KILLS";
+            _clock.color = _compass.Clock.color = night ? Paper.Alarm : second <= amberAt ? Paper.Rust : Paper.Bone;
+            _clock.Text = _compass.Clock.Text = night ? "+" + SovietUiStyle.Clock(second) : SovietUiStyle.Clock(second);
         }
 
-        private void UpdateIntel(HvtIntelState intel)
-        {
-            bool visible = intel != null && (intel.Active || intel.Defeated) && !string.IsNullOrEmpty(intel.BossName);
-            SetActive(_intel, visible);
-            if (!visible)
-                return;
-            bool defeated = intel.Defeated;
-            string text = "HVT: " + intel.BossName;
-            if (defeated)
-            {
-                text += " \u2014 DEFEATED";
-            }
-            else
-            {
-                if (!string.IsNullOrEmpty(intel.CardinalHint))
-                    text += " \u2014 ~" + intel.CardinalHint;
-                if (!string.IsNullOrEmpty(intel.ApproximateArea))
-                    text += " (" + intel.ApproximateArea + ")";
-            }
-            if (_intelText.text != text)
-                _intelText.text = text;
-            Color accent = defeated ? SovietUiStyle.MossBright : SovietUiStyle.Ember;
-            _intelText.color = accent;
-            _intelAccent.color = accent;
-        }
-
-        private void UpdateCase(RaidHudSnapshot snapshot)
-        {
-            SetActive(_case, snapshot.SecurePouchCapacity > 0);
-            bool pad = UiInput.ControllerMode;
-            if (snapshot.SecurePouchUsedSlots == _lastCaseUsed && snapshot.SecurePouchCapacity == _lastCaseCapacity && pad == _lastCasePad && ModKeys.Version == _lastCaseKeys)
-                return;
-            _lastCaseUsed = snapshot.SecurePouchUsedSlots;
-            _lastCaseCapacity = snapshot.SecurePouchCapacity;
-            _lastCasePad = pad;
-            _lastCaseKeys = ModKeys.Version;
-            _caseText.text = "CASE " + _lastCaseUsed + "/" + _lastCaseCapacity + " [" + (pad ? RaidPresentationController.SecureCasePadLabel : ModKeys.Label(ModKey.Case)) + "]";
-        }
-
-        private void UpdateCondition(string name)
-        {
-            bool visible = ConditionText.IsSpecial(name);
-            SetActive(_condition, visible);
-            if (visible && _conditionText.text != name)
-                _conditionText.text = name;
-        }
-
-        private void UpdateVault(VaultHudState vault)
+        /// <summary>What goes on at a base: the attack, the prisoner or the outpost.</summary>
+        private void UpdateStatus()
         {
             var encounters = PluginServices.Encounters as EncounterDirector;
-            string assault = encounters?.AssaultText ?? encounters?.PrisonerText ?? encounters?.OutpostText;
-            bool shown = assault != null || (vault != null && PluginServices.Coordinator?.ActiveRaid?.IsBase != true);
-            SetActive(_vault.gameObject, shown);
-            if (!shown)
-                return;
-            if (assault != null)
-            {
-                _vaultText.text = assault;
-                _vaultText.color = _vaultAccent.color = SovietUiStyle.Ember;
-                SetActive(_vaultBar.gameObject, false);
-                _vaultHeight = NoteHeight;
-                _vault.rectTransform.sizeDelta = new Vector2(NoteWidth, _vaultHeight);
-                return;
-            }
-
-            string name = string.IsNullOrEmpty(vault.DisplayName) ? "VAULT" : vault.DisplayName;
-            bool unlocking = false;
-            var color = SovietUiStyle.Ember;
-            string text;
-            switch (vault.Present ? vault.State : VaultLifecycleState.NotPresent)
-            {
-                case VaultLifecycleState.Locked:
-                    text = name + (string.IsNullOrEmpty(vault.CardinalHint) ? string.Empty : " \u2014 " + vault.CardinalHint)
-                        + (vault.KeyInSecurePouch ? " (IN POUCH)" : vault.PlayerHasKey ? " (KEY READY)" : " (KEY REQUIRED)");
-                    if (!vault.KeyInSecurePouch && !vault.PlayerHasKey)
-                        color = SovietUiStyle.Ash;
-                    break;
-                case VaultLifecycleState.Unlocking:
-                    unlocking = true;
-                    text = name + " \u2014 UNLOCKING " + Mathf.Max(0f, vault.UnlockRemainingSeconds).ToString("0.0") + "s";
-                    SovietUiStyle.SetProgress(_vaultBar, vault.UnlockProgress01);
-                    break;
-                case VaultLifecycleState.PaidPendingMaterialization:
-                    text = name + " \u2014 KEY ACCEPTED, OPENING";
-                    break;
-                case VaultLifecycleState.Unlocked:
-                    text = name + " \u2014 UNLOCKED";
-                    color = SovietUiStyle.MossBright;
-                    break;
-                default:
-                    text = "NO VAULT SIGNAL";
-                    color = SovietUiStyle.Ash;
-                    break;
-            }
-            if (_vaultText.text != text)
-                _vaultText.text = text;
-            _vaultText.color = color;
-            _vaultAccent.color = color;
-            SetActive(_vaultBar.gameObject, unlocking);
-            _vaultHeight = unlocking ? VaultUnlockingHeight : NoteHeight;
-            _vault.rectTransform.sizeDelta = new Vector2(NoteWidth, _vaultHeight);
+            string text = encounters?.AssaultText ?? encounters?.PrisonerText ?? encounters?.OutpostText;
+            SetActive(_status.gameObject, text != null);
+            if (text != null && _statusText.text != text)
+                _statusText.text = text;
         }
 
         private void UpdateToast(RaidHudSnapshot snapshot)
@@ -745,170 +542,41 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _treatmentRule.color = SovietUiStyle.Alpha(used ? SovietUiStyle.BorderMid : SovietUiStyle.MossBright, used ? 0.6f : 0.7f);
         }
 
-        private void AddCardinal(string label, float bearing)
-        {
-            var text = CreateLabel("Cardinal" + label, _compass, label, 12, SovietUiStyle.Ash, TextAnchor.UpperCenter);
-            PlaceOnCompass(text.rectTransform, bearing, -2f, 20f, 15f);
-        }
-
-        private static void PlaceOnCompass(RectTransform rect, float bearing, float y, float width, float height)
-        {
-            SovietUiStyle.Anchor(rect, new Vector2(0.5f, 1f), new Vector2(CompassX(bearing), y), new Vector2(width, height));
-        }
-
-        private static float CompassX(float bearing)
-        {
-            return bearing / CompassRange * (CompassWidth * 0.5f - 30f);
-        }
-
         private void UpdateCompass(RaidHudSnapshot snapshot)
         {
-            SetActive(_compass.gameObject, ModKeys.IsOn(ModKeys.ShowCompass));
-            int used = 0;
-            if (snapshot.Extracts != null)
-            {
-                for (int i = 0; i < snapshot.Extracts.Count; i++)
-                {
-                    var point = snapshot.Extracts[i];
-                    if (point == null)
-                        continue;
-                    var color = point.IsActiveSignal || point.PlayerInsideZone ? SovietUiStyle.Ember : SovietUiStyle.Bone;
-                    SetMarker(used++, MarkerName(point), point.BearingDegrees, point.DistanceFromPlayer, color);
-                }
-            }
-            for (int i = 0; snapshot.Transmissions != null && i < snapshot.Transmissions.Count; i++)
-            {
-                var transmission = snapshot.Transmissions[i];
-                if (transmission == null || !transmission.Triggered || transmission.Looted)
-                    continue;
-                string name = snapshot.Transmissions.Count == 1 ? "SIGNAL" : i == 0 ? "SIGNAL A" : "SIGNAL B";
-                if (!string.IsNullOrEmpty(transmission.TakenBy))
-                    name += " (LOOTED)";
-                SetMarker(used++, name, transmission.BearingDegrees, transmission.DistanceFromPlayer, SovietUiStyle.BloodBright);
-            }
-            for (int i = used; i < _markers.Count; i++)
-            {
-                SetActive(_markers[i].Root, false);
-                SetActive(_markers[i].Tick.gameObject, false);
-            }
-            LayOutMarkers(used);
-        }
-
-        private static string MarkerName(ExtractionPointInfo point)
-        {
-            if (point.Kind == ExtractionPointKind.ConditionalShortcut)
-                return "EVAC";
-            string name = point.DisplayName ?? string.Empty;
-            if (name.StartsWith("NORTH", System.StringComparison.Ordinal))
-                return "N-EXT";
-            if (name.StartsWith("EAST", System.StringComparison.Ordinal))
-                return "E-EXT";
-            if (name.StartsWith("SOUTH", System.StringComparison.Ordinal))
-                return "S-EXT";
-            return name.StartsWith("WEST", System.StringComparison.Ordinal) ? "W-EXT" : "EXT";
-        }
-
-        private void LayOutMarkers(int count)
-        {
-            _markerOrder.Clear();
-            for (int i = 0; i < count; i++)
-                _markerOrder.Add(_markers[i]);
-            _markerOrder.Sort((a, b) => a.BearingX.CompareTo(b.BearingX));
-
-            const float edge = CompassWidth * 0.5f - 6f;
-            float upperEnd = -edge;
-            float lowerEnd = -edge;
-            for (int i = 0; i < count; i++)
-            {
-                var marker = _markerOrder[i];
-                float half = marker.Width * 0.5f;
-                bool alone = (i == 0 || !Crowds(_markerOrder[i - 1], marker)) && (i == count - 1 || !Crowds(marker, _markerOrder[i + 1]));
-                if (alone)
-                    marker.Row = 0;
-                float upper = Mathf.Max(marker.BearingX, upperEnd + half);
-                float lower = Mathf.Max(marker.BearingX, lowerEnd + half);
-                if (marker.Row == 0 ? upper > lower + 8f : lower > upper + 8f)
-                    marker.Row = 1 - marker.Row;
-                marker.X = marker.Row == 0 ? upper : lower;
-                if (marker.Row == 0)
-                    upperEnd = marker.X + half + MarkerGap;
-                else
-                    lowerEnd = marker.X + half + MarkerGap;
-            }
-
-            upperEnd = edge;
-            lowerEnd = edge;
-            for (int i = count - 1; i >= 0; i--)
-            {
-                var marker = _markerOrder[i];
-                float half = marker.Width * 0.5f;
-                marker.X = Mathf.Min(marker.X, (marker.Row == 0 ? upperEnd : lowerEnd) - half);
-                if (marker.Row == 0)
-                    upperEnd = marker.X - half - MarkerGap;
-                else
-                    lowerEnd = marker.X - half - MarkerGap;
-                SovietUiStyle.Anchor(marker.Rect, new Vector2(0.5f, 1f),
-                    new Vector2(marker.X, MarkerTop - marker.Row * MarkerRowHeight), new Vector2(marker.Width, MarkerRowHeight));
-            }
-        }
-
-        private static bool Crowds(Marker left, Marker right)
-        {
-            return right.BearingX - left.BearingX < (left.Width + right.Width) * 0.5f + MarkerGap * 2f;
-        }
-
-        private void SetMarker(int index, string name, float bearing, float distance, Color color)
-        {
-            while (_markers.Count <= index)
-            {
-                var label = CreateLabel("Marker", _compass, string.Empty, 12, SovietUiStyle.Bone, TextAnchor.MiddleCenter);
-                label.horizontalOverflow = HorizontalWrapMode.Overflow;
-                var tick = SovietUiStyle.CreatePanel("MarkerTick", _compass, SovietUiStyle.Bone, false);
-                _markers.Add(new Marker { Root = label.gameObject, Rect = label.rectTransform, Label = label, Tick = tick });
-            }
-
-            var marker = _markers[index];
-            SetActive(marker.Root, true);
-            bearing = Mathf.Repeat(bearing + 180f, 360f) - 180f;
-            marker.BearingX = CompassX(bearing);
-            SetActive(marker.Tick.gameObject, true);
-            PlaceOnCompass(marker.Tick.rectTransform, bearing, -14f, 2f, 4f);
-            marker.Tick.color = color;
-            marker.Label.color = color;
-            int metres = Mathf.RoundToInt(distance / UnitsPerMetre);
-            if (metres == marker.LastMetres && name == marker.LastName)
-                return;
-            marker.LastMetres = metres;
-            marker.LastName = name;
-            marker.Label.text = name + " " + Direction(bearing) + " " + metres + "m";
-            marker.Width = marker.Label.preferredWidth;
-        }
-
-        private static string Direction(float bearing)
-        {
-            string[] names = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-            return names[Mathf.RoundToInt(Mathf.Repeat(bearing, 360f) / 45f) % 8];
+            bool shown = ModKeys.IsOn(ModKeys.ShowCompass);
+            SetActive(_panel.gameObject, !shown);
+            _compass.Shown = shown;
+            _panelHeight = shown ? RaidCompass.Reserved * _compass.Scale - PanelTop : ClockHeight;
+            if (shown)
+                _compass.Update(snapshot);
         }
 
         private void UpdateSignal(RaidHudSnapshot snapshot)
         {
-            bool active = snapshot.ExtractionPhase == ExtractionPhase.Signalling;
-            SetActive(_signal, active);
+            bool leaving = snapshot.ExtractionPhase == ExtractionPhase.Signalling;
+            bool unlocking = !leaving && snapshot.Vault != null && snapshot.Vault.State == VaultLifecycleState.Unlocking, active = leaving || unlocking;
+            SetActive(_signal.gameObject, active);
+            // The other rows at the lower edge make room.
+            float up = active ? SignalBottom + SignalHeight + 8f : 0f;
+            ((RectTransform)_warning.transform).anchoredPosition = new Vector2(0f, Mathf.Max(WarningBottom, up));
+            ((RectTransform)_prompt.transform).anchoredPosition = new Vector2(0f, active ? up + 66f : PromptBottom);
             if (!active)
                 return;
-            SovietUiStyle.SetProgress(_signalBar, snapshot.ExtractionProgress01);
-            _signalText.text = IsShortcutSignal(snapshot)
-                ? ShortcutSignalName() + " \u2014 " + Mathf.CeilToInt(Mathf.Max(0f, snapshot.ExtractionRemainingSeconds)) + "s \u2014 LOUD"
-                : "RADIO \u2014 HOLD POSITION " + snapshot.ExtractionRemainingSeconds.ToString("0.0") + "s";
-            float pulse = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 7f);
-            _signalRule.color = SovietUiStyle.Alpha(SovietUiStyle.BloodBright, pulse);
+            bool shortcut = leaving && IsShortcutSignal(snapshot);
+            _signalKind.Text = unlocking ? "VAULT" : shortcut ? ShortcutSignalName() : "RADIO";
+            _signalTask.Text = unlocking ? "UNLOCKING" : "HOLD POSITION";
+            _signalTime.Text = Mathf.Max(0f, unlocking ? snapshot.Vault.UnlockRemainingSeconds : snapshot.ExtractionRemainingSeconds).ToString("0.0") + " s";
+            _signalFill.Fill = unlocking ? snapshot.Vault.UnlockProgress01 : snapshot.ExtractionProgress01;
+            SetActive(_signalLoud.gameObject, shortcut);
+            _signal.sizeDelta = new Vector2(SignalWidth, SignalHeight + (shortcut ? 12f : 0f));
         }
 
         private static string ShortcutSignalName()
         {
             return string.Equals(PluginServices.Extracts?.ActiveShortcutItem, "gasoline", System.StringComparison.OrdinalIgnoreCase)
-                ? "GASOLINE FIRE"
-                : "FLARE BEACON";
+                ? "GAS FIRE"
+                : "FLARE";
         }
 
         private static bool IsShortcutSignal(RaidHudSnapshot snapshot)
@@ -933,7 +601,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return message == "GETTING DARK"
                 || message == "DUSK APPROACHING"
                 || message == "ALMOST DARK"
-                || message.StartsWith("NIGHTFALL", System.StringComparison.Ordinal);
+                || message == RaidCoordinator.NightfallBanner;
         }
 
         private void UpdateBanner(RaidHudSnapshot snapshot)
@@ -957,16 +625,22 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
 
             bool active = !string.IsNullOrEmpty(message);
-            SetActive(_banner, active);
+            SetActive(_banner.gameObject, active);
             if (!active)
                 return;
-            if (_bannerTitle.text != title)
-                _bannerTitle.text = title;
-            if (_bannerText.text != message)
-                _bannerText.text = message;
-            float crackle = Mathf.PerlinNoise(Time.unscaledTime * 14f, 0.3f);
-            _bannerText.color = SovietUiStyle.Alpha(SovietUiStyle.Bone, crackle < 0.28f ? 0.62f : 1f);
-            _bannerPaper.color = SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.78f + crackle * 0.12f);
+            _banner.anchoredPosition = new Vector2(0f, -(PanelTop + _panelHeight + 8f));
+            if (_bannerShown == title + message)
+                return;
+            _bannerShown = title + message;
+            SovietUiStyle.Clear(_bannerLines);
+            Paper.Type(_bannerLines, BannerWidth / 2f, 18f, title, 2f, Paper.Rust, Side.Center, true);
+            float y = 46f;
+            foreach (string line in Print.Wrap(message, 2f, false, BannerWidth - 60f))
+            {
+                Paper.Type(_bannerLines, BannerWidth / 2f, y, line, 2f, Paper.Bone, Side.Center, false);
+                y += RowPitch;
+            }
+            _banner.sizeDelta = new Vector2(BannerWidth, y + 12f);
         }
 
         private void UpdatePerimeter(RaidHudSnapshot snapshot)
@@ -976,11 +650,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             bool damage = snapshot.BoundaryDamageActive;
             SetActive(_warning, damage || grace || outside);
             if (damage)
-                _warningText.text = "OUTSIDE AREA \u2014 TURN BACK";
+                _warningText.Text = "OUTSIDE AREA \u2014 TURN BACK";
             else if (grace)
-                _warningText.text = "LEAVING AREA \u2014 TURN BACK (" + Mathf.Max(0f, snapshot.BoundaryGraceRemainingSeconds).ToString("0.0") + "s)";
+                _warningText.Text = "LEAVING AREA \u2014 TURN BACK (" + Mathf.Max(0f, snapshot.BoundaryGraceRemainingSeconds).ToString("0.0") + "s)";
             else if (outside)
-                _warningText.text = "EDGE OF AREA \u2014 STEP BACK IN";
+                _warningText.Text = "EDGE OF AREA \u2014 STEP BACK IN";
         }
 
         private static void SetActive(GameObject go, bool active)

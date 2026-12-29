@@ -26,7 +26,7 @@ namespace DarkwoodExtraction.Plugin.Bootstrap
     {
         public const string PluginGuid = "com.darkwood.extraction";
         public const string PluginName = "Darkwood Extraction";
-        public const string PluginVersion = "0.8.5";
+        public const string PluginVersion = "0.8.6";
 
         private DiagnosticsService _diagnostics;
         private bool _databaseChecked;

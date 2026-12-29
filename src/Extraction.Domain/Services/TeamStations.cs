@@ -50,7 +50,8 @@ namespace DarkwoodExtraction.Domain.Services
                 var definition = config?.Find(b?.TypeId);
                 if (!HideoutBuildPolicy.IsPost(definition))
                     return false;
-                var stand = HideoutBuildPolicy.StandAt(definition, b.WorldX, b.WorldZ, b.RotationY);
+                var bags = HideoutFurniturePolicy.Standing(profile, b);
+                var stand = HideoutBuildPolicy.StandAt(definition, bags.WorldX, bags.WorldZ, bags.RotationY);
                 return Distance(stand[0], stand[1], x, z) < StationAtPost;
             });
         }

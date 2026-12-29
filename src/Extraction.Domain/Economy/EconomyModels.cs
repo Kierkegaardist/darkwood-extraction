@@ -315,6 +315,9 @@ namespace DarkwoodExtraction.Domain.Economy
         public float RichPlaceEmptyChance { get; set; } = 0.25f;
         /// <summary>Overrides ContainerEmptyChance by sector id.</summary>
         public Dictionary<string, float> ContainerEmptyChanceBySector { get; set; } = new Dictionary<string, float>();
+        /// <summary>What an empty container may hold after all: building material, by sector id.</summary>
+        public string SalvageTierId { get; set; } = string.Empty;
+        public Dictionary<string, float> SalvageChanceBySector { get; set; } = new Dictionary<string, float>();
         /// <summary>
         /// Chance that a group which rests at a place has taken something out of a container that stands empty there.
         /// </summary>

@@ -1,4 +1,6 @@
-using System;
+using System.Collections.Generic;
+using System.Linq;
+using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Raid;
 using DarkwoodExtraction.Plugin.Runtime;
@@ -9,66 +11,66 @@ namespace DarkwoodExtraction.Plugin.Presentation
 {
     using UI = global::UI;
 
-    /// <summary>Top right, when the player comes into another area: whose it is, what they think of him and how dangerous it is.</summary>
+    /// <summary>
+    /// Top right, when the player comes into another area: whose it is, what they think of him and how dangerous it is. In the same place, before
+    /// that, that a boss is dead or the vault open.
+    /// </summary>
     internal sealed class TerritoryNotice
     {
         private const float FadeIn = 0.12f;
         private const float Stay = 4.5f;
         private const float FadeOut = 0.45f;
-        private const float Width = 620f;
-        private const float FullHeight = 170f;
-        private const float ShortHeight = 144f;
-        private const float Left = 164f;
-        private const float TextWidth = 412f;
-        private static readonly Color White = new Color32(222, 217, 204, 255);
-        private static readonly Color Muted = new Color32(175, 169, 151, 255);
-        private static readonly Color DangerInk = new Color32(223, 161, 114, 255);
-        private static readonly Color ScratchOn = new Color32(200, 132, 91, 255);
-        private static readonly Color ScratchOff = new Color32(71, 67, 62, 255);
+        private const float EventStay = 2f;
+        private const float EventFadeOut = 0.35f;
+        private const float Width = 420f;
+        private const float Left = 116f;
+        private const float Right = 386f;
+        private const float RowPitch = 28f;
+        private const float Top = 14f;
+        /// <summary>Room for the game's own notice, which comes to the same corner.</summary>
+        private const float NativeRoom = 82f;
 
         private readonly RectTransform _card;
+        private readonly RectTransform _rows;
         private readonly CanvasGroup _fade;
-        private readonly Text _area;
-        private readonly Text _holder;
-        private readonly Text _stance;
-        private readonly Text _danger;
-        private readonly Text _detail;
-        private readonly Image[] _scratches = new Image[TerritoryDanger.Highest];
         private int _seen;
         private EncounterDirector _of;
         private float _since = float.NegativeInfinity;
+        private readonly RectTransform _event;
+        private readonly Print _eventWhat;
+        private readonly Print _eventState;
+        private readonly CanvasGroup _eventFade;
+        private readonly Queue<string> _events = new Queue<string>();
+        private float _eventSince = float.NegativeInfinity;
+        private int _deadBosses;
+        private bool _vaultOpen;
 
         internal TerritoryNotice(Transform parent)
         {
             Image card = SovietUiStyle.CreatePanel("TerritoryNotice", parent, Color.white, false);
             card.sprite = DarkwoodAssetBridge.InfoPopupBand ?? SovietUiStyle.FadeLeftSprite;
-            _card = SovietUiStyle.Anchor(card.rectTransform, Vector2.one, new Vector2(-26f, -22f), new Vector2(Width, FullHeight));
+            _card = SovietUiStyle.Anchor(card.rectTransform, Vector2.one, new Vector2(-30f, -Top), new Vector2(Width, 112f));
+            _rows = SovietUiStyle.Stretch(SovietUiStyle.NewRect("Rows", card.transform), 0f, 0f, 0f, 0f);
             _fade = card.gameObject.AddComponent<CanvasGroup>();
-            Line("Entering", "ENTERING", 17f, Muted, FontStyle.Normal, TextAnchor.MiddleLeft);
-            _area = Line("Area", string.Empty, 17f, White, FontStyle.Bold, TextAnchor.MiddleRight);
-            _holder = Line("Holder", string.Empty, 47f, White, FontStyle.Bold, TextAnchor.MiddleLeft);
-            _stance = Line("Stance", string.Empty, 47f, White, FontStyle.Bold, TextAnchor.MiddleRight);
-            SovietUiStyle.CreateDivider(card.transform, Left, 82f, TextWidth, 1f, SovietUiStyle.Rgb(0x3A, 0x38, 0x34));
-            Line("Danger", "DANGER", 87f, Muted, FontStyle.Normal, TextAnchor.MiddleLeft);
-            _danger = Line("Level", string.Empty, 87f, DangerInk, FontStyle.Bold, TextAnchor.MiddleRight);
-            _detail = Line("Detail", string.Empty, 121f, Muted, FontStyle.Normal, TextAnchor.MiddleRight);
-            System.Random hand = new System.Random(9);
-            for (int i = 0; i < _scratches.Length; i++)
-            {
-                _scratches[i] = SovietUiStyle.CreatePanel("Scratch" + i, card.transform, Color.white, false);
-                _scratches[i].sprite = Scratch(hand);
-                SovietUiStyle.TopLeft(_scratches[i].rectTransform, Left + 112f + i * 18f, 86f, 16f, 34f);
-            }
-
             card.gameObject.SetActive(false);
+
+            Image news = SovietUiStyle.CreatePanel("EventNotice", parent, Color.white, false);
+            news.sprite = card.sprite;
+            _event = SovietUiStyle.Anchor(news.rectTransform, Vector2.one, new Vector2(-30f, -Top), new Vector2(Width, 73f));
+            _eventWhat = Paper.Type(_event, Left, 25f, string.Empty, 2f, Paper.Rust, Side.Left, true);
+            _eventState = Paper.Type(_event, Right, 25f, string.Empty, 2f, Paper.Bone, Side.Right, true);
+            _eventFade = news.gameObject.AddComponent<CanvasGroup>();
+            news.gameObject.SetActive(false);
         }
 
-        private Text Line(string name, string content, float y, Color color, FontStyle style, TextAnchor anchor)
+        /// <summary>The game tells about new places in this corner too.</summary>
+        private static bool IsCornerTaken
         {
-            Text text = SovietUiStyle.CreateText(name, _card, content, 21, color, anchor, style);
-            SovietUiStyle.TopLeft(text.rectTransform, Left, y, TextWidth, 32f);
-            SovietUiStyle.FitText(text, 13);
-            return text;
+            get
+            {
+                UI ui = Singleton<UI>.Instance;
+                return ui != null && ui.JournalInfoPopup != null && ui.JournalInfoPopup.gameObject.activeInHierarchy;
+            }
         }
 
         internal void Tick(bool visible)
@@ -79,6 +81,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _of = encounters;
                 _seen = 0;
                 _since = float.NegativeInfinity;
+                _events.Clear();
+                _eventSince = float.NegativeInfinity;
+            }
+
+            float top = -Top - (IsCornerTaken ? NativeRoom : 0f);
+            // The area waits its turn.
+            if (TellEvent(encounters, visible, top))
+            {
+                _since += Time.deltaTime;
+                visible = false;
             }
 
             visible &= ModKeys.IsOn(ModKeys.ShowNotice);
@@ -95,56 +107,78 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _card.gameObject.SetActive(shown);
             if (!shown)
                 return;
-            // The game tells about new places in the same corner.
-            UI ui = Singleton<UI>.Instance;
-            bool isTaken = ui != null && ui.JournalInfoPopup != null && ui.JournalInfoPopup.gameObject.activeInHierarchy;
-            _card.anchoredPosition = new Vector2(-26f, isTaken ? -104f : -22f);
-                _fade.alpha = age < FadeIn ? age / FadeIn : Mathf.Clamp01((FadeIn + Stay + FadeOut - age) / FadeOut);
+            _card.anchoredPosition = new Vector2(-30f, top);
+            _fade.alpha = age < FadeIn ? age / FadeIn : Mathf.Clamp01((FadeIn + Stay + FadeOut - age) / FadeOut);
+        }
+
+        /// <summary>True while one is on the screen.</summary>
+        private bool TellEvent(EncounterDirector encounters, bool visible, float top)
+        {
+            int dead = encounters != null ? encounters.Bosses.Count(one => one.Dead) : 0;
+            bool open = PluginServices.Vaults != null && PluginServices.Vaults.HudState != null && PluginServices.Vaults.HudState.State == VaultLifecycleState.Unlocked;
+            for (int i = _deadBosses; i < dead; i++)
+                _events.Enqueue("BOSS|DEAD");
+            if (open && !_vaultOpen)
+                _events.Enqueue("VAULT|OPEN");
+            _deadBosses = dead;
+            _vaultOpen = open;
+
+            const float length = FadeIn + EventStay + EventFadeOut;
+            if (visible && _events.Count > 0 && Time.time - _eventSince >= length)
+            {
+                string[] parts = _events.Dequeue().Split('|');
+                _eventWhat.Text = parts[0];
+                _eventState.Text = parts[1];
+                _eventSince = Time.time;
+            }
+
+            float age = Time.time - _eventSince;
+            bool shown = visible && age < length;
+            if (_event.gameObject.activeSelf != shown)
+                _event.gameObject.SetActive(shown);
+            if (!shown)
+                return false;
+            _event.anchoredPosition = new Vector2(-30f, top);
+            _eventFade.alpha = age < FadeIn ? age / FadeIn : Mathf.Clamp01((length - age) / EventFadeOut);
+            return true;
         }
 
         private void Fill(AreaFacts here)
         {
-            bool isFaction = FactionStandingPolicy.IsKnownFaction(here.Area.Holder);
-            _area.text = here.Area.DisplayName + (here.Area.IsBase ? " (HOME)" : string.Empty);
-            _holder.text = here.IsHeld ? WarPolicy.NameOf(here.Area.Holder) : "UNCLAIMED";
-            _holder.color = isFaction ? FactionCombatAdapter.GetFactionTint(here.Area.Holder) : here.IsHeld ? new Color32(190, 149, 209, 255) : (Color32)Muted;
-            _stance.text = here.IsHeld ? FactionStandingPolicy.FormatStanceLabel(here.Stance) : string.Empty;
-            _danger.text = TerritoryDanger.NameOf(here.Danger);
-            _detail.text = here.IsContested ? "CONTESTED  /  " + WarPolicy.NameOf(here.Area.Rival)
-                : !string.IsNullOrEmpty(here.Area.TakenFrom) ? "TAKEN FROM  /  " + WarPolicy.NameOf(here.Area.TakenFrom) : string.Empty;
-            for (int i = 0; i < _scratches.Length; i++)
-                _scratches[i].color = i < here.Danger ? ScratchOn : ScratchOff;
-            _card.sizeDelta = new Vector2(Width, _detail.text.Length > 0 ? FullHeight : ShortHeight);
-        }
-
-        private static Sprite Scratch(System.Random hand)
-        {
-            const int width = 16, height = 34;
-            Color32[] pixels = new Color32[width * height];
-            for (int pass = 0; pass < 3; pass++)
+            SovietUiStyle.Clear(_rows);
+            const float most = Right - Left;
+            string name = here.Area.DisplayName + (here.Area.IsBase ? " (HOME)" : string.Empty);
+            float y = 15f;
+            Print entering = Paper.Type(_rows, Left, y, "ENTERING", 2f, Paper.Ash, Side.Left, false);
+            if (entering.Width + 14f + Print.WidthOf(name, 2f, true) > most)
+                y += RowPitch;
+            foreach (string line in Print.Wrap(name, 2f, true, most))
             {
-                Vector2[] points =
-                {
-                    new Vector2(6f + hand.Next(7), height - 2 - hand.Next(6)), new Vector2(6f, height / 2f), new Vector2(2f + hand.Next(5), 1 + hand.Next(6))
-                };
-                for (int part = 0; part < 2; part++)
-                {
-                    for (int step = 0; step <= 40; step++)
-                    {
-                        Vector2 at = Vector2.Lerp(points[part], points[part + 1], step / 40f);
-                        for (int wide = 0; wide < 2; wide++)
-                        {
-                            int x = Mathf.Clamp((int)at.x + wide, 0, width - 1), y = Mathf.Clamp((int)at.y, 0, height - 1);
-                            pixels[y * width + x] = new Color32(255, 255, 255, 255);
-                        }
-                    }
-                }
+                Paper.Type(_rows, Right, y, line, 2f, Paper.Bone, Side.Right, true);
+                y += RowPitch;
             }
 
-            Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
-            texture.SetPixels32(pixels);
-            texture.Apply(false, true);
-            return Sprite.Create(texture, new Rect(0f, 0f, width, height), new Vector2(0.5f, 0.5f), 100f);
+            bool isFaction = FactionStandingPolicy.IsKnownFaction(here.Area.Holder);
+            Color holder = isFaction ? FactionCombatAdapter.GetFactionTint(here.Area.Holder) : here.IsHeld ? new Color32(190, 149, 209, 255) : (Color32)Paper.Ash;
+            Paper.Type(_rows, Left, y, here.IsHeld ? WarPolicy.NameOf(here.Area.Holder) : "UNCLAIMED", 2f, holder, Side.Left, true);
+            if (here.IsHeld)
+                Paper.Type(_rows, Right, y, FactionStandingPolicy.FormatStanceLabel(here.Stance), 2f, Paper.Bone, Side.Right, false);
+            y += RowPitch;
+            string other = here.IsContested ? here.Area.Rival : here.Area.TakenFrom;
+            if (!string.IsNullOrEmpty(other))
+            {
+                Paper.Type(_rows, Left, y, here.IsContested ? "CONTESTED" : "TAKEN FROM", 2f, Paper.Ash, Side.Left, false);
+                Paper.Type(_rows, Right, y, WarPolicy.NameOf(other), 2f, Paper.Bone, Side.Right, false);
+                y += RowPitch;
+            }
+
+            Paper.Divider(_rows, Left, y - 6f, most);
+            y += 7f;
+            Print danger = Paper.Type(_rows, Left, y, "DANGER", 2f, Paper.Ash, Side.Left, false);
+            Tally level = Paper.Scratches(_rows, Left + danger.Width + 12f, y - 2f, TerritoryDanger.Highest, 13f, 20f, 6f, Paper.Rust, Paper.Unlit);
+            level.Lit = here.Danger;
+            Paper.Type(_rows, Right, y, TerritoryDanger.NameOf(here.Danger), 2f, Paper.Rust, Side.Right, true);
+            _card.sizeDelta = new Vector2(Width, y + 34f);
         }
     }
 }

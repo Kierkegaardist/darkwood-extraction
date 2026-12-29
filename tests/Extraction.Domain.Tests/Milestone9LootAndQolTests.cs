@@ -276,7 +276,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var result = Service.SaveLoadoutPreset(Home, 1, "  ");
             Assert.True(result.Success, result.Feedback);
             Assert.Equal(2, Profile.CampaignRevision);
-            Assert.Equal(new[] { null, "PRESET 2", null }, Profile.LoadoutPresets.Select(p => p?.Name));
+            Assert.Equal(new[] { null, "KIT 2", null }, Profile.LoadoutPresets.Select(p => p?.Name));
             Assert.Equal(new[] { ("knife", 1, 1, true), ("bandages", 2, 5, false) },
                 Profile.LoadoutPresets[1].Entries.Select(e => (e.TypeId, e.Amount, e.PreferredSlot, e.PutInHotbar)));
 
@@ -302,7 +302,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.False(Service.SaveLoadoutPreset(Home, slot, "a").Success);
             Assert.False(Service.EquipLoadoutPreset(Home, slot, true).Success);
             Assert.NotEmpty(Service.QuoteEquipPreset(Profile, Home, slot).RefusalReason);
-            Assert.Equal("That preset is empty.", Service.QuoteEquipPreset(Profile, Home, 2).RefusalReason);
+            Assert.Equal("That kit is empty.", Service.QuoteEquipPreset(Profile, Home, 2).RefusalReason);
             Assert.Equal(1, Profile.CampaignRevision);
         }
 

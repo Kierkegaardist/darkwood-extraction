@@ -52,7 +52,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private sealed class FamilyState
         {
-            public int Level;
+            public int Level = -1;
             public readonly List<GameObject> Props = new List<GameObject>();
         }
 

@@ -17,6 +17,9 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
         private const string LocationFolder = "LocationPresets";
         private const string CharacterFolder = "Prefabs/Characters/";
 
+        /// <summary>In stripNativeGridObjects: only what the layout names itself.</summary>
+        private const string AllNativeObjects = "*";
+
         // Separate random streams, so changing one part of a layout does not reshuffle the others.
         private const int AmbientSeedSalt = 0x3A7F19C5;
         private const int MajorSeedSalt = 0x51D2E86B;
@@ -204,9 +207,10 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
             var stripped = new HashSet<string>(
                 (layout.StripNativeGridObjects ?? new List<string>()).Select(Normalize), StringComparer.OrdinalIgnoreCase);
             var result = new List<GridObject>();
+            var all = stripped.Contains(AllNativeObjects);
             foreach (var native in sourceBiome.gObjects ?? new List<GridObject>())
             {
-                if (native != null && native.preset != null && !stripped.Contains(Normalize(native.preset.name))
+                if (!all && native != null && native.preset != null && !stripped.Contains(Normalize(native.preset.name))
                     && HasScene(native.preset.name))
                     result.Add(new GridObject { preset = native.preset, amount = native.amount });
             }

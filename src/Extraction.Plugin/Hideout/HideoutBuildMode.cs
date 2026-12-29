@@ -497,6 +497,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             // The body lies flat with the art: its local Z is the height.
             var scale = body.transform.lossyScale;
             var half = Vector3.Scale(body.size, new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z))) * 0.5f;
+            var back = half.y;
             half = new Vector3(Mathf.Max(1f, half.x - Tolerance), Mathf.Max(1f, half.y - Tolerance), 20f);
             var rotation = body.transform.rotation;
             var center = body.transform.TransformPoint(body.center);
@@ -517,7 +518,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
             if (definition.NeedsWall)
             {
-                var behind = center + rotation * new Vector3(0f, half.y + WallReach * 0.5f, 0f);
+                var behind = center + rotation * new Vector3(0f, back + WallReach * 0.5f, 0f);
                 behind.y = 0f;
                 count = Physics.OverlapBoxNonAlloc(behind, new Vector3(half.x * 0.5f, WallReach * 0.5f, 20f), Hits, rotation,
                     HideoutProjectionService.SolidMask(), QueryTriggerInteraction.Ignore);

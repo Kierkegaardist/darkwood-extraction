@@ -48,6 +48,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const int EnemyDropSeedSalt = 0x3D70B1;
         private const int FixedLootSeedSalt = 0x46495844;
         private const int EmptySeedSalt = 0x454D5054;
+        private const int SalvageSeedSalt = 0x53414C56;
         private const int ClearedSeedSalt = 0x434C5244;
         private const string DroppedItemPrefab = "Items/DroppedItem";
 
@@ -85,6 +86,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private int _worldSeed;
         private int _populatedCount;
         private int _emptyCount;
+        private int _salvageCount;
         private int _lateItemsPurged;
         private string _standardTierId = DefaultStandardTierId;
         private string _highValueTierId = DefaultHighValueTierId;
@@ -104,6 +106,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _containerKeysDroppedThisRaid = 0;
             _populatedCount = 0;
             _emptyCount = 0;
+            _salvageCount = 0;
             _lateItemsPurged = 0;
             _filled.Clear();
             _emptied.Clear();
@@ -219,6 +222,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 WidenIfBody(inventory);
                 if (_rng.NextDouble() < EmptyChanceAt(source.transform))
                 {
+                    if (FillWithSalvage(inventory))
+                        return;
                     _emptyCount++;
                     _emptied.Add(inventory);
                     return;
@@ -503,7 +508,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             int failed = counts.Failed + lore.Failures;
             _diagnostics?.RecordCheck("loot", "fixed_content", failed == 0,
                 "notes_removed=" + lore.NotesRemoved + " notes_defused=" + lore.NotesDefused
-                + " random_filled=" + _populatedCount + " random_empty=" + _emptyCount + " rerolled=" + counts.Rerolled + " emptied=" + counts.Emptied
+                + " random_filled=" + _populatedCount + " random_empty=" + _emptyCount + " salvage=" + _salvageCount + " rerolled=" + counts.Rerolled + " emptied=" + counts.Emptied
                 + " empty_chance=" + EmptyChanceOfRaid(table).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " purged=" + counts.Purged + " ignored=" + counts.Ignored
                 + " loose_removed=" + counts.LooseRemoved + " loose_replaced=" + counts.LooseReplaced
                 + " noncatalog_removed=" + counts.NonCatalogRemoved
@@ -534,6 +539,29 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return raidChance;
             int at = unchecked(Mathf.RoundToInt(place.position.x) * 73856093 ^ Mathf.RoundToInt(place.position.z) * 19349663);
             return RaidLootPolicy.PlaceEmptyChance(table, raidChance, new System.Random(_worldSeed ^ EmptySeedSalt ^ at));
+        }
+
+        /// <summary>
+        /// Building material in a container that would stand empty. It has a seed of its own, from the place, so the other containers
+        /// hold what they would without it.
+        /// </summary>
+        private bool FillWithSalvage(Inventory inventory)
+        {
+            LootTableConfig table = _catalog.Loot;
+            if (inventory.invType != Inventory.InvType.itemInv || RaidLootPolicy.IsHumanBody(inventory.name))
+                return false;
+            Vector3 at = inventory.transform.position;
+            System.Random rng = new System.Random(_worldSeed ^ SalvageSeedSalt ^ unchecked(Mathf.RoundToInt(at.x) * 73856093 ^ Mathf.RoundToInt(at.z) * 19349663));
+            if (rng.NextDouble() >= RaidLootPolicy.SalvageChance(table, _raid != null ? _raid.SectorId : null))
+                return false;
+            LootTierConfig tier = FindTier(table.SalvageTierId);
+            List<LootEntryConfig> pool;
+            if (tier == null || !TryBuildPool(tier, out pool) || Fill(inventory, tier, pool, rng, false) == 0)
+                return false;
+            _salvageCount++;
+            if (!RaidSceneProbe.IsDormant(inventory.transform))
+                _filled.Add(inventory);
+            return true;
         }
 
         private float EmptyChanceOfRaid(LootTableConfig table)
@@ -618,6 +646,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             WidenIfBody(inventory);
             if (empty)
             {
+                if (FillWithSalvage(inventory))
+                    return;
                 counts.Emptied++;
                 if (!RaidSceneProbe.IsDormant(inventory.transform))
                     _emptied.Add(inventory);

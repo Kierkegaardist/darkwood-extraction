@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
@@ -9,14 +10,14 @@ using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Raid;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.UI;
-using UButton = UnityEngine.UI.Button;
 
 namespace DarkwoodExtraction.Plugin.Presentation
 {
-    /// <summary>Merchant and hideout panel styled after Darkwood's dialogue, trade, and workbench UI.</summary>
-    internal sealed class QuartermasterPanel
+    /// <summary>
+    /// The merchant's journal: on the left leaf the merchant and what is chosen, on the right his wares. For contracts, upgrades
+    /// and quests the left leaf lists them and the right one shows the chosen one.
+    /// </summary>
+    internal sealed class QuartermasterPanel : MerchantPages
     {
         internal enum Tab
         {
@@ -24,99 +25,84 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Sell = 1,
             Contracts = 2,
             Upgrades = 3,
-            Radio = 4,
-            Quests = 5
+            Quests = 4
         }
 
-        private const float Width = 1260f;
-        private const float Height = 880f;
-        private const float Inner = Width - 48f;
-        private const float RowHeight = 56f;
         private const int MaxBuyQuantity = 20;
-        private const int CallInRadioLevel = 2;
         private const string RadioUpgradeId = "field_radio";
         private const string MedUpgradeId = "med_station";
+        private const float RowHeight = 82f;
+        private const float ExtraLine = 34f;
+        private const float ListX = 1020f;
+        private const float ListY = 252f;
+        private const float ListHeight = 738f;
+        private const float DetailBottom = 874f;
 
-        private static readonly string[] TabLabels = { "BUY", "SELL", "CONTRACTS", "UPGRADES", "RADIO", "QUESTS" };
+        private static readonly string[] TabLabels = { "BUY", "SELL", "CONTRACTS", "UPGRADES", "QUESTS" };
 
         private static readonly string[] QuestMerchants = { "wolfman", "trader", "piotrek", "the_three" };
 
-        private readonly GameObject _root;
-        private readonly Text _title;
-        private readonly DarkwoodPortraitView _portrait;
-        private readonly Text _specialty;
-        private readonly Text _next;
-        private readonly Text _credits;
-        private readonly Text _standing;
-        private readonly Text _faction;
-        private readonly Text _status;
-        private readonly UButton _sortStash;
-        private readonly RectTransform _rows;
-        private readonly UButton[] _tabs = new UButton[TabLabels.Length];
-        private readonly Dictionary<string, int> _quantities = new Dictionary<string, int>(StringComparer.Ordinal);
+        /// <summary>A row of the list of wares, or an entry of an index.</summary>
+        private sealed class Entry
+        {
+            internal string Key;
+            internal string Title;
+            // Wares
+            internal string TypeId;
+            internal string Meta = string.Empty;
+            internal string Place = string.Empty;
+            internal string Note = string.Empty;
+            internal string Bonus = string.Empty;
+            /// <summary>Why it cannot be traded at all.</summary>
+            internal string Stamp;
+            internal int Price;
+            internal int Most = 1;
+            internal Action<int> Trade;
+            // Index
+            internal string Under = string.Empty;
+            internal string Value = string.Empty;
+            internal bool Priority;
+            internal Action<Entry> Detail;
+            // Drawn
+            internal Vector2 Mark;
+            internal Vector2 MarkSize;
+            internal GameObject Line;
+            internal InkButton Target;
+        }
+
+        private readonly Dictionary<Tab, string> _picked = new Dictionary<Tab, string>();
+        private readonly Dictionary<Tab, int> _places = new Dictionary<Tab, int>();
+        private readonly List<InkButton> _acts = new List<InkButton>();
+        private readonly List<InkButton> _stops = new List<InkButton>();
+        private DarkwoodPortraitView _portrait;
+        private List<Entry> _entries = new List<Entry>();
+        private Entry _chosen;
+        private RectTransform _marks;
+        private RectTransform _part;
+        private InkButton _sort;
+        private InkButton _prepare;
+        private InkButton _minus;
+        private InkButton _plus;
+        private InkButton _batch;
+        private CampaignProfile _profile;
+        private MerchantProfileConfig _merchant;
+        private int _quantity = 1;
+        private bool _asking;
         private Tab _tab;
 
         internal QuartermasterPanel(Transform parent, Action onClose)
+            : base(parent, "Quartermaster", onClose)
         {
-            var card = SovietUiStyle.CreateDocumentCard("Quartermaster", parent, new Vector2(Width, Height), "TRADING", string.Empty);
-            _root = card.gameObject;
-            _title = card.Find("Title").GetComponent<Text>();
-
-            // Merchant banner: animated B&W dialogue portrait + info + credits/standing.
-            _portrait = DarkwoodPortraitView.Create(card, "Portrait", 24f, 62f, 128f, 96f);
-
-            _specialty = SovietUiStyle.CreateText("Specialty", card, string.Empty, 13, SovietUiStyle.MossBright, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_specialty, 10);
-            SovietUiStyle.TopLeft(_specialty.rectTransform, 166f, 78f, 710f, 24f);
-            _next = SovietUiStyle.CreateText("Next", card, string.Empty, 12, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(_next, 9);
-            SovietUiStyle.TopLeft(_next.rectTransform, 166f, 110f, 710f, 22f);
-
-            _credits = SovietUiStyle.CreateHeading("Credits", card, string.Empty, 19, SovietUiStyle.Ember, TextAnchor.MiddleRight);
-            SovietUiStyle.TopLeft(_credits.rectTransform, 890f, 64f, 346f, 30f);
-            _standing = SovietUiStyle.CreateText("Standing", card, string.Empty, 13, SovietUiStyle.Bone, TextAnchor.MiddleRight, FontStyle.Bold);
-            SovietUiStyle.FitText(_standing, 9);
-            SovietUiStyle.TopLeft(_standing.rectTransform, 890f, 96f, 346f, 24f);
-            _faction = SovietUiStyle.CreateText("Faction", card, string.Empty, 12, SovietUiStyle.Bone, TextAnchor.MiddleRight, FontStyle.Bold);
-            SovietUiStyle.FitText(_faction, 9);
-            SovietUiStyle.TopLeft(_faction.rectTransform, 890f, 124f, 346f, 24f);
-
-            // Tab strip.
-            const float tabGap = 8f;
-            float tabWidth = (Inner - tabGap * (TabLabels.Length - 1)) / TabLabels.Length;
-            for (int i = 0; i < TabLabels.Length; i++)
-            {
-                var tab = (Tab)i;
-                _tabs[i] = SovietUiStyle.CreateButton(TabLabels[i] + "Tab", card, TabLabels[i], 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () =>
-                {
-                    DarkwoodAssetBridge.PlayTab();
-                    SetTab(tab);
-                }, true);
-                SovietUiStyle.TopLeft((RectTransform)_tabs[i].transform, 24f + i * (tabWidth + tabGap), 170f, tabWidth, 36f);
-            }
-
-            _rows = SovietUiStyle.CreateScrollArea("Rows", card, 24f, 214f, Inner, 594f, 3f);
-
-            _status = SovietUiStyle.CreateText("Status", card, string.Empty, 14, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.AddOutline(_status);
-            SovietUiStyle.FitText(_status, 10);
-            SovietUiStyle.TopLeft(_status.rectTransform, 24f, 818f, 876f, 42f);
-            _sortStash = SovietUiStyle.CreateButton("SortStash", card, "SORT STASH", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OnSortStash);
-            SovietUiStyle.TopLeft((RectTransform)_sortStash.transform, 912f, 818f, 164f, 40f);
-            _sortStash.gameObject.SetActive(false);
-            var close = SovietUiStyle.CreateButton("Close", card, "CLOSE", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, onClose);
-            SovietUiStyle.TopLeft((RectTransform)close.transform, Width - 174f, 818f, 150f, 40f);
-            _root.SetActive(false);
         }
 
-        internal bool IsVisible
+        private bool IsTrade
         {
-            get { return _root.activeSelf; }
+            get { return _tab == Tab.Buy || _tab == Tab.Sell; }
         }
 
-        internal GameObject FirstSelected
+        protected override string FirstName
         {
-            get { return _tabs[(int)_tab].gameObject; }
+            get { return _chosen != null && _chosen.Target != null ? _chosen.Target.name : "Tab" + TabLabels[(int)_tab]; }
         }
 
         internal void Show()
@@ -124,35 +110,39 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Show(Tab.Buy);
         }
 
-        internal void Show(Tab initialTab)
+        internal void Show(Tab initialTab, string upgradeId = null)
         {
-            if (IsVisible)
+            if (!IsVisible)
             {
-                if (_tab != initialTab)
-                    SetTab(initialTab);
-                else
-                    Refresh();
-                return;
+                _picked.Clear();
+                _places.Clear();
+                _quantity = 1;
+                SetStatus(string.Empty, true);
+                Open();
             }
-            _quantities.Clear();
-            _root.SetActive(true);
-            SetStatus(string.Empty, true);
-            SetTab(initialTab);
+
+            _tab = initialTab;
+            if (upgradeId != null)
+                _picked[Tab.Upgrades] = upgradeId;
+            Refresh();
         }
 
         internal void Hide()
         {
-            _portrait.StopPortrait();
-            _root.SetActive(false);
+            if (_portrait != null)
+                _portrait.StopPortrait();
+            Close();
         }
 
         internal void RefreshIfOpen()
         {
-            if (IsVisible)
+            if (IsVisible && !_asking)
                 Refresh();
         }
 
-        private static MerchantProfileConfig ActiveMerchant(CampaignProfile profile)
+        // ---- Merchants, shared with the field radio ----
+
+        internal static MerchantProfileConfig ActiveMerchant(CampaignProfile profile)
         {
             MerchantProfileConfig merchant = null;
             if (profile != null)
@@ -160,7 +150,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return merchant ?? PluginServices.TradeService?.GetActiveMerchant();
         }
 
-        private static string MerchantName(MerchantProfileConfig merchant)
+        internal static string MerchantName(MerchantProfileConfig merchant)
         {
             if (merchant != null && !string.IsNullOrEmpty(merchant.DisplayName))
                 return merchant.DisplayName.ToUpperInvariant();
@@ -182,12 +172,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return "DialoguePortraits/wolf";
         }
 
-        private static string BonusTag(MerchantProfileConfig merchant)
+        internal static string BonusTag(MerchantProfileConfig merchant)
         {
             return "+" + Mathf.RoundToInt((merchant.SpecialtySellMultiplier - 1f) * 100f) + "%";
         }
 
-        private static string Specialties(MerchantProfileConfig merchant)
+        internal static string Specialties(MerchantProfileConfig merchant)
         {
             return merchant.SpecialtyCategories == null || merchant.SpecialtyCategories.Count == 0
                 ? "NOTHING"
@@ -215,170 +205,525 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return profile.Upgrades != null ? profile.Upgrades.FieldRadioLevel : 0;
         }
 
-        private void FillHeader(CampaignProfile profile, MerchantProfileConfig merchant)
+        // ---- Pages ----
+
+        protected override void DrawSheets()
         {
-            string role = merchant != null ? merchant.RoleTag : null;
-            _title.text = MerchantName(merchant) + (string.IsNullOrEmpty(role) ? string.Empty : " \u2014 " + role.ToUpperInvariant());
-            _portrait.ShowPortrait(MerchantPortraitPath(merchant));
-
-            var faction = merchant != null ? FactionStandingPolicy.Find(merchant.MerchantId) : null;
-            int factionStanding = faction != null ? FactionStandingPolicy.GetStanding(profile, faction.FactionId) : 0;
-            FactionStance stance = FactionStandingPolicy.GetStance(factionStanding);
-            int trust = merchant != null ? MerchantTrustPolicy.GetTrust(profile, merchant.MerchantId) : profile.Standing;
-            bool trusted = merchant != null && MerchantTrustPolicy.IsTrusted(profile, merchant.MerchantId);
-            _specialty.text = merchant != null
-                ? "PAYS " + BonusTag(merchant) + ": " + Specialties(merchant) + (trusted ? "  \u2022  -10% TRUSTED BUY" : string.Empty)
-                : string.Empty;
-
-            var next = RadioLevel(profile) >= 1 ? PluginServices.MerchantRotation?.GetNextMerchant(profile) : null;
-            _next.text = next != null ? "NEXT: " + MerchantName(next) : string.Empty;
-            _credits.text = "CREDITS " + profile.Credits;
-            _standing.text = "TRUST " + trust + (trusted ? "  (-10% BUY)" : "  (DISCOUNT AT " + MerchantTrustPolicy.TrustedDiscountThreshold + ")");
-            _standing.color = trusted ? SovietUiStyle.MossBright : SovietUiStyle.Bone;
-            _faction.text = faction != null
-                ? faction.ShortName + " REP " + SovietUiStyle.Signed(factionStanding) + " (" + FactionStandingPolicy.FormatStanceLabel(stance) + ")"
-                : string.Empty;
-            _faction.color = StanceColor(stance);
-        }
-
-        private static Color StanceColor(FactionStance stance)
-        {
-            switch (stance)
-            {
-                case FactionStance.Friendly: return SovietUiStyle.MossBright;
-                case FactionStance.Hostile: return SovietUiStyle.BloodBright;
-                default: return SovietUiStyle.Bone;
-            }
-        }
-
-        private void SetTab(Tab tab)
-        {
-            _tab = tab;
-            for (int i = 0; i < _tabs.Length; i++)
-                SovietUiStyle.SetButtonChosen(_tabs[i], i == (int)tab);
-            _rows.anchoredPosition = Vector2.zero;
-            Refresh();
+            base.DrawSheets();
+            _portrait = DarkwoodPortraitView.Create(Sheets, "Portrait", L, 117f, 144f, 108f, false);
         }
 
         private void Refresh()
         {
-            var coordinator = PluginServices.Coordinator;
-            var trade = PluginServices.TradeService;
-            var profile = coordinator != null ? coordinator.CurrentProfile : null;
-            SovietUiStyle.Clear(_rows);
-            _sortStash.gameObject.SetActive(_tab == Tab.Sell && profile != null
-                && coordinator.Phase == SessionPhase.Hideout && !PluginServices.IsInSiege);
-            if (UiInput.ControllerMode && EventSystem.current != null)
-                EventSystem.current.SetSelectedGameObject(FirstSelected);
-            if (profile == null || trade == null)
-            {
+            _profile = PluginServices.Coordinator?.CurrentProfile;
+            _merchant = _profile != null ? ActiveMerchant(_profile) : null;
+            if (_profile == null || PluginServices.TradeService == null)
                 SetStatus("TRADING UNAVAILABLE", false);
+            Redraw();
+        }
+
+        private void PickTab(int index)
+        {
+            if ((int)_tab == index)
+                return;
+            DarkwoodAssetBridge.PlayTab();
+            _tab = (Tab)index;
+            _quantity = 1;
+            SetStatus(string.Empty, true);
+            Refresh();
+            if (UiInput.ControllerMode && _chosen != null)
+                Focus(_chosen.Target);
+        }
+
+        protected override void Draw()
+        {
+            _entries = new List<Entry>();
+            _chosen = null;
+            _part = null;
+            _sort = _prepare = _minus = _plus = _batch = null;
+            _acts.Clear();
+            _stops.Clear();
+            Paper.Tabs(Under, 1648f, 84f, TabLabels, (int)_tab, PickTab);
+            if (_profile == null || PluginServices.TradeService == null)
+            {
+                _portrait.StopPortrait();
                 return;
             }
 
-            var merchant = ActiveMerchant(profile);
-            FillHeader(profile, merchant);
+            DrawHeader();
             switch (_tab)
             {
                 case Tab.Buy:
-                    FillBuy(trade, profile);
+                    ReadOffers();
                     break;
                 case Tab.Sell:
-                    FillSell(trade, profile, merchant);
+                    ReadGoods();
                     break;
                 case Tab.Contracts:
-                    FillContracts(profile, merchant);
+                    ReadContracts();
                     break;
                 case Tab.Upgrades:
-                    FillUpgrades(profile);
-                    break;
-                case Tab.Radio:
-                    FillRadio(profile, merchant);
+                    ReadUpgrades();
                     break;
                 case Tab.Quests:
-                    FillQuests(profile, merchant);
+                    ReadQuests();
                     break;
+            }
+
+            KeepChoice();
+            _part = Paper.Layer("Part", Body);
+            if (IsTrade)
+                DrawWares();
+            else
+                DrawIndex();
+            Mark();
+            DrawPart();
+            Connect();
+        }
+
+        /// <summary>The same one as before, or what has moved up to its place.</summary>
+        private void KeepChoice()
+        {
+            string key;
+            int place;
+            _picked.TryGetValue(_tab, out key);
+            _places.TryGetValue(_tab, out place);
+            int at = _entries.FindIndex(one => one.Key == key);
+            if (at < 0)
+            {
+                _quantity = 1;
+                at = Mathf.Clamp(place, 0, _entries.Count - 1);
+            }
+
+            _chosen = at >= 0 && at < _entries.Count ? _entries[at] : null;
+            Remember();
+        }
+
+        private void Remember()
+        {
+            if (_chosen == null)
+                return;
+            _picked[_tab] = _chosen.Key;
+            _places[_tab] = _entries.IndexOf(_chosen);
+        }
+
+        /// <summary>Only the mark and the other leaf change. The list keeps its place and the focus.</summary>
+        private void Pick(Entry entry)
+        {
+            if (entry == null || entry == _chosen || _part == null)
+                return;
+            _chosen = entry;
+            _quantity = 1;
+            Remember();
+            Mark();
+            RedrawPart();
+        }
+
+        private void Mark()
+        {
+            SovietUiStyle.Clear(_marks);
+            foreach (Entry one in _entries)
+            {
+                if (one.Line != null)
+                    one.Line.SetActive(one != _chosen);
+            }
+
+            if (_chosen != null)
+                Paper.Ring(_marks, _chosen.Mark.x, _chosen.Mark.y, _chosen.MarkSize.x, _chosen.MarkSize.y, Paper.Red);
+        }
+
+        private void RedrawPart()
+        {
+            string focus = FocusIn(_part);
+            SovietUiStyle.Clear(_part);
+            _acts.Clear();
+            _stops.Clear();
+            _minus = _plus = _batch = null;
+            DrawPart();
+            Connect();
+            if (focus == null)
+                return;
+            InkButton same = Find(focus) ?? _plus ?? _minus ?? _batch ?? _acts.FirstOrDefault() ?? (_chosen != null ? _chosen.Target : null);
+            Focus(same);
+        }
+
+        private void DrawPart()
+        {
+            if (_chosen == null)
+                return;
+            if (IsTrade)
+                DrawQuote(_chosen);
+            else
+                _chosen.Detail(_chosen);
+        }
+
+        private void DrawHeader()
+        {
+            string role = _merchant != null ? _merchant.RoleTag : null;
+            _portrait.ShowPortrait(MerchantPortraitPath(_merchant));
+            Put(Body, 548f, 161f, MerchantName(_merchant), Paper.Title, Paper.Ink, Side.Left, 316f);
+            Put(Body, 548f, 208f, role, Paper.Body, Paper.Grey, Side.Left, 316f);
+
+            var faction = _merchant != null ? FactionStandingPolicy.Find(_merchant.MerchantId) : null;
+            int trust = _merchant != null ? MerchantTrustPolicy.GetTrust(_profile, _merchant.MerchantId) : _profile.Standing;
+            bool trusted = _merchant != null && MerchantTrustPolicy.IsTrusted(_profile, _merchant.MerchantId);
+            Pair(Body, L, 277f, "TRUST " + trust, trusted ? "-10% BUY" : "DISCOUNT AT " + MerchantTrustPolicy.TrustedDiscountThreshold, Paper.Body, Paper.Ink, Paper.Ink);
+            if (faction != null)
+            {
+                int standing = FactionStandingPolicy.GetStanding(_profile, faction.FactionId);
+                Pair(Body, L, 323f, faction.ShortName + " REP " + SovietUiStyle.Signed(standing), FactionStandingPolicy.FormatStanceLabel(FactionStandingPolicy.GetStance(standing)), Paper.Body, Paper.Ink, Paper.Ink);
+            }
+
+            if (_merchant != null)
+                Put(Body, L, 369f, "PAYS " + BonusTag(_merchant) + ": " + Specialties(_merchant), Paper.Body, Paper.Grey, Side.Left, Leaf);
+            var next = RadioLevel(_profile) >= 1 ? PluginServices.MerchantRotation?.GetNextMerchant(_profile) : null;
+            if (next != null)
+                Put(Body, L, 415f, "NEXT: " + MerchantName(next), Paper.Body, Paper.Grey, Side.Left, Leaf);
+            Paper.Rule(Body, L, 440f, Leaf);
+
+            Put(Body, R, 166f, TabLabels[(int)_tab], Paper.Title, Paper.Ink, Side.Left, 300f);
+            Put(Body, RR, 161f, _profile.Credits + " CR", 2.25f, Paper.Ink, Side.Right, 168f);
+            Paper.Rule(Body, R, 185f, Leaf);
+        }
+
+        // ---- Wares ----
+
+        private void ReadOffers()
+        {
+            var trade = PluginServices.TradeService;
+            foreach (var one in trade.GetVisibleOffers() ?? new List<TraderOfferEntry>())
+            {
+                var offer = one;
+                if (offer == null)
+                    continue;
+                string name = ItemText.Name(offer.TypeId);
+                string category = ItemText.Category(offer.TypeId);
+                _entries.Add(new Entry
+                {
+                    Key = offer.TypeId,
+                    TypeId = offer.TypeId,
+                    Title = Times(name, offer.BundleAmount),
+                    Place = category,
+                    Meta = category + ItemText.Condition(offer.TypeId, offer.InitialDurability, offer.InitialAmmo),
+                    Note = offer.Note ?? string.Empty,
+                    Price = trade.GetBuyPrice(offer),
+                    Most = MaxBuyQuantity,
+                    Trade = quantity => Trade(() => trade.BuyOffer(offer.TypeId, quantity), "BOUGHT", name, quantity)
+                });
             }
         }
 
-        private void AddEmptyRow(string text)
+        private void ReadGoods()
         {
-            var row = SovietUiStyle.CreateRow(_rows, RowHeight, Color.clear);
-            var empty = SovietUiStyle.CreateText("Empty", row, text, 14, SovietUiStyle.Ash, TextAnchor.MiddleCenter, FontStyle.Bold);
-            SovietUiStyle.Stretch(empty.rectTransform, 0f, 0f, 0f, 0f);
-        }
-
-        private static Text AddText(RectTransform row, string content, int size, Color color, FontStyle style, float x, float y, float width, float height)
-        {
-            var text = SovietUiStyle.CreateText("Text", row, content, size, color, TextAnchor.UpperLeft, style);
-            SovietUiStyle.FitText(text, 9);
-            SovietUiStyle.TopLeft(text.rectTransform, x, y, width, height);
-            return text;
-        }
-
-        private static UButton AddButton(RectTransform row, string label, Color fill, Color textColor, bool enabled, float x, float y, float width, float height, Action onClick, bool suppressClickSound = false)
-        {
-            var button = SovietUiStyle.CreateButton("Action", row, label, 13, fill, textColor, onClick, suppressClickSound);
-            SovietUiStyle.TopLeft((RectTransform)button.transform, x, y, width, height);
-            button.interactable = enabled;
-            return button;
-        }
-
-        // ---- contracts -------------------------------------------------------------------
-
-        private void FillContracts(CampaignProfile profile, MerchantProfileConfig merchant)
-        {
-            var active = ContractText.Active(profile);
-            if (active.Count == 0)
+            var home = _profile.HomeInventory;
+            if (home == null)
+                return;
+            ReadGoods("STASH", home.Stash);
+            ReadGoods("CARRIED", home.PlayerInventory);
+            ReadGoods("HOTBAR", home.Hotbar);
+            foreach (var container in home.FurnitureContainers ?? new List<HideoutContainerSnapshot>())
             {
-                AddEmptyRow("\u2014 NO CONTRACTS \u2014");
+                if (container != null)
+                    ReadGoods(Storage(container), container.Inventory);
+            }
+        }
+
+        private void ReadGoods(string place, SerializedInventory inventory)
+        {
+            if (inventory == null || inventory.Slots == null)
+                return;
+            var trade = PluginServices.TradeService;
+            foreach (var slot in inventory.Slots)
+            {
+                var item = slot != null ? slot.Item : null;
+                if (item == null || string.IsNullOrEmpty(item.TypeId))
+                    continue;
+                string name = ItemText.Name(item.TypeId), instanceId = item.InstanceId;
+                var unit = item.Clone();
+                unit.Amount = 1;
+                bool issued = item.Origin == ItemOrigin.IssuedRecovery;
+                int price = issued ? 0 : _merchant != null ? trade.GetSellPriceForMerchant(unit, _merchant) : trade.GetSellPrice(unit);
+                bool bonus = price > 0 && IsSpecialty(item.TypeId, _merchant);
+                _entries.Add(new Entry
+                {
+                    Key = instanceId,
+                    TypeId = item.TypeId,
+                    Title = Times(name, item.Amount),
+                    Place = place,
+                    Meta = place + " / " + ItemText.Category(item.TypeId) + ItemText.Condition(item),
+                    Note = bonus ? "PAYS " + BonusTag(_merchant) : string.Empty,
+                    Bonus = bonus ? BonusTag(_merchant) : string.Empty,
+                    Stamp = issued ? "ISSUED" : price <= 0 ? "NO VALUE" : null,
+                    Price = price,
+                    Most = Mathf.Max(1, item.Amount),
+                    Trade = quantity => Trade(() => trade.SellItemInstance(instanceId, quantity), "SOLD", name, quantity)
+                });
+            }
+        }
+
+        private static string Storage(HideoutContainerSnapshot container)
+        {
+            string label = PluginServices.InventoryBridge?.GetContainerDisplayLabel(InventoryOperations.MakeFurnitureKind(container.ContainerId));
+            return string.IsNullOrEmpty(label) ? "FURNITURE" : label;
+        }
+
+        private void DrawWares()
+        {
+            bool buying = _tab == Tab.Buy;
+            string verb = buying ? "BUY 1" : "SELL 1";
+            if (buying)
+                Paper.Write(Body, RR, 232f, "CR / BUNDLE", Paper.Body, Paper.Grey, Side.Right);
+            else if (PluginServices.Coordinator.Phase == SessionPhase.Hideout && !PluginServices.IsInSiege)
+                _sort = Act(Body, "SortStash", RR, 232f, "SORT STASH", Paper.Body, Side.Right, 300f, OnSortStash);
+            RectTransform list = Roll(buying ? "Offers" : "Goods", ListX, ListY, 524f, ListHeight);
+            _marks = Paper.Layer("Marks", list);
+            if (_entries.Count == 0)
+            {
+                Paper.Write(Body, R, 285f, buying ? "EMPTY" : "NOTHING TO SELL", Paper.Body, Paper.Grey, Side.Left);
                 return;
             }
 
-            int rerollCost = PluginServices.Catalog?.Contracts != null ? PluginServices.Catalog.Contracts.RerollCost : 50;
-            foreach (var entry in active)
+            float top = 0f, verbWidth = Writing.WidthOf(verb, Paper.Body);
+            List<float> tops = new List<float>();
+            foreach (Entry one in _entries)
+            {
+                Entry entry = one;
+                tops.Add(top);
+                float size = Paper.Body, second = Small, b = top + 33f;
+                List<string> name = LinesOf(entry.Title, ref size, 302f);
+                string place = entry.Bonus.Length > 0 ? entry.Place + "  " + entry.Bonus : entry.Place;
+                List<string> under = LinesOf(place, ref second, 268f);
+                float down = b + ExtraLine * name.Count;
+                float height = RowHeight + ExtraLine * (name.Count - 1 + Mathf.Max(0, under.Count - 1));
+                for (int i = 0; i < name.Count; i++)
+                    Paper.Write(list, 98f, b + ExtraLine * i, name[i], size, Paper.Ink, Side.Left);
+                for (int i = 0; i < under.Count; i++)
+                    Paper.Write(list, 98f, down + ExtraLine * i, under[i], second, Paper.Grey, Side.Left);
+                entry.Mark = new Vector2(50f, b + 6f + (height - RowHeight) / 2f);
+                entry.MarkSize = new Vector2(70f, 66f);
+                Paper.Item(list, entry.TypeId, entry.Mark.x, entry.Mark.y, 54f);
+
+                InkButton pick = Paper.Zone(list, "Row_" + entry.Key, 0f, top, 370f, height, 98f, b + ExtraLine * (name.Count - 1) + 11f, Writing.WidthOf(name[name.Count - 1], size), () => Pick(entry));
+                entry.Target = pick;
+                if (entry.Stamp != null)
+                {
+                    Paper.Write(list, 504f, down, entry.Stamp, Small, Paper.Grey, Side.Right);
+                }
+                else
+                {
+                    bool can = !buying || entry.Price <= _profile.Credits;
+                    Put(list, 504f, b, entry.Price.ToString(), Paper.Body, can ? Paper.Ink : Paper.Red, Side.Right, 84f);
+                    Paper.Write(list, 504f, down, verb, Paper.Body, can ? Paper.Red : Paper.Grey, Side.Right);
+                    if (can)
+                    {
+                        Paper.Underline(list, 504f - verbWidth, down + 7f, verbWidth, Paper.Red);
+                        entry.Target = Paper.Zone(list, "Do_" + entry.Key, 370f, top, 154f, height, 504f - verbWidth, down + 11f, verbWidth, () =>
+                        {
+                            Pick(entry);
+                            entry.Trade(1);
+                        });
+                    }
+                }
+
+                if (entry.Target != pick)
+                    pick.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
+                // The gamepad has no pointer: what it stands on is what is quoted.
+                entry.Target.Entered = () =>
+                {
+                    if (UiInput.ControllerMode)
+                        Pick(entry);
+                };
+                top += height;
+            }
+
+            tops.Add(top);
+            Paper.SetHeight(list, Mathf.Max(ListHeight, top));
+            Writing range = Paper.Write(Body, R, 232f, string.Empty, Paper.Body, Paper.Grey, Side.Left);
+            int count = _entries.Count;
+            RowSnap.On(list, tops, RowHeight * 3f, (first, last) => range.Text = first + 1 + "-" + (last + 1) + " / " + count);
+        }
+
+        private void DrawQuote(Entry entry)
+        {
+            bool buying = _tab == Tab.Buy;
+            float size = 2.5f, second = Paper.Body;
+            List<string> name = LinesOf(entry.Title, ref size, 352f);
+            List<string> meta = LinesOf(entry.Meta, ref second, 352f);
+            bool crowded = name.Count > 1 || meta.Count > 1;
+            Paper.Item(_part, entry.TypeId, 439f, 541f, 92f);
+            float y = crowded ? 496f : 522f;
+            foreach (string line in name)
+            {
+                Paper.Write(_part, 512f, y, line, size, Paper.Ink, Side.Left);
+                y += ExtraLine;
+            }
+
+            y = crowded ? 568f : 570f;
+            foreach (string line in meta)
+            {
+                Paper.Write(_part, 512f, y, line, second, Paper.Grey, Side.Left);
+                y += ExtraLine;
+            }
+
+            Put(_part, L, crowded ? 642f : 633f, entry.Note, Paper.Body, Paper.Grey, Side.Left, Leaf);
+            Paper.Rule(_part, L, 663f, Leaf);
+            if (entry.Stamp != null)
+            {
+                Paper.Write(_part, L, 718f, entry.Stamp, Paper.Body, Paper.Grey, Side.Left);
+                return;
+            }
+
+            _quantity = Mathf.Clamp(_quantity, 1, entry.Most);
+            long total = (long)entry.Price * _quantity;
+            bool can = !buying || total <= _profile.Credits;
+            Pair(_part, L, 718f, buying ? "BUNDLE" : "UNIT", entry.Price + " CR", Paper.Body, Paper.Ink, Paper.Ink);
+            Paper.Write(_part, L, 785f, "QUANTITY", Paper.Body, Paper.Ink, Side.Left);
+            _minus = Sign("Minus", 652f, "-", _quantity > 1, -1);
+            Paper.Write(_part, 738f, 785f, _quantity.ToString(), 2.5f, Paper.Ink, Side.Center);
+            _plus = Sign("Plus", 832f, "+", _quantity < entry.Most, 1);
+            Paper.Rule(_part, L, 818f, Leaf);
+            Pair(_part, L, 878f, "TOTAL", total + " CR", 2.5f, Paper.Ink, can ? Paper.Ink : Paper.Red);
+            if (can)
+                _batch = Act(_part, "Batch", L, 952f, (buying ? "BUY X" : "SELL X") + _quantity, 2.5f, Side.Left, Leaf, () => entry.Trade(_quantity));
+            else
+                Paper.Write(_part, L, 952f, "NOT ENOUGH CREDITS", Paper.Body, Paper.Grey, Side.Left);
+        }
+
+        private InkButton Sign(string name, float x, string sign, bool can, int change)
+        {
+            Paper.Write(_part, x, 785f, sign, 3f, can ? Paper.Red : Paper.Grey, Side.Center);
+            if (!can)
+                return null;
+            Paper.Underline(_part, x - 8f, 792f, 16f, Paper.Red);
+            return Paper.Zone(_part, name, x - 32f, 741f, 64f, 64f, x - 9f, 797f, 18f, () =>
+            {
+                _quantity += change;
+                RedrawPart();
+            });
+        }
+
+        // ---- Index ----
+
+        private void DrawIndex()
+        {
+            _marks = Paper.Layer("Marks", Body);
+            float pitch = _tab == Tab.Contracts ? 156f : _tab == Tab.Quests ? 125f : 64f, b = 496f;
+            if (_entries.Count == 0)
+                Paper.Write(Body, L, b, "NO " + TabLabels[(int)_tab], Paper.Body, Paper.Grey, Side.Left);
+            foreach (Entry one in _entries)
+            {
+                Entry entry = one;
+                bool single = entry.Under.Length == 0;
+                float room = single ? 342f : Leaf, size = SizeFor(entry.Title, Paper.Body, room), wide = Writing.WidthOf(entry.Title, size);
+                Paper.Write(Body, L, b, entry.Title, size, Paper.Ink, Side.Left);
+                entry.Line = Paper.Underline(Body, L, b + 7f, wide, Paper.Ink).gameObject;
+                Paper.Write(Body, LR, single ? b : b + 44f, entry.Value, Small, Paper.Ink, Side.Right);
+                if (!single)
+                    Put(Body, L, b + 44f, entry.Under, Small, Paper.Grey, Side.Left, 360f);
+                if (entry.Priority)
+                    Paper.Write(Body, LR, b + 88f, "PRIORITY", Small, Paper.Red, Side.Right);
+                entry.Mark = new Vector2(L + wide / 2f, b - 11f);
+                entry.MarkSize = new Vector2(wide + 28f, 46f);
+                entry.Target = Paper.Zone(Body, "Entry_" + entry.Key, 366f, b - 36f, 512f, pitch, L, b + 11f, wide, () => Pick(entry));
+                entry.Target.Entered = () =>
+                {
+                    if (UiInput.ControllerMode)
+                        Pick(entry);
+                };
+                b += pitch;
+            }
+        }
+
+        /// <summary>Between the heading and the verbs of the right leaf. It becomes a roll when it does not fit there.</summary>
+        private void DrawBlocks(Func<Transform, float, float, float> draw)
+        {
+            RectTransform blocks = Paper.Layer("Blocks", _part);
+            float last = draw(blocks, 0f, 0f);
+            if (last <= DetailBottom)
+                return;
+            SovietUiStyle.Clear(blocks);
+            RectTransform roll = Paper.Roll(blocks, "Detail", 1028f, 331f, 516f, 558f);
+            draw(roll, 1028f, 331f);
+            float height = last - 331f + 20f;
+            Paper.SetHeight(roll, height);
+            const float step = 2f * Pitch;
+            for (float y = 0f; y < height; y += step)
+                _stops.Add(Paper.Zone(roll, "Stop" + _stops.Count, 0f, y, 500f, Mathf.Min(step, height - y), 0f, 0f, 0f, null));
+        }
+
+        // ---- Contracts ----
+
+        private void ReadContracts()
+        {
+            foreach (var entry in ContractText.Active(_profile))
             {
                 var definition = ContractText.Definition(entry);
-                string title = (definition != null ? definition.Title : entry.ContractId).ToUpperInvariant();
-                bool priority = definition != null && definition.OneTime;
-                string issuer = string.IsNullOrEmpty(definition?.IssuerMerchantId)
-                    ? null
-                    : PluginServices.Catalog?.FindMerchant(definition.IssuerMerchantId)?.DisplayName;
-                bool hasIssuer = !string.IsNullOrEmpty(issuer);
                 string reason;
-                bool ready = ContractText.CanTurnIn(profile, entry, out reason);
-                int progress = ContractText.Progress(profile, entry, ready);
-
-                var row = SovietUiStyle.CreateRow(_rows, 146f, SovietUiStyle.RowTint);
-                AddText(row, title, 16, SovietUiStyle.Bone, FontStyle.Bold, 14f, 10f, priority ? 620f : hasIssuer ? 730f : 860f, 24f);
-                if (priority)
+                bool ready = ContractText.CanTurnIn(_profile, entry, out reason);
+                var contract = entry;
+                _entries.Add(new Entry
                 {
-                    var pTag = SovietUiStyle.CreateStamp("Priority", row, "PRIORITY", 11, SovietUiStyle.Ember, new Vector2(96f, 24f), 0f);
-                    SovietUiStyle.TopLeft((RectTransform)pTag.transform.parent, 646f, 9f, 96f, 24f);
-                }
-                if (hasIssuer)
-                {
-                    bool present = merchant != null && string.Equals(merchant.MerchantId, definition.IssuerMerchantId, StringComparison.OrdinalIgnoreCase);
-                    AddText(row, "ISSUER: " + issuer.ToUpperInvariant(), 12, present ? SovietUiStyle.Ember : SovietUiStyle.Ash,
-                        FontStyle.Bold, 754f, 9f, 180f, 24f).alignment = TextAnchor.MiddleRight;
-                }
-                AddText(row, definition != null ? definition.Description : ContractText.Objective(entry), 13, SovietUiStyle.Ash, FontStyle.Normal, 14f, 36f, 860f, 22f);
-
-                var bar = SovietUiStyle.CreateProgressBar("Progress", row, BarStyle.Neutral);
-                SovietUiStyle.TopLeft(bar, 14f, 64f, 620f, 20f);
-                SovietUiStyle.SetProgress(bar, progress / (float)Mathf.Max(1, entry.Target));
-                AddText(row, progress + " / " + entry.Target, 14, SovietUiStyle.Bone, FontStyle.Bold, 648f, 64f, 180f, 22f);
-
-                AddText(row, "REWARD: " + RewardText(definition), 13, SovietUiStyle.MossBright, FontStyle.Bold, 14f, 94f, 860f, 22f);
-                if (!ready && !string.IsNullOrEmpty(reason))
-                    AddText(row, reason, 12, SovietUiStyle.Ash, FontStyle.Normal, 14f, 118f, 860f, 20f);
-
-                string instanceId = entry.InstanceId;
-                AddButton(row, "TURN IN", SovietUiStyle.Moss, SovietUiStyle.Bone, ready, 946f, 20f, 228f, 46f,
-                    () => Request(c => c.RequestTurnInContract(instanceId), p => HasContract(p, instanceId), "CONTRACT CLOSED: " + title, "TURN-IN REFUSED", true), true);
-                AddButton(row, "REROLL (" + rerollCost + " CR)", SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, !priority && !entry.Completed && profile.Credits >= rerollCost, 946f, 80f, 228f, 40f,
-                    () => Request(c => c.RequestRerollContract(instanceId), p => HasContract(p, instanceId), "CONTRACT REPLACED (-" + rerollCost + " CR)", "REROLL REFUSED"));
+                    Key = entry.InstanceId,
+                    Title = (definition != null ? definition.Title : entry.ContractId).ToUpperInvariant(),
+                    Under = Issuer(definition) ?? " ",
+                    Value = ContractText.Progress(_profile, entry, ready) + "/" + entry.Target,
+                    Priority = definition != null && definition.OneTime,
+                    Detail = one => DrawContract(one, contract, definition, ready, reason)
+                });
             }
+        }
+
+        private static string Issuer(ContractDefinition definition)
+        {
+            string name = string.IsNullOrEmpty(definition?.IssuerMerchantId) ? null : PluginServices.Catalog?.FindMerchant(definition.IssuerMerchantId)?.DisplayName;
+            return string.IsNullOrEmpty(name) ? null : name.ToUpperInvariant();
+        }
+
+        private void DrawContract(Entry entry, ContractProgressEntry contract, ContractDefinition definition, bool ready, string reason)
+        {
+            string issuer = Issuer(definition);
+            Put(_part, R, 252f, entry.Title, 2.5f, Paper.Ink, Side.Left, Leaf);
+            Pair(_part, R, 305f, issuer != null ? "ISSUER: " + issuer : string.Empty, entry.Priority ? "PRIORITY" : string.Empty, Paper.Body, Paper.Grey, Paper.Red);
+            DrawBlocks((parent, x, y) =>
+            {
+                bool delivers = definition != null && definition.Kind == ContractObjectiveKind.DeliverItems;
+                float left = delivers ? 1146f : R;
+                if (delivers)
+                    Paper.Item(parent, definition.TargetItemTypeId, 1081f - x, 395f - y, 76f);
+                float at = Paragraph(parent, left - x, 389f - y, ContractText.Objective(contract), Paper.Body, Paper.Ink, RR - left, Pitch) - Pitch + 48f;
+                Paper.Write(parent, left - x, at, entry.Value, Paper.Body, Paper.Ink, Side.Left);
+                float rule = Mathf.Max(480f - y, at + 43f);
+                Paper.Rule(parent, R - x, rule, Leaf);
+                Paper.Write(parent, R - x, rule + 59f, "REWARD", Paper.Body, Paper.Grey, Side.Left);
+                float last = rule + 108f;
+                List<string> rewards = Rewards(definition);
+                for (int i = 0; i < rewards.Count; i++)
+                {
+                    last = rule + (i == 0 ? 108f : i == 1 ? 153f : 191f + Pitch * (i - 2));
+                    Put(parent, R - x, last, rewards[i], Paper.Body, Paper.Ink, Side.Left, Leaf);
+                }
+
+                rule = last + 37f;
+                Paper.Rule(parent, R - x, rule, Leaf);
+                if (ready || string.IsNullOrEmpty(reason))
+                    return rule + y;
+                return Paragraph(parent, R - x, rule + 58f, reason, Small, Paper.Grey, Leaf, Pitch) - Pitch + y;
+            });
+
+            string instanceId = contract.InstanceId;
+            int cost = PluginServices.Catalog?.Contracts != null ? PluginServices.Catalog.Contracts.RerollCost : 50;
+            Verb("TurnIn", R, "TURN IN", Paper.Body, Side.Left, ready, () => Request(c => c.RequestTurnInContract(instanceId), p => HasContract(p, instanceId), "CONTRACT CLOSED: " + entry.Title, "TURN-IN REFUSED", true));
+            Verb("Reroll", RR, "REROLL (" + cost + " CR)", Paper.Body, Side.Right, !entry.Priority && !contract.Completed && _profile.Credits >= cost,
+                () => Request(c => c.RequestRerollContract(instanceId), p => HasContract(p, instanceId), "CONTRACT REPLACED (-" + cost + " CR)", "REROLL REFUSED"));
+        }
+
+        /// <summary>At the foot of the right leaf. Grey if it cannot be done.</summary>
+        private void Verb(string name, float x, string text, float size, Side side, bool can, Action onClick, float y = 957f)
+        {
+            if (can)
+                _acts.Add(Act(_part, name, x, y, text, size, side, Leaf, onClick));
+            else
+                Paper.Write(_part, x, y, text, size, Paper.Grey, side);
         }
 
         private static string HasContract(CampaignProfile profile, string instanceId)
@@ -386,37 +731,35 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return ContractText.Active(profile).Exists(e => e.InstanceId == instanceId).ToString();
         }
 
-        private static string RewardText(ContractDefinition definition)
+        /// <summary>One line each: credits, what others think of it, the item.</summary>
+        private static List<string> Rewards(ContractDefinition definition)
         {
+            List<string> lines = new List<string>();
             if (definition == null)
-                return "UNKNOWN";
-            string text = definition.RewardCredits + " CR";
+                return new List<string> { "UNKNOWN" };
+            lines.Add(definition.RewardCredits + " CR");
             if (definition.RewardStanding != 0)
             {
-                string issuerName = string.IsNullOrEmpty(definition.IssuerMerchantId)
-                    ? null
-                    : PluginServices.Catalog?.FindMerchant(definition.IssuerMerchantId)?.DisplayName;
-                text += (issuerName != null ? "   " + SovietUiStyle.Signed(definition.RewardStanding) + " " + issuerName.ToUpperInvariant() + " TRUST" : string.Empty) + "   " + SovietUiStyle.Signed(definition.RewardStanding) + " RENOWN";
+                string signed = SovietUiStyle.Signed(definition.RewardStanding), issuer = Issuer(definition);
+                lines.Add((issuer != null ? signed + " " + issuer + " TRUST   " : string.Empty) + signed + " RENOWN");
             }
+
             if (!string.IsNullOrEmpty(definition.BonusItemTypeId) && definition.BonusItemAmount > 0)
-                text += "   " + definition.BonusItemAmount + "x " + ItemText.Name(definition.BonusItemTypeId).ToUpperInvariant();
-            return text;
+                lines.Add(definition.BonusItemAmount + "X " + ItemText.Name(definition.BonusItemTypeId));
+            return lines;
         }
 
-        // ---- quests ----------------------------------------------------------------------
+        // ---- Quests ----
 
-        private void FillQuests(CampaignProfile profile, MerchantProfileConfig visiting)
+        private void ReadQuests()
         {
             if (PluginServices.Questlines == null)
-            {
-                AddEmptyRow("\u2014 NO QUESTS \u2014");
                 return;
-            }
-            foreach (var merchantId in QuestMerchants)
+            foreach (string merchantId in QuestMerchants)
             {
                 try
                 {
-                    AddQuestRow(profile, visiting, merchantId);
+                    ReadQuest(merchantId);
                 }
                 catch (Exception ex)
                 {
@@ -425,61 +768,102 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
         }
 
-        private void AddQuestRow(CampaignProfile profile, MerchantProfileConfig visiting, string merchantId)
+        private void ReadQuest(string merchantId)
         {
             var merchant = PluginServices.Catalog?.FindMerchant(merchantId);
             string name = merchant != null && !string.IsNullOrEmpty(merchant.DisplayName)
                 ? merchant.DisplayName.ToUpperInvariant()
                 : merchantId.Replace('_', ' ').ToUpperInvariant();
-            bool present = visiting != null && string.Equals(visiting.MerchantId, merchantId, StringComparison.OrdinalIgnoreCase);
             var steps = QuestSteps(merchantId);
             MerchantQuestProgress state;
-            var step = PluginServices.Questlines.GetActiveStep(profile, merchantId, out state);
+            var step = PluginServices.Questlines.GetActiveStep(_profile, merchantId, out state);
             var contract = step?.Contract;
-
-            var row = SovietUiStyle.CreateRow(_rows, 144f, SovietUiStyle.RowTint);
             if (contract == null)
             {
                 bool done = steps.Count > 0;
-                AddText(row, name, 12, present ? SovietUiStyle.Ember : SovietUiStyle.Ash, FontStyle.Bold, 14f, 8f, 860f, 18f);
-                AddText(row, done ? "ALL QUESTS COMPLETE" : "\u2014 NO QUESTS \u2014", 16, done ? SovietUiStyle.Bone : SovietUiStyle.Ash, FontStyle.Bold, 14f, 28f, 860f, 24f);
-                if (!done)
-                    return;
-                AddText(row, steps.Count + " / " + steps.Count + " STEPS", 13, SovietUiStyle.Ash, FontStyle.Normal, 14f, 54f, 860f, 20f);
-                var mark = SovietUiStyle.CreateStamp("Complete", row, "COMPLETE", 14, SovietUiStyle.MossBright, new Vector2(140f, 34f), 0f);
-                SovietUiStyle.Anchor((RectTransform)mark.transform.parent, new Vector2(1f, 0.5f), new Vector2(-20f, 0f), new Vector2(140f, 34f));
+                string title = done ? "ALL QUESTS COMPLETE" : "NO QUESTS", count = done ? steps.Count + "/" + steps.Count : string.Empty;
+                _entries.Add(new Entry
+                {
+                    Key = merchantId,
+                    Title = title,
+                    Under = name,
+                    Value = count,
+                    Detail = one =>
+                    {
+                        Put(_part, R, 252f, title, 2.5f, Paper.Ink, Side.Left, Leaf);
+                        Pair(_part, R, 305f, name, done ? count + " STEPS" : string.Empty, Paper.Body, Paper.Grey, Paper.Grey);
+                    }
+                });
                 return;
             }
 
-            int number = steps.FindIndex(s => s?.Contract != null && string.Equals(s.Contract.ContractId, contract.ContractId, StringComparison.Ordinal)) + 1;
-            AddText(row, name + (number > 0 ? " \u2014 STEP " + number + " OF " + steps.Count : string.Empty), 12,
-                present ? SovietUiStyle.Ember : SovietUiStyle.Ash, FontStyle.Bold, 14f, 8f, 860f, 18f);
-            string title = contract.Title.ToUpperInvariant();
-            AddText(row, title, 16, SovietUiStyle.Bone, FontStyle.Bold, 14f, 27f, 860f, 23f);
-            AddText(row, contract.Description, 13, SovietUiStyle.Ash, FontStyle.Normal, 14f, 52f, 860f, 20f);
-
             string reason;
-            bool ready = PluginServices.Questlines.CanClaim(profile, profile.HomeInventory, merchantId, out reason);
+            bool ready = PluginServices.Questlines.CanClaim(_profile, _profile.HomeInventory, merchantId, out reason);
             int target = Mathf.Max(1, contract.TargetCount);
-            int progress = QuestProgress(profile, contract, state, target, ready);
-            var bar = SovietUiStyle.CreateProgressBar("Progress", row, BarStyle.Neutral);
-            SovietUiStyle.TopLeft(bar, 14f, 76f, 620f, 18f);
-            SovietUiStyle.SetProgress(bar, progress / (float)target);
-            AddText(row, ready ? "COMPLETE" : progress + " / " + target, 14, ready ? SovietUiStyle.MossBright : SovietUiStyle.Bone,
-                FontStyle.Bold, 648f, 75f, 226f, 20f);
+            int number = steps.FindIndex(s => s?.Contract != null && string.Equals(s.Contract.ContractId, contract.ContractId, StringComparison.Ordinal)) + 1;
+            _entries.Add(new Entry
+            {
+                Key = merchantId,
+                Title = contract.Title.ToUpperInvariant(),
+                Under = name,
+                Value = QuestProgress(_profile, contract, state, target, ready) + "/" + target,
+                Detail = one => DrawQuest(one, step, merchantId, number > 0 ? "STEP " + number + " OF " + steps.Count : string.Empty, ready, ready ? string.Empty : reason ?? string.Empty)
+            });
+        }
 
-            string reward = QuestRewardText(step, merchantId);
-            if (reward.Length > 0)
-                AddText(row, "REWARD: " + reward, 13, SovietUiStyle.MossBright, FontStyle.Bold, 14f, 99f, 860f, 20f);
-            string unlocks = UnlockText(contract.GrantsFlag);
-            if (unlocks.Length > 0)
-                AddText(row, "UNLOCKS: " + unlocks, 12, SovietUiStyle.Ember, FontStyle.Bold, 14f, reward.Length > 0 ? 120f : 100f, 860f, 18f);
+        private void DrawQuest(Entry entry, QuestlineStepDefinition step, string merchantId, string number, bool ready, string reason)
+        {
+            var contract = step.Contract;
+            Put(_part, R, 252f, entry.Title, 2.5f, Paper.Ink, Side.Left, Leaf);
+            Pair(_part, R, 305f, entry.Under, number, Paper.Body, Paper.Grey, Paper.Grey);
+            List<string> rewards = QuestRewards(step, merchantId), unlocks = Fitting(Unlocks(contract.GrantsFlag), Leaf);
+            string state = ready ? "COMPLETE" : "PROGRESS";
+            List<string> objective = Paper.Wrap(contract.Description, Paper.Body, Leaf);
+            bool plain = reason.Length == 0 && objective.Count <= 3 && rewards.Count <= 2 && unlocks.Count <= 2;
+            if (plain)
+            {
+                Paragraph(_part, R, 386f, contract.Description, Paper.Body, Paper.Ink, Leaf, Pitch);
+                Pair(_part, R, 527f, state, entry.Value, Paper.Body, Paper.Ink, Paper.Ink);
+                Paper.Rule(_part, R, 555f, Leaf);
+                Group(_part, R, 612f, 659f, 50f, "REWARD", rewards);
+                Group(_part, R, 780f, 827f, Pitch, "UNLOCKS", unlocks);
+                Paper.Rule(_part, R, 901f, Leaf);
+            }
+            else
+            {
+                DrawBlocks((parent, x, y) =>
+                {
+                    const float pitch = 36f;
+                    float left = R - x, at = Paragraph(parent, left, 358f - y, contract.Description, Paper.Body, Paper.Ink, Leaf, pitch);
+                    Pair(parent, left, at, state, entry.Value, Paper.Body, Paper.Ink, Paper.Ink);
+                    Paper.Rule(parent, left, at + 18f, Leaf);
+                    at += 18f + 46f;
+                    if (rewards.Count > 0)
+                        at = Group(parent, left, at, at + pitch, pitch, "REWARD", rewards);
+                    if (unlocks.Count > 0)
+                        at = Group(parent, left, at, at + pitch, pitch, "UNLOCKS", unlocks);
+                    if (reason.Length > 0)
+                        at = Paragraph(parent, left, at, reason, Small, Paper.Grey, Leaf, pitch);
+                    return at - pitch + y;
+                });
+            }
 
-            string stepId = contract.ContractId;
-            AddButton(row, "CLAIM", SovietUiStyle.Moss, SovietUiStyle.Bone, ready, 946f, 20f, 228f, 46f,
-                () => OnClaimQuest(merchantId, stepId, title), true);
-            if (!ready && !string.IsNullOrEmpty(reason))
-                AddText(row, reason, 12, SovietUiStyle.Ash, FontStyle.Normal, 946f, 74f, 228f, 60f).alignment = TextAnchor.UpperCenter;
+            Verb("Claim", R, "CLAIM", 2.5f, Side.Left, ready, () => OnClaimQuest(merchantId, contract.ContractId, entry.Title), 961f);
+        }
+
+        /// <summary>A grey word and lines under it. The y that the next line would have.</summary>
+        private static float Group(Transform parent, float x, float y, float first, float pitch, string name, List<string> lines)
+        {
+            if (lines.Count == 0)
+                return y;
+            Paper.Write(parent, x, y, name, Paper.Body, Paper.Grey, Side.Left);
+            foreach (string line in lines)
+            {
+                Put(parent, x, first, line, Paper.Body, Paper.Ink, Side.Left, Leaf);
+                first += pitch;
+            }
+
+            return first;
         }
 
         private static List<QuestlineStepDefinition> QuestSteps(string merchantId)
@@ -499,31 +883,34 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return Mathf.Clamp(progress, 0, target);
         }
 
-        /// <summary>Empty for a step that only unlocks something.</summary>
-        private static string QuestRewardText(QuestlineStepDefinition step, string merchantId)
+        /// <summary>Money and standing on the first line, things on lines of their own. Empty for a step that only unlocks something.</summary>
+        private static List<string> QuestRewards(QuestlineStepDefinition step, string merchantId)
         {
             var contract = step.Contract;
-            var parts = new List<string>();
+            var first = new List<string>();
+            var lines = new List<string>();
             if (contract.RewardCredits > 0)
-                parts.Add(contract.RewardCredits + " CR");
+                first.Add(contract.RewardCredits + " CR");
             // A quest always earns a known merchant's trust, even when its content lists none.
             int trustEarned = MerchantTrustPolicy.IsKnownMerchant(merchantId) ? Math.Max(1, contract.RewardStanding) : Math.Max(0, contract.RewardStanding);
             if (trustEarned > 0)
-                parts.Add("+" + trustEarned + " TRUST");
+                first.Add("+" + trustEarned + " TRUST");
             if (contract.RewardStanding > 0)
-                parts.Add("+" + contract.RewardStanding + " RENOWN");
+                first.Add("+" + contract.RewardStanding + " RENOWN");
+            if (first.Count > 0)
+                lines.Add(string.Join(" ", first.ToArray()));
             if (step.RewardRawEssence > 0)
-                parts.Add("+" + step.RewardRawEssence + " RAW ESSENCE");
+                lines.Add("+" + step.RewardRawEssence + " RAW ESSENCE");
             if (!string.IsNullOrEmpty(contract.BonusItemTypeId) && contract.BonusItemAmount > 0)
-                parts.Add(contract.BonusItemAmount + "x " + ItemText.Name(contract.BonusItemTypeId).ToUpperInvariant());
-            return string.Join("   ", parts.ToArray());
+                lines.Add(contract.BonusItemAmount + "X " + ItemText.Name(contract.BonusItemTypeId));
+            return lines;
         }
 
         /// <summary>What a campaign flag opens up, read from the content that requires it.</summary>
-        private static string UnlockText(string flag)
+        private static List<string> Unlocks(string flag)
         {
             if (string.IsNullOrEmpty(flag))
-                return string.Empty;
+                return new List<string>();
             var parts = new List<string>();
             var catalog = PluginServices.Catalog;
             foreach (var raid in catalog?.Raids?.Raids ?? new List<RaidDefinition>())
@@ -541,15 +928,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
                         parts.Add(ItemText.Name(offer.TypeId).ToUpperInvariant() + " AT " + MerchantName(merchant));
                 }
             }
-            return parts.Count > 0 ? string.Join(", ", parts.ToArray()) : flag.Replace('_', ' ').ToUpperInvariant();
+            if (parts.Count == 0)
+                parts.Add(flag.Replace('_', ' ').ToUpperInvariant());
+            return parts;
         }
 
-        /// <summary>The coordinator refreshes this panel itself, whether or not the claim succeeds.</summary>
         private void OnClaimQuest(string merchantId, string stepId, string title)
         {
             var coordinator = PluginServices.Coordinator;
             if (coordinator == null)
                 return;
+            _asking = true;
             try
             {
                 var result = coordinator.RequestClaimQuestStep(merchantId, stepId);
@@ -558,7 +947,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 string message = ok || !result.Success ? result.Message : coordinator.LastError;
                 if (ok)
                     DarkwoodAssetBridge.PlayConfirm();
-                Refresh();
                 SetStatus(string.IsNullOrEmpty(message) ? (ok ? "QUEST COMPLETE: " + title : "CLAIM REFUSED") : message.ToUpperInvariant(), ok);
             }
             catch (Exception ex)
@@ -566,182 +954,143 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 SetStatus("CLAIM FAILED: " + ex.Message.ToUpperInvariant(), false);
                 PluginServices.Diagnostics?.LogError("[Quartermaster] Claiming a quest reward failed: " + ex);
             }
+            finally
+            {
+                _asking = false;
+            }
+
+            Refresh();
         }
 
-        // ---- upgrades --------------------------------------------------------------------
+        // ---- Upgrades ----
 
-        private void FillUpgrades(CampaignProfile profile)
+        private void ReadUpgrades()
         {
-            AddTreatmentRow(profile);
-            AddDefenseRows(profile);
+            DrawTreatment();
             var service = PluginServices.Upgrades;
-            var definitions = service != null ? service.GetDefinitions() : null;
-            if (definitions == null || definitions.Count == 0)
+            foreach (var one in service?.GetDefinitions() ?? new List<HideoutUpgradeDefinition>())
             {
-                AddEmptyRow("\u2014 NO UPGRADES \u2014");
-                return;
-            }
-
-            foreach (var definition in definitions)
-            {
-                if (definition != null)
-                    AddUpgradeRow(service, profile, definition);
+                var definition = one;
+                if (definition == null)
+                    continue;
+                int level = service.GetCurrentLevel(_profile, definition.UpgradeId);
+                _entries.Add(new Entry
+                {
+                    Key = definition.UpgradeId,
+                    Title = definition.DisplayName.ToUpperInvariant(),
+                    Value = "LV " + level + "/" + definition.MaxLevel,
+                    Detail = entry => DrawUpgrade(entry, service, definition, level)
+                });
             }
         }
 
-        private void AddUpgradeRow(IHideoutUpgradeService service, CampaignProfile profile, HideoutUpgradeDefinition definition)
+        private void DrawUpgrade(Entry entry, IHideoutUpgradeService service, HideoutUpgradeDefinition definition, int level)
         {
-            string upgradeId = definition.UpgradeId;
-            int level = service.GetCurrentLevel(profile, upgradeId);
+            Put(_part, R, 245f, entry.Title, 2.25f, Paper.Ink, Side.Left, 344f);
+            Put(_part, RR, 245f, entry.Value, Paper.Body, Paper.Ink, Side.Right, 124f);
             var current = FindLevel(definition, level);
             var next = level >= definition.MaxLevel ? null : FindLevel(definition, level + 1);
-            string name = definition.DisplayName.ToUpperInvariant();
-
-            var row = SovietUiStyle.CreateRow(_rows, 84f, SovietUiStyle.RowTint);
-            AddText(row, name, 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 430f, 22f);
-            AddText(row, "LV " + level + " / " + definition.MaxLevel, 13, SovietUiStyle.MossBright, FontStyle.Bold, 456f, 9f, 160f, 20f);
-            AddText(row, "NOW:  " + (current != null ? current.Description : BaseBonus(upgradeId)), 12, SovietUiStyle.Bone, FontStyle.Normal, 14f, 34f, 620f, 20f);
-
+            string now = "NOW: " + (current != null ? current.Description : "NO BONUS");
             if (next == null)
             {
-                var mark = SovietUiStyle.CreateStamp("Maxed", row, "MAXED", 14, SovietUiStyle.MossBright, new Vector2(140f, 34f), 0f);
-                SovietUiStyle.Anchor((RectTransform)mark.transform.parent, new Vector2(1f, 0.5f), new Vector2(-20f, 0f), new Vector2(140f, 34f));
+                Paragraph(_part, R, 307f, now, Small, Paper.Grey, Leaf, Pitch);
+                Paper.Write(_part, R, 960f, "MAXED", Paper.Body, Paper.Grey, Side.Left);
                 return;
             }
 
-            AddText(row, "NEXT: " + next.Description, 12, SovietUiStyle.Bone, FontStyle.Bold, 14f, 56f, 620f, 20f);
-            AddText(row, "COST: " + next.Credits + " CR", 13, profile.Credits >= next.Credits ? SovietUiStyle.Ember : SovietUiStyle.BloodBright, FontStyle.Bold, 650f, 8f, 286f, 20f);
-            if (next.Materials != null)
+            string reason, then = "NEXT: " + next.Description;
+            bool allowed = service.CanUpgrade(_profile, definition.UpgradeId, out reason);
+            reason = allowed ? string.Empty : reason ?? string.Empty;
+            int materials = next.Materials != null ? next.Materials.Count(one => one != null) : 0;
+            float more = 52f * Mathf.Max(0, materials - 3), pitch = Pitch, gap = 17f;
+            int nowLines = Paper.Wrap(now, Small, Leaf).Count, nextLines = Paper.Wrap(then, Small, Leaf).Count, reasonLines = Paper.Wrap(reason, Small, Leaf).Count;
+            Func<float> from = () => Mathf.Max(540f, 307f + pitch * (nowLines + nextLines) + 2f * gap);
+            if (reasonLines > 0 && from() + more + 255f + pitch * (reasonLines - 1) > 908f)
             {
-                var home = profile.HomeInventory ?? new HomeInventorySnapshot();
-                float y = 30f;
-                foreach (var material in next.Materials)
-                {
-                    if (material == null)
-                        continue;
-                    int owned = ItemText.CountOwned(material.TypeId, InventoryOperations.EnumerateAllInventories(home));
-                    AddText(row, owned + "/" + material.Amount + " " + ItemText.Name(material.TypeId).ToUpperInvariant(), 12,
-                        owned >= material.Amount ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright, FontStyle.Bold, 650f, y, 286f, 20f);
-                    y += 22f;
-                }
+                pitch = 34f;
+                gap = 12f;
             }
 
-            string reason;
-            bool allowed = service.CanUpgrade(profile, upgradeId, out reason);
-            AddButton(row, "UPGRADE", SovietUiStyle.Moss, SovietUiStyle.Bone, allowed, 974f, 12f, 200f, 40f,
-                () => Request(c => c.RequestPurchaseUpgrade(upgradeId), p => UpgradeLevel(p, upgradeId), name + " NOW LV " + (level + 1), "UPGRADE REFUSED", true), true);
-            if (!allowed && !string.IsNullOrEmpty(reason))
-                AddText(row, reason, 11, SovietUiStyle.BloodBright, FontStyle.Normal, 974f, 56f, 200f, 38f);
+            float y = Paragraph(_part, R, 307f, now, Small, Paper.Grey, Leaf, pitch) + gap;
+            Paragraph(_part, R, y, then, Small, Paper.Ink, Leaf, pitch);
+            y = from();
+            Paper.Rule(_part, R, y - 25f, Leaf);
+            Pair(_part, R, y + 22f, "COST", next.Credits + " CR", Paper.Body, Paper.Ink, _profile.Credits >= next.Credits ? Paper.Ink : Paper.Red, 2.25f);
+            float m = y + 82f;
+            var home = _profile.HomeInventory ?? new HomeInventorySnapshot();
+            foreach (var material in next.Materials ?? new List<RecipeIngredientSpec>())
+            {
+                if (material == null)
+                    continue;
+                int owned = ItemText.CountOwned(material.TypeId, InventoryOperations.EnumerateAllInventories(home));
+                Paper.Item(_part, material.TypeId, 1068f, m - 10f, 40f);
+                Put(_part, 1114f, m, ItemText.Name(material.TypeId), Paper.Body, Paper.Ink, Side.Left, 304f);
+                Put(_part, RR, m, owned + "/" + material.Amount, Paper.Body, owned >= material.Amount ? Paper.Ink : Paper.Red, Side.Right, 98f);
+                m += 52f;
+            }
+
+            Paper.Rule(_part, R, y + 214f + more, Leaf);
+            Paragraph(_part, R, y + 255f + more, reason, Small, Paper.Grey, Leaf, pitch);
+            Verb("Upgrade", R, "UPGRADE", 2.5f, Side.Left, allowed, () => Request(c => c.RequestPurchaseUpgrade(definition.UpgradeId), p => UpgradeLevel(p, definition.UpgradeId), entry.Title + " NOW LV " + (level + 1), "UPGRADE REFUSED", true), 960f);
         }
 
-        private static string BaseBonus(string upgradeId)
-        {
-            return "No bonus";
-        }
-
-        private void AddTreatmentRow(CampaignProfile profile)
+        private void DrawTreatment()
         {
             var service = PluginServices.Upgrades;
-            int level = service != null ? service.GetCurrentLevel(profile, MedUpgradeId) : profile.Upgrades != null ? profile.Upgrades.MedStationLevel : 0;
-            bool prepared = IsTreatmentPrepared(profile);
-            var modifiers = HideoutPower.Modifiers(profile);
-            int cost = HideoutPower.Cost(profile, HideoutPower.TreatmentCost);
-
-            var row = SovietUiStyle.CreateRow(_rows, 72f, prepared ? SovietUiStyle.Rgb(0x1E, 0x26, 0x1C) : SovietUiStyle.RowTint);
-            AddText(row, "MED STATION \u2014 EMERGENCY TREATMENT", 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 10f, 760f, 22f);
-            AddText(row, "TRIGGERS AT " + Percent(modifiers.EmergencyTriggerHealthFraction) + " HP, HEALS +" + Percent(modifiers.EmergencyHealFraction),
-                13, SovietUiStyle.MossBright, FontStyle.Bold, 14f, 38f, 760f, 20f);
-
+            int level = service != null ? service.GetCurrentLevel(_profile, MedUpgradeId) : _profile.Upgrades != null ? _profile.Upgrades.MedStationLevel : 0;
+            bool prepared = IsTreatmentPrepared(_profile);
+            var modifiers = HideoutPower.Modifiers(_profile);
+            int cost = HideoutPower.Cost(_profile, HideoutPower.TreatmentCost);
+            string refusal = level < 1 || prepared ? null : HideoutPower.PowerRefusal(_profile, cost)
+                ?? HideoutPower.Refusal(PluginServices.HideoutActions?.QuotePrepareEmergencyTreatment(_profile));
+            float size = Least;
+            List<string> lines = refusal != null ? LinesOf(refusal, ref size, Leaf) : new List<string>();
+            bool tight = lines.Count > 1;
+            Paper.Rule(Body, L, 790f, Leaf);
+            Put(Body, L, tight ? 829f : 843f, "EMERGENCY TREATMENT", 2.25f, Paper.Ink, Side.Left, Leaf);
+            Put(Body, L, tight ? 866f : 894f, "TRIGGERS AT " + Percent(modifiers.EmergencyTriggerHealthFraction) + " HP, HEALS +" + Percent(modifiers.EmergencyHealFraction), Small, Paper.Grey, Side.Left, Leaf);
+            string verb = "PREPARE (" + cost + " FUEL)";
             if (level < 1 || prepared)
             {
-                var status = SovietUiStyle.CreateText("Status", row, prepared ? "PREPARED FOR NEXT RAID" : "LOCKED \u2014 MED STATION LV 1", 13,
-                    prepared ? SovietUiStyle.MossBright : SovietUiStyle.Ember, TextAnchor.MiddleRight, FontStyle.Bold);
-                SovietUiStyle.FitText(status, 10);
-                SovietUiStyle.TopLeft(status.rectTransform, 810f, 16f, 364f, 40f);
+                Put(Body, L, 953f, prepared ? "PREPARED FOR NEXT RAID" : "LOCKED - MED STATION LV 1", Paper.Body, prepared ? Paper.Ink : Paper.Grey, Side.Left, Leaf);
                 return;
             }
 
-            string refusal = HideoutPower.PowerRefusal(profile, cost)
-                ?? HideoutPower.Refusal(PluginServices.HideoutActions?.QuotePrepareEmergencyTreatment(profile));
-            AddButton(row, "PREPARE (" + cost + " FUEL)", SovietUiStyle.Moss, SovietUiStyle.Bone, refusal == null, 946f, 12f, 228f, 40f,
-                () => Request(c => c.RequestPrepareEmergencyTreatment(), p => IsTreatmentPrepared(p).ToString(), "EMERGENCY TREATMENT PREPARED (-" + cost + " FUEL)", "TREATMENT REFUSED", true), true);
-            if (refusal != null)
-                AddText(row, refusal, 11, SovietUiStyle.BloodBright, FontStyle.Bold, 946f, 56f, 228f, 28f).alignment = TextAnchor.UpperCenter;
-        }
-
-        // ---- defense ---------------------------------------------------------------------
-
-        private void AddDefenseRows(CampaignProfile profile)
-        {
-            var hideout = profile.Hideout;
-            if (hideout == null)
+            if (refusal == null)
+            {
+                _prepare = Act(Body, "Prepare", L, 953f, verb, Paper.Body, Side.Left, Leaf,
+                    () => Request(c => c.RequestPrepareEmergencyTreatment(), p => IsTreatmentPrepared(p).ToString(), "EMERGENCY TREATMENT PREPARED (-" + cost + " FUEL)", "TREATMENT REFUSED", true));
                 return;
-            bool pending = hideout.PendingSiege != null;
-            var audit = HideoutOpeningPolicy.Analyze(PluginServices.Catalog?.Furniture, profile);
-            bool baseInvalid = audit != null && !audit.IsCompliant;
-            var row = SovietUiStyle.CreateRow(_rows, 68f, pending ? SovietUiStyle.Alpha(SovietUiStyle.Blood, 0.45f) : SovietUiStyle.RowTint);
-            string note = pending
-                ? SiegeText.Kind(hideout.PendingSiege.Kind, hideout.PendingSiege.AttackerFactionId) + " TIER " + hideout.PendingSiege.ThreatTier + " INCOMING"
-                    + (AssaultStyle.Of(hideout.PendingSiege.AttackerFactionId).InSiege.Length > 0 ? " \u2014 " + AssaultStyle.Of(hideout.PendingSiege.AttackerFactionId).InSiege : string.Empty)
-                : SiegeText.HeatNote(hideout);
-            AddText(row, "HIDEOUT DEFENSE" + (note.Length > 0 ? " \u2014 " + note : string.Empty), 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 8f, 900f, 22f);
-            AddText(row, "HEAT: " + SiegeText.Heat(hideout) + "/" + SiegeText.MaxHeat, 13, SiegeText.HeatColor(hideout), FontStyle.Bold, 14f, 36f, 180f, 22f);
-
-            var perimeter = PluginServices.Fortifications;
-            int total = perimeter != null ? perimeter.TotalPerimeterCount : 0;
-            int fortified = perimeter != null ? perimeter.FortifiedPerimeterCount : 0;
-            AddText(row, "PERIMETER FORTIFIED: " + fortified + "/" + total, 13, total > 0 && fortified >= total ? SovietUiStyle.MossBright : SovietUiStyle.Bone,
-                FontStyle.Bold, 210f, 36f, 330f, 22f);
-            int armed = 0;
-            if (hideout.PlacedTraps != null)
-            {
-                foreach (var trap in hideout.PlacedTraps)
-                {
-                    if (trap != null && trap.Armed && !trap.Triggered)
-                        armed++;
-                }
-            }
-            AddText(row, "TRAPS ARMED: " + armed + "/" + HideoutFortificationCatalog.MaxPlacedTraps, 13, armed > 0 ? SovietUiStyle.MossBright : SovietUiStyle.Bone,
-                FontStyle.Bold, 560f, 36f, 180f, 22f);
-            var barricades = HideoutBuildPolicy.Barricades(PluginServices.Catalog?.Furniture, profile);
-            int standing = barricades.FindAll(b => b.Health > 0).Count;
-            AddText(row, "BARRICADES: " + standing + "/" + barricades.Count, 13, standing > 0 && standing == barricades.Count ? SovietUiStyle.MossBright : SovietUiStyle.Bone,
-                FontStyle.Bold, 750f, 36f, 190f, 22f);
-            if (pending)
-                AddButton(row, baseInvalid ? "FIX BASE " + ModKeys.Tag(ModKey.Build) : "DEFEND HIDEOUT", SovietUiStyle.Blood, SovietUiStyle.Bone, !baseInvalid, 946f, 14f, 228f, 40f, OnDefend);
-            if (baseInvalid)
-            {
-                var warning = SovietUiStyle.CreateRow(_rows, 34f, SovietUiStyle.Alpha(SovietUiStyle.Blood, 0.35f));
-                AddText(warning, "BASE INVALID: " + audit.Summary + " " + ModKeys.Tag(ModKey.Build), 12, SovietUiStyle.BloodBright, FontStyle.Bold, 14f, 8f, 1160f, 20f);
             }
 
-            float mult = PluginServices.OvenPerks?.ResolveModifiers(profile).BarricadeHpMultiplier ?? 1f;
-            foreach (var spec in HideoutFortificationCatalog.GetSpecs(hideout))
-            {
-                var fixture = HideoutFortificationCatalog.ResolveEffective(hideout, spec.FixtureId, mult);
-                string damage = DescribeDamage(spec, fixture, mult);
-                if (damage.Length > 0)
-                    AddFixtureRow(profile, spec, damage);
-            }
+            Paper.Write(Body, L, tight ? 904f : 935f, verb, Paper.Body, Paper.Grey, Side.Left);
+            for (int i = 0; i < lines.Count; i++)
+                Paper.Write(Body, L, (tight ? 940f : 975f) + 34f * i, lines[i], size, Paper.Grey, Side.Left);
         }
 
-        private void AddFixtureRow(CampaignProfile profile, FixtureBaselineSpec spec, string damage)
+        private static bool IsTreatmentPrepared(CampaignProfile profile)
         {
-            string fixtureId = spec.FixtureId;
-            string name = spec.DisplayName.ToUpperInvariant();
-            string price = HideoutFortificationCatalog.RepairWoodCost + "W " + HideoutFortificationCatalog.RepairNailCost + "N";
-            string refusal = RepairRefusal(profile, fixtureId);
-
-            var row = SovietUiStyle.CreateRow(_rows, 44f, SovietUiStyle.RowTint);
-            AddText(row, name, 13, SovietUiStyle.Bone, FontStyle.Bold, 28f, 12f, 270f, 22f);
-            AddText(row, damage, 12, SovietUiStyle.BloodBright, FontStyle.Bold, 308f, 12f, 320f, 22f);
-            if (refusal != null)
-                AddText(row, refusal, 11, SovietUiStyle.Ash, FontStyle.Normal, 640f, 6f, 290f, 32f).alignment = TextAnchor.MiddleRight;
-            AddButton(row, "REPAIR (" + price + ")", SovietUiStyle.Moss, SovietUiStyle.Bone, refusal == null, 946f, 6f, 228f, 32f,
-                () => Request(c => c.RequestRepairFixture(fixtureId), p => FixtureState(p, fixtureId), name + " REPAIRED (-" + price + ")", "REPAIR REFUSED", true), true);
+            return profile != null && profile.Hideout != null && profile.Hideout.PreparedEmergencyTreatment;
         }
 
-        private static string DescribeDamage(FixtureBaselineSpec spec, HideoutFortificationRecord fixture, float barricadeHpMultiplier)
+        private static string Percent(float fraction)
+        {
+            return Mathf.RoundToInt(fraction * 100f) + "%";
+        }
+
+        private static UpgradeLevelCost FindLevel(HideoutUpgradeDefinition definition, int level)
+        {
+            return definition.Levels != null ? definition.Levels.Find(l => l != null && l.Level == level) : null;
+        }
+
+        private static string UpgradeLevel(CampaignProfile profile, string upgradeId)
+        {
+            return PluginServices.Upgrades != null ? PluginServices.Upgrades.GetCurrentLevel(profile, upgradeId).ToString() : string.Empty;
+        }
+
+        // ---- Repairs, shared with the field radio ----
+
+        internal static string DescribeDamage(FixtureBaselineSpec spec, HideoutFortificationRecord fixture, float barricadeHpMultiplier)
         {
             if (fixture == null)
                 return string.Empty;
@@ -765,13 +1114,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return string.Join("   ", parts.ToArray());
         }
 
-        private static string FixtureState(CampaignProfile profile, string fixtureId)
+        internal static string FixtureState(CampaignProfile profile, string fixtureId)
         {
             var fixture = HideoutFortificationCatalog.ResolveEffective(profile?.Hideout, fixtureId);
             return fixture == null ? string.Empty : fixture.DoorHealth + "/" + fixture.BarricadeHealth + "/" + fixture.Barricaded + "/" + fixture.DoorDestroyed;
         }
 
-        private static string RepairRefusal(CampaignProfile profile, string fixtureId)
+        internal static string RepairRefusal(CampaignProfile profile, string fixtureId)
         {
             var service = PluginServices.HideoutActions;
             if (service == null)
@@ -788,108 +1137,47 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
         }
 
-        private void OnDefend()
-        {
-            string error;
-            if (!SiegeText.TryStartSiege(out error))
-                SetStatus(error, false);
-        }
+        // ---- Gamepad ----
 
-        private static bool IsTreatmentPrepared(CampaignProfile profile)
+        private void Connect()
         {
-            return profile != null && profile.Hideout != null && profile.Hideout.PreparedEmergencyTreatment;
-        }
-
-        private static string Percent(float fraction)
-        {
-            return Mathf.RoundToInt(fraction * 100f) + "%";
-        }
-
-        private static UpgradeLevelCost FindLevel(HideoutUpgradeDefinition definition, int level)
-        {
-            return definition.Levels != null ? definition.Levels.Find(l => l != null && l.Level == level) : null;
-        }
-
-        private static string UpgradeLevel(CampaignProfile profile, string upgradeId)
-        {
-            return PluginServices.Upgrades != null ? PluginServices.Upgrades.GetCurrentLevel(profile, upgradeId).ToString() : string.Empty;
-        }
-
-        // ---- radio -----------------------------------------------------------------------
-
-        private void FillRadio(CampaignProfile profile, MerchantProfileConfig active)
-        {
-            AddDefenseRows(profile);
-            var plan = PluginServices.Upgrades?.ResolveCapacityPlan(profile);
-            if (plan == null || !plan.MerchantCallInUnlocked)
+            InkButton slip = Find("Tab" + TabLabels[(int)_tab]), chosen = _chosen != null ? _chosen.Target : null;
+            InkButton quote = _plus ?? _minus ?? _batch, first = _stops.FirstOrDefault() ?? _acts.FirstOrDefault(), below = _prepare ?? CloseButton;
+            for (int i = 0; i < _entries.Count; i++)
             {
-                var locked = SovietUiStyle.CreateRow(_rows, 140f, SovietUiStyle.Alpha(SovietUiStyle.SurfaceDeep, 0.90f));
-                var mark = SovietUiStyle.CreateStamp("Locked", locked, "REQUIRES FIELD RADIO DESK LV " + CallInRadioLevel, 16, SovietUiStyle.Ember, new Vector2(460f, 44f), 0f);
-                SovietUiStyle.Anchor((RectTransform)mark.transform.parent, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(460f, 44f));
-                return;
+                InkButton up = i > 0 ? _entries[i - 1].Target : _sort, down = i + 1 < _entries.Count ? _entries[i + 1].Target : below;
+                if (IsTrade)
+                    Lead(_entries[i].Target, up, down, quote, slip);
+                else
+                    Lead(_entries[i].Target, up, down, null, first ?? slip);
             }
 
-            var catalog = PluginServices.Catalog?.Merchants;
-            if (catalog == null || catalog.Merchants == null || catalog.Merchants.Count == 0)
+            InkButton last = _entries.Count > 0 ? _entries[_entries.Count - 1].Target : null;
+            Lead(_sort, null, _entries.Count > 0 ? _entries[0].Target : CloseButton, quote, slip);
+            Lead(_prepare, last, CloseButton, null, first ?? slip);
+            Lead(_minus, null, _batch ?? CloseButton, null, _plus ?? chosen);
+            Lead(_plus, null, _batch ?? CloseButton, _minus, chosen);
+            Lead(_batch, _plus ?? _minus, CloseButton, null, chosen);
+            for (int i = 0; i < _stops.Count; i++)
+                Lead(_stops[i], i > 0 ? _stops[i - 1] : null, i + 1 < _stops.Count ? _stops[i + 1] : _acts.FirstOrDefault() ?? CloseButton, chosen, slip);
+            for (int i = 0; i < _acts.Count; i++)
+                Lead(_acts[i], _stops.LastOrDefault(), CloseButton, i > 0 ? _acts[i - 1] : chosen, i + 1 < _acts.Count ? _acts[i + 1] : slip);
+            for (int i = 0; i < TabLabels.Length; i++)
             {
-                AddEmptyRow("\u2014 NO MERCHANTS \u2014");
-                return;
+                Lead(Find("Tab" + TabLabels[i]), i > 0 ? Find("Tab" + TabLabels[i - 1]) : null, i + 1 < TabLabels.Length ? Find("Tab" + TabLabels[i + 1]) : CloseButton, chosen, null);
             }
 
-            int cost = catalog.RadioCallInCost;
-            int fuel = HideoutPower.Cost(profile, HideoutPower.RadioCost);
-            string price = cost + " CR + " + fuel + " FUEL";
-            string unpowered = HideoutPower.PowerRefusal(profile, fuel);
-            foreach (var merchant in catalog.Merchants)
-            {
-                if (merchant == null)
-                    continue;
-                string merchantId = merchant.MerchantId;
-                string name = MerchantName(merchant);
-                bool visiting = active != null && string.Equals(active.MerchantId, merchantId, StringComparison.OrdinalIgnoreCase);
-
-                var row = SovietUiStyle.CreateRow(_rows, 86f, SovietUiStyle.RowTint);
-                var faction = FactionStandingPolicy.Find(merchantId);
-                int trust = MerchantTrustPolicy.GetTrust(profile, merchantId);
-                bool trusted = MerchantTrustPolicy.IsTrusted(profile, merchantId);
-                string detailLine = "TRUST " + trust + (trusted ? " (-10%)" : string.Empty);
-                Color detailColor = trusted ? SovietUiStyle.MossBright : SovietUiStyle.Ash;
-                if (faction != null)
-                {
-                    int rep = FactionStandingPolicy.GetStanding(profile, faction.FactionId);
-                    FactionStance stance = FactionStandingPolicy.GetStance(rep);
-                    var rival = FactionStandingPolicy.Find(faction.RivalFactionId);
-                    detailLine += "  \u2022  " + faction.ShortName + " REP " + SovietUiStyle.Signed(rep) + " " + FactionStandingPolicy.FormatStanceLabel(stance)
-                        + (rival != null ? "  \u2022  RIVAL: " + rival.ShortName : string.Empty);
-                    detailColor = StanceColor(stance);
-                }
-                AddText(row, name + " \u2014 " + merchant.RoleTag, 15, SovietUiStyle.Bone, FontStyle.Bold, 14f, 10f, 880f, 24f);
-                AddText(row, "PAYS " + BonusTag(merchant) + ": " + Specialties(merchant) + "  \u2022  " + detailLine, 13, detailColor, FontStyle.Bold, 14f, 38f, 880f, 22f);
-                string refusal = null;
-                if (!visiting)
-                {
-                    refusal = unpowered ?? (profile.Credits < cost ? "NOT ENOUGH CREDITS" : null)
-                        ?? HideoutPower.Refusal(PluginServices.HideoutActions?.QuoteRadioCallIn(profile, merchantId));
-                }
-                AddButton(row, visiting ? "VISITING NOW" : "SUMMON\n" + price, visiting ? SovietUiStyle.SurfaceRow : SovietUiStyle.Moss,
-                    SovietUiStyle.Bone, !visiting && refusal == null, 946f, 10f, 228f, 44f,
-                    () => Request(c => c.RequestCallMerchant(merchantId), ActiveMerchantId, name + " IS ON THE WAY (-" + cost + " CR, -" + fuel + " FUEL)", "CALL FAILED", true), true);
-                if (!visiting)
-                    AddText(row, refusal ?? "GEN ON", 11, refusal != null ? SovietUiStyle.BloodBright : SovietUiStyle.MossBright, FontStyle.Bold, 946f, 58f, 228f, 22f).alignment = TextAnchor.UpperCenter;
-            }
+            Lead(CloseButton, _prepare ?? chosen ?? slip, null, _batch ?? chosen, slip);
         }
 
-        private static string ActiveMerchantId(CampaignProfile profile)
-        {
-            var merchant = ActiveMerchant(profile);
-            return merchant != null ? merchant.MerchantId : string.Empty;
-        }
+        // ---- Requests ----
 
         private void Request(Action<IRaidCoordinator> request, Func<CampaignProfile, string> probe, string success, string refused, bool confirmSound = false)
         {
             var coordinator = PluginServices.Coordinator;
             if (coordinator == null)
                 return;
+            _asking = true;
             try
             {
                 string before = probe(coordinator.CurrentProfile);
@@ -897,7 +1185,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 bool changed = probe(coordinator.CurrentProfile) != before;
                 if (changed && confirmSound)
                     DarkwoodAssetBridge.PlayConfirm();
-                Refresh();
                 string error = coordinator.LastError;
                 SetStatus(changed ? success : string.IsNullOrEmpty(error) ? refused : error.ToUpperInvariant(), changed);
             }
@@ -906,59 +1193,20 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 SetStatus((refused + ": " + ex.Message).ToUpperInvariant(), false);
                 PluginServices.Diagnostics?.LogError("[Quartermaster] Request failed: " + ex);
             }
-        }
-
-        // ---- trade -----------------------------------------------------------------------
-
-        private void FillBuy(ITradeService trade, CampaignProfile profile)
-        {
-            int count = 0;
-            var offers = trade.GetVisibleOffers();
-            if (offers != null)
+            finally
             {
-                foreach (var offer in offers)
-                {
-                    if (offer == null)
-                        continue;
-                    AddBuyRow(trade, offer, profile.Credits);
-                    count++;
-                }
+                _asking = false;
             }
-            if (count == 0)
-                AddEmptyRow("\u2014 NO STOCK \u2014");
+
+            Refresh();
         }
 
-        private void FillSell(ITradeService trade, CampaignProfile profile, MerchantProfileConfig merchant)
-        {
-            int count = 0;
-            var home = profile.HomeInventory;
-            if (home != null)
-            {
-                count += AddSellRows(trade, merchant, "STASH", home.Stash);
-                count += AddSellRows(trade, merchant, "CARRIED", home.PlayerInventory);
-                count += AddSellRows(trade, merchant, "HOTBAR", home.Hotbar);
-                foreach (var container in home.FurnitureContainers ?? new List<HideoutContainerSnapshot>())
-                {
-                    if (container != null)
-                        count += AddSellRows(trade, merchant, Storage(container), container.Inventory);
-                }
-            }
-            if (count == 0)
-                AddEmptyRow("\u2014 NOTHING TO SELL \u2014");
-        }
-
-        private static string Storage(HideoutContainerSnapshot container)
-        {
-            string label = PluginServices.InventoryBridge?.GetContainerDisplayLabel(InventoryOperations.MakeFurnitureKind(container.ContainerId));
-            return string.IsNullOrEmpty(label) ? "FURNITURE" : label;
-        }
-
-        /// <summary>The coordinator refreshes this panel itself, whether or not the sort succeeds.</summary>
         private void OnSortStash()
         {
             var coordinator = PluginServices.Coordinator;
             if (coordinator == null)
                 return;
+            _asking = true;
             try
             {
                 var result = coordinator.RequestSortStash();
@@ -974,128 +1222,27 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 SetStatus("SORT FAILED: " + ex.Message.ToUpperInvariant(), false);
                 PluginServices.Diagnostics?.LogError("[Quartermaster] Sorting the stash failed: " + ex);
             }
-        }
-
-        private void AddBuyRow(ITradeService trade, TraderOfferEntry offer, int credits)
-        {
-            string name = ItemText.Name(offer.TypeId);
-            int price = trade.GetBuyPrice(offer);
-            string detail = ItemText.Category(offer.TypeId)
-                + ItemText.Condition(offer.TypeId, offer.InitialDurability, offer.InitialAmmo)
-                + (string.IsNullOrEmpty(offer.Note) ? string.Empty : "  \u2014 " + offer.Note);
-            string title = offer.BundleAmount > 1 ? name + " x" + offer.BundleAmount : name;
-            BuildRow("buy:" + offer.TypeId, offer.TypeId, title, detail, price, MaxBuyQuantity, credits, "BUY", SovietUiStyle.Moss,
-                quantity => Trade(() => trade.BuyOffer(offer.TypeId, quantity), "BOUGHT", name, quantity));
-        }
-
-        private int AddSellRows(ITradeService trade, MerchantProfileConfig merchant, string place, SerializedInventory inventory)
-        {
-            int count = 0;
-            if (inventory == null || inventory.Slots == null)
-                return count;
-            foreach (var slot in inventory.Slots)
+            finally
             {
-                var item = slot != null ? slot.Item : null;
-                if (item == null || string.IsNullOrEmpty(item.TypeId))
-                    continue;
-                count++;
-
-                string name = ItemText.Name(item.TypeId);
-                string title = item.Amount > 1 ? name + " x" + item.Amount : name;
-                string detail = place + "  " + ItemText.Category(item.TypeId) + ItemText.Condition(item);
-
-                if (item.Origin == ItemOrigin.IssuedRecovery)
-                {
-                    BuildStampRow(item.TypeId, title, detail, "ISSUED");
-                    continue;
-                }
-                var unit = item.Clone();
-                unit.Amount = 1;
-                int unitPrice = merchant != null ? trade.GetSellPriceForMerchant(unit, merchant) : trade.GetSellPrice(unit);
-                if (unitPrice <= 0)
-                {
-                    BuildStampRow(item.TypeId, title, detail, "NO VALUE");
-                    continue;
-                }
-                string instanceId = item.InstanceId;
-                var row = BuildRow("sell:" + instanceId, item.TypeId, title, detail, unitPrice, Mathf.Max(1, item.Amount), int.MaxValue, "SELL", SovietUiStyle.Blood,
-                    quantity => Trade(() => trade.SellItemInstance(instanceId, quantity), "SOLD", name, quantity));
-                if (IsSpecialty(item.TypeId, merchant))
-                {
-                    var badge = SovietUiStyle.CreateStamp("Bonus", row, BonusTag(merchant), 12, SovietUiStyle.MossBright, new Vector2(68f, 26f), 0f);
-                    SovietUiStyle.TopLeft((RectTransform)badge.transform.parent, 646f, 15f, 68f, 26f);
-                }
+                _asking = false;
             }
-            return count;
-        }
 
-        private RectTransform BuildStampRow(string typeId, string title, string detail, string stamp)
-        {
-            var row = BuildRowText(typeId, title, detail);
-            var mark = SovietUiStyle.CreateStamp("Stamp", row, stamp, 12, SovietUiStyle.BloodBright, new Vector2(120f, 28f), 0f);
-            SovietUiStyle.Anchor((RectTransform)mark.transform.parent, new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(120f, 28f));
-            return row;
-        }
-
-        private RectTransform BuildRowText(string typeId, string title, string detail)
-        {
-            var row = SovietUiStyle.CreateRow(_rows, RowHeight, SovietUiStyle.RowTint);
-            SovietUiStyle.CreateItemSlot(row, typeId, 10f, 7f, 42f);
-            var name = SovietUiStyle.CreateText("Name", row, title.ToUpperInvariant(), 15, SovietUiStyle.Bone, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(name, 11);
-            SovietUiStyle.TopLeft(name.rectTransform, 62f, 6f, 574f, 24f);
-            var info = SovietUiStyle.CreateText("Detail", row, detail, 12, SovietUiStyle.Ash, TextAnchor.MiddleLeft, FontStyle.Normal);
-            SovietUiStyle.FitText(info, 9);
-            SovietUiStyle.TopLeft(info.rectTransform, 62f, 31f, 574f, 19f);
-            return row;
-        }
-
-        private RectTransform BuildRow(string key, string typeId, string title, string detail, int unitPrice, int maxQuantity, int credits, string verb, Color color, Action<int> onTrade)
-        {
-            var row = BuildRowText(typeId, title, detail);
-
-            int stored;
-            int quantity = _quantities.TryGetValue(key, out stored) ? Mathf.Clamp(stored, 1, maxQuantity) : 1;
-
-            var price = SovietUiStyle.CreateText("Price", row, string.Empty, 14, SovietUiStyle.Ember, TextAnchor.MiddleRight, FontStyle.Bold);
-            SovietUiStyle.FitText(price, 10);
-            SovietUiStyle.TopLeft(price.rectTransform, 728f, 6f, 190f, 44f);
-            var amount = SovietUiStyle.CreateText("Quantity", row, string.Empty, 14, SovietUiStyle.Bone, TextAnchor.MiddleCenter, FontStyle.Bold);
-            SovietUiStyle.TopLeft(amount.rectTransform, 970f, 11f, 36f, 34f);
-
-            var action = SovietUiStyle.CreateButton("Action", row, verb, 13, color, SovietUiStyle.Bone, () => onTrade(quantity), true);
-            SovietUiStyle.TopLeft((RectTransform)action.transform, 1056f, 11f, 120f, 34f);
-
-            UButton minus = null;
-            UButton plus = null;
-            Action refresh = () =>
-            {
-                _quantities[key] = quantity;
-                amount.text = quantity.ToString();
-                price.text = quantity > 1 ? unitPrice + " CR EA\n= " + unitPrice * quantity + " CR" : unitPrice + " CR";
-                minus.interactable = quantity > 1;
-                plus.interactable = quantity < maxQuantity;
-                action.interactable = (long)unitPrice * quantity <= credits;
-            };
-            minus = SovietUiStyle.CreateButton("Minus", row, "-", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => { quantity = Mathf.Max(1, quantity - 1); refresh(); });
-            SovietUiStyle.TopLeft((RectTransform)minus.transform, 930f, 11f, 36f, 34f);
-            plus = SovietUiStyle.CreateButton("Plus", row, "+", 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => { quantity = Mathf.Min(maxQuantity, quantity + 1); refresh(); });
-            SovietUiStyle.TopLeft((RectTransform)plus.transform, 1010f, 11f, 36f, 34f);
-            refresh();
-            return row;
+            Refresh();
         }
 
         private void Trade(Func<TradeResult> execute, string verb, string name, int quantity)
         {
+            _asking = true;
             try
             {
                 var result = execute();
                 if (result == null)
                 {
-                    SetStatus("NO ANSWER FROM " + MerchantName(ActiveMerchant(PluginServices.Coordinator?.CurrentProfile)), false);
+                    SetStatus("NO ANSWER FROM " + MerchantName(_merchant), false);
                 }
                 else if (result.Success)
                 {
+                    _quantity = 1;
                     DarkwoodAssetBridge.PlayConfirm();
                     SetStatus(verb + " " + name.ToUpperInvariant() + (quantity > 1 ? " x" + quantity : string.Empty) + " (" + SovietUiStyle.Signed(result.CreditsDelta) + " CR)", true);
                 }
@@ -1109,13 +1256,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 SetStatus("TRADE FAILED: " + ex.Message.ToUpperInvariant(), false);
                 PluginServices.Diagnostics?.LogError("[Quartermaster] Trade failed: " + ex);
             }
-            Refresh();
-        }
+            finally
+            {
+                _asking = false;
+            }
 
-        private void SetStatus(string text, bool ok)
-        {
-            _status.color = ok ? SovietUiStyle.MossBright : SovietUiStyle.BloodBright;
-            _status.text = text;
+            Refresh();
         }
     }
 }

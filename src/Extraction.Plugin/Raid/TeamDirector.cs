@@ -237,18 +237,25 @@ namespace DarkwoodExtraction.Plugin.Raid
             character.enemyInSightCounterTarget = Mathf.Min(character.enemyInSightCounterTarget, 0.6f);
             character.maxStamina = Mathf.Max(character.maxStamina, 1000f);
             character.stamina = character.maxStamina;
-            // They would block the player in doorways.
-            Collider body = character.GetComponent<Collider>();
-            foreach (Collider other in _mates.Select(one => one.GetComponent<Collider>()).Concat(Player.Instance.GetComponentsInChildren<Collider>()))
-            {
-                if (body != null && other != null && !other.isTrigger)
-                    Physics.IgnoreCollision(body, other);
-            }
+            LetThrough(mate, true);
 
             _baseSpeed[character] = character.chaseSpeed;
             _mates.Add(mate);
             UpdateRelations(mate);
             return mate;
+        }
+
+        /// <summary>They would block the player and each other in doorways.</summary>
+        private void LetThrough(TeamMate mate, bool passes)
+        {
+            Collider body = mate.GetComponent<Collider>();
+            if (body == null || !body.enabled || Player.Instance == null)
+                return;
+            foreach (Collider other in _mates.Where(one => one != null && one != mate).Select(one => one.GetComponent<Collider>()).Concat(Player.Instance.GetComponentsInChildren<Collider>()))
+            {
+                if (other != null && other.enabled && !other.isTrigger)
+                    Physics.IgnoreCollision(body, other, passes);
+            }
         }
 
         private readonly Dictionary<Character, float> _baseSpeed = new Dictionary<Character, float>();
@@ -259,7 +266,19 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             List<TeamMate> joining = _mates.FindAll(mate => mate.Recruited && mate.IsUp);
             return TeamPolicy.FindRecruitRefusal(PluginServices.Catalog, PluginServices.Coordinator?.CurrentProfile,
-                joining.Count, joining.Sum(mate => mate.RecruitPrice), PriceOf(identity));
+                joining.Count, (int)(OwedToRecruits - Spendable), PriceOf(identity));
+        }
+
+        /// <summary>What those who are on their way home with the player cost him once they are there.</summary>
+        internal int OwedToRecruits
+        {
+            get { return _mates.Where(mate => mate != null && mate.Recruited && mate.IsUp).Sum(mate => mate.RecruitPrice); }
+        }
+
+        /// <summary>What trade during this raid has brought in, or cost if below 0.</summary>
+        private static int Spendable
+        {
+            get { return (PluginServices.Encounters as EncounterDirector)?.CapturedFacts.TradeCredits ?? 0; }
         }
 
         internal string PriceText(RaidEncounterIdentity identity)
@@ -338,9 +357,13 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             if (Selected == mate)
                 Selected = null;
-            Note(mate, RaidPeople.FateOf(mate.Identity), false);
+            PersonFate fate = RaidPeople.FateOf(mate.Identity);
+            Note(mate, fate, false);
+            // His bag goes with him, not home with the player.
+            fate?.Carried.Clear();
             mate.Identity.IsTeammate = false;
             mate.Identity.KillCreditEligible = true;
+            LetThrough(mate, false);
             UnityEngine.Object.Destroy(mate);
         }
 
@@ -1126,6 +1149,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (mate.StuckFor > StuckSeconds)
             {
                 mate.StuckFor = 0f;
+                // The engine forgets it whenever one of them is switched off and on again.
+                LetThrough(mate, true);
                 mate.Detours++;
                 float reach = DetourStep * mate.Detours;
                 Vector3 around = Core.getWalkablePointAround(here + new Vector3(UnityEngine.Random.Range(-reach, reach), 0f, UnityEngine.Random.Range(-reach, reach)));

@@ -466,15 +466,25 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
-        public void KeysMayBeStoredInTheSecurePouchButTorchesMayNot()
+        public void KeysAndMeleeWeaponsMayBeStoredInTheSecurePouch()
         {
             Assert.True(SecurePouchEligibilityPolicy.CanStore(Make.Item(WoodsKey), _catalog, out _));
             foreach (var id in new[] { "torch", "stick", "plank_nails", "knife", "shovel", "axe" })
             {
                 Assert.True(_catalog.FindItem(id).IsMeleeWeapon, id);
-                Assert.False(SecurePouchEligibilityPolicy.CanStore(Make.Item(id), _catalog, out _), id);
+                Assert.True(SecurePouchEligibilityPolicy.CanStore(Make.Item(id), _catalog, out _), id);
             }
             Assert.Equal(1, _catalog.Balance.SecurePouchCapacity);
+        }
+
+        [Fact]
+        public void SalvageRules()
+        {
+            _catalog.Loot.SalvageChanceBySector["nowhere"] = 1.5f;
+            _catalog.Loot.SalvageTierId = "no_such_tier";
+            AssertRule("SectorId", "'nowhere'");
+            AssertRule("LootChance", "salvageChanceBySector 'nowhere'");
+            AssertRule("LootTierId", "no_such_tier");
         }
 
         [Fact]

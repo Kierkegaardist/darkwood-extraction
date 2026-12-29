@@ -170,6 +170,38 @@ namespace DarkwoodExtraction.Plugin.Raid
                 fate.Helped = true;
         }
 
+        public static void MarkTreated(RaidEncounterIdentity identity)
+        {
+            identity.Treated = true;
+            PersonFate fate = FateOf(identity);
+            if (fate != null)
+                fate.Treated = true;
+        }
+
+        /// <summary>He comes closer to the player. True if that has just made him a friend.</summary>
+        public static bool AddBond(RaidEncounterIdentity identity, int bond)
+        {
+            if (identity.IsFriend || bond <= 0)
+                return false;
+            identity.RaidBond += bond;
+            PersonFate fate = FateOf(identity);
+            if (fate != null)
+                fate.Bond = identity.RaidBond;
+            if (identity.Bond < PersonBondPolicy.FriendBond)
+                return false;
+            MarkHelped(identity);
+            return true;
+        }
+
+        /// <summary>He does not go for the player now, but he will not forget it.</summary>
+        public static void MarkRobbed(RaidEncounterIdentity identity)
+        {
+            identity.Robbed = true;
+            PersonFate fate = FateOf(identity);
+            if (fate != null)
+                fate.HitByPlayer = true;
+        }
+
         internal static PersonFate FateOf(RaidEncounterIdentity identity)
         {
             if (_facts == null || identity == null || identity.Person == null)

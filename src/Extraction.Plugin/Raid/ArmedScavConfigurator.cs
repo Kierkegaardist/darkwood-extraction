@@ -69,6 +69,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private static bool _missingReported;
         private static tk2dSpriteAnimation _gunmanSource;
         private static WeaponLook _gunmanLook;
+        private static readonly Dictionary<string, WeaponLook> GunLooks = new Dictionary<string, WeaponLook>(StringComparer.OrdinalIgnoreCase);
+        private static string _shotClip;
 
         /// <summary>False when the character has no ranged attack, or when it keeps its rocks.</summary>
         public static bool TryArm(Character character, IDiagnosticsService diagnostics)
@@ -162,7 +164,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                 character.farViewDistance = Math.Max(character.farViewDistance, gun.Range + 80);
             }
 
-            OwnWeapon.Mark(character, gun != null ? gun.TypeId : shotgun ? PlainShotgun : PlainPistol, gun != null ? gun.Burst : 1);
+            string typeId = gun != null ? gun.TypeId : shotgun ? PlainShotgun : PlainPistol;
+            OwnWeapon.Mark(character, typeId, gun != null ? gun.Burst : 1);
+            Hold(character, typeId);
             HeldWeapon.Attach(character);
             return true;
         }
@@ -202,6 +206,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 character.nearViewDistance = Math.Max(character.nearViewDistance, weapon.Range);
                 character.skirmisher = true;
                 character.skirmishDistance = weapon.MinRange + 80f;
+                Hold(character, weapon.TypeId);
                 HeldWeapon.Attach(character);
                 return;
             }
@@ -323,7 +328,22 @@ namespace DarkwoodExtraction.Plugin.Raid
             // Added at the end, because animators also look clips up by number.
             List<tk2dSpriteAnimationClip> empty = new List<tk2dSpriteAnimationClip>(source.clips) { clip };
             _gunmanLook = WeaponLook.Create(null, empty.ConvertAll(one => WeaponLook.Suited(one, "long", aim.frames[0].spriteCollection)).ToArray(), empty.ToArray());
+            _gunmanLook.Native = source.name;
             _gunmanSource = source;
+            _shotClip = clipName;
+        }
+
+        /// <summary>He holds this gun the way the player does.</summary>
+        private static void Hold(Character character, string typeId)
+        {
+            tk2dSpriteAnimator animator = character.GetComponent<tk2dSpriteAnimator>();
+            if (!IsGunman(animator))
+                return;
+            WeaponLook look;
+            if (!GunLooks.TryGetValue(typeId, out look))
+                GunLooks[typeId] = look = WeaponLook.CreateMen(typeId, null, _gunmanSource, _gunmanLook.Empty.clips, "long", null, _shotClip);
+            if (look != null)
+                animator.Library = look.Armed;
         }
 
         private static tk2dSpriteAnimationFrame CopyLook(tk2dSpriteAnimationFrame source)
@@ -343,17 +363,21 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>He plays the pictures of a man with a gun.</summary>
         internal static bool IsGunman(tk2dSpriteAnimator animator)
         {
-            return _gunmanLook != null && WeaponLook.Of(animator) == _gunmanLook;
+            WeaponLook look = WeaponLook.Of(animator);
+            return look != null && look.Melee == null;
         }
 
-        /// <summary>How far in front of the shooter the muzzle flash belongs. 0 for models without a visible gun.</summary>
-        internal static float BarrelLength(Character shooter)
+        /// <summary>Where the muzzle flash belongs, x to the shooter's right and y ahead of him. Zero for models without a visible gun.</summary>
+        internal static Vector2 Muzzle(Character shooter)
         {
             tk2dSpriteAnimator animator = shooter != null ? shooter.GetComponent<tk2dSpriteAnimator>() : null;
             if (animator == null || !IsGunman(animator))
-                return 0f;
+                return Vector2.zero;
+            float[] end = MenArt.MuzzleOf(WeaponLook.Of(animator).Men);
+            if (end != null)
+                return Vector2.Scale(new Vector2(end[0], end[1]), animator.Sprite.scale) * shooter.transform.lossyScale.y;
             HeldWeapon gun = shooter.GetComponent<HeldWeapon>();
-            return Mathf.Max(GunmanBarrelLength, gun != null ? gun.Muzzle : 0f);
+            return new Vector2(0f, Mathf.Max(GunmanBarrelLength, gun != null ? gun.Muzzle : 0f));
         }
 
         /// <summary>
@@ -709,7 +733,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             try
             {
-                Vector3 muzzle = transform.position + transform.up * ArmedScavConfigurator.BarrelLength(_shooterChar);
+                Vector2 end = ArmedScavConfigurator.Muzzle(_shooterChar);
+                Vector3 muzzle = transform.position + transform.right * end.x + transform.up * end.y;
                 GameObject flash = global::Core.AddPrefab(MuzzleFlashPrefab, muzzle, transform.rotation, null, true);
                 if (flash != null)
                     Destroy(flash, MuzzleFlashSeconds);
@@ -769,9 +794,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return false;
 
             // Same lookup as Bullet.onCollide: the character or its HitCollider child.
-            CharBase victim = other.GetComponent<CharBase>();
-            if (victim == null && other.transform.parent != null)
-                victim = other.transform.parent.GetComponent<CharBase>();
+            CharBase victim = VictimOf(other);
             if (victim == null || !victim.alive || (_hasShooterFaction && victim.faction == _shooterFaction))
                 return false;
             // Neutral or friendly faction allies never deal friendly-fire bullet damage to the player.
@@ -784,13 +807,24 @@ namespace DarkwoodExtraction.Plugin.Raid
             return true;
         }
 
+        private static CharBase VictimOf(Collider other)
+        {
+            CharBase victim = other.GetComponent<CharBase>();
+            return victim == null && other.transform.parent != null ? other.transform.parent.GetComponent<CharBase>() : victim;
+        }
+
         private void Impact(Collider other, Vector3 point)
         {
             // Spent first: if a hit effect throws, the next step must not deal the damage again.
             _spent = true;
             try
             {
-                _bullet.onCollide(other, point);
+                // Darkwood's own way to a character ends in an error: it asks for a splash of blood that is not there.
+                CharBase victim = other.gameObject.layer == 11 || other.gameObject.layer == 21 ? VictimOf(other) : null;
+                if (victim != null)
+                    victim.getHit(_bullet.damage, _bullet.objectThatSpawnedMe, CanCutInHalf: false, byPlayer: false, canInterrupt: true);
+                else
+                    _bullet.onCollide(other, point);
             }
             finally
             {

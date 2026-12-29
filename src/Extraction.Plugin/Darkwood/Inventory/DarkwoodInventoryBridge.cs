@@ -202,6 +202,30 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             return true;
         }
 
+        /// <summary>A copy of the item on the cursor, or null without one. A gamepad's preview of an item that is still in its slot is none.</summary>
+        public SerializedItem PeekHeldItem(out NativeItemReference reference)
+        {
+            reference = null;
+            var held = Controller.Instance != null ? Controller.Instance.pickedUpItem : null;
+            if (InvItemClass.isNull(held) || Player.Instance == null || FindPreviewOriginal(held) != null)
+                return null;
+            reference = Describe(Player.Instance, string.Empty, -1, held);
+            return SerializeLiveItem(held);
+        }
+
+        public void ClearHeldItem()
+        {
+            ClearCursor(null);
+        }
+
+        /// <summary>Puts a picture of a saved item into a slot that belongs to no inventory of the game.</summary>
+        internal void ShowItem(InvSlot slot, SerializedItem item)
+        {
+            var shown = item.Clone();
+            shown.ShouldBeActive = false;
+            CreateItem(slot, shown);
+        }
+
         /// <summary>Finds the live item that the held one is merely a copy of, or null if the held item is the only one.</summary>
         private InvItemClass FindPreviewOriginal(InvItemClass held)
         {
@@ -942,6 +966,14 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             containerKind = string.Empty;
             slotIndex = -1;
             return false;
+        }
+
+        /// <summary>A copy of what is in that slot, with its condition and rounds. Null if it is no longer there.</summary>
+        internal SerializedItem Peek(NativeItemReference reference)
+        {
+            var item = reference == null ? null : FindSlot(reference.ContainerKind, reference.SlotIndex)?.invItem;
+            return InvItemClass.isNull(item) || !ProvenanceTracker.TryGet(item, out var metadata)
+                || !string.Equals(metadata.InstanceId, reference.InstanceId, StringComparison.Ordinal) ? null : Serialize(item, metadata);
         }
 
         /// <summary>Takes one exact stack out of the game. If this returns false, the stack is still where it was.</summary>

@@ -20,6 +20,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int GrudgeFor { get; set; }
         /// <summary>The player has helped him. He never attacks first, whatever his faction thinks.</summary>
         public bool Grateful { get; set; }
+        /// <summary>How close he is to becoming a friend; see PersonBondPolicy.</summary>
+        public int Bond { get; set; }
 
         // The rest is for the player's own men.
         /// <summary>His gun, or null. In older campaigns also his only melee weapon: ask TeamPolicy.GunOf and MeleeOf.</summary>
@@ -148,6 +150,10 @@ namespace DarkwoodExtraction.Domain.Campaign
         public bool Wounded { get; set; }
         public bool HitByPlayer { get; set; }
         public bool Helped { get; set; }
+        /// <summary>The player has seen to his wounds.</summary>
+        public bool Treated { get; set; }
+        /// <summary>By how much closer he has come to the player.</summary>
+        public int Bond { get; set; }
         /// <summary>He follows the player and joins if both get out.</summary>
         public bool Recruited { get; set; }
         public int RecruitPrice { get; set; }

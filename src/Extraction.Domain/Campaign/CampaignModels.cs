@@ -130,6 +130,17 @@ namespace DarkwoodExtraction.Domain.Campaign
         public float WorldX { get; set; }
         public float WorldZ { get; set; }
         public float RotationY { get; set; }
+        /// <summary>
+        /// For built pieces: the same place as [x, z, yaw] of a built record. The object itself may be turned, or have its
+        /// origin next to its middle. Missing in older campaigns until the hideout is entered.
+        /// </summary>
+        public float[] Spot { get; set; }
+
+        /// <summary>[x, z, yaw] as a built record has them.</summary>
+        public float[] Stand()
+        {
+            return Spot != null && Spot.Length == 3 ? Spot : new[] { WorldX, WorldZ, RotationY };
+        }
 
         public HideoutFurniturePlacementRecord Clone()
         {
@@ -138,7 +149,8 @@ namespace DarkwoodExtraction.Domain.Campaign
                 FurnitureId = FurnitureId ?? string.Empty,
                 WorldX = WorldX,
                 WorldZ = WorldZ,
-                RotationY = RotationY
+                RotationY = RotationY,
+                Spot = (float[])Spot?.Clone()
             };
         }
     }
@@ -634,6 +646,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int TradeCredits { get; set; }
         /// <summary>What the player sold there. It is neither lost nor insured any more.</summary>
         public List<string> SoldInstanceIds { get; set; } = new List<string>();
+        /// <summary>Factions whose chief received supplies in person during this raid or visit.</summary>
+        public List<string> SuppliedFactions { get; set; } = new List<string>();
         /// <summary>The player's on the way out, as a share of the maximum. Null means not captured.</summary>
         public float? Health { get; set; }
 
@@ -667,6 +681,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 TradeCredits = TradeCredits,
                 Health = Health,
                 SoldInstanceIds = new List<string>((SoldInstanceIds ?? new List<string>()).Where(id => !string.IsNullOrEmpty(id))),
+                SuppliedFactions = new List<string>((SuppliedFactions ?? new List<string>()).Where(id => !string.IsNullOrEmpty(id))),
                 KillsByCategory = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
                 FactionKills = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase),
                 AreaLosses = new Dictionary<string, int>(AreaLosses ?? new Dictionary<string, int>(), StringComparer.OrdinalIgnoreCase),

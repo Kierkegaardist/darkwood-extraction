@@ -97,6 +97,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Of everything that moves when somebody runs into it.</summary>
         internal List<Collider> Loose { get; } = new List<Collider>();
         internal List<Seat> Seats { get; } = new List<Seat>();
+        /// <summary>Null if there is none.</summary>
+        internal ArmoryDoor Armory { get; private set; }
         internal List<Vector3> Fires { get; } = new List<Vector3>();
 
         private FactionCompound(CompoundConfig plan, Vector3 center, IDiagnosticsService diagnostics)
@@ -129,11 +131,24 @@ namespace DarkwoodExtraction.Plugin.Raid
             HideoutPlanGrid grid = raid.Compound.ToGrid();
             List<PlanWall> walls = HideoutPlanSurface.Walls(grid);
             int cleared = compound.Clear();
+            string finds = compound.ClearFinds();
             compound.Guard("floor", () => compound.LayFloors(grid));
             compound.Guard("walls", () => compound.RaiseWalls(grid, walls));
             compound.Guard("shade", () => compound.Own(HideoutStructureView.CastShade(grid, walls)));
-            foreach (HideoutPlanOpening opening in grid.Openings)
-                compound.Guard("opening", () => compound._openings.Add(HideoutStructureView.Hang(opening, compound._root.transform, compound.Center)));
+            int armory = raid.Compound.ArmoryDoor();
+            for (int i = 0; i < grid.Openings.Count; i++)
+            {
+                HideoutPlanOpening opening = grid.Openings[i];
+                bool locks = i == armory;
+                compound.Guard("opening", () =>
+                {
+                    GameObject hung = HideoutStructureView.Hang(opening, compound._root.transform, compound.Center, locks ? Resources.Load<GameObject>(ArmoryDoor.PrefabPath) : null);
+                    compound._openings.Add(hung);
+                    if (locks)
+                        compound.Armory = ArmoryDoor.Fit(hung);
+                });
+            }
+
             for (int i = 0; i < raid.Compound.Props.Count; i++)
             {
                 CompoundProp prop = raid.Compound.Props[i];
@@ -156,7 +171,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (BasePolicy.IsRich(war, raid.HomeFactionId))
                 compound.Guard("goods", () => more = compound.PileGoods(grid));
             compound.Guard("paths", compound.UpdatePaths);
-            diagnostics?.RecordCheck("base", "compound", compound._failed == 0, raid.SectorId + " at " + compound.Center + ": " + cleared + " things cleared, " + grid.FloorCount
+            diagnostics?.RecordCheck("base", "compound", compound._failed == 0 && compound.Armory != null, raid.SectorId + " at " + compound.Center + ": " + cleared + " things cleared, " + finds + ", " + grid.FloorCount
                 + " floor tiles, " + walls.Count + " walls, " + compound._openings.Count + "/" + grid.Openings.Count + " doors and windows, " + pieces.Count + "/" + raid.Compound.Pieces.Count + " pieces and " + more + " more crates, "
                 + raid.Compound.Props.Count + " props, " + scars + " signs of an attack, " + compound._failed + " failed");
         }
@@ -242,6 +257,32 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             return gone.Count;
+        }
+
+        /// <summary>
+        /// The base is all there is on its map: whatever holds or gives something elsewhere goes too, in the woods around
+        /// the map as well.
+        /// </summary>
+        private string ClearFinds()
+        {
+            GameObject world = WorldChunkRoot();
+            if (world == null)
+                throw new InvalidOperationException("no world");
+            var gone = new HashSet<GameObject>();
+            foreach (Component part in world.GetComponentsInChildren<Inventory>(true).Cast<Component>().Concat(world.GetComponentsInChildren<Item>(true)))
+            {
+                if (part.GetComponentInParent<Character>() == null && part.GetComponentInParent<Player>() == null)
+                    gone.Add(part.gameObject);
+            }
+
+            string kinds = string.Join(" ", gone.GroupBy(g => g.name.Replace("(Clone)", string.Empty)).OrderByDescending(g => g.Count()).Take(12).Select(g => g.Key + "x" + g.Count()).ToArray());
+            foreach (GameObject thing in gone)
+            {
+                thing.SetActive(false);
+                UObject.Destroy(thing);
+            }
+
+            return gone.Count + " finds cleared (" + kinds + ")";
         }
 
         /// <summary>A fallen tree lies far from its middle. The big pieces of ground do not count.</summary>

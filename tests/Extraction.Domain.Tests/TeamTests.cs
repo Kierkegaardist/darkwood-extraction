@@ -101,6 +101,33 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void AutoSupplyCanBeSetBeforeTheFirstRaid()
+        {
+            var profile = Make.NewCampaign(100);
+            profile.Population = null;
+            var store = new MemoryStore(profile);
+            Assert.True(new TeamService(store, Catalog).SetAutoSupply(true).Success);
+            Assert.True(store.Current.Population.AutoSupply);
+        }
+
+        [Fact]
+        public void ARehiredManBringsANewWeapon()
+        {
+            var profile = Campaign(1, 1);
+            var id = TeamPolicy.Members(profile)[0].Id;
+            var store = new MemoryStore(profile);
+            string Rehire()
+            {
+                Assert.True(new TeamService(store, Catalog).Dismiss(id).Success);
+                var again = store.Current.Clone();
+                Assert.True(TeamPolicy.Join(Catalog, again, again.Population.People.First(p => p.Id == id), 0, Shotgun));
+                store.ApplyProfileMutation(_ => again, store.Current.CampaignRevision);
+                return TeamPolicy.Members(again).First(m => m.Id == id).Weapon.InstanceId;
+            }
+            Assert.NotEqual(Rehire(), Rehire());
+        }
+
+        [Fact]
         public void EveryTeamWeaponIsAKnownItemAndGunsHaveKnownAmmo()
         {
             var team = Catalog.Team;

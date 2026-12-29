@@ -300,7 +300,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var attacker = _kind == SiegeKind.ScavengerRaid ? FactionStandingPolicy.Find(_attackerFactionId) : null;
             ShowBanner(_kind == SiegeKind.ScavengerRaid
                 ? (attacker != null ? attacker.DisplayName + " OUTSIDE" : "SCAVENGERS OUTSIDE")
-                : "SOMETHING IN THE TREES");
+                : "SWARM OUTSIDE");
             UpdateHud();
             _diagnostics?.LogInfo(LogTag + _kind + " tier " + _threatTier + " started, standalone=" + _standalone
                 + ", attackers of " + _crewFactionId + ", generator " + (_lightsOn ? "on" : "off") + ", fuel reserve " + _fuelReserved + "/" + _totalFuelAtStart

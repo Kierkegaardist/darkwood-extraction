@@ -51,33 +51,38 @@ namespace DarkwoodExtraction.Plugin.Presentation
     /// the factions. All of it hangs on the game's map, in its sprites and handwriting. Lengths are pixels at 1080p,
     /// from the middle of the paper, x to the right and z up.
     /// </summary>
-    internal static class WarMap
+    internal static partial class WarMap
     {
         private const float PaperShift = -308f;
+        /// <summary>Both sheets with a margin.</summary>
+        private const float SpreadWidth = 1640f;
         private const float WindowWidth = 730f;
         private const float WindowHeight = 700f;
         private const float WindowZ = -2f;
         private const float MaxZoom = 1.95f;
+        /// <summary>A base is a single piece of the map.</summary>
+        private const float MaxBaseZoom = 3.9f;
         private const float SheetX = 777f;
         private const float SheetZ = -3f;
         private const float SheetWidth = 642f;
         private const float SheetHeight = 960f;
         private const float SheetLeft = 538f;
         private const float SheetRight = 1044f;
-        private const float RowPitch = 153f;
+        private const float RowPitch = 110f;
         private const float LineHeight = 31f;
         /// <summary>Of the game's handwriting, in its own pixels. Everything is drawn at twice that, titles at three times.</summary>
         private const float Body = 2f;
         private const float Title = 3f;
         private const float InkY = 9f;
         private const float TextY = 14f;
-        private const int MaxJobs = 4;
         private static readonly Color Ink = new Color32(10, 8, 7, 255);
         private static readonly Color RuleInk = new Color32(48, 40, 34, 255);
         private static readonly Color YouInk = new Color(0.78f, 0.05f, 0.04f, 1f);
 
         private static GameObject _root;
-        private static float _scale = 1f;
+        /// <summary>The map while it is made to fit the screen, and its own size.</summary>
+        private static Map _fitted;
+        private static Vector3 _nativeSize;
         private static readonly List<UnityEngine.Object> _made = new List<UnityEngine.Object>();
         private static readonly Dictionary<string, Texture2D> _swatches = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
         private static tk2dFontData _font;
@@ -88,6 +93,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private static string _groundOf;
         private static Texture2D _pigment;
         private static string _pigmentOf;
+        private static GameObject _colors;
+        /// <summary>The colors while they are drawn in the background, and what they are for.</summary>
+        private static Task<Color[]> _painting;
+        private static string _paintingOf;
+        private static int _paintingWidth;
+        private static int _paintingHeight;
+        private static Rect _paper;
+        private static float _paperY;
         private static List<Rect> _labels;
         private static string _labelsOf;
 
@@ -114,6 +127,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _root = new GameObject("ExtractionWarMap");
                 _root.layer = map.iconHolder.layer;
                 _root.transform.SetParent(map.transform, false);
+                _fitted = map;
+                _nativeSize = map.transform.localScale;
+                map.transform.localScale = _nativeSize * Mathf.Min(Screen.width / SpreadWidth, Screen.height / 1080f);
                 Build(map, areas);
                 Hold(map);
             }
@@ -129,10 +145,37 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             if (_root == null || !map.opened)
                 return;
+            FinishPaint();
             float scale = map.transform.lossyScale.x;
             map.transform.position = new Vector3(Mathf.Round(Screen.width / 2f + PaperShift * scale), map.transform.position.y, Mathf.Round(Screen.height / 2f));
             if (map.biomeName != null)
                 map.biomeName.gameObject.SetActive(false);
+        }
+
+        private static void ShowPigment()
+        {
+            if (_colors != null)
+                UnityEngine.Object.Destroy(_colors);
+            _colors = Quad("Areas", _pigment, _paper.center.x, _paper.center.y, _paper.width, _paper.height, _paperY, Color.white, new Rect(0f, 0f, 1f, 1f));
+        }
+
+        private static void FinishPaint()
+        {
+            Task<Color[]> done = _painting;
+            if (done == null || !done.IsCompleted)
+                return;
+            _painting = null;
+            if (done.IsFaulted)
+            {
+                PluginServices.Diagnostics?.LogError("[WarMap] " + done.Exception);
+                return;
+            }
+
+            if (_pigment != null)
+                UnityEngine.Object.Destroy(_pigment);
+            _pigment = Crayon.ToTexture(done.Result, _paintingWidth, _paintingHeight);
+            _pigmentOf = _paintingOf;
+            ShowPigment();
         }
 
         internal static void Close()
@@ -140,6 +183,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (_root != null)
                 UnityEngine.Object.Destroy(_root);
             _root = null;
+            if (_fitted != null)
+                _fitted.transform.localScale = _nativeSize;
+            _fitted = null;
             foreach (UnityEngine.Object one in _made)
                 UnityEngine.Object.Destroy(one);
             _made.Clear();
@@ -149,7 +195,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             RaidDefinition raid = PluginServices.Coordinator.ActiveRaid;
             Transform root = map.transform;
-            _scale = root.lossyScale.x;
             float paper = map.transform.Find("Background").localPosition.y;
             float worldScale = 50f;
             foreach (Map.Type type in map.types)
@@ -165,13 +210,20 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Rect natural = BoundsOf(root, borders);
             if (borders.Count == 0)
                 natural = Rect.MinMaxRect(-200f, -200f, 200f, 200f);
-            float zoom = Mathf.Min(MaxZoom, Mathf.Min(WindowWidth / natural.width, WindowHeight / natural.height));
+            float zoom = Mathf.Min(raid.IsBase ? MaxBaseZoom : MaxZoom, Mathf.Min(WindowWidth / natural.width, WindowHeight / natural.height));
             Func<Vector2, Vector2> place = at => (at - natural.center) * zoom + new Vector2(0f, WindowZ);
             Func<Vector3, Vector2> project = world =>
             {
                 Vector3 local = root.InverseTransformPoint(map.iconHolder.transform.TransformPoint(new Vector3(world.x / worldScale, 0f, world.z / worldScale)));
                 return place(new Vector2(local.x, local.z));
             };
+            // Around a base there is nothing to go to.
+            foreach (tk2dSprite tree in pieces.Where(one => raid.IsBase && NameOf(one).StartsWith("gridObj_", StringComparison.OrdinalIgnoreCase)).ToList())
+            {
+                tree.GetComponent<Renderer>().enabled = false;
+                pieces.Remove(tree);
+            }
+
             foreach (tk2dSprite piece in pieces)
             {
                 Vector3 local = root.InverseTransformPoint(piece.transform.position);
@@ -189,7 +241,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             List<Rect> taken = new List<Rect>();
             Vector2 you = project(Player.Instance.transform.position);
             // In steps, so that a few paces do not move every name.
-            taken.Add(Around(new Vector2(Mathf.Round(you.x / 16f) * 16f, Mathf.Round(you.y / 16f) * 16f), 28f, 28f));
+            taken.Add(Around(new Vector2(Mathf.Round(you.x / 16f) * 16f, Mathf.Round(you.y / 16f) * 16f), 22f, 22f));
             foreach (tk2dSprite piece in pieces.Where(one => !IsBorder(one) && !IsGround(one)))
             {
                 Vector3 local = root.InverseTransformPoint(piece.transform.position);
@@ -209,12 +261,21 @@ namespace DarkwoodExtraction.Plugin.Presentation
             List<Vector2[]> arrows = new List<Vector2[]>();
             foreach (ExtractionPointInfo exit in PluginServices.Extracts != null ? PluginServices.Extracts.Points : new List<ExtractionPointInfo>())
             {
-                Vector2 at = project(new Vector3(exit.WorldX, 0f, exit.WorldZ)), way = Outward(at, window);
+                Vector2 at = project(new Vector3(exit.WorldX, 0f, exit.WorldZ)), way = Outward(at, window, raid.IsBase ? 0.5f : 0.22f);
                 if (way == Vector2.zero)
                     continue;
                 arrows.Add(new[] { at + way * 20f, at + way * 78f });
                 taken.Add(Around(at + way * 49f, 8f + 29f * Mathf.Abs(way.x), 8f + 29f * Mathf.Abs(way.y)));
             }
+
+            // ---- Bosses, the vault and jobs ----
+
+            EncounterDirector encounters = (EncounterDirector)PluginServices.Encounters;
+            IReadOnlyList<BossRecord> bosses = encounters.Bosses;
+            int more;
+            List<Job> jobs = JobsOf(raid, areas, bosses.Count, out more);
+            List<Mark> marks = MarksOf(raid, bosses, jobs, project, taken.Skip(1).ToList());
+            taken.AddRange(marks.Where(one => one.HasPost).Select(one => one.Anchor));
 
             // ---- Areas ----
 
@@ -251,28 +312,44 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
 
             // Off the ground is bad, on the ground of others only a little.
+            int[][] sums = SumsOf(nearest, columns, rows, centers.Count);
             Func<Rect, int, float> beyond = (room, own) =>
             {
-                float bad = 0f;
-                for (float x = room.xMin - 10f; x <= room.xMax + 10f; x += cell)
+                int left = Mathf.FloorToInt((room.xMin - 10f - window.xMin) / cell), top = Mathf.FloorToInt((window.yMax - room.yMax) / cell);
+                int right = left + (int)((room.width + 20f) / cell), bottom = top + (int)(room.height / cell);
+                int all = (right - left + 1) * (bottom - top + 1), mine = CountIn(sums[own], left, top, right, bottom, columns, rows);
+                int grounded = CountIn(sums[centers.Count], left, top, right, bottom, columns, rows);
+                return (all - grounded + (grounded - mine) * 0.012f) * 64f;
+            };
+            List<List<string>> texts = areas.Select(LinesOf).ToList();
+            string layout = shape + string.Join("|", texts.Select(lines => string.Join("/", lines.ToArray())).ToArray()) + taken[0]
+                + string.Join("|", marks.Select(one => one.Target + one.Room + one.Anchor).ToArray());
+            if (_labels == null || _markPlaces == null || _labelsOf != layout)
+            {
+                List<Vector2> sizes = texts.Select(lines => new Vector2(lines.Max(line => WidthOf(line, Body)) + 8f, lines.Count * LineHeight)).ToList();
+                _labels = Arrange(centers, sizes, window, taken, beyond);
+                float first = PlaceMarks(marks, taken, _labels, centers, window, beyond);
+                if (first >= Crossing)
                 {
-                    for (float y = room.yMin; y <= room.yMax; y += cell)
+                    // No good room between the names. The other way round, the names make some.
+                    List<Rect> names = _labels;
+                    List<Vector2> places = marks.Select(one => one.At).ToList();
+                    PlaceMarks(marks, taken, new Rect[0], centers, window, beyond);
+                    _labels = Arrange(centers, sizes, window, taken.Concat(marks.Select(one => one.Taken)).Concat(marks.SelectMany(LeadOf)).ToList(), beyond);
+                    if (PlaceMarks(marks, taken, _labels, centers, window, beyond) > first)
                     {
-                        int column = (int)((x - window.xMin) / cell), row = (int)((window.yMax - y) / cell);
-                        int whose = x < window.xMin || y > window.yMax || column >= columns || row >= rows ? -1 : nearest[row * columns + column];
-                        bad += whose < 0 ? 1f : whose != own ? 0.012f : 0f;
+                        _labels = names;
+                        for (int i = 0; i < marks.Count; i++)
+                            marks[i].At = places[i];
                     }
                 }
 
-                return bad * 64f;
-            };
-            List<List<string>> texts = areas.Select(LinesOf).ToList();
-            string layout = shape + string.Join("|", texts.Select(lines => string.Join("/", lines.ToArray())).ToArray()) + taken[0];
-            if (_labels == null || _labelsOf != layout)
-            {
-                _labels = Arrange(centers, texts.Select(lines => new Vector2(lines.Max(line => WidthOf(line, Body)) + 8f, lines.Count * LineHeight)).ToList(), window, taken, beyond);
+                _markPlaces = marks.Select(one => one.At).ToList();
                 _labelsOf = layout;
             }
+
+            for (int i = 0; i < marks.Count; i++)
+                marks[i].At = _markPlaces[i];
 
             List<Rect> labels = _labels;
             for (int i = 0; i < areas.Count; i++)
@@ -281,22 +358,44 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     Write(texts[i][k], labels[i].center.x, labels[i].yMax - (k + 0.5f) * LineHeight, Body, TextAnchor.MiddleCenter, Ink);
             }
 
-            string state = shape + string.Join("|", areas.Select((one, i) => one.IsHeld + " " + one.Area.Holder + " " + one.Area.Hold + " " + (one.IsContested ? one.Area.Rival : string.Empty) + " " + labels[i]).ToArray());
-            if (_pigment == null || _pigmentOf != state)
+            string state = shape + string.Join("|", areas.Select((one, i) => one.IsHeld + " " + one.Area.Holder + " " + one.Area.Hold + " " + (one.IsContested ? one.Area.Rival : string.Empty) + " " + labels[i]).ToArray())
+                + string.Join("|", marks.Select(one => one.Taken.ToString()).ToArray());
+            if (_pigment != null && _pigmentOf == state)
             {
-                if (_pigment != null)
+                _painting = null;
+            }
+            else
+            {
+                // Takes too long for one frame. The old colors stay until the new ones are done.
+                List<Vector2> spots = areas.Select(one => ToPicture(project(one.Center), window)).ToList();
+                List<Rect> rooms = labels.Concat(marks.Select(one => one.Taken)).Select(label => new Rect(label.xMin - window.xMin, window.yMax - label.yMax, label.width, label.height)).ToList();
+                string sectorId = raid.SectorId;
+                if (_painting == null || _paintingOf != state)
+                {
+                    _paintingOf = state;
+                    _paintingWidth = width;
+                    _paintingHeight = height;
+                    _painting = Task.Run(() => Paint(areas, spots, rooms, ground, width, height, sectorId));
+                }
+
+                if (_pigment != null && !(_pigmentOf ?? string.Empty).StartsWith(shape, StringComparison.Ordinal))
+                {
                     UnityEngine.Object.Destroy(_pigment);
-                _pigment = Paint(areas, areas.Select(one => ToPicture(project(one.Center), window)).ToList(),
-                    labels.Select(label => new Rect(label.xMin - window.xMin, window.yMax - label.yMax, label.width, label.height)).ToList(), ground, width, height, raid.SectorId);
-                _pigmentOf = state;
+                    _pigment = null;
+                }
             }
 
-            Quad("Areas", _pigment, window.center.x, window.center.y, window.width, window.height, paper + 3f, Color.white, new Rect(0f, 0f, 1f, 1f));
+            _paper = window;
+            _paperY = paper + 3f;
+
+            if (_pigment != null)
+                ShowPigment();
 
             // ---- Everything written on the map ----
 
             System.Random hand = new System.Random(887);
             Strokes ink = new Strokes(hand);
+            Strokes red = new Strokes(hand);
             Strokes rules = new Strokes(hand);
             float left = -466f + 95f, right = 392f;
             Write(raid.DisplayName, left, 420f, Title, TextAnchor.MiddleLeft, Ink);
@@ -304,20 +403,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
             string clock = ClockText();
             if (clock.Length > 0)
                 Write(clock, right, 420f, Body, TextAnchor.MiddleRight, Ink);
-            AddIcon(map, "gps", you, YouInk);
+            if (Snapshot != null && ConditionText.IsSpecial(Snapshot.ActiveConditionName))
+                Write(Snapshot.ActiveConditionName, right, 386f, Body, TextAnchor.MiddleRight, Ink);
+            AddIcon(map, "gps", you, YouInk, YouY);
 
             foreach (Vector2[] arrow in arrows)
                 ink.Arrow(arrow[0], arrow[1]);
 
-            float keyZ = -432f;
-            AddIcon(map, "generic_marker", new Vector2(left - 52f, keyZ), Color.white);
-            ink.Arrow(new Vector2(left - 34f, keyZ), new Vector2(left + 12f, keyZ));
-            Write("EXIT", left + 26f, keyZ, Body, TextAnchor.MiddleLeft, Ink);
-            AddIcon(map, "gps", new Vector2(left + 136f, keyZ), YouInk);
-            Write("YOU", left + 160f, keyZ, Body, TextAnchor.MiddleLeft, Ink);
-            AddSwatch(Crayon.Mutants, left + 280f, keyZ, paper + 3f);
-            Write("MUTANTS", left + 328f, keyZ, Body, TextAnchor.MiddleLeft, Ink);
-            Write("BARE: UNCLAIMED", left + 500f, keyZ, Body, TextAnchor.MiddleLeft, Ink);
+            string vault;
+            WriteLegend(map, ink, red, arrows.Count > 0, bosses.Count > 0, HasVault(raid, out vault) ? vault : string.Empty);
 
             // ---- The page beside it ----
 
@@ -336,10 +430,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             Quad("MapShadow", Soft, 4f, -10f, 1050f, 1044f, paper - 2f, new Color(0f, 0f, 0f, 0.92f), new Rect(0f, 0f, 1f, 1f));
             WriteFactions(rules, paper);
-            WriteJobs(rules, raid);
-            ink.Build("Ink", Ink);
-            rules.Build("Rules", RuleInk);
-        }
+            WriteBosses(rules, ink, red, bosses);
+            WriteJobs(rules, red, jobs, more, bosses.Count);
+            DrawMarks(marks, hand);
+            ink.Build("Ink", Ink, InkY);
+            red.Build("Red", MarkRed, InkY);
+            rules.Build("Rules", RuleInk, InkY);        }
 
         private static void WriteFactions(Strokes rules, float paper)
         {
@@ -351,9 +447,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             for (int i = 0; i < FactionStandingPolicy.All.Count; i++)
             {
                 FactionDescriptor one = FactionStandingPolicy.All[i];
-                float z = 350f - i * RowPitch;
-                AddSwatch(one.FactionId, SheetLeft + 28f, z, paper - 3f);
-                Write(WarPolicy.NameOf(one.FactionId), SheetLeft + 78f, z, Body, TextAnchor.MiddleLeft, Ink);
+                float z = 361f - i * RowPitch;
+                AddSwatch(one.FactionId, SheetLeft + 26f, z, paper - 3f);
+                Write(WarPolicy.NameOf(one.FactionId), SheetLeft + 74f, z, Body, TextAnchor.MiddleLeft, Ink);
                 int standing = FactionStandingPolicy.GetStanding(profile, one.FactionId);
                 Write(FactionStandingPolicy.FormatStanceLabel(encounters.GetLiveStance(one.FactionId)) + " " + (standing > 0 ? "+" : string.Empty) + standing,
                     SheetRight, z, Body, TextAnchor.MiddleRight, Ink);
@@ -361,50 +457,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 string rival = "VS " + WarPolicy.NameOf(FactionStandingPolicy.RivalOf(one.FactionId));
                 string men = "MEN " + PeopleRoster.CountMen(profile, one.FactionId) + "/" + PeopleRoster.FactionSize;
                 string held = "AREAS " + BasePolicy.CountAreas(war, one.FactionId);
-                Write(men + "  " + held, SheetLeft - 10f, z - 38f, Body, TextAnchor.MiddleLeft, Ink);
-                Write(rival, SheetRight, z - 38f, Body, TextAnchor.MiddleRight, Ink);
+                Write(men + "  " + held, SheetLeft - 13f, z - 32f, Body, TextAnchor.MiddleLeft, Ink);
+                Write(rival, SheetRight, z - 32f, Body, TextAnchor.MiddleRight, Ink);
 
                 List<Person> friends, enemies;
                 PeopleRoster.Known(profile, one.FactionId, out friends, out enemies);
-                Write("FRIENDS " + friends.Count + "  ENEMIES " + enemies.Count, SheetLeft - 10f, z - 75f, Body, TextAnchor.MiddleLeft, Ink);
+                Write("FRIENDS " + friends.Count + "  ENEMIES " + enemies.Count, SheetLeft - 13f, z - 64f, Body, TextAnchor.MiddleLeft, Ink);
                 int truce = DiplomacyPolicy.RaidsOfPeace(war, DiplomacyPolicy.Player, one.FactionId), weaker = BasePolicy.WeakerFor(war, one.FactionId);
                 string state = DiplomacyPolicy.IsMember(war, one.FactionId) ? "MEMBER" : truce > 0 ? "TRUCE " + truce : weaker > 0 ? "WEAKER " + weaker : string.Empty;
                 if (state.Length > 0)
-                    Write(state, SheetRight, z - 75f, Body, TextAnchor.MiddleRight, Ink);
-                rules.Rule(SheetLeft, z - 103f, SheetRight - SheetLeft);
+                    Write(state, SheetRight, z - 64f, Body, TextAnchor.MiddleRight, Ink);
+                rules.Rule(SheetLeft, z - 88f, SheetRight - SheetLeft);
             }
-        }
-
-        private static void WriteJobs(Strokes rules, RaidDefinition raid)
-        {
-            List<string> jobs = JobsOf(raid);
-            if (jobs.Count == 0)
-                return;
-            float z = 350f - FactionStandingPolicy.All.Count * RowPitch + 6f;
-            Write("JOBS", SheetLeft, z, Title, TextAnchor.MiddleLeft, Ink);
-            rules.Rule(SheetLeft - 4f, z - 26f, 120f);
-            for (int i = 0; i < jobs.Count && i < MaxJobs; i++)
-                Write(Fit("- " + jobs[i], SheetRight - SheetLeft), SheetLeft, z - 54f - i * 36f, Body, TextAnchor.MiddleLeft, Ink);
-        }
-
-        private static List<string> JobsOf(RaidDefinition raid)
-        {
-            CampaignProfile profile = PluginServices.Coordinator.CurrentProfile;
-            ContentCatalog catalog = PluginServices.Catalog;
-            List<string> jobs = new List<string>();
-            foreach (RadioCall call in DiplomacyPolicy.OpenCalls(profile.War).Where(one => one.Accepted).OrderBy(one => one.SectorId == raid.SectorId ? 0 : 1))
-                jobs.Add(DiplomacyPolicy.Describe(call, catalog) + (call.Amount > 1 ? "  " + call.Done + "/" + call.Amount : string.Empty));
-            foreach (ContractProgressEntry entry in profile.Contracts != null ? profile.Contracts.ActiveContracts : new List<ContractProgressEntry>())
-            {
-                ContractDefinition contract = entry != null && !entry.Claimed ? catalog.FindContract(entry.ContractId) : null;
-                if (contract != null && (string.IsNullOrEmpty(contract.SectorId) || contract.SectorId == raid.SectorId))
-                    jobs.Add(contract.Title + "  " + (entry.Completed ? "DONE" : entry.Progress + "/" + entry.Target));
-            }
-
-            VaultHudState vault = Snapshot != null && !raid.IsBase ? Snapshot.Vault : null;
-            if (vault != null && vault.Present && vault.State == VaultLifecycleState.Locked)
-                jobs.Add(vault.DisplayName + (string.IsNullOrEmpty(vault.CardinalHint) ? string.Empty : " / " + vault.CardinalHint) + (vault.PlayerHasKey ? " / KEY READY" : " / NEEDS KEY"));
-            return jobs;
         }
 
         private static List<string> LinesOf(AreaFacts one)
@@ -510,6 +574,39 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return best;
         }
 
+        /// <summary>For each place how many of its cells lie above and to the left of a cell, and last the same for all of them.</summary>
+        private static int[][] SumsOf(int[] nearest, int columns, int rows, int places)
+        {
+            int[][] sums = new int[places + 1][];
+            for (int k = 0; k <= places; k++)
+            {
+                int[] sum = sums[k] = new int[(columns + 1) * (rows + 1)];
+                for (int row = 0; row < rows; row++)
+                {
+                    int line = 0;
+                    for (int column = 0; column < columns; column++)
+                    {
+                        int whose = nearest[row * columns + column];
+                        if (k == places ? whose >= 0 : whose == k)
+                            line++;
+                        sum[(row + 1) * (columns + 1) + column + 1] = sum[row * (columns + 1) + column + 1] + line;
+                    }
+                }
+            }
+
+            return sums;
+        }
+
+        private static int CountIn(int[] sum, int left, int top, int right, int bottom, int columns, int rows)
+        {
+            left = Mathf.Clamp(left, 0, columns);
+            right = Mathf.Clamp(right + 1, left, columns);
+            top = Mathf.Clamp(top, 0, rows);
+            bottom = Mathf.Clamp(bottom + 1, top, rows);
+            int wide = columns + 1;
+            return sum[bottom * wide + right] - sum[top * wide + right] - sum[bottom * wide + left] + sum[top * wide + left];
+        }
+
         private static float Away(Rect room, Vector2 at)
         {
             return Vector2.Distance(at, new Vector2(Mathf.Clamp(at.x, room.xMin, room.xMax), Mathf.Clamp(at.y, room.yMin, room.yMax)));
@@ -532,8 +629,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
                         continue;
                     Rect room = Around(center, width / 2f, height / 2f);
                     float cost = Vector2.Distance(center, at) * 8f + Mathf.Abs(across);
-                    foreach (Rect other in marks)
-                        cost += Covered(room, other) * 20f;
+                    // Everything below only adds to it.
+                    if (cost >= least)
+                        continue;
+                    for (int k = 0; k < marks.Count; k++)
+                        cost += Covered(room, marks[k]) * 12f;
+                    if (cost >= least)
+                        continue;
                     // A name next to the picture of another place would be read as that one's.
                     float mine = Away(room, at), straight = Vector2.Distance(center, at);
                     for (int k = 0; k < centers.Count; k++)
@@ -561,16 +663,19 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private static float Covered(Rect room, Rect other)
         {
-            return Mathf.Max(0f, Mathf.Min(room.xMax, other.xMax) - Mathf.Max(room.xMin, other.xMin))
-                * Mathf.Max(0f, Mathf.Min(room.yMax, other.yMax) - Mathf.Max(room.yMin, other.yMin));
+            float wide = Math.Min(room.xMax, other.xMax) - Math.Max(room.xMin, other.xMin);
+            if (wide <= 0f)
+                return 0f;
+            float high = Math.Min(room.yMax, other.yMax) - Math.Max(room.yMin, other.yMin);
+            return high <= 0f ? 0f : wide * high;
         }
 
         /// <summary>The way out of the sector for a point at its edge, or zero for one inside.</summary>
-        private static Vector2 Outward(Vector2 at, Rect window)
+        private static Vector2 Outward(Vector2 at, Rect window, float reach)
         {
             float west = at.x - window.xMin, east = window.xMax - at.x, south = at.y - window.yMin, north = window.yMax - at.y;
             float least = Mathf.Min(Mathf.Min(west, east), Mathf.Min(south, north));
-            if (least > Mathf.Min(window.width, window.height) * 0.22f)
+            if (least > Mathf.Min(window.width, window.height) * reach)
                 return Vector2.zero;
             return least == west ? Vector2.left : least == east ? Vector2.right : least == south ? Vector2.down : Vector2.up;
         }
@@ -707,7 +812,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
         }
 
-        private static Texture2D Paint(List<AreaFacts> areas, List<Vector2> centers, List<Rect> labels, bool[] ground, int width, int height, string sectorId)
+        private static Color[] Paint(List<AreaFacts> areas, List<Vector2> centers, List<Rect> labels, bool[] ground, int width, int height, string sectorId)
         {
             int seed = EncounterDropService.StableHash(sectorId ?? string.Empty);
             System.Random rng = new System.Random(seed);
@@ -769,7 +874,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     Crayon.Lay(picture, width, height, one.Area.Rival, 31, mask, 0.73f, seed + 90 + k);
             });
 
-            return Crayon.ToTexture(picture, width, height);
+            return picture;
         }
 
         // ---- Pieces ----
@@ -822,11 +927,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
         }
 
         /// <summary>One of the map's own pictures. A plain ring for a place that has none.</summary>
-        private static void AddIcon(Map map, string name, Vector2 at, Color color)
+        private static void AddIcon(Map map, string name, Vector2 at, Color color, float y = 11f)
         {
             tk2dSprite sprite = global::Core.AddPrefab("UI/UIMapElement", Vector3.zero, Quaternion.Euler(90f, 0f, 0f), map.iconHolder).GetComponent<tk2dSprite>();
             sprite.transform.localScale = Vector3.one;
-            sprite.transform.position = map.transform.TransformPoint(new Vector3(Mathf.Round(at.x), 11f, Mathf.Round(at.y)));
+            sprite.transform.position = map.transform.TransformPoint(new Vector3(Mathf.Round(at.x), y, Mathf.Round(at.y)));
             sprite.SetSprite(sprite.Collection.GetSpriteDefinition(name + "_M") != null ? name + "_M" : "generic_marker");
             sprite.color = color;
             if (name.StartsWith("mini_", StringComparison.OrdinalIgnoreCase))
@@ -846,7 +951,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return material;
         }
 
-        private static void Show(string name, Mesh mesh, Texture texture, float y)
+        private static GameObject Show(string name, Mesh mesh, Texture texture, float y)
         {
             GameObject one = new GameObject(name);
             one.layer = _root.layer;
@@ -857,9 +962,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _made.Add(mesh);
             one.AddComponent<MeshFilter>().sharedMesh = mesh;
             one.AddComponent<MeshRenderer>().sharedMaterial = MaterialOf(texture);
+            return one;
         }
 
-        private static void Quad(string name, Texture texture, float x, float z, float width, float height, float y, Color color, Rect part)
+        private static GameObject Quad(string name, Texture texture, float x, float z, float width, float height, float y, Color color, Rect part)
         {
             float left = x - width / 2f, right = x + width / 2f, bottom = z - height / 2f, top = z + height / 2f;
             Mesh mesh = new Mesh
@@ -869,7 +975,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 colors = new[] { color, color, color, color },
                 triangles = new[] { 0, 2, 1, 1, 2, 3 }
             };
-            Show(name, mesh, texture, y);
+            return Show(name, mesh, texture, y);
         }
 
         // ---- Handwriting ----
@@ -1003,7 +1109,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     Line(to, to - new Vector2(Mathf.Cos(angle + turn), Mathf.Sin(angle + turn)) * 19f, 3f);
             }
 
-            internal void Build(string name, Color color)
+            /// <summary>Pairs of x and y from a middle, y down.</summary>
+            internal void Path(Vector2 at, float width, params float[] points)
+            {
+                for (int i = 2; i + 1 < points.Length; i += 2)
+                    Line(at + new Vector2(points[i - 2], -points[i - 1]), at + new Vector2(points[i], -points[i + 1]), width);
+            }
+
+            internal void Build(string name, Color color, float y)
             {
                 if (_corners.Count == 0)
                     return;
@@ -1012,7 +1125,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 mesh.SetUVs(0, _corners.Select(one => new Vector2(0.5f, 0.5f)).ToList());
                 mesh.SetColors(_corners.Select(one => color).ToList());
                 mesh.SetTriangles(_triangles, 0);
-                Show(name, mesh, White, InkY);
+                Show(name, mesh, White, y);
             }
         }
     }

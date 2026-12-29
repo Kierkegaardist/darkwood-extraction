@@ -79,7 +79,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
                     if (player.alive && !player.dying)
                         Core.forbidInputs = false;
 
-                    Core.displayMessage("...no signal past this point. Stay in the sector.", player.transform, MessageSeconds);
+                    Core.displayMessage("SECTOR EDGE", player.transform, MessageSeconds);
                 }
                 catch (Exception ex)
                 {

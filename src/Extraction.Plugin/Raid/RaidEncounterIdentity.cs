@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Inventory;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 
@@ -84,6 +85,15 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>The player has helped him during this raid.</summary>
         public bool Helped;
 
+        /// <summary>The player has seen to his wounds during this raid.</summary>
+        public bool Treated;
+
+        /// <summary>By how much closer he has come to the player during this raid.</summary>
+        public int RaidBond;
+
+        /// <summary>The player has made him hand over his things. He has nothing more to say to him.</summary>
+        public bool Robbed;
+
         /// <summary>Of a boss's crew: his faction neither sends nor misses him.</summary>
         public bool IsRenegade;
 
@@ -114,6 +124,12 @@ namespace DarkwoodExtraction.Plugin.Raid
         public bool IsFriend
         {
             get { return Person != null && !HitByPlayer && (Helped || Person.Grateful); }
+        }
+
+        /// <summary>0 to PersonBondPolicy.FriendBond.</summary>
+        public int Bond
+        {
+            get { return Person == null || HitByPlayer ? 0 : IsFriend ? PersonBondPolicy.FriendBond : PersonBondPolicy.Add(Person.Bond, RaidBond); }
         }
 
         /// <summary>Came into this raid with a score to settle with the player.</summary>

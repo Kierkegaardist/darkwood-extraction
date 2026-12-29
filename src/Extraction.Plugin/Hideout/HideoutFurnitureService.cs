@@ -693,6 +693,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     go.layer = LayerMask.NameToLayer("Furniture");
                 if (go.GetComponent<Item>() == null)
                     AddItem(go, "dwx_" + definition.TypeId);
+                // The lamps on walls have none, so nobody could switch them. Item.Awake looks for it.
+                if (HideoutBuildPolicy.IsLamp(definition) && go.GetComponent<Selectable>() == null)
+                    ExtractionInteractable.EnsureSelectable(go);
                 go.transform.SetParent(null, true);
                 go.SetActive(true);
                 var item = go.GetComponent<Item>();
@@ -813,6 +816,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var offset = go.transform.rotation * Quaternion.Inverse(baseRotation) * new Vector3(definition.OffsetX, 0f, definition.OffsetZ);
             body.center = go.transform.InverseTransformPoint(new Vector3(center.x + offset.x, go.transform.position.y, center.y + offset.z));
             body.enabled = !definition.Flat;
+            if (definition.NeedsWall)
+                body.isTrigger = false;
         }
 
         private static FurnitureDefinition DefinitionOf(Piece piece)
@@ -1026,6 +1031,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     Barricades.Moved(piece.Item, LiveYaw(piece));
                 RefreshPaths(piece, before);
             }
+            // Older campaigns do not know the spot yet.
+            _moved |= _pieces.Any(p => p.Built != null && shown.TryGetValue(p.Id, out var old) && old.Spot == null);
             _diagnostics?.LogInfo(LogTag + "Restored " + shown.Count + " of " + saved.Count + " moved pieces");
         }
 
@@ -1106,6 +1113,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     WorldZ = Mathf.Round(position.z * 100f) / 100f,
                     RotationY = Mathf.Round(yaw * 100f) / 100f
                 };
+                if (piece.Built != null)
+                {
+                    var spot = SpotOf(piece);
+                    record.Spot = new[] { Mathf.Round(spot.x * 100f) / 100f, Mathf.Round(spot.y * 100f) / 100f, Mathf.Round(LiveYaw(piece) * 100f) / 100f };
+                }
                 if (HideoutFurniturePolicy.IsValidPlacement(record, _yard.xMin, _yard.xMax, _yard.yMin, _yard.yMax))
                     moved.Add(record);
             }

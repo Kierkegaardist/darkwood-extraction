@@ -59,6 +59,26 @@ namespace DarkwoodExtraction.Domain.Raids
             }
         }
 
+        /// <summary>The first door into the room where the armory stands, as an index of <see cref="Openings"/>, or -1.</summary>
+        public int ArmoryDoor()
+        {
+            var post = Posts.Find(p => p.Kind == CompoundPost.Armory);
+            var name = post == null ? null : RoomAt(CellOf(post.X), CellOf(post.Z));
+            return name == null ? -1 : Openings.FindIndex(o => o.Kind != HideoutPlanOpening.KindWindow
+                && (o.Vertical ? RoomAt(o.Line - 1, o.Start + 1) == name || RoomAt(o.Line, o.Start + 1) == name
+                    : RoomAt(o.Start + 1, o.Line - 1) == name || RoomAt(o.Start + 1, o.Line) == name));
+        }
+
+        private string RoomAt(int x, int z)
+        {
+            return Rooms.FindLast(r => x >= r.X0 && x <= r.X1 && z >= r.Z0 && z <= r.Z1)?.Name;
+        }
+
+        private static int CellOf(float at)
+        {
+            return (int)System.Math.Floor(at / HideoutPlanGrid.CellSize);
+        }
+
         private static long Key(int x, int z)
         {
             return ((long)x << 32) ^ (uint)z;

@@ -58,7 +58,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                         // The shorter the walk into the open, and the farther from the enemy, the better.
                         float cost = ring + Mathf.Abs(step) * 1.5f - RaidWorldUtil.FlatDistance(enemy, hidden) * 0.3f;
                         if (cost >= bestCost || !Core.isPointWalkable(open) || !IsGood(enemy, hidden, open, range) || !IsStraightWay(open, hidden)
-                            || !IsStraightWay(here, hidden) && !IsStraightWay(here, open))
+                            || !IsStraightWay(here, hidden) && !IsStraightWay(here, open)
+                            // A pocket between roots has no path back out.
+                            || Core.isPointWalkable(here) && !Core.canWalkFromTo(here, hidden))
                             continue;
                         bestCost = cost;
                         bestHidden = hidden;

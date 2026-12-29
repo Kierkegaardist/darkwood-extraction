@@ -85,7 +85,7 @@ namespace DarkwoodExtraction.Domain.Contracts
         void NotifyPlayerDeathReadyToSettle(long sessionGenerationId);
         void NotifyLightPhaseChanged(long sessionGenerationId, LightPhase phase);
         void NotifyLastTransmissionLooted(long sessionGenerationId, string cacheId);
-        void NotifyEnemyKilled(long sessionGenerationId, string category, bool isHvt, string hvtName);
+        void NotifyEnemyKilled(long sessionGenerationId);
         void NotifyVaultUnlocked(long sessionGenerationId, string vaultId, string vaultName);
         void NotifyFieldCacheLooted(long sessionGenerationId, string cacheId);
         void NotifyContractToast(string text);
@@ -140,6 +140,8 @@ namespace DarkwoodExtraction.Domain.Contracts
         IDisposable BeginCompletionScope(InventoryCompletionKind kind);
         void RefreshCraftingAndRepairUi();
         bool ResolveCursorHeldItem();
+        SerializedItem PeekHeldItem(out NativeItemReference reference);
+        void ClearHeldItem();
         HomeInventorySnapshot CaptureHomeInventory();
         LoadoutSnapshot CaptureRaidLoadout();
         void ApplyHomeInventory(HomeInventorySnapshot snapshot);
@@ -341,7 +343,6 @@ namespace DarkwoodExtraction.Domain.Contracts
         void ShowQuartermaster();
         void HideQuartermaster();
         void ShowSecurePouch();
-        void HideSecurePouch();
         void ShowGenerator();
         void HideGenerator();
         void ShowOven();
@@ -376,22 +377,16 @@ namespace DarkwoodExtraction.Domain.Contracts
         SerializedInventory CurrentSnapshot { get; }
         int Capacity { get; }
         bool IsFrozen { get; }
-        bool IsChannelActive { get; }
-        PouchTransferKind ActiveChannelKind { get; }
-        float ChannelProgress01 { get; }
-        float ChannelRemainingSeconds { get; }
-        string ActiveChannelLabel { get; }
 
         void InitializeForHideout(CampaignProfile profile);
         void InitializeForRaid(long sessionGenerationId, SerializedInventory deployedPouch, int capacity);
         bool CanStore(SerializedItem item, NativeItemReference nativeMeta, out string reason);
         TradeResult HideoutDeposit(NativeItemReference source);
         TradeResult HideoutWithdraw(int pouchSlotIndex);
-        bool TryBeginRaidDeposit(long sessionGenerationId, NativeItemReference source, out string error);
-        bool TryBeginRaidWithdraw(long sessionGenerationId, int pouchSlotIndex, out string error);
-        void CancelChannel(string reason);
-        void Tick(long sessionGenerationId, float deltaTime);
-        void OnPlayerDamaged(long sessionGenerationId);
+        bool TryRaidDeposit(long sessionGenerationId, NativeItemReference source, out string error);
+        /// <summary>Puts away what is on the cursor, wherever it came from.</summary>
+        bool TryRaidDepositHeld(long sessionGenerationId, out string error);
+        bool TryRaidWithdraw(long sessionGenerationId, int pouchSlotIndex, out string error);
         bool TryFindKeyInPouch(string keyTypeId, out int slotIndex, out SerializedItem keyItem);
         bool TryConsumePouchedKey(long sessionGenerationId, string runId, string keyTypeId, out string error);
         SerializedInventory FreezeForSettlement(long sessionGenerationId);

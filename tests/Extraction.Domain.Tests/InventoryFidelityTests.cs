@@ -160,6 +160,7 @@ namespace DarkwoodExtraction.Domain.Tests
             if (type == typeof(string)) return "text" + seed;
             if (type == typeof(bool)) return true;
             if (type == typeof(DateTime)) return new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMinutes(seed);
+            if (type == typeof(float[])) return new[] { 1000f + seed, 1f, 2f };
             if (type.IsEnum) return Enum.GetValues(type).Cast<object>().Last();
             if (type.IsPrimitive) return Convert.ChangeType(1000 + seed, type);
             var result = Activator.CreateInstance(type);

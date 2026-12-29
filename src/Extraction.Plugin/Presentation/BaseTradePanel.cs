@@ -7,71 +7,48 @@ using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Darkwood.Inventory;
 using DarkwoodExtraction.Plugin.Raid;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
-using UnityEngine.UI;
-using UButton = UnityEngine.UI.Button;
 
 namespace DarkwoodExtraction.Plugin.Presentation
 {
-    /// <summary>Trading with a faction's merchant at its base: his wares on the left, what the player carries on the right.</summary>
-    internal sealed class BaseTradePanel
+    /// <summary>Trading with a faction's merchant at its base: his wares on the left leaf, what the player carries on the right.</summary>
+    internal sealed class BaseTradePanel : MerchantPages
     {
-        private const float Width = 1180f;
-        private const float Height = 780f;
-        private const float Column = (Width - 64f) / 2f;
-        private const float Top = 104f;
-        private const float RowHeight = 46f;
+        private const float RowHeight = 83f;
+        private const float ExtraLine = 35f;
+        private const float ListY = 311f;
+        private const float ListHeight = 664f;
 
-        private readonly GameObject _root;
-        private readonly UButton _close;
-        private readonly Text _name;
-        private readonly Text _credits;
-        private readonly RectTransform _wares;
-        private readonly RectTransform _carried;
-        private readonly HideoutFeedback _feedback;
+        private readonly List<InkButton> _wares = new List<InkButton>();
+        private readonly List<InkButton> _carried = new List<InkButton>();
 
         internal BaseTradePanel(Transform parent, Action onClose)
+            : base(parent, "BaseTrade", onClose)
         {
-            var card = SovietUiStyle.CreateDocumentCard("BaseTrade", parent, new Vector2(Width, Height), "TRADE", string.Empty);
-            _root = card.gameObject;
-            _close = HideoutPower.CreateCloseButton(card, onClose);
-            _name = SovietUiStyle.CreateHeading("Merchant", card, string.Empty, 16, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
-            SovietUiStyle.FitText(_name, 10);
-            SovietUiStyle.TopLeft(_name.rectTransform, 24f, Top - 34f, Column, 26f);
-            _credits = SovietUiStyle.CreateHeading("Credits", card, string.Empty, 16, SovietUiStyle.Bone, TextAnchor.MiddleRight);
-            SovietUiStyle.TopLeft(_credits.rectTransform, 40f + Column, Top - 34f, Column, 26f);
-            _wares = SovietUiStyle.CreateScrollArea("Wares", card, 24f, Top, Column, Height - Top - 72f, 2f);
-            _carried = SovietUiStyle.CreateScrollArea("Carried", card, 40f + Column, Top, Column, Height - Top - 72f, 2f);
-            _feedback = new HideoutFeedback(card, "BaseTrade", 24f, Height - 56f, Width - 48f, 36f);
-            _root.SetActive(false);
         }
 
-        internal bool IsVisible
-        {
-            get { return _root.activeSelf; }
-        }
-
-        internal GameObject FirstSelected
+        protected override string FirstName
         {
             get
             {
-                var first = _wares.GetComponentsInChildren<UButton>().FirstOrDefault(b => b.interactable);
-                return (first ?? _close).gameObject;
+                InkButton first = _wares.Concat(_carried).FirstOrDefault(one => one != null && !one.name.StartsWith("Row_", StringComparison.Ordinal));
+                return first != null ? first.name : "Close";
             }
         }
 
         internal void Show()
         {
-            _feedback.Clear();
-            _root.SetActive(true);
-            Refresh();
+            SetStatus(string.Empty, true);
+            Open();
+            Redraw();
         }
 
         internal void Hide()
         {
-            _root.SetActive(false);
+            Close();
         }
 
         private static EncounterDirector Director
@@ -86,63 +63,165 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private static long Money
         {
-            get { return (long)(PluginServices.Coordinator?.CurrentProfile?.Credits ?? 0) + (Director?.CapturedFacts.TradeCredits ?? 0); }
+            get { return Director?.CreditsLeft ?? 0; }
         }
 
-        private void Refresh()
+        protected override void Draw()
         {
-            int ware = HideoutPower.PadIndex(_wares), carried = HideoutPower.PadIndex(_carried);
-            SovietUiStyle.Clear(_wares);
-            SovietUiStyle.Clear(_carried);
+            _wares.Clear();
+            _carried.Clear();
             var merchant = Merchant;
             var catalog = PluginServices.Catalog;
             var profile = PluginServices.Coordinator?.CurrentProfile;
             if (merchant == null || catalog == null || profile == null)
                 return;
-            _name.text = merchant.DisplayName.ToUpperInvariant() + "  TRUST " + MerchantTrustPolicy.GetTrust(profile, merchant.MerchantId) + "  STOCK +" + BasePolicy.StockOf(profile.War, merchant.MerchantId)
-                + (BasePolicy.IsPoor(profile.War, merchant.MerchantId) ? "  PRICES +15%" : string.Empty);
-            _credits.text = Money + " CR";
+            Put(Body, L, 166f, merchant.DisplayName, Paper.Title, Paper.Ink, Side.Left, Leaf);
+            Paper.Rule(Body, L, 185f, Leaf);
+            Pair(Body, L, 236f, "TRUST " + MerchantTrustPolicy.GetTrust(profile, merchant.MerchantId), "STOCK +" + BasePolicy.StockOf(profile.War, merchant.MerchantId), Paper.Body, Paper.Ink, Paper.Ink);
+            if (BasePolicy.IsPoor(profile.War, merchant.MerchantId))
+                Paper.Write(Body, LR, 287f, "PRICES +15%", Paper.Body, Paper.Red, Side.Right);
+            Put(Body, R, 166f, "CARRIED", Paper.Title, Paper.Ink, Side.Left, 300f);
+            Put(Body, RR, 161f, Money + " CR", 2.25f, Paper.Ink, Side.Right, 168f);
+            Paper.Rule(Body, R, 185f, Leaf);
+            Paper.Write(Body, RR, 236f, "FULL STACK", Paper.Body, Paper.Grey, Side.Right);
 
+            Column wares = new Column(Roll("Wares", L - 12f, ListY, 508f, ListHeight), _wares, Paper.Write(Body, L, 287f, string.Empty, Paper.Body, Paper.Grey, Side.Left), "WARES ");
             foreach (var offer in BasePolicy.Offers(merchant, profile, catalog))
             {
                 var one = offer;
                 int price = BasePolicy.BuyPrice(one, merchant, profile, catalog);
-                Row(_wares, catalog.FindItem(one.TypeId).DisplayName, one.BundleAmount, "BUY  \u2212" + price, SovietUiStyle.Moss, price <= Money, () => Buy(one, price));
+                Row(wares, one.TypeId, one.TypeId, Times(catalog.FindItem(one.TypeId).DisplayName, one.BundleAmount), price + " CR", price > Money, "BUY", price <= Money, false, () => Buy(one, price));
             }
 
-            int shown = 0;
+            Finish(wares);
+            Column carried = new Column(Roll("Carried", R - 12f, ListY, 508f, ListHeight), _carried, Paper.Write(Body, R, 236f, string.Empty, Paper.Body, Paper.Grey, Side.Left), string.Empty);
             foreach (var item in PluginServices.InventoryBridge?.ListCarryableItems(false) ?? new List<NativeItemReference>())
             {
                 var one = item;
                 var entry = catalog.FindItem(item.TypeId);
                 if (entry == null || !entry.Sellable || item.NativeIsRecipe || item.NativeIsWorkbenchUpgrade)
                     continue;
-                Row(_carried, entry.DisplayName, item.Amount, "SELL", SovietUiStyle.EmberDeep, !item.IsActiveOrEquipped, () => Sell(one));
-                shown++;
+                SerializedItem copy = (PluginServices.InventoryBridge as DarkwoodInventoryBridge)?.Peek(item);
+                string worth = copy != null ? Worth(copy) + " CR" : string.Empty;
+                Row(carried, item.ContainerKind + item.SlotIndex, item.TypeId, Times(entry.DisplayName, item.Amount), worth, false, "SELL", !item.IsActiveOrEquipped, item.IsActiveOrEquipped, () => Sell(one));
             }
 
-            if (shown == 0)
-                Label(SovietUiStyle.CreateRow(_carried, RowHeight, SovietUiStyle.RowTint), "EMPTY", SovietUiStyle.Ash, 14f, Column - 60f);
-            HideoutPower.RestorePad(_wares, ware);
-            HideoutPower.RestorePad(_carried, carried);
-            HideoutPower.KeepPadSelection(FirstSelected);
+            Finish(carried);
+            Connect();
         }
 
-        private static void Row(RectTransform list, string name, int amount, string action, Color color, bool possible, Action onClick)
+        private static int Worth(SerializedItem item)
         {
-            var row = SovietUiStyle.CreateRow(list, RowHeight, SovietUiStyle.RowTint);
-            Label(row, name.ToUpperInvariant() + (amount > 1 ? "  x" + amount : string.Empty), SovietUiStyle.Bone, 14f, Column - 220f);
-            var button = SovietUiStyle.CreateButton("Action", row, action, 13, color, SovietUiStyle.Bone, () => onClick());
-            SovietUiStyle.TopLeft((RectTransform)button.transform, Column - 190f, 5f, 160f, RowHeight - 10f);
-            button.interactable = possible;
+            return EconomyCalculator.GetSellPriceForMerchant(item, Merchant, PluginServices.Catalog) * Math.Max(1, item.Amount);
         }
 
-        private static void Label(Transform row, string text, Color color, float x, float width)
+        private sealed class Column
         {
-            var label = SovietUiStyle.CreateText("Name", row, text, 14, color, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(label, 9);
-            SovietUiStyle.TopLeft(label.rectTransform, x, 0f, width, RowHeight);
+            internal readonly RectTransform List;
+            internal readonly List<InkButton> Targets;
+            internal readonly Writing Range;
+            internal readonly string Before;
+            internal readonly List<float> Tops = new List<float> { 0f };
+
+            internal Column(RectTransform list, List<InkButton> targets, Writing range, string before)
+            {
+                List = list;
+                Targets = targets;
+                Range = range;
+                Before = before;
+            }
+
+            internal float End
+            {
+                get { return Tops[Tops.Count - 1]; }
+            }
         }
+
+        private static void Row(Column column, string key, string typeId, string title, string price, bool dear, string verb, bool possible, bool equipped, Action onClick)
+        {
+            RectTransform list = column.List;
+            float top = column.End, b = top + 33f, size = Paper.Body, right = 496f, wide = Writing.WidthOf(verb, Paper.Body);
+            Writing cost = Put(list, right, b, price, Paper.Body, dear ? Paper.Red : Paper.Ink, Side.Right, 124f);
+            // The price keeps its room, and the name gets the rest.
+            float room = Mathf.Min(300f, right - 88f - (price.Length > 0 ? cost.Width + 16f : 0f));
+            List<string> name = LinesOf(title, ref size, room);
+            int extra = Mathf.Max(0, name.Count - (equipped ? 1 : 2));
+            float down = b + ExtraLine + ExtraLine * extra, height = RowHeight + ExtraLine * extra;
+            for (int i = 0; i < name.Count; i++)
+                Paper.Write(list, 88f, b + ExtraLine * i, name[i], size, Paper.Ink, Side.Left);
+            if (equipped)
+                Paper.Write(list, 88f, down, "EQUIPPED", Paper.Body, Paper.Grey, Side.Left);
+            Paper.Item(list, typeId, 41f, b + 5f + (height - RowHeight) / 2f, 54f);
+            Paper.Write(list, right, down, verb, Paper.Body, possible ? Paper.Red : Paper.Grey, Side.Right);
+            if (possible)
+                Paper.Underline(list, right - wide, down + 7f, wide, Paper.Red);
+            column.Targets.Add(possible
+                ? Paper.Zone(list, "Do_" + verb + key, 0f, top, 508f, height, right - wide, down + 11f, wide, onClick)
+                : Paper.Zone(list, "Row_" + verb + key, 0f, top, 508f, height, 88f, b + ExtraLine * (name.Count - 1) + 11f, Writing.WidthOf(name[name.Count - 1], size), null));
+            column.Tops.Add(top + height);
+        }
+
+        private static void Finish(Column column)
+        {
+            int count = column.Targets.Count;
+            Paper.SetHeight(column.List, Mathf.Max(ListHeight, column.End));
+            if (count == 0)
+            {
+                Paper.Write(column.List, 12f, 33f, "EMPTY", Paper.Body, Paper.Grey, Side.Left);
+                column.Range.Text = column.Before;
+                return;
+            }
+
+            RowSnap.On(column.List, column.Tops, RowHeight * 3f, (first, last) => column.Range.Text = column.Before + (first + 1) + "-" + (last + 1) + " / " + count);
+        }
+
+        // ---- Gamepad ----
+
+        private void Connect()
+        {
+            Connect(_wares, null, _carried);
+            Connect(_carried, _wares, null);
+            Lead(CloseButton, _carried.LastOrDefault() ?? _wares.LastOrDefault(), null, _wares.LastOrDefault(), null);
+        }
+
+        private void Connect(List<InkButton> column, List<InkButton> left, List<InkButton> right)
+        {
+            for (int i = 0; i < column.Count; i++)
+            {
+                InkButton one = column[i];
+                Lead(one, i > 0 ? column[i - 1] : null, i + 1 < column.Count ? column[i + 1] : CloseButton, Beside(left, i), Beside(right, i));
+                List<InkButton> other = left ?? right;
+                bool isLeft = left != null;
+                one.Entered = () =>
+                {
+                    // The nearest row that can be seen on the other leaf depends on how far both have been scrolled.
+                    if (!UiInput.ControllerMode || other.Count == 0)
+                        return;
+                    float height = one.transform.position.y;
+                    InkButton near = other.Where(IsSeen).OrderBy(it => Mathf.Abs(it.transform.position.y - height)).FirstOrDefault() ?? other[0];
+                    var way = one.navigation;
+                    if (isLeft)
+                        way.selectOnLeft = near;
+                    else
+                        way.selectOnRight = near;
+                    one.navigation = way;
+                };
+            }
+        }
+
+        private static InkButton Beside(List<InkButton> column, int index)
+        {
+            return column == null || column.Count == 0 ? null : column[Mathf.Min(index, column.Count - 1)];
+        }
+
+        private static bool IsSeen(InkButton one)
+        {
+            RectTransform row = (RectTransform)one.transform, list = (RectTransform)row.parent;
+            float top = -row.anchoredPosition.y - list.anchoredPosition.y;
+            return top > -1f && top + row.sizeDelta.y < ListHeight + 1f;
+        }
+
+        // ---- Trade ----
 
         private void Buy(TraderOfferEntry offer, int price)
         {
@@ -172,7 +251,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             int income = 0;
             if (refusal == null)
             {
-                income = EconomyCalculator.GetSellPriceForMerchant(removed, Merchant, PluginServices.Catalog) * Math.Max(1, removed.Amount);
+                income = Worth(removed);
                 if (income <= 0)
                 {
                     // Worth nothing to him: it goes back where it was.
@@ -190,10 +269,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void Finish(string refusal, string message)
         {
-            _feedback.Set(refusal ?? message, refusal == null);
+            SetStatus(refusal ?? message, refusal == null);
             if (refusal == null)
                 DarkwoodAssetBridge.PlayConfirm();
-            Refresh();
+            Redraw();
         }
     }
 }

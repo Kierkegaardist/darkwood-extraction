@@ -75,13 +75,14 @@ namespace DarkwoodExtraction.Plugin.Raid
                     sensor.sensor = reach.sensor;
             }
 
+            int reachOfPicture = PictureBlow.ReachOf(MenArt.NameFor(typeId));
             foreach (Character.Attack attack in attacks)
             {
-                attack.maxAttackDistance = stats.Reach;
+                attack.maxAttackDistance = reachOfPicture > 0 ? Math.Min(stats.Reach, reachOfPicture) : stats.Reach;
                 attack.recoverTime = stats.Recover;
             }
 
-            return stats.Reach;
+            return reachOfPicture > 0 ? Math.Min(stats.Reach, reachOfPicture) : stats.Reach;
         }
 
         /// <summary>Null for any body but the plain villager's.</summary>
@@ -104,6 +105,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                     sensor = frame.eventInfo;
             }
 
+            look = WeaponLook.CreateMen(typeId, typeId, source, source.clips, art.GroupOf(picture), sensor, null);
+            if (look != null)
+                return Looks[typeId] = look;
             tk2dSpriteCollectionData sheet = aim.frames[0].spriteCollection;
             tk2dSpriteAnimationClip[] clips = new tk2dSpriteAnimationClip[source.clips.Length];
             List<tk2dSpriteAnimationClip> blows = new List<tk2dSpriteAnimationClip>();
@@ -126,6 +130,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             look = WeaponLook.Create(typeId, clips, source.clips);
+            look.Native = source.name;
             foreach (tk2dSpriteAnimationClip blow in blows)
                 look.Steps[blow] = swing.Steps;
             return Looks[typeId] = look;

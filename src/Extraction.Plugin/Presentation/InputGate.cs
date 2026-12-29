@@ -145,7 +145,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         }
 
         /// <summary>
-        /// True if the player is trying to move right now, which is the way out of a pouch or vault channel. A
+        /// True if the player is trying to move right now, which is the way out of a vault channel. A
         /// key already held when a combat-vulnerable modal opened only counts once it has been let go. The D-pad
         /// does not count, so a pad user can still navigate the modal with it.
         /// </summary>

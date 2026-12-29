@@ -116,7 +116,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         }
     }
 
-    // ---- damage closes the pouch and breaks vault channels -----------------------------------
+    // ---- damage breaks vault channels --------------------------------------------------------
 
     /// <summary>getHit(float) only forwards to this overload, so patching both would report each hit twice.</summary>
     [HarmonyPatch(typeof(Player), "getHit", new[]
@@ -179,7 +179,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (coordinator == null)
                 return;
             var generation = coordinator.SessionGenerationId;
-            Notify(() => PluginServices.SecurePouch?.OnPlayerDamaged(generation));
             Notify(() => PluginServices.Vaults?.OnPlayerDamaged(generation));
             Notify(() => coordinator.NotifyPlayerDamaged(generation));
         }

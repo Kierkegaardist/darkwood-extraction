@@ -20,13 +20,18 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             private static bool Prefix(MeleeSensor __instance, Collider _collider)
             {
-                if (TeamMate.All.Count == 0 || _collider == null || __instance.attackerTransform == null || !TeamMate.IsOwnSide(__instance.attackerTransform))
+                return _collider == null || !PictureBlow.Decides(__instance, _collider) && MayHit(__instance.attackerTransform, _collider);
+            }
+
+            internal static bool MayHit(Transform attacker, Component struck)
+            {
+                if (TeamMate.All.Count == 0 || attacker == null || !TeamMate.IsOwnSide(attacker))
                     return true;
-                if (TeamMate.IsOwnSide(_collider))
+                if (TeamMate.IsOwnSide(struck))
                     return false;
                 // His swing also stops short of whoever has nothing to do with it.
-                TeamMate mate = TeamMate.Of(__instance.attackerTransform);
-                Character other = mate != null ? _collider.GetComponentInParent<Character>() : null;
+                TeamMate mate = TeamMate.Of(attacker);
+                Character other = mate != null ? struck.GetComponentInParent<Character>() : null;
                 return other == null || FactionCombatAdapter.IsEnemy(mate.Character, other);
             }
         }

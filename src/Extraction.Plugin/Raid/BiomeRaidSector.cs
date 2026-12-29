@@ -193,9 +193,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                     layout._chunks.Add(BuildChunkRect(chunk, chunkSize));
             }
 
-            if (layout._chunks.Count < 2)
+            int least = raid.IsBase ? 1 : 2;
+            if (layout._chunks.Count < least)
             {
-                error = raid.DisplayName + " needs at least 2 " + type + " chunks, but this world has " + layout._chunks.Count + ".";
+                error = raid.DisplayName + " needs at least " + least + " " + type + " chunks, but this world has " + layout._chunks.Count + ".";
                 return null;
             }
 

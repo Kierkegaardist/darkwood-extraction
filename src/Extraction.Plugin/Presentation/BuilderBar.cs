@@ -321,7 +321,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _tags.ShowDefense(openings);
             _tags.AppendCompliance(audit);
             _count.text = "WAYS IN " + openings.Count + "   OPEN " + openings.Count(o => o.IsOpen) + "   NO COVER " + openings.Count(o => !o.IsCovered)
-                + (audit != null ? "  " + audit.CompactSidesText() : string.Empty)
+                + (audit != null ? "\nSIDES " + audit.CompactSidesText() : string.Empty)
                 + "\nBARRICADES " + HideoutBuildPolicy.Barricades(config, profile).Count + "/" + config.MaxBarricades
                 + "   TRAPS " + (profile.Hideout.PlacedTraps?.Count ?? 0) + "/" + HideoutFortificationCatalog.MaxPlacedTraps
                 + "\nDEVICES " + HideoutBuildPolicy.CountKind(config, profile, HideoutBuildPolicy.IsDevice) + "/" + config.MaxDevices
@@ -675,7 +675,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (HideoutBuildPolicy.IsBed(definition))
                 return definition.Personal ? string.Empty : definition.Rest > 0 ? "SLEEPS 1, HEALS FASTER" : "SLEEPS 1";
             if (HideoutBuildPolicy.IsLamp(definition))
-                return definition.Outdoors ? "OUTDOORS, NEEDS GENERATOR" : "NEEDS GENERATOR";
+                return definition.NeedsWall ? "NEEDS WALL, GENERATOR" : definition.Outdoors ? "OUTDOORS, NEEDS GENERATOR" : "NEEDS GENERATOR";
             if (HideoutBuildPolicy.IsUpgrade(definition))
                 return "NOT PLACED";
             if (HideoutRoomPolicy.IsStove(PluginServices.Catalog.Furniture, definition))

@@ -82,6 +82,35 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void TheLampOfTheShedCanBeMovedAndNeedsItsWall()
+        {
+            var store = new MemoryStore(Make.NewCampaign(0));
+            var service = new HideoutBuildService(store, Catalog);
+            Assert.True(service.PlaceStarters());
+            var lamp = store.Current.Hideout.BuiltFurniture.Single(b => b.TypeId == "lamp_wall");
+            Assert.True(HideoutBuildPolicy.HasWallBehind(new HideoutPlanGrid(HideoutStructurePolicy.PlanOf(store.Current)), lamp.WorldX, lamp.WorldZ, lamp.RotationY));
+            Assert.True(service.Move(lamp.FurnitureId, -300f, 582f, 0f).Success);
+            Assert.False(service.PlaceStarters());
+
+            var open = new MemoryStore(Make.NewCampaign(0));
+            var grid = new HideoutPlanGrid();
+            grid.AddRoom(0, 0, 20, 20);
+            open.ApplyProfileMutation(p => { p.Hideout.Plan = grid.ToPlan(); return p; }, open.Current.CampaignRevision);
+            new HideoutBuildService(open, Catalog).PlaceStarters();
+            Assert.DoesNotContain("lamp_shed", open.Current.Hideout.StartersGiven);
+        }
+
+        [Fact]
+        public void WallLampsNeedWorkbenchLevelTwo()
+        {
+            var (store, service) = Rich(sets: 4);
+            store.ApplyProfileMutation(p => { p.Upgrades.WorkbenchLevel = 1; return p; }, store.Current.CampaignRevision);
+            Assert.Equal("Workbench level 2 needed.", service.Build("lamp_wall", X, Z, 0f).Message);
+            store.ApplyProfileMutation(p => { p.Upgrades.WorkbenchLevel = 2; return p; }, store.Current.CampaignRevision);
+            Assert.True(service.Build("lamp_wall", X, Z, 0f).Success);
+        }
+
+        [Fact]
         public void FurnitureThatStandsPartlyInAWallComesOut()
         {
             var profile = Make.NewCampaign(0);
@@ -128,7 +157,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal("Bed limit reached: 6/6.", service.Build("bed_cot", X, Z, 0f).Message);
             for (var i = 0; i < Catalog.Furniture.MaxLamps; i++)
                 Assert.True(service.Build(i % 2 == 0 ? "lamp_floor" : "lamp_square", X, Z, 0f).Success);
-            Assert.Equal("Lamp limit reached: 12/12.", service.Build("lamp_floor", X, Z, 0f).Message);
+            Assert.Equal("Lamp limit reached: 16/16.", service.Build("lamp_floor", X, Z, 0f).Message);
             Assert.Equal("One only.", service.Build("bed_own", X, Z, 0f).Message);
             Assert.Equal(0, HideoutBuildPolicy.CountLimited(Catalog.Furniture, store.Current));
         }
@@ -497,10 +526,10 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var (store, service) = Rich();
             Assert.Equal("Upgrade not bought.", service.FindBuildRefusal(store.Current, "upgrade_med"));
-            // The essence lab is there from the start.
-            Assert.Equal("essence_lab", Assert.Single(HideoutBuildPolicy.Unplaced(Catalog.Furniture, store.Current)).TypeId);
+            // The radio desk and the essence lab are there from the start.
+            Assert.Equal(new[] { "essence_lab", "upgrade_radio" }, HideoutBuildPolicy.Unplaced(Catalog.Furniture, store.Current).Select(d => d.TypeId).OrderBy(id => id));
             Assert.True(service.PlaceOldUpgrades());
-            var lab = store.Current.Hideout.BuiltFurniture.Single();
+            Assert.Equal(2, store.Current.Hideout.BuiltFurniture.Count);
             store.Current.Upgrades.MedStationLevel = 0;
             foreach (var material in Catalog.Upgrades.Upgrades.Single(u => u.UpgradeId == "med_station").Levels[0].Materials)
                 InventoryOperations.AddItem(store.Current.HomeInventory.Stash, Make.Item(material.TypeId, material.Amount), Catalog);
@@ -515,11 +544,75 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(credits, store.Current.Credits);
             Assert.Empty(HideoutBuildPolicy.Unplaced(Catalog.Furniture, store.Current));
             Assert.False(service.Build("upgrade_med", X, Z + 200f, 0f).Success);
-            var record = store.Current.Hideout.BuiltFurniture.Single(b => b.FurnitureId != lab.FurnitureId);
+            var record = store.Current.Hideout.BuiltFurniture.Single(b => b.TypeId == "upgrade_med");
             Assert.Equal("MED STATION", HideoutBuildPolicy.LabelOf(Catalog.Furniture, record));
             Assert.Equal("MED STATION", HideoutBuildPolicy.LabelOf(Catalog.Furniture, store.Current, record));
             Assert.False(service.Scrap(record.FurnitureId).Success);
             Assert.True(service.Move(record.FurnitureId, X, Z + 20f, 0f).Success);
+        }
+
+        [Fact]
+        public void TheRadioDeskStandsInEveryHouseAndStaysTheSameWhenUpgraded()
+        {
+            Assert.Equal("upgrade_radio", Assert.Single(Catalog.Furniture.Pieces, p => p.FromStart).TypeId);
+            var (store, service) = Rich();
+            store.Current.Upgrades = new HideoutUpgradeState();
+            var definition = Catalog.Furniture.Find("upgrade_radio");
+            Assert.True(service.PlaceOldUpgrades());
+            var desk = store.Current.Hideout.BuiltFurniture.Single(b => b.TypeId == "upgrade_radio");
+            Assert.Equal(new[] { definition.Home[0], definition.Home[1] }, new[] { desk.WorldX, desk.WorldZ });
+            Assert.Equal(0, store.Current.Upgrades.FieldRadioLevel);
+            Assert.Equal(0, HideoutBuildPolicy.LevelShown(definition, store.Current));
+            Assert.Equal("One only.", service.FindBuildRefusal(store.Current, "upgrade_radio"));
+            Assert.False(service.PlaceOldUpgrades());
+
+            Assert.True(service.Move(desk.FurnitureId, X, Z, 90f).Success);
+            var before = HideoutBuildPolicy.AsStanding(definition, store.Current);
+            for (var level = 1; level <= 2; level++)
+            {
+                foreach (var material in Catalog.Upgrades.Upgrades.Single(u => u.UpgradeId == "field_radio").Levels[level - 1].Materials)
+                    InventoryOperations.AddItem(store.Current.HomeInventory.Stash, Make.Item(material.TypeId, material.Amount), Catalog);
+                var bought = new HideoutUpgradeService(store, Catalog).PurchaseUpgrade("field_radio");
+                Assert.True(bought.Success, bought.Message);
+                if (level == 1)
+                    Assert.Same(before, HideoutBuildPolicy.AsStanding(definition, store.Current));
+                Assert.False(service.PlaceOldUpgrades());
+                var same = store.Current.Hideout.BuiltFurniture.Single(b => b.TypeId == "upgrade_radio");
+                Assert.Equal((desk.FurnitureId, X, Z, 90f), (same.FurnitureId, same.WorldX, same.WorldZ, same.RotationY));
+            }
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(2)]
+        public void AMissingRadioDeskFindsRoomElsewhereOrWaits(int level)
+        {
+            var (store, service) = Rich();
+            store.Current.Upgrades.FieldRadioLevel = level;
+            store.Current.Hideout.StartersGiven = new List<string> { HideoutBuildPolicy.UpgradeKey("field_radio"), HideoutBuildPolicy.UpgradeKey("essence_stove") };
+            var home = Catalog.Furniture.Find("upgrade_radio").Home;
+            var number = 0;
+            void Block(float x, float z)
+            {
+                number++;
+                store.Current.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = HideoutBuildPolicy.MakeId("crate_wood", number), TypeId = "crate_wood", Number = number, WorldX = x, WorldZ = z });
+            }
+            for (var x = -160; x <= 160; x += 80)
+                for (var z = -80; z <= 80; z += 40)
+                    Block(home[0] + x, home[1] + z);
+            Assert.True(service.PlaceOldUpgrades());
+            var desk = store.Current.Hideout.BuiltFurniture.Single(b => b.TypeId == "upgrade_radio");
+            Assert.True(Math.Abs(desk.WorldX - home[0]) > 64 || Math.Abs(desk.WorldZ - home[1]) > 64);
+            Assert.Equal(level, store.Current.Upgrades.FieldRadioLevel);
+
+            store.Current.Hideout.BuiltFurniture.Remove(desk);
+            for (var x = -1000; x <= 1800; x += 70)
+                for (var z = -700; z <= 1200; z += 60)
+                    Block(x, z);
+            Assert.False(service.PlaceOldUpgrades());
+            Assert.Contains(HideoutBuildPolicy.Unplaced(Catalog.Furniture, store.Current), d => d.TypeId == "upgrade_radio");
+            store.Current.Hideout.BuiltFurniture.Clear();
+            Assert.True(service.PlaceOldUpgrades());
         }
 
         [Fact]

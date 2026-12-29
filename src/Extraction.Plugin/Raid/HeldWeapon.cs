@@ -203,6 +203,13 @@ namespace DarkwoodExtraction.Plugin.Raid
         private void Follow(tk2dBaseSprite sprite)
         {
             _posed = false;
+            // The player's own pictures come with the weapon in hand.
+            if (MenArt.Owns(sprite.Collection))
+            {
+                Show(false);
+                return;
+            }
+
             tk2dSpriteDefinition picture = sprite.CurrentSprite;
             object[] pose = StepPose();
             // The step names its picture first. While the animator changes over, the two may not fit for a moment.

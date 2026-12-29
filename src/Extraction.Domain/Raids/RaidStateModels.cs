@@ -132,13 +132,6 @@ namespace DarkwoodExtraction.Domain.Raids
         Unlocked = 4
     }
 
-    public enum PouchTransferKind
-    {
-        None = 0,
-        Deposit = 1,
-        Withdraw = 2
-    }
-
     public sealed class NightfallWaveConfig
     {
         public float TriggerSecondsAfterNight { get; set; }
@@ -643,8 +636,6 @@ namespace DarkwoodExtraction.Domain.Raids
         public bool ShortcutAvailable { get; set; }
         public HvtIntelState HvtIntel { get; set; } = new HvtIntelState();
         public VaultHudState Vault { get; set; } = new VaultHudState();
-        public int SecurePouchUsedSlots { get; set; }
-        public int SecurePouchCapacity { get; set; }
         public bool EmergencyTreatmentReady { get; set; }
         public bool EmergencyTreatmentTriggered { get; set; }
         public bool BoundaryDamageActive { get; set; }

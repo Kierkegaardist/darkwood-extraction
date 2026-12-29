@@ -70,6 +70,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 AttachStation(furniture, definition, center, yaw);
                 return;
             }
+            if (definition.Flat && HideoutBuildPolicy.IsTrophy(definition)
+                && definition.Parts.Count == 1 && !string.IsNullOrEmpty(definition.Parts[0].Image))
+            {
+                Repaint(furniture, definition.Parts[0].Image);
+                HideoutProjectionService.CenterOn(furniture, center);
+                return;
+            }
             if (!isRack && !isDevice && definition.Parts.Count == 0)
                 return;
             var holder = new GameObject("DWX_Display");
@@ -101,10 +108,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
             display._worldMaterial = art != null ? art.sharedMaterial : null;
         }
 
-        /// <summary>The level whose pictures a station shows. Before it is bought, those of the first.</summary>
+        /// <summary>The level whose pictures a station shows. See <see cref="HideoutBuildPolicy.LevelShown"/>.</summary>
         internal static int LevelShown(FurnitureDefinition definition)
         {
-            return Mathf.Max(1, HideoutVisualPolicy.LevelOf(PluginServices.CampaignStore?.Current, definition.UpgradeId));
+            return HideoutBuildPolicy.LevelShown(definition, PluginServices.CampaignStore?.Current);
         }
 
         /// <summary>The pictures of an upgrade, laid out around its home and turned with the station. Its own art stays unseen.</summary>
@@ -218,6 +225,12 @@ namespace DarkwoodExtraction.Plugin.Hideout
             // All pictures share the pivot of the sheet, so the middle one says where the center is.
             var offset = Vector3.zero;
             var from = OnPivot(pivot, sheet, still, color, ref offset, true);
+            if (!ghost && own && part.Drifts)
+            {
+                var body = _drifters.LastOrDefault(d => d.Sways);
+                if (body != null)
+                    pivot.SetParent(body.Pivot, true);
+            }
             if (ghost || own || part.Cut.Count > 2 || frames.Length < 2 && !part.Drifts)
                 return pivot;
             _drifters.Add(new Drifter

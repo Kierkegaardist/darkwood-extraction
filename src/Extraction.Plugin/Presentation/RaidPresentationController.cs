@@ -43,9 +43,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private ExtractionMainMenuOverlay _mainMenu;
         private DeployBriefingPanel _deploy;
         private QuartermasterPanel _quartermaster;
-        private SecurePouchPanel _pouch;
-        private SessionPhase _pouchPhase;
-        private int _pouchClosedFrame = -1;
+        private readonly SecureCaseSlots _case;
         private bool _dpadUpWasHeld;
         private GeneratorPanel _generator;
         private OvenPerkPanel _oven;
@@ -89,6 +87,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
             _inputGate = inputGate ?? throw new ArgumentNullException(nameof(inputGate));
             _diagnostics = diagnostics;
+            _case = new SecureCaseSlots(_coordinator);
             Current = this;
         }
 
@@ -101,15 +100,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             get
             {
-                return _deploy.IsVisible || _quartermaster.IsVisible || _pouch.IsVisible
+                return _deploy.IsVisible || _quartermaster.IsVisible
                     || _generator.IsVisible || _oven.IsVisible || _saw.IsVisible || _kitchen.IsVisible || _team.IsVisible || _radio.IsVisible || _trade.IsVisible || _talk.IsVisible;
             }
-        }
-
-        /// <summary>The only surface that leaves the raid running around the player.</summary>
-        private bool PouchOpenInRaid
-        {
-            get { return _pouch.IsVisible && _pouchPhase == SessionPhase.InRaid; }
         }
 
         public void ShowMainMenuOverlay(bool saveIsolationOk, string statusNote)
@@ -129,7 +122,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (IsSiegeLocked() || !Build())
                 return;
             _quartermaster.Hide();
-            _pouch.Hide();
             _generator.Hide();
             _oven.Hide();
             _saw.Hide();
@@ -157,12 +149,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             ShowQuartermaster(QuartermasterPanel.Tab.Buy);
         }
 
-        internal void ShowQuartermaster(QuartermasterPanel.Tab initialTab)
+        internal void ShowQuartermaster(QuartermasterPanel.Tab initialTab, string upgradeId = null)
         {
             if (IsSiegeLocked() || !Build())
                 return;
             _deploy.Hide();
-            _pouch.Hide();
             _generator.Hide();
             _oven.Hide();
             _saw.Hide();
@@ -172,7 +163,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             CloseBuilder();
             ShowModal("Quartermaster", () =>
             {
-                _quartermaster.Show(initialTab);
+                _quartermaster.Show(initialTab, upgradeId);
                 SelectForPad(_quartermaster.FirstSelected);
             }, _quartermaster.Hide);
         }
@@ -185,42 +176,16 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SyncModal();
         }
 
+        /// <summary>The slots of the case are beside the backpack, so this opens the backpack.</summary>
         public void ShowSecurePouch()
         {
-            var phase = _coordinator.Phase;
-            if (IsSiegeLocked() || (phase != SessionPhase.Hideout && phase != SessionPhase.InRaid) || !Build() || _debrief.IsVisible)
-                return;
-            if (_pouch.IsVisible && _pouchPhase == phase)
+            if (_root != null)
             {
-                _pouch.RefreshIfOpen();
-                return;
+                HideHideoutModals();
+                SyncModal();
             }
-            _deploy.Hide();
-            _quartermaster.Hide();
-            _generator.Hide();
-            _oven.Hide();
-            _saw.Hide();
-            _kitchen.Hide();
-            _team.Hide();
-            _radio.Hide();
-            CloseBuilder();
-            _pouchPhase = phase;
-            bool inRaid = phase == SessionPhase.InRaid;
-            ShowModal("SecurePouch", () =>
-            {
-                _pouch.Show(inRaid);
-                SelectForPad(_pouch.FirstSelected);
-            }, _pouch.Hide, inRaid ? ModalInputPolicy.CombatVulnerable : ModalInputPolicy.Exclusive);
-        }
 
-        public void HideSecurePouch()
-        {
-            if (_root == null)
-                return;
-            if (_pouch.IsVisible)
-                _pouchClosedFrame = Time.frameCount;
-            _pouch.Hide();
-            SyncModal();
+            Player.Instance.getIntoInventory();
         }
 
         public void ShowGenerator()
@@ -229,7 +194,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             _deploy.Hide();
             _quartermaster.Hide();
-            _pouch.Hide();
             _oven.Hide();
             _saw.Hide();
             _kitchen.Hide();
@@ -257,7 +221,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             _deploy.Hide();
             _quartermaster.Hide();
-            _pouch.Hide();
             _generator.Hide();
             _saw.Hide();
             _kitchen.Hide();
@@ -285,7 +248,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             _deploy.Hide();
             _quartermaster.Hide();
-            _pouch.Hide();
             _generator.Hide();
             _oven.Hide();
             _kitchen.Hide();
@@ -314,7 +276,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             _deploy.Hide();
             _quartermaster.Hide();
-            _pouch.Hide();
             _generator.Hide();
             _oven.Hide();
             _saw.Hide();
@@ -332,7 +293,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             if (_coordinator.Phase != SessionPhase.InRaid || _coordinator.PlayerPhase != PlayerPhase.Alive || !Build() || _debrief.IsVisible)
                 return;
-            _pouch.Hide();
             ShowModal("BaseTrade", () =>
             {
                 _trade.Show();
@@ -344,7 +304,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             if (_coordinator.Phase != SessionPhase.InRaid || _coordinator.PlayerPhase != PlayerPhase.Alive || !Build() || _debrief.IsVisible)
                 return;
-            _pouch.Hide();
             ShowModal("Talk", () =>
             {
                 _talk.Show(who);
@@ -499,7 +458,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 _quartermaster.RefreshIfOpen();
                 _deploy.RefreshIfOpen();
-                _pouch.RefreshIfOpen();
                 _generator.RefreshIfOpen();
                 _oven.RefreshIfOpen();
                 _saw.RefreshIfOpen();
@@ -635,11 +593,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void HideHideoutModals()
         {
-            if (_pouch.IsVisible)
-                _pouchClosedFrame = Time.frameCount;
             _deploy.Hide();
             _quartermaster.Hide();
-            _pouch.Hide();
             _generator.Hide();
             _oven.Hide();
             _saw.Hide();
@@ -716,7 +671,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _backdrop.SetActive(false);
                 _deploy = new DeployBriefingPanel(_modalCanvas, HideDeployBriefing);
                 _quartermaster = new QuartermasterPanel(_modalCanvas, HideQuartermaster);
-                _pouch = new SecurePouchPanel(_modalCanvas, HideSecurePouch);
                 _generator = new GeneratorPanel(_modalCanvas, HideGenerator);
                 _oven = new OvenPerkPanel(_modalCanvas, HideOven);
                 _saw = new SawPanel(_modalCanvas, HideSaw);
@@ -796,9 +750,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void SyncModal()
         {
             bool visible = AnyModalVisible;
-            bool dimmed = visible && !PouchOpenInRaid;
-            if (_backdrop.activeSelf != dimmed)
-                _backdrop.SetActive(dimmed);
+            if (_backdrop.activeSelf != visible)
+                _backdrop.SetActive(visible);
+            // Less dark behind pages.
+            float dark = _deploy.IsVisible || _radio.IsVisible || _debrief.IsVisible || _talk.IsVisible || _oven.IsVisible || _quartermaster.IsVisible || _trade.IsVisible ? 0.6f : 0.78f;
+            _backdrop.GetComponent<UnityEngine.UI.Image>().color = new Color(0f, 0f, 0f, dark);
             if (visible)
                 return;
             _lease?.Dispose();
@@ -831,8 +787,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (_talk.IsVisible && (phase != SessionPhase.InRaid || _coordinator.PlayerPhase != PlayerPhase.Alive))
                 HideTalk();
             _talk.Tick();
-            if (_pouch.IsVisible && (phase != _pouchPhase || (PouchOpenInRaid && _coordinator.PlayerPhase != PlayerPhase.Alive)))
-                HideSecurePouch();
             var placing = _builder.IsActive;
             PadChords.Tick();
             TickBuilder(phase);
@@ -865,13 +819,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             {
                 // A scene change voids every lease; a surface that outlived it needs a new one.
                 if (!_inputGate.IsModalActive)
-                    OpenModal(_pouch.IsVisible ? "SecurePouch" : "Restored", PouchOpenInRaid ? ModalInputPolicy.CombatVulnerable : ModalInputPolicy.Exclusive);
+                    OpenModal("Restored", ModalInputPolicy.Exclusive);
                 if (Input.GetKeyDown(KeyCode.Escape) || UiInput.PadDown("B"))
                 {
                     // The debrief has to be answered, so it does not close this way.
-                    if (_pouch.IsVisible)
-                        HideSecurePouch();
-                    else if (_quartermaster.IsVisible)
+                    if (_quartermaster.IsVisible)
                         HideQuartermaster();
                     else if (_deploy.IsVisible)
                         HideDeployBriefing();
@@ -894,14 +846,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 }
             }
 
-            _pouch.Tick();
+            _case.Tick((phase == SessionPhase.Hideout || phase == SessionPhase.InRaid && _coordinator.PlayerPhase == PlayerPhase.Alive) && !AnyModalVisible && !IsSiegeLocked());
             _generator.Tick();
             _oven.Tick();
             _saw.Tick();
-            _debrief.Tick();
             _mainMenu.Tick(AnyModalVisible);
-            // The clock and warnings keep counting while the case is open in a raid.
-            _hud.Tick(Core.mainMenu || WarMap.IsOpen || (AnyModalVisible && !PouchOpenInRaid));
+            _hud.Tick(Core.mainMenu || WarMap.IsOpen || AnyModalVisible);
             TickSquad(phase);
             var hands = Player.Instance;
             PluginServices.MessView?.Tick(phase == SessionPhase.Hideout && !placing && !AnyModalVisible && !IsSiegeLocked() && !_inputGate.IsModalActive && !Core.mainMenu
@@ -917,7 +867,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             var player = Player.Instance;
             // Its names would lie on top of the open backpack.
             var bagOpen = player != null && ((player.Inventory != null && player.Inventory.open) || player.openedItemInventory != null);
-            _squad.Tick(fights && !bagOpen && !WarMap.IsOpen && (!AnyModalVisible || PouchOpenInRaid));
+            _squad.Tick(fights && !bagOpen && !WarMap.IsOpen && !AnyModalVisible);
             _marks.Tick(fights && ModKeys.IsOn(ModKeys.ShowMarks) && !AnyModalVisible && !WarMap.IsOpen);
             var refused = !fights || AnyModalVisible || _inputGate.IsModalActive || Core.loadingGame || Core.ForbidInputs || PluginServices.Team == null
                 || player == null || !player.alive || player.dying || player.inMenu() || (player.Inventory != null && player.Inventory.open);
@@ -930,31 +880,31 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _squadKeys.Tick(PluginServices.Team);
         }
 
-        private void ToggleSecurePouch(SessionPhase phase)
+        private bool ToggleSecurePouch(SessionPhase phase)
         {
-            if (_pouch.IsVisible)
-            {
-                HideSecurePouch();
-                return;
-            }
-            // The pouch service may have closed it on this same key press.
-            if (_pouchClosedFrame == Time.frameCount || IsSiegeLocked())
-                return;
-            bool playable = phase == SessionPhase.Hideout || (phase == SessionPhase.InRaid && _coordinator.PlayerPhase == PlayerPhase.Alive);
-            if (!playable || AnyModalVisible || _inputGate.IsModalActive || Core.mainMenu || Core.loadingGame || Core.ForbidInputs)
-                return;
             var player = Player.Instance;
-            if (player == null || !player.alive || player.dying || player.inMenu()
-                || (player.Inventory != null && player.Inventory.open) || player.openedItemInventory != null
-                || (PluginServices.InventoryBridge != null && !PluginServices.InventoryBridge.IsInventoryStateStable(out _)))
-                return;
+            bool playable = phase == SessionPhase.Hideout || (phase == SessionPhase.InRaid && _coordinator.PlayerPhase == PlayerPhase.Alive);
+            if (!playable || IsSiegeLocked() || AnyModalVisible || _inputGate.IsModalActive || Core.mainMenu || Core.loadingGame || Core.ForbidInputs || player == null || !player.alive || player.dying)
+                return false;
             try
             {
+                if (_case.IsShown)
+                {
+                    if (!_case.TryKey() && !UiInput.ControllerMode)
+                        player.getIntoInventory();
+                    return true;
+                }
+
+                if (player.inMenu() || (player.Inventory != null && player.Inventory.open) || player.openedItemInventory != null
+                    || (PluginServices.InventoryBridge != null && !PluginServices.InventoryBridge.IsInventoryStateStable(out _)))
+                    return false;
                 _coordinator.RequestOpenSecurePouch();
+                return true;
             }
             catch (Exception ex)
             {
-                _diagnostics?.LogError("[Presentation] Opening the secure case failed: " + ex);
+                _diagnostics?.LogError("[Presentation] The secure case failed: " + ex);
+                return true;
             }
         }
 
@@ -1010,19 +960,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             bool upPressed = upHeld && !_dpadUpWasHeld;
             _dpadUpWasHeld = upHeld;
 
-            if (!upPressed || !UiInput.ControllerMode || !pad.GetButton("LB") || IsSiegeLocked() || (_root != null && _pouch.IsVisible))
+            if (!upPressed || !UiInput.ControllerMode || !pad.GetButton("LB"))
                 return false;
-            var phase = _coordinator.Phase;
-            bool playable = phase == SessionPhase.Hideout || (phase == SessionPhase.InRaid && _coordinator.PlayerPhase == PlayerPhase.Alive);
-            if (!playable || (_root != null && AnyModalVisible) || _inputGate.IsModalActive || Core.mainMenu || Core.loadingGame || Core.ForbidInputs)
-                return false;
-            var player = Player.Instance;
-            if (player == null || !player.alive || player.dying || player.inMenu()
-                || (player.Inventory != null && player.Inventory.open) || player.openedItemInventory != null)
-                return false;
-
-            ToggleSecurePouch(phase);
-            return true;
+            return ToggleSecurePouch(_coordinator.Phase);
         }
 
         private void OpenBuildFromHud()

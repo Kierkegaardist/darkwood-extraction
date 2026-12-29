@@ -150,6 +150,8 @@ namespace DarkwoodExtraction.Domain.Services
         public string WreckImage { get; set; } = string.Empty;
         /// <summary>Which upgrade this is the station of.</summary>
         public string UpgradeId { get; set; } = string.Empty;
+        /// <summary>This station stands in every house before its upgrade is bought, with the pictures of level 0.</summary>
+        public bool FromStart { get; set; }
         /// <summary>[x, z, yaw] where a station stood before it could be moved. Its pictures are laid out around this spot.</summary>
         public float[] Home { get; set; }
         /// <summary>For a station: [x0, z0, x1, z1] of its pictures around that spot at yaw 0, one entry per level.</summary>
@@ -312,10 +314,22 @@ namespace DarkwoodExtraction.Domain.Services
             return IsKind(definition, FurnitureDefinition.KindUpgrade);
         }
 
-        /// <summary>The stations of upgrades that are bought but stand nowhere yet.</summary>
+        /// <summary>Whether the station of an upgrade may stand in the house.</summary>
+        public static bool HasStation(FurnitureDefinition definition, CampaignProfile profile)
+        {
+            return IsUpgrade(definition) && (definition.FromStart || HideoutVisualPolicy.LevelOf(profile, definition.UpgradeId) > 0);
+        }
+
+        /// <summary>The level whose pictures a station shows. Before it is bought, those of the first, unless it stands there from the start.</summary>
+        public static int LevelShown(FurnitureDefinition definition, CampaignProfile profile)
+        {
+            return Math.Max(definition.FromStart ? 0 : 1, HideoutVisualPolicy.LevelOf(profile, definition.UpgradeId));
+        }
+
+        /// <summary>The stations that belong to the house but stand nowhere yet.</summary>
         public static List<FurnitureDefinition> Unplaced(FurnitureCatalogConfig config, CampaignProfile profile)
         {
-            return (config?.Pieces ?? new List<FurnitureDefinition>()).Where(p => IsUpgrade(p) && HideoutVisualPolicy.LevelOf(profile, p.UpgradeId) > 0
+            return (config?.Pieces ?? new List<FurnitureDefinition>()).Where(p => HasStation(p, profile)
                 && CountKind(config, profile, d => d == p) == 0).ToList();
         }
 
@@ -732,6 +746,16 @@ namespace DarkwoodExtraction.Domain.Services
             public float Z;
         }
 
+        /// <summary>For what hangs on a wall. Doors and windows do not count.</summary>
+        public static bool HasWallBehind(HideoutPlanGrid grid, float x, float z, float yaw)
+        {
+            const float reach = 20f;
+            var back = Turn(0f, reach, yaw);
+            var vertical = Math.Abs(back[0]) > Math.Abs(back[1]);
+            int line = HideoutPlanGrid.ToLine(vertical ? x + back[0] : z + back[1]), at = HideoutPlanGrid.ToCell(vertical ? z : x);
+            return grid.HasWall(vertical, line, at) && grid.OpeningAt(vertical, line, at) == null;
+        }
+
         /// <summary>Where a point next to the origin ends up when everything is turned around that. Quarter turns are exact.</summary>
         public static float[] Turn(float x, float z, float yaw)
         {
@@ -824,7 +848,7 @@ namespace DarkwoodExtraction.Domain.Services
             if ((profile.Upgrades?.WorkbenchLevel ?? 1) < definition.WorkbenchLevel)
                 return $"Workbench level {definition.WorkbenchLevel} needed.";
             if (HideoutBuildPolicy.IsUpgrade(definition))
-                return HideoutVisualPolicy.LevelOf(profile, definition.UpgradeId) == 0 ? "Upgrade not bought." : CountOf(profile, typeId) > 0 ? "One only." : string.Empty;
+                return !HideoutBuildPolicy.HasStation(definition, profile) ? "Upgrade not bought." : CountOf(profile, typeId) > 0 ? "One only." : string.Empty;
             if (definition.Personal)
                 return "One only.";
             var trophy = HideoutBuildPolicy.IsTrophy(definition);
@@ -1033,7 +1057,8 @@ namespace DarkwoodExtraction.Domain.Services
                 if (definition == null || definition.NeedsWall || HideoutBuildPolicy.IsBarricade(definition))
                     continue;
                 var dragged = updated.Hideout.MovedFurniture.Find(m => m != null && Same(m.FurnitureId, record.FurnitureId));
-                float x = dragged?.WorldX ?? record.WorldX, z = dragged?.WorldZ ?? record.WorldZ, yaw = dragged?.RotationY ?? record.RotationY;
+                var stand = dragged?.Stand();
+                float x = stand?[0] ?? record.WorldX, z = stand?[1] ?? record.WorldZ, yaw = stand?[2] ?? record.RotationY;
                 if (HideoutBuildPolicy.FindFloorError(_catalog.Furniture, plan, definition, x, z, yaw) != "WALL")
                     continue;
                 var spot = OutOfWall(plan, definition, x, z, yaw);
@@ -1042,8 +1067,10 @@ namespace DarkwoodExtraction.Domain.Services
                 moved = true;
                 if (dragged != null)
                 {
-                    dragged.WorldX = x + spot[0];
-                    dragged.WorldZ = z + spot[1];
+                    dragged.WorldX += spot[0];
+                    dragged.WorldZ += spot[1];
+                    if (dragged.Spot != null)
+                        dragged.Spot = new[] { x + spot[0], z + spot[1], yaw };
                 }
                 else
                 {
@@ -1069,7 +1096,8 @@ namespace DarkwoodExtraction.Domain.Services
 
         /// <summary>
         /// Stations of upgrades used to stand where the mod had put them. Those of older campaigns stay there and can be moved now.
-        /// One without room waits to be placed. False if there was nothing to do.
+        /// One without room waits to be placed. The one that is there from the start gets any free place, on every visit until it stands.
+        /// False if there was nothing to do.
         /// </summary>
         public bool PlaceOldUpgrades()
         {
@@ -1077,7 +1105,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (profile?.Hideout == null || profile.ActiveRun != null || profile.ActiveSiege != null)
                 return false;
             var given = profile.Hideout.StartersGiven ?? new List<string>();
-            var old = HideoutBuildPolicy.Unplaced(_catalog.Furniture, profile).Where(d => !given.Contains(HideoutBuildPolicy.UpgradeKey(d.UpgradeId), StringComparer.OrdinalIgnoreCase)).ToList();
+            var old = HideoutBuildPolicy.Unplaced(_catalog.Furniture, profile).Where(d => d.FromStart || !given.Contains(HideoutBuildPolicy.UpgradeKey(d.UpgradeId), StringComparer.OrdinalIgnoreCase)).ToList();
             if (old.Count == 0)
                 return false;
             var updated = profile.Clone();
@@ -1085,21 +1113,32 @@ namespace DarkwoodExtraction.Domain.Services
             var plan = HideoutStructurePolicy.PlanOf(profile);
             var steps = Enumerable.Range(-NearHome / HomeStep, 2 * NearHome / HomeStep + 1).Select(i => i * HomeStep).ToList();
             var around = steps.SelectMany(x => steps.Select(z => new[] { x, z })).OrderBy(d => d[0] * d[0] + d[1] * d[1]).ToList();
+            var changed = false;
             foreach (var definition in old)
             {
-                updated.Hideout.StartersGiven.Add(HideoutBuildPolicy.UpgradeKey(definition.UpgradeId));
+                var key = HideoutBuildPolicy.UpgradeKey(definition.UpgradeId);
+                if (!given.Contains(key, StringComparer.OrdinalIgnoreCase))
+                {
+                    updated.Hideout.StartersGiven.Add(key);
+                    changed = true;
+                }
                 var home = definition.Home;
                 if (home == null || home.Length != 3)
                     continue;
                 var obstacles = HideoutStructurePolicy.Obstacles(_catalog.Furniture, updated);
                 var free = around.Select(d => new[] { home[0] + d[0], home[1] + d[1], home[2] }).FirstOrDefault(s => IsFree(plan, obstacles, HideoutBuildPolicy.AsStanding(definition, updated), s));
-                if (free != null)
-                    Add(updated, definition, free[0], free[1], free[2]);
+                if (free == null && definition.FromStart)
+                    free = FindSpot(updated, HideoutBuildPolicy.AsStanding(definition, updated), null, home);
+                if (free == null)
+                    continue;
+                Add(updated, definition, free[0], free[1], free[2]);
+                changed = true;
             }
-            return ProfileTransaction.Commit(_store, profile, updated, string.Empty).Success;
+            return changed && ProfileTransaction.Commit(_store, profile, updated, string.Empty).Success;
         }
 
-        private float[] FindSpot(CampaignProfile profile, FurnitureDefinition definition, IEnumerable<float[]> wanted)
+        /// <param name="near">Any other place is searched from here on, or from the east without it.</param>
+        private float[] FindSpot(CampaignProfile profile, FurnitureDefinition definition, IEnumerable<float[]> wanted, float[] near = null)
         {
             var plan = HideoutStructurePolicy.PlanOf(profile);
             var obstacles = HideoutStructurePolicy.Obstacles(_catalog.Furniture, profile);
@@ -1115,7 +1154,12 @@ namespace DarkwoodExtraction.Domain.Services
                     anywhere.Add(new[] { x, z, 90f });
                 }
             }
-            return (wanted ?? new List<float[]>()).Where(s => s != null && s.Length == 3).Concat(anywhere).FirstOrDefault(s => IsFree(plan, obstacles, definition, s));
+            if (near != null)
+                anywhere = anywhere.OrderBy(s => (s[0] - near[0]) * (s[0] - near[0]) + (s[1] - near[1]) * (s[1] - near[1])).ToList();
+            var spots = (wanted ?? new List<float[]>()).Where(s => s != null && s.Length == 3);
+            return definition.NeedsWall
+                ? spots.FirstOrDefault(s => HideoutBuildPolicy.HasWallBehind(grid, s[0], s[1], s[2]) && IsFree(plan, obstacles, definition, s))
+                : spots.Concat(anywhere).FirstOrDefault(s => IsFree(plan, obstacles, definition, s));
         }
 
         /// <summary>Whether a piece can stand at [x, z, yaw].</summary>
@@ -1178,9 +1222,7 @@ namespace DarkwoodExtraction.Domain.Services
 
             var waiting = 0;
             var refunds = HideoutBuildPolicy.Refund(_catalog.Furniture, record, updated).ToList();
-            var crop = FarmPolicy.CropOf(_catalog.Furniture, record);
-            if (crop != null)
-                refunds.Add(new KeyValuePair<string, int>(crop.TypeId, FarmPolicy.StageOf(_catalog.Furniture, record) == FarmPolicy.Ripe ? crop.Yield : 1));
+            refunds.AddRange(FarmPolicy.Uprooted(_catalog.Furniture, record));
             foreach (var refund in refunds)
             {
                 var item = new SerializedItem { TypeId = refund.Key, Amount = refund.Value, Durability = -1f };

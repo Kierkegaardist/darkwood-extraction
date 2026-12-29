@@ -105,7 +105,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return;
             }
             var config = PluginServices.Catalog.Furniture;
-            var reaches = (Profile.Hideout.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>()).Where(b => b != null).Select(b => new { b, d = config.Find(b.TypeId) })
+            var reaches = (Profile.Hideout.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>()).Where(b => b != null).Select(b => new { b = HideoutFurniturePolicy.Standing(Profile, b), d = config.Find(b.TypeId) })
                 .Where(p => HideoutBuildPolicy.IsPost(p.d) || HideoutBuildPolicy.IsDevice(p.d) && p.d.Reach > 0f)
                 .Select(p => DeviceReach.Of(p.d, new Vector3(p.b.WorldX, 0f, p.b.WorldZ), p.b.RotationY)).ToList();
             _overlay.ShowDefense(AllOpenings.FindAll(o => !o.IsInside || o.IsOpen), reaches, Profile.Hideout.PlacedTraps ?? new List<HideoutTrapRecord>());

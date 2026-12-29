@@ -157,14 +157,14 @@
     {
       "upgradeId": "secure_case",
       "displayName": "SECURE CASE",
-      "summary": "Items in the secure pouch survive death. If you abandon a raid, you keep only pouch items you never took out since deployment.",
+      "summary": "Items in the secure case survive death. If you abandon a raid, you keep only case items you never took out since deployment.",
       "minLevel": 0,
       "maxLevel": 1,
       "levels": [
         {
           "level": 1,
           "credits": 1200,
-          "description": "2 secure pouch slots.",
+          "description": "2 secure case slots.",
           "materials": [
             { "typeId": "toolbox", "amount": 1 },
             { "typeId": "fabric", "amount": 2 },

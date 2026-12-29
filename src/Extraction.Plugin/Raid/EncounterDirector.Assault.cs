@@ -30,6 +30,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float AssaultSpeed = 3.5f;
         private const float GatherDistance = 650f;
         private const float GatherReach = 260f;
+        /// <summary>Those who storm wait for the player's word, so they wait where no guard can shoot at them.</summary>
+        private const float StormGatherDistance = 950f;
+        private const float OutOfRange = 700f;
         private const int GatherTries = 6;
         private const float FarFromPlayer = 700f;
         /// <summary>Between two groups, so that they do not end up at the same gate.</summary>
@@ -96,7 +99,10 @@ namespace DarkwoodExtraction.Plugin.Raid
         private float _assaultClock;
         private float _assaultAt;
         private float _assaultPoll;
+        /// <summary>Below zero while they are being put down.</summary>
         private int _assaultSize;
+        private int _assaultMen;
+        private int _assaultSpawned;
         private int _defenders;
         private bool _assaultOver;
         private bool _baseLost;
@@ -132,7 +138,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 }
                 if (_storms)
                     return enemy + (_held ? " HOLD: " : " ATTACK: ") + _attackers.Count + "/" + _assaultSize + AllyKey + (_held ? "ATTACK" : "HOLD");
-                return _assaultOver ? _baseLost ? "BASE LOST" : "BASE HELD" : _assaultSize == 0 ? enemy + " ATTACK: " + Mathf.CeilToInt(Mathf.Max(0f, _assaultAt - _assaultClock)) + "s"
+                return _assaultOver ? _baseLost ? "BASE LOST" : "BASE HELD" : _assaultSize <= 0 ? enemy + " ATTACK: " + Mathf.CeilToInt(Mathf.Max(0f, _assaultAt - _assaultClock)) + "s"
                     : enemy + " ATTACK: " + _attackers.Count + "/" + _assaultSize
                     + (_assaultLeader != null && Player.Instance != null ? ", LEADER " + CompassOf(_assaultLeader.transform.position - Player.Instance.transform.position) : string.Empty);
             }
@@ -253,6 +259,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (_defence == null)
                 return;
             _assaultClock += deltaTime;
+            if (_assaultSize < 0)
+            {
+                SpawnAttacker();
+                return;
+            }
+
             _assaultPoll += deltaTime;
             if (_assaultPoll < AssaultPoll)
                 return;
@@ -266,16 +278,20 @@ namespace DarkwoodExtraction.Plugin.Raid
                     return;
                 ChooseGates(player);
                 StartAssault(player);
-                if (_defence == null)
-                    return;
-                _assaultAt = _assaultClock;
-                PluginServices.Coordinator?.NotifyContractToast(WarPolicy.NameOf(AttackerId) + ": " + _assaultSize + " WAIT OUTSIDE\n" + "[" + SquadInput.WheelLabel + "] ATTACK / HOLD");
                 return;
             }
 
-            if (_storms && !_launched && (_assaultClock > _assaultAt + LatestStorm
-                || _attackers.Any(a => a.Character != null && IsDrawnIn(a.Character))))
-                LaunchStorm();
+            if (_storms && !_launched)
+            {
+                Attacker drawn = _attackers.FirstOrDefault(a => a.Character != null && IsDrawnIn(a.Character));
+                if (drawn != null)
+                {
+                    _diagnostics?.LogInfo("Base: the storm sets out early, health " + drawn.Character.health + "/" + drawn.Character.maxHealth + ", " + drawn.Character.target.name + " at "
+                        + drawn.Character.target.position + ", " + Mathf.RoundToInt(RaidWorldUtil.FlatDistance(drawn.Character.target.position, drawn.Character.transform.position)) + " away.");
+                }
+                if (drawn != null || _assaultClock > _assaultAt + LatestStorm)
+                    LaunchStorm();
+            }
 
             if (_assaultAt <= 0f)
             {
@@ -309,7 +325,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Vector3 outwards = gate - compound.Center;
                 outwards.y = 0f;
                 Vector3 spot;
-                if (_gatherAt.All(g => RaidWorldUtil.FlatDistance(g, gate) >= GroupsApart) && TryFindGatherPlace(gate + outwards.normalized * GatherDistance, gate, out spot) && RaidWorldUtil.FlatDistance(spot, player) >= FarFromPlayer)
+                if (_gatherAt.All(g => RaidWorldUtil.FlatDistance(g, gate) >= GroupsApart) && TryFindGatherPlace(gate + outwards.normalized * (_storms ? StormGatherDistance : GatherDistance), gate, out spot) && RaidWorldUtil.FlatDistance(spot, player) >= FarFromPlayer)
                 {
                     _gatherAt.Add(spot);
                     _gateOf[spot] = gate;
@@ -331,76 +347,103 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private void StartAssault(Vector3 player)
         {
-            FactionCompound compound = FactionCompound.Current;
             AssaultStyle style = AssaultStyle.Of(AttackerId);
             // Nobody appears in front of the player, who may have gone there meanwhile.
             if (_gatherAt.RemoveAll(g => RaidWorldUtil.FlatDistance(g, player) < FarFromPlayer) > 0 && _gatherAt.Count == 0)
                 ChooseGates(player);
             // And the leader, who waits outside.
             int wanted = _rng.Next(MinAttackers, MaxAttackers + 1) - style.FewerMen + 1 - (_storms ? FewerStormers : 0);
+            _assaultMen = wanted;
+            _assaultSpawned = 0;
             _assaultSize = -1;
-            if (_gatherAt.Count > 0)
+            // Whoever stands by the base has them all against him.
+            if (_gatherAt.Count > 0 && !_storms)
+                ProvokeFaction(AttackerId, "ATTACK", null, 0f, false);
+        }
+
+        /// <summary>One in a frame: all of them at once would be a jolt.</summary>
+        private void SpawnAttacker()
+        {
+            AssaultStyle style = AssaultStyle.Of(AttackerId);
+            if (_gatherAt.Count == 0 || _assaultSpawned >= _assaultMen + style.Dogs)
             {
-                // Whoever stands by the base has them all against him.
-                if (!_storms)
-                    ProvokeFaction(AttackerId, "ATTACK", null, 0f, false);
-                for (int i = 0; i < wanted + style.Dogs; i++)
-                {
-                    Vector3 spot, home = _gatherAt[i % _gatherAt.Count];
-                    if (!TryFindGatherPlace(home, home, out spot))
-                        spot = home;
-                    bool dog = i >= wanted, gun = !dog && i % style.GunEvery == 0;
-                    Character man = Spawn(spot, dog ? DogPrefab : gun ? ArmedScavConfigurator.GunmanPrefab : MeleeAttacker, AssaultGroupId, EncounterOrigin.DaytimePatrol,
-                        dog ? "mutant_drop" : "scav_drop", true, gun, null, AttackerId, null, i == 0 && !_hadLeader);
-                    // A faction may have no more men, but still its dogs.
-                    if (man == null)
-                        continue;
-                    // With nobody else left, one of the gunmen came for a man with a melee weapon.
-                    RaidEncounterIdentity identity = man.GetComponent<RaidEncounterIdentity>();
-                    if (!dog && !gun && PeopleRoster.IsGunman(identity?.Person?.Model))
-                        GunmanCover.Arm(man, _diagnostics, null, ArmsLevel(EncounterOrigin.DaytimePatrol, AssaultGroupId), EncounterDropService.StableHash(identity.Person.Id));
-                    bool leads = !dog && !_hadLeader && identity != null;
-                    float toughness = dog ? 1f : style.Toughness * (leads ? LeaderToughness : 1f);
-                    if (toughness > 1f)
-                        ArmedScavConfigurator.ApplyStatMultipliers(man, toughness, 1f);
-                    if (leads)
-                    {
-                        identity.IsLeader = true;
-                        _assaultLeader = man;
-                        _hadLeader = true;
-                    }
-                    man.canOpenDoor = !dog;
-                    // Or he runs to where he last saw somebody and stays there.
-                    man.relentlessPursuit = true;
-                    _awaitingCulling.Remove(man);
-                    StayAwake(man);
-                    _attackers.Add(new Attacker { Character = man, Waypoint = PatrolWalker.GiveWaypoint(man, spot, AssaultSpeed), IsDog = dog, Home = home, Gate = _gateOf[home] });
-                }
+                FinishAssaultStart(style);
+                return;
             }
 
+            int i = _assaultSpawned++;
+            Vector3 spot, home = _gatherAt[i % _gatherAt.Count];
+            if (!TryFindGatherPlace(home, home, out spot))
+                spot = home;
+            bool dog = i >= _assaultMen, gun = !dog && i % style.GunEvery == 0;
+            Character man = Spawn(spot, dog ? DogPrefab : gun ? ArmedScavConfigurator.GunmanPrefab : MeleeAttacker, AssaultGroupId, EncounterOrigin.DaytimePatrol,
+                dog ? "mutant_drop" : "scav_drop", true, gun, null, AttackerId, null, i == 0 && !_hadLeader);
+            // A faction may have no more men, but still its dogs.
+            if (man == null)
+                return;
+            // With nobody else left, one of the gunmen came for a man with a melee weapon.
+            RaidEncounterIdentity identity = man.GetComponent<RaidEncounterIdentity>();
+            if (!dog && !gun && PeopleRoster.IsGunman(identity?.Person?.Model))
+                GunmanCover.Arm(man, _diagnostics, null, ArmsLevel(EncounterOrigin.DaytimePatrol, AssaultGroupId), EncounterDropService.StableHash(identity.Person.Id));
+            bool leads = !dog && !_hadLeader && identity != null;
+            float toughness = dog ? 1f : style.Toughness * (leads ? LeaderToughness : 1f);
+            if (toughness > 1f)
+                ArmedScavConfigurator.ApplyStatMultipliers(man, toughness, 1f);
+            if (leads)
+            {
+                identity.IsLeader = true;
+                _assaultLeader = man;
+                _hadLeader = true;
+            }
+            man.canOpenDoor = !dog;
+            // Or he runs to where he last saw somebody and stays there.
+            man.relentlessPursuit = true;
+            _awaitingCulling.Remove(man);
+            StayAwake(man);
+            _attackers.Add(new Attacker { Character = man, Waypoint = PatrolWalker.GiveWaypoint(man, spot, AssaultSpeed), IsDog = dog, Home = home, Gate = _gateOf[home] });
+        }
+
+        private void FinishAssaultStart(AssaultStyle style)
+        {
             _assaultSize = _attackers.Count;
             _defenders = _baseLife != null ? _baseLife.Living : 0;
-            _diagnostics?.RecordCheck("base", "assault", _assaultSize > 0, _assaultSize + "/" + (wanted + style.Dogs) + " of " + AttackerId + ", "
-                + style.Dogs + " dogs, " + (_baseLife != null ? _baseLife.Mustered : 0) + " wait, at " + string.Join(" ", _gatherAt.Select(g => (g - compound.Center).ToString()).ToArray()));
+            _diagnostics?.RecordCheck("base", "assault", _assaultSize > 0, _assaultSize + "/" + (_assaultMen + style.Dogs) + " of " + AttackerId + ", "
+                + style.Dogs + " dogs, " + (_baseLife != null ? _baseLife.Mustered : 0) + " wait, at " + string.Join(" ", _gatherAt.Select(g => (g - FactionCompound.Current.Center).ToString()).ToArray()));
             if (_assaultSize == 0 && _storms)
+            {
                 _defence = null;
+            }
             else if (_assaultSize == 0)
+            {
                 HoldBase();
+            }
+            else if (_storms)
+            {
+                _assaultAt = _assaultClock;
+                PluginServices.Coordinator?.NotifyContractToast(WarPolicy.NameOf(AttackerId) + ": " + _assaultSize + " WAIT OUTSIDE\n" + "[" + SquadInput.WheelLabel + "] ATTACK / HOLD");
+            }
         }
 
         /// <summary>Open ground with a way to the goal that is no great detour.</summary>
         private bool TryFindGatherPlace(Vector3 near, Vector3 goal, out Vector3 spot)
         {
-            for (int i = 0; i < GatherTries; i++)
+            for (int i = 0; i < (_storms ? 2 : 1) * GatherTries; i++)
             {
                 float length = 0f;
                 if (TeamDirector.TryFindPlaceNear(near, 0f, GatherReach, out spot)
+                    // Better a bad place than none.
+                    && (!_storms || i >= GatherTries || IsOutOfRange(spot))
                     && _sector.ValidatePathStaysInSector(spot.x, spot.z, goal.x, goal.z, out length) && length < RaidWorldUtil.FlatDistance(spot, goal) * 1.6f + 100f)
                     return true;
             }
 
             spot = near;
             return false;
+        }
+
+        private bool IsOutOfRange(Vector3 spot)
+        {
+            return _baseLife == null || _baseLife.Survivors.All(man => man == null || RaidWorldUtil.FlatDistance(man.transform.position, spot) > OutOfRange);
         }
 
         private void LeadAssault(Vector3 player)

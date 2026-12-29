@@ -9,7 +9,7 @@
       "rivalFactionIds": [],
       "description": "",
       "biomeTypeName": "meadow",
-      "expectedChunkCount": 4,
+      "expectedChunkCount": 1,
       "threatTier": 1,
       "lootTierLabel": "LOW / SCRAP",
       "unlockMinStanding": 0,
@@ -18,9 +18,7 @@
       "standardLootTierId": "meadow_standard",
       "highValueLootTierId": "meadow_high_value",
       "sealedTransitionLocations": [],
-      "hotZoneLandmarks": [
-        "big_farm_02"
-      ],
+      "hotZoneLandmarks": [],
       "hotZoneHighValueWeight": 15,
       "outskirtsHighValueWeight": 4,
       "hotZoneKeyChanceMultiplier": 0,
@@ -28,47 +26,18 @@
       "mapLayout": {
         "enabled": true,
         "gridSide": 7,
-        "playableColMin": 2,
+        "playableColMin": 3,
         "playableColMax": 3,
-        "playableRowMin": 2,
+        "playableRowMin": 3,
         "playableRowMax": 3,
-        "unsealPlayerBaseLocations": true,
-        "unsealLocationIds": [
-          "big_farm_02"
-        ],
-        "majorLocationPool": [
-          "big_farm_02"
-        ],
-        "stripNativeGridObjects": [],
+        "unsealPlayerBaseLocations": false,
+        "unsealLocationIds": [],
+        "majorLocationPool": [],
+        "stripNativeGridObjects": [ "*" ],
         "gridObjects": [
-          {
-            "presetName": "gridObj_meadow_4_01",
-            "amount": 1
-          },
-          {
-            "presetName": "gridObj_meadow_3_01",
-            "amount": 2
-          },
-          {
-            "presetName": "gridObj_cornField_3_01",
-            "amount": 2
-          },
-          {
-            "presetName": "gridObj_signs_2_01",
-            "amount": 1
-          },
-          {
-            "presetName": "gridObj_trees_3_01",
-            "amount": 4
-          },
-          {
-            "presetName": "gridObj_woodLogs_3_01",
-            "amount": 2
-          },
-          {
-            "presetName": "gridObj_rocks_3_01",
-            "amount": 2
-          }
+          { "presetName": "gridObj_meadow_4_01", "amount": 1 },
+          { "presetName": "gridObj_trees_3_01", "amount": 2 },
+          { "presetName": "gridObj_rocks_3_01", "amount": 1 }
         ],
         "ambientCharacters": [
           {
@@ -81,46 +50,12 @@
           },
           {
             "prefabName": "Rabbit",
-            "totalAcrossSector": 4
+            "totalAcrossSector": 0
           }
         ],
         "borderVariants": [
-          {
-            "south": [
-              "border_main_01",
-              "border_main_02"
-            ],
-            "west": [
-              "border_main_03",
-              "border_main_road_01"
-            ],
-            "north": [
-              "border_main_02",
-              "border_main_01"
-            ],
-            "east": [
-              "border_main_03",
-              "border_main_02"
-            ]
-          },
-          {
-            "south": [
-              "border_main_02",
-              "border_main_road_01"
-            ],
-            "west": [
-              "border_main_01",
-              "border_main_03"
-            ],
-            "north": [
-              "border_main_03",
-              "border_main_02"
-            ],
-            "east": [
-              "border_main_01",
-              "border_main_03"
-            ]
-          }
+          { "south": [ "border_main_01" ], "west": [ "border_main_03" ], "north": [ "border_main_02" ], "east": [ "border_main_01" ] },
+          { "south": [ "border_main_02" ], "west": [ "border_main_01" ], "north": [ "border_main_03" ], "east": [ "border_main_02" ] }
         ],
         "borderSkirtExtraMargin": 200
       },
@@ -652,7 +587,7 @@
       "rivalFactionIds": [],
       "description": "",
       "biomeTypeName": "forest",
-      "expectedChunkCount": 4,
+      "expectedChunkCount": 1,
       "threatTier": 2,
       "lootTierLabel": "STANDARD / PARTS",
       "unlockMinStanding": 0,
@@ -661,9 +596,7 @@
       "standardLootTierId": "forest_standard",
       "highValueLootTierId": "forest_high_value",
       "sealedTransitionLocations": [],
-      "hotZoneLandmarks": [
-        "big_piotrek_01"
-      ],
+      "hotZoneLandmarks": [],
       "hotZoneHighValueWeight": 15,
       "outskirtsHighValueWeight": 4,
       "hotZoneKeyChanceMultiplier": 0,
@@ -671,43 +604,18 @@
       "mapLayout": {
         "enabled": true,
         "gridSide": 7,
-        "playableColMin": 2,
+        "playableColMin": 3,
         "playableColMax": 3,
-        "playableRowMin": 2,
+        "playableRowMin": 3,
         "playableRowMax": 3,
-        "unsealPlayerBaseLocations": true,
-        "unsealLocationIds": [
-          "big_piotrek_01"
-        ],
-        "majorLocationPool": [
-          "big_piotrek_01"
-        ],
-        "stripNativeGridObjects": [],
+        "unsealPlayerBaseLocations": false,
+        "unsealLocationIds": [],
+        "majorLocationPool": [],
+        "stripNativeGridObjects": [ "*" ],
         "gridObjects": [
-          {
-            "presetName": "gridObj_forest_4_01",
-            "amount": 1
-          },
-          {
-            "presetName": "mini_tank_wreck_01",
-            "amount": 1
-          },
-          {
-            "presetName": "gridObj_rocks_3_02",
-            "amount": 1
-          },
-          {
-            "presetName": "gridObj_trees_3_01",
-            "amount": 4
-          },
-          {
-            "presetName": "gridObj_woodLogs_3_01",
-            "amount": 2
-          },
-          {
-            "presetName": "gridObj_rocks_3_01",
-            "amount": 2
-          }
+          { "presetName": "gridObj_forest_4_01", "amount": 1 },
+          { "presetName": "gridObj_trees_3_01", "amount": 2 },
+          { "presetName": "gridObj_rocks_3_01", "amount": 1 }
         ],
         "ambientCharacters": [
           {
@@ -720,46 +628,12 @@
           },
           {
             "prefabName": "Rabbit",
-            "totalAcrossSector": 4
+            "totalAcrossSector": 0
           }
         ],
         "borderVariants": [
-          {
-            "south": [
-              "border_main_01",
-              "border_main_02"
-            ],
-            "west": [
-              "border_main_03",
-              "border_main_railroad_01"
-            ],
-            "north": [
-              "border_main_02",
-              "border_main_01"
-            ],
-            "east": [
-              "border_main_03",
-              "border_main_02"
-            ]
-          },
-          {
-            "south": [
-              "border_main_02",
-              "border_main_railroad_01"
-            ],
-            "west": [
-              "border_main_01",
-              "border_main_03"
-            ],
-            "north": [
-              "border_main_03",
-              "border_main_02"
-            ],
-            "east": [
-              "border_main_01",
-              "border_main_03"
-            ]
-          }
+          { "south": [ "border_main_01" ], "west": [ "border_main_03" ], "north": [ "border_main_02" ], "east": [ "border_main_01" ] },
+          { "south": [ "border_main_02" ], "west": [ "border_main_01" ], "north": [ "border_main_03" ], "east": [ "border_main_02" ] }
         ],
         "borderSkirtExtraMargin": 200
       },
@@ -1307,7 +1181,7 @@
       "rivalFactionIds": [],
       "description": "",
       "biomeTypeName": "forest_mutated",
-      "expectedChunkCount": 4,
+      "expectedChunkCount": 1,
       "threatTier": 3,
       "lootTierLabel": "HIGH / MILITARY",
       "unlockMinStanding": 3,
@@ -1316,9 +1190,7 @@
       "standardLootTierId": "woods_standard",
       "highValueLootTierId": "woods_high_value",
       "sealedTransitionLocations": [],
-      "hotZoneLandmarks": [
-        "big_hunter_01"
-      ],
+      "hotZoneLandmarks": [],
       "hotZoneHighValueWeight": 15,
       "outskirtsHighValueWeight": 4,
       "hotZoneKeyChanceMultiplier": 0,
@@ -1326,45 +1198,18 @@
       "mapLayout": {
         "enabled": true,
         "gridSide": 7,
-        "playableColMin": 2,
+        "playableColMin": 3,
         "playableColMax": 3,
-        "playableRowMin": 2,
+        "playableRowMin": 3,
         "playableRowMax": 3,
-        "unsealPlayerBaseLocations": true,
-        "unsealLocationIds": [
-          "big_hunter_01"
-        ],
-        "majorLocationPool": [
-          "big_hunter_01"
-        ],
-        "stripNativeGridObjects": [
-          "gridObj_med_cottage_tree_01_clone"
-        ],
+        "unsealPlayerBaseLocations": false,
+        "unsealLocationIds": [],
+        "majorLocationPool": [],
+        "stripNativeGridObjects": [ "*" ],
         "gridObjects": [
-          {
-            "presetName": "gridObj_blackTrees_4_01",
-            "amount": 1
-          },
-          {
-            "presetName": "mini_bodies_01",
-            "amount": 1
-          },
-          {
-            "presetName": "gridObj_rocks_3_02",
-            "amount": 1
-          },
-          {
-            "presetName": "gridObj_trees_3_01",
-            "amount": 4
-          },
-          {
-            "presetName": "gridObj_woodLogs_3_01",
-            "amount": 2
-          },
-          {
-            "presetName": "gridObj_rocks_3_01",
-            "amount": 2
-          }
+          { "presetName": "gridObj_blackTrees_4_01", "amount": 1 },
+          { "presetName": "gridObj_trees_3_01", "amount": 2 },
+          { "presetName": "gridObj_rocks_3_01", "amount": 1 }
         ],
         "ambientCharacters": [
           {
@@ -1377,46 +1222,12 @@
           },
           {
             "prefabName": "Rabbit",
-            "totalAcrossSector": 4
+            "totalAcrossSector": 0
           }
         ],
         "borderVariants": [
-          {
-            "south": [
-              "border_main_01",
-              "border_main_02"
-            ],
-            "west": [
-              "border_main_03",
-              "border_main_wolfmanHideout_01"
-            ],
-            "north": [
-              "border_main_02",
-              "border_main_01"
-            ],
-            "east": [
-              "border_main_03",
-              "border_main_02"
-            ]
-          },
-          {
-            "south": [
-              "border_main_02",
-              "border_main_wolfmanHideout_01"
-            ],
-            "west": [
-              "border_main_01",
-              "border_main_03"
-            ],
-            "north": [
-              "border_main_03",
-              "border_main_02"
-            ],
-            "east": [
-              "border_main_01",
-              "border_main_03"
-            ]
-          }
+          { "south": [ "border_main_01" ], "west": [ "border_main_03" ], "north": [ "border_main_02" ], "east": [ "border_main_01" ] },
+          { "south": [ "border_main_02" ], "west": [ "border_main_01" ], "north": [ "border_main_03" ], "east": [ "border_main_02" ] }
         ],
         "borderSkirtExtraMargin": 200
       },
@@ -1569,10 +1380,10 @@
           { "typeId": "decor_armchair", "x": -865, "z": 800, "yaw": 0.8 },
           { "typeId": "decor_table_oval", "x": -90, "z": 300, "yaw": 275.9 },
           { "typeId": "decor_stool", "x": -120, "z": 400, "yaw": 24.0 },
-          { "typeId": "trophy_bear", "x": -600, "z": 900, "yaw": 251.0 },
-          { "typeId": "trophy_bear", "x": -235, "z": 640, "yaw": 274.4 },
-          { "typeId": "trophy_deer", "x": -450, "z": 772, "yaw": 0 },
-          { "typeId": "trophy_deer", "x": -40, "z": 772, "yaw": 0 },
+          { "typeId": "decor_bear_rug", "x": -600, "z": 900, "yaw": 251.0 },
+          { "typeId": "decor_bear_rug", "x": -235, "z": 640, "yaw": 274.4 },
+          { "typeId": "decor_deer_head", "x": -450, "z": 772, "yaw": 0 },
+          { "typeId": "decor_deer_head", "x": -40, "z": 772, "yaw": 0 },
           { "typeId": "decor_dresser", "x": -1066, "z": 903, "yaw": 270, "tier": 1 },
           { "typeId": "crate_wood", "x": -1080, "z": 1038, "yaw": 270, "tier": 1 },
           { "typeId": "decor_oven", "x": -705, "z": 1132, "yaw": 0 },
@@ -1580,9 +1391,9 @@
           { "typeId": "bed_own", "x": -353, "z": 1134, "yaw": 89.8 },
           { "typeId": "decor_dresser", "x": 42, "z": 990, "yaw": 90, "tier": 2 },
           { "typeId": "cabinet", "x": 47, "z": 1145, "yaw": 90, "tier": 2 },
-          { "typeId": "trophy_bear", "x": -180, "z": 960, "yaw": 86.9 },
+          { "typeId": "decor_bear_rug", "x": -180, "z": 960, "yaw": 86.9 },
           { "typeId": "decor_armchair", "x": -400, "z": 900, "yaw": 272.4 },
-          { "typeId": "trophy_deer", "x": -190, "z": 1222, "yaw": 0 },
+          { "typeId": "decor_deer_head", "x": -190, "z": 1222, "yaw": 0 },
           { "typeId": "decor_table", "x": 480, "z": 480, "yaw": 359.5 },
           { "typeId": "decor_desk", "x": 550, "z": 678, "yaw": 0, "tier": 1 },
           { "typeId": "decor_dresser", "x": 618, "z": 430, "yaw": 90, "tier": 1 },
@@ -1627,7 +1438,7 @@
           { "typeId": "decor_table", "x": 1561, "z": -737, "yaw": 180 },
           { "typeId": "decor_table_dining", "x": -410, "z": -1130, "yaw": 268.6 },
           { "typeId": "crate_wood", "x": -410, "z": -1280, "yaw": 273.5, "tier": 1 },
-          { "typeId": "trophy_bear", "x": -270, "z": -1140, "yaw": 352.0 },
+          { "typeId": "decor_bear_rug", "x": -270, "z": -1140, "yaw": 352.0 },
           { "typeId": "shelf", "x": -568, "z": -1214, "yaw": 270, "tier": 2 },
           { "typeId": "cabinet", "x": -523, "z": -913, "yaw": 0, "tier": 2 },
           { "typeId": "training_dummy", "x": -1330, "z": 1420, "yaw": 15.4 },
@@ -1962,7 +1773,7 @@
       "rivalFactionIds": [],
       "description": "",
       "biomeTypeName": "swamp",
-      "expectedChunkCount": 4,
+      "expectedChunkCount": 1,
       "threatTier": 3,
       "lootTierLabel": "EXTREME / ENDGAME",
       "unlockMinStanding": 5,
@@ -1973,9 +1784,7 @@
       "standardLootTierId": "swamp_standard",
       "highValueLootTierId": "swamp_high_value",
       "sealedTransitionLocations": [],
-      "hotZoneLandmarks": [
-        "med_hideout_05"
-      ],
+      "hotZoneLandmarks": [],
       "hotZoneHighValueWeight": 15,
       "outskirtsHighValueWeight": 4,
       "hotZoneKeyChanceMultiplier": 0,
@@ -1983,39 +1792,17 @@
       "mapLayout": {
         "enabled": true,
         "gridSide": 7,
-        "playableColMin": 2,
+        "playableColMin": 3,
         "playableColMax": 3,
-        "playableRowMin": 2,
+        "playableRowMin": 3,
         "playableRowMax": 3,
-        "unsealPlayerBaseLocations": true,
-        "unsealLocationIds": [
-          "med_hideout_05"
-        ],
-        "majorLocationPool": [
-          "med_hideout_05"
-        ],
-        "stripNativeGridObjects": [],
+        "unsealPlayerBaseLocations": false,
+        "unsealLocationIds": [],
+        "majorLocationPool": [],
+        "stripNativeGridObjects": [ "*" ],
         "gridObjects": [
-          {
-            "presetName": "gridObj_lakes_3_02",
-            "amount": 2
-          },
-          {
-            "presetName": "gridObj_lakes_2_01",
-            "amount": 2
-          },
-          {
-            "presetName": "gridObj_trees_swamp_2_01",
-            "amount": 2
-          },
-          {
-            "presetName": "gridObj_woodLogs_swamp_3_01",
-            "amount": 1
-          },
-          {
-            "presetName": "gridObj_rocks_swamp_2_01",
-            "amount": 1
-          }
+          { "presetName": "gridObj_trees_swamp_2_01", "amount": 3 },
+          { "presetName": "gridObj_rocks_swamp_2_01", "amount": 1 }
         ],
         "ambientCharacters": [
           {
@@ -2028,46 +1815,12 @@
           },
           {
             "prefabName": "Rabbit",
-            "totalAcrossSector": 4
+            "totalAcrossSector": 0
           }
         ],
         "borderVariants": [
-          {
-            "south": [
-              "border_main_01",
-              "border_main_02"
-            ],
-            "west": [
-              "border_main_03",
-              "border_burnedCottage_01"
-            ],
-            "north": [
-              "border_main_02",
-              "border_main_01"
-            ],
-            "east": [
-              "border_main_03",
-              "border_main_02"
-            ]
-          },
-          {
-            "south": [
-              "border_main_02",
-              "border_burnedCottage_01"
-            ],
-            "west": [
-              "border_main_01",
-              "border_main_03"
-            ],
-            "north": [
-              "border_main_03",
-              "border_main_02"
-            ],
-            "east": [
-              "border_main_01",
-              "border_main_03"
-            ]
-          }
+          { "south": [ "border_main_01" ], "west": [ "border_main_03" ], "north": [ "border_main_02" ], "east": [ "border_main_01" ] },
+          { "south": [ "border_main_02" ], "west": [ "border_main_01" ], "north": [ "border_main_03" ], "east": [ "border_main_02" ] }
         ],
         "borderSkirtExtraMargin": 200
       },

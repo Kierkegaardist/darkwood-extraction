@@ -446,13 +446,119 @@ namespace DarkwoodExtraction.Plugin.Presentation
         /// <summary>A picture of the map or the journal, by name, from whichever collection has it.</summary>
         internal static Sprite FindMapSprite(string name)
         {
+            Sprite sprite;
+            if (MapSprites.TryGetValue(name, out sprite) && sprite != null)
+                return sprite;
+            // The pictures of the map are not loaded at home.
+            if (_mapElement == null)
+            {
+                _mapElement = Resources.Load("Prefabs/UI/UIMapElement") as GameObject;
+                var part = _mapElement != null ? _mapElement.GetComponent<tk2dSprite>() : null;
+                var pictures = part != null ? ResolveInst(part.Collection) : null;
+                if (pictures != null && !MapCollections.Contains(pictures))
+                    MapCollections.Add(pictures);
+            }
+            // What has been found before comes first: looking through everything takes long.
+            for (int i = MapCollections.Count - 1; i >= 0; i--)
+            {
+                if (MapCollections[i] == null)
+                    MapCollections.RemoveAt(i);
+                else if (HasSprite(MapCollections[i], name))
+                    return MapSprites[name] = ExtractWhole(MapCollections[i], name);
+            }
             foreach (var col in Resources.FindObjectsOfTypeAll<tk2dSpriteCollectionData>())
             {
                 var inst = ResolveInst(col);
-                if (inst != null && inst.spriteDefinitions != null && Array.Exists(inst.spriteDefinitions, one => one != null && one.name == name))
-                    return Extract(inst, name, Vector4.zero, false);
+                if (!HasSprite(inst, name))
+                    continue;
+                if (!MapCollections.Contains(inst))
+                    MapCollections.Add(inst);
+                return MapSprites[name] = ExtractWhole(inst, name);
             }
             return null;
+        }
+
+        /// <summary>Large pictures are cut into tiles that share the atlas with others.</summary>
+        private static Sprite ExtractWhole(tk2dSpriteCollectionData inst, string name)
+        {
+            var def = inst.GetSpriteDefinition(name);
+            if (def == null || def.positions == null || def.uvs == null || def.positions.Length <= 4)
+                return Extract(inst, name, Vector4.zero, false);
+            var source = (def.materialInst ?? def.material)?.mainTexture;
+            var atlas = source != null ? GetReadableAtlas(source) : null;
+            if (atlas == null)
+                return null;
+            Vector3 least = def.positions[0], most = least;
+            foreach (var corner in def.positions)
+            {
+                least = Vector3.Min(least, corner);
+                most = Vector3.Max(most, corner);
+            }
+
+            int width = Mathf.RoundToInt(most.x - least.x), height = Mathf.RoundToInt(most.y - least.y);
+            if (width < 1 || height < 1 || width > 4096 || height > 4096)
+                return null;
+            var from = atlas.GetPixels32();
+            var to = new Color32[width * height];
+            for (int tile = 0; tile + 3 < def.positions.Length && tile + 3 < def.uvs.Length; tile += 4)
+            {
+                // The first corner and its two neighbours, whichever way the tile lies in the atlas.
+                Vector3 origin = def.positions[tile], across = Vector3.zero, up = Vector3.zero;
+                Vector2 start = def.uvs[tile], alongX = Vector2.zero, alongY = Vector2.zero;
+                for (int k = 1; k < 4; k++)
+                {
+                    var way = def.positions[tile + k] - origin;
+                    if (Mathf.Abs(way.y) < 0.01f && Mathf.Abs(way.x) > 0.01f)
+                    {
+                        across = way;
+                        alongX = (def.uvs[tile + k] - start) / way.x;
+                    }
+                    else if (Mathf.Abs(way.x) < 0.01f && Mathf.Abs(way.y) > 0.01f)
+                    {
+                        up = way;
+                        alongY = (def.uvs[tile + k] - start) / way.y;
+                    }
+                }
+
+                float left = Mathf.Min(origin.x, origin.x + across.x) - least.x, right = Mathf.Max(origin.x, origin.x + across.x) - least.x;
+                float bottom = Mathf.Min(origin.y, origin.y + up.y) - least.y, top = Mathf.Max(origin.y, origin.y + up.y) - least.y;
+                for (int y = Mathf.Max(0, Mathf.RoundToInt(bottom)); y < Mathf.Min(height, Mathf.RoundToInt(top)); y++)
+                {
+                    for (int x = Mathf.Max(0, Mathf.RoundToInt(left)); x < Mathf.Min(width, Mathf.RoundToInt(right)); x++)
+                    {
+                        var at = start + alongX * (x + 0.5f + least.x - origin.x) + alongY * (y + 0.5f + least.y - origin.y);
+                        int column = Mathf.Clamp((int)(at.x * atlas.width), 0, atlas.width - 1), row = Mathf.Clamp((int)(at.y * atlas.height), 0, atlas.height - 1);
+                        to[y * width + x] = from[row * atlas.width + column];
+                    }
+                }
+            }
+
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false) { name = name, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            texture.SetPixels32(to);
+            texture.Apply(false, false);
+            var sprite = Sprite.Create(texture, new Rect(0f, 0f, width, height), new Vector2(0.5f, 0.5f), 100f);
+            sprite.hideFlags = HideFlags.HideAndDontSave;
+            return sprite;
+        }
+
+        private static GameObject _mapElement;
+        private static readonly Dictionary<string, Sprite> MapSprites = new Dictionary<string, Sprite>(StringComparer.Ordinal);
+        private static readonly List<tk2dSpriteCollectionData> MapCollections = new List<tk2dSpriteCollectionData>();
+
+        private static bool HasSprite(tk2dSpriteCollectionData inst, string name)
+        {
+            return inst != null && inst.spriteDefinitions != null && Array.Exists(inst.spriteDefinitions, one => one != null && one.name == name);
+        }
+
+        /// <summary>The picture of an item with hard pixels, to be enlarged by whole steps.</summary>
+        internal static Sprite GetItemPixels(string typeId)
+        {
+            if (string.IsNullOrEmpty(typeId))
+                return null;
+            InvItem def = ItemsDatabase.Instance != null ? ItemsDatabase.Instance.getItem(typeId, false) : null;
+            Sprite found = def != null && !string.IsNullOrEmpty(def.iconType) ? Extract(InventorySprites, def.iconType, Vector4.zero, false) : null;
+            found = found ?? Extract(InventorySprites, typeId, Vector4.zero, false);
+            return found ?? (def != null && !string.IsNullOrEmpty(def.useableIcon) ? Extract(InventorySprites, def.useableIcon, Vector4.zero, false) : null);
         }
 
         /// <summary>One pixel of a button of the main menu, as the player sees it, from the top left. Clear without that picture.</summary>
@@ -707,13 +813,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private RenderTexture _rt;
         private string _currentPath;
 
-        internal static DarkwoodPortraitView Create(Transform parent, string name, float x, float y, float width, float height)
+        internal static DarkwoodPortraitView Create(Transform parent, string name, float x, float y, float width, float height, bool framed = true)
         {
+            float inset = framed ? 2f : 0f;
             var container = SovietUiStyle.CreatePanel(name, parent, new Color(0.039f, 0.039f, 0.043f, 1f), false);
             SovietUiStyle.TopLeft(container.rectTransform, x, y, width, height);
 
             var rawRect = SovietUiStyle.NewRect("Video", container.transform);
-            SovietUiStyle.Stretch(rawRect, 2f, 2f, 2f, 2f);
+            SovietUiStyle.Stretch(rawRect, inset, inset, inset, inset);
             var rawImage = rawRect.gameObject.AddComponent<RawImage>();
             rawImage.color = Color.white;
             rawImage.raycastTarget = false;
@@ -721,11 +828,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             var vignette = SovietUiStyle.CreatePanel("Vignette", container.transform, new Color(1f, 1f, 1f, 0.65f), false);
             vignette.sprite = SovietUiStyle.GrimeSprite;
-            SovietUiStyle.Stretch(vignette.rectTransform, 2f, 2f, 2f, 2f);
+            SovietUiStyle.Stretch(vignette.rectTransform, inset, inset, inset, inset);
 
-            var inner = SovietUiStyle.CreateFrame("InnerHairline", container.transform, SovietUiStyle.Alpha(SovietUiStyle.BorderMid, 0.65f));
-            SovietUiStyle.Stretch(inner.rectTransform, 1f, 1f, 1f, 1f);
-            SovietUiStyle.CreateFrame("OuterRule", container.transform, SovietUiStyle.BorderDim);
+            if (framed)
+            {
+                var inner = SovietUiStyle.CreateFrame("InnerHairline", container.transform, SovietUiStyle.Alpha(SovietUiStyle.BorderMid, 0.65f));
+                SovietUiStyle.Stretch(inner.rectTransform, 1f, 1f, 1f, 1f);
+                SovietUiStyle.CreateFrame("OuterRule", container.transform, SovietUiStyle.BorderDim);
+            }
 
             var view = container.gameObject.AddComponent<DarkwoodPortraitView>();
             view._rawImage = rawImage;

@@ -223,14 +223,15 @@ namespace DarkwoodExtraction.Domain.Tests
                 profile.FactionStanding["wolfman"] = standing;
                 profile.MerchantTrust["wolfman"] = 0;
                 Assert.DoesNotContain(trade.GetVisibleOffers(), o => o.MinStanding > 0);
-                Assert.Equal(170, trade.GetBuyPrice(knife));
+                var plain = trade.GetBuyPrice(knife);
+                Assert.InRange(plain, 170, 191);
 
                 profile.MerchantTrust["wolfman"] = 3;
                 Assert.Contains(trade.GetVisibleOffers(), o => o.TypeId == "axe");
-                Assert.Equal(170, trade.GetBuyPrice(knife));
+                Assert.Equal(plain, trade.GetBuyPrice(knife));
 
                 profile.MerchantTrust["wolfman"] = 4;
-                Assert.Equal(153, trade.GetBuyPrice(knife));
+                Assert.InRange(trade.GetBuyPrice(knife), (int)(plain * 0.89), (int)(plain * 0.91));
             }
             Assert.Equal((170, 153), (EconomyCalculator.GetBuyPriceForStanding(knife, 3, _catalog), EconomyCalculator.GetBuyPriceForStanding(knife, 4, _catalog)));
 

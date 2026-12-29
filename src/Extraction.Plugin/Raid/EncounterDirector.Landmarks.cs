@@ -31,6 +31,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>Whoever has no identity this long after waking up will not get one.</summary>
         private const float StrangerGraceSeconds = 1.5f;
         private const string SleepClip = "Sleeping";
+        private const string WakeClip = "Wakeup";
 
         private struct Stranger
         {
@@ -171,7 +172,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         private static void Pose(Character character, Vector3 position, LandmarkPosture posture)
         {
             tk2dSpriteAnimator animator = character.GetComponent<tk2dSpriteAnimator>();
-            bool canSleep = animator != null && animator.Library != null && animator.Library.GetClipByName(SleepClip) != null;
+            bool canSleep = animator != null && animator.Library != null && animator.Library.GetClipByName(SleepClip) != null
+                // Without this one Darkwood never gets it up again.
+                && animator.Library.GetClipByName(WakeClip) != null;
             if (posture == LandmarkPosture.Sleeping && canSleep)
             {
                 // Character.init, a frame from now, lays it down.

@@ -295,6 +295,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             if (!inventory.open)
                 return;
+            RaidWorldUtil.Caption(inventory, "CACHE");
 
             if (!string.IsNullOrEmpty(drop.GuardFactionId))
             {

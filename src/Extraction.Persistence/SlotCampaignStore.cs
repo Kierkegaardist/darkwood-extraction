@@ -52,7 +52,7 @@ namespace DarkwoodExtraction.Persistence
         public bool RecoveredFromBackup { get { lock (_gate) return _inner.RecoveredFromBackup; } }
         public string LastError { get { lock (_gate) return _inner.LastError; } }
         public string BackupRecoveryDetail { get { lock (_gate) return _inner.BackupRecoveryDetail; } }
-        public CampaignProfile Current { get { lock (_gate) return _inner.Current; } }
+        public CampaignProfile Current { get { lock (_gate) return _inner?.Current; } }
 
         public string GetSlotDirectory(int slotId)
         {

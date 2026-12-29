@@ -524,6 +524,60 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(2, house.Rooms.Preview(house.Now, Room("TRAINING ROOM"), 18, 0, 0, true).Pieces.Count(p => p.IsRefused));
         }
 
+        [Theory]
+        [InlineData("BUNK ROOM", 1, 0)]
+        [InlineData("BUNK ROOM", -1, 0)]
+        [InlineData("BUNK ROOM", 0, -1)]
+        [InlineData("STORE ROOM", 0, -1)]
+        [InlineData("BEDROOM", 1, 0)]
+        [InlineData("KITCHEN", 0, -1)]
+        [InlineData("LIVING ROOM", 0, -1)]
+        public void ARoomNextToItsLikeIsUndone(string name, int right, int up)
+        {
+            for (var quarters = 0; quarters < 4; quarters++)
+            {
+                var house = Make_();
+                var room = Room(name).Turned(quarters);
+                house.Do(() => house.Rooms.Build(Room(name), 16, -9, quarters, true));
+                var before = house.Now.Hideout.BuiltFurniture.Count;
+                house.Do(() => house.Rooms.Build(Room(name), 16 + right * room.Width, -9 + up * room.Depth, quarters, true));
+                var undone = house.Undo.Undo();
+                Assert.True(undone.Success, name + " " + quarters + ": " + undone.Message);
+                Assert.Equal(before, house.Now.Hideout.BuiltFurniture.Count);
+            }
+        }
+
+        /// <summary>As the scene saves it: the art of a bed lies on its side, so its object is turned by another quarter.</summary>
+        [Fact]
+        public void BedsThatWereNudgedDoNotKeepTheNextRoomFromBeingUndone()
+        {
+            var house = Make_();
+            var room = Room("BUNK ROOM");
+            house.Do(() => house.Rooms.Build(room, 16, -9, 0, true));
+            var beds = house.Now.Hideout.BuiltFurniture.Where(b => b.TypeId == "bed_mattress").Select(b => b.Clone()).ToList();
+            house.Do(() => house.Rooms.Build(room, 16 + room.Width, -9, 0, true));
+            Change(house, p => p.Hideout.MovedFurniture.AddRange(beds.Select(b => new HideoutFurniturePlacementRecord
+            {
+                FurnitureId = b.FurnitureId, WorldX = b.WorldX + 2, WorldZ = b.WorldZ - 9, RotationY = 1, Spot = new[] { b.WorldX + 2, b.WorldZ - 9, b.RotationY + 1 }
+            })));
+            var undone = house.Undo.Undo();
+            Assert.True(undone.Success, undone.Message);
+            var standing = HideoutFurniturePolicy.Standing(house.Now, beds[0]);
+            Assert.Equal(beds[0].WorldZ - 9, standing.WorldZ);
+            Assert.Equal(beds[0].RotationY + 1, standing.RotationY);
+        }
+
+        [Fact]
+        public void AnAccurateRecordLearnsItsSpot()
+        {
+            var old = new HideoutFurniturePlacementRecord { FurnitureId = "bed", WorldX = 5, WorldZ = 6, RotationY = 1 };
+            var live = new HideoutFurniturePlacementRecord { FurnitureId = "bed", WorldX = 5.1f, WorldZ = 6, RotationY = 1, Spot = new[] { 5f, 6f, 91f } };
+            var merged = HideoutFurniturePolicy.MergePlacements(new[] { old }, new[] { "bed" }, new[] { live });
+            Assert.Equal(91f, Assert.Single(merged).Clone().Stand()[2]);
+            Assert.False(HideoutFurniturePolicy.SamePlacements(new[] { old }, merged));
+            Assert.Equal(1f, old.Stand()[2]);
+        }
+
         [Fact]
         public void FurnitureCanStayOutAndFollowLater()
         {

@@ -721,9 +721,6 @@ namespace DarkwoodExtraction.Persistence.Tests
         }
 
         [Theory]
-        [InlineData("plank_nails", ItemOrigin.Standard, "")]
-        [InlineData("torch", ItemOrigin.Standard, "")]
-        [InlineData("weapon_pistol_02_semi", ItemOrigin.Standard, "")]
         [InlineData("no_such_item", ItemOrigin.Standard, "")]
         [InlineData("bandages", ItemOrigin.IssuedRecovery, "kit")]
         [InlineData("bandages", ItemOrigin.Standard, "kit")]

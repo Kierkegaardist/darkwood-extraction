@@ -502,7 +502,8 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 var definition = furniture.Find(piece.TypeId);
                 if (definition == null || !definition.Used || (definition.Seats != null && definition.Seats.Count > 0))
                     continue;
-                var way = new Vector3(piece.WorldX - at.x, 0f, piece.WorldZ - at.z);
+                var standing = HideoutFurniturePolicy.Standing(profile, piece);
+                var way = new Vector3(standing.WorldX - at.x, 0f, standing.WorldZ - at.z);
                 if (way.magnitude >= closest || way.sqrMagnitude < 1f)
                     continue;
                 closest = way.magnitude;

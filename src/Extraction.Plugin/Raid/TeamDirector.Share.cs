@@ -148,6 +148,79 @@ namespace DarkwoodExtraction.Plugin.Raid
             GivesRounds = true;
         }
 
+        internal int HandfulRoundsFor(TeamMate mate)
+        {
+            Player player = Player.Instance;
+            return mate == null || player == null ? 0 : HandfulFor(mate, player) * TeamSharing.PerItem(mate.Weapon);
+        }
+
+        internal int GiveRoundsTo(TeamMate mate)
+        {
+            Player player = Player.Instance;
+            if (mate == null || player == null)
+                return 0;
+            int before = mate.Rounds;
+            HandRounds(mate, player);
+            return mate.Rounds - before;
+        }
+
+        internal bool CanGiveBandageTo(TeamMate mate, out string refusal)
+        {
+            refusal = string.Empty;
+            if (mate == null || mate.IsGuest)
+            {
+                refusal = "UNAVAILABLE";
+                return false;
+            }
+
+            if (mate.Bandages >= Config.MaxBandages)
+            {
+                refusal = "FULL";
+                return false;
+            }
+
+            Player player = Player.Instance;
+            bool has = player != null && player.Inventory != null
+                && (player.Inventory.getItemAmount(Config.BandageTypeId) > 0
+                    || (player.Hotbar != null && player.Hotbar.getItemAmount(Config.BandageTypeId) > 0));
+            if (!has)
+            {
+                refusal = "NEEDS 1 BANDAGE";
+                return false;
+            }
+
+            return true;
+        }
+
+        internal bool GiveBandageTo(TeamMate mate)
+        {
+            string refusal;
+            Player player = Player.Instance;
+            if (!CanGiveBandageTo(mate, out refusal) || player == null)
+                return false;
+            if (player.Inventory.removeItemAmountFromPlayer(Config.BandageTypeId, 1, false) <= 0)
+                return false;
+            mate.Bandages++;
+            PluginServices.Coordinator?.NotifyContractToast(mate.Person.Name + ": +1 BANDAGE");
+            return true;
+        }
+
+        internal bool CanNursePlayer(TeamMate mate)
+        {
+            Player player = Player.Instance;
+            return mate != null && mate.HasBandage && player != null && player.alive && player.health < player.maxHealth * FullHealth;
+        }
+
+        internal void OrderNurseFrom(TeamMate mate)
+        {
+            if (!CanNursePlayer(mate))
+                return;
+            foreach (TeamMate one in _mates)
+                one.Nurses = one == mate;
+            mate.HelpFor = 0f;
+            mate.Settled = false;
+        }
+
         private static void HandRounds(TeamMate mate, Player player)
         {
             int items = HandfulFor(mate, player);

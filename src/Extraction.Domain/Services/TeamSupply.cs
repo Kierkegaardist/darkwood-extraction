@@ -108,7 +108,11 @@ namespace DarkwoodExtraction.Domain.Services
             var profile = _store.Current;
             if (profile == null)
                 return ProfileTransaction.Fail(null, "No campaign is loaded.");
+            if (profile.ActiveRun != null || profile.ActiveSiege != null)
+                return ProfileTransaction.Fail(profile, BusyMessage);
             var updated = profile.Clone();
+            // Before the first raid there is nobody yet.
+            PeopleRoster.EnsureInitialized(updated);
             updated.Population.AutoSupply = on;
             return ProfileTransaction.Commit(_store, profile, updated, on ? "Auto supply on: keeps " + _catalog.Team.AutoKeepAmmo + " of each ammo and " + _catalog.Team.AutoKeepBandages + " bandages." : "Auto supply off.");
         }

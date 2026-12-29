@@ -124,7 +124,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(2, m.BonusCookBatchSize);
             Assert.Equal(1, m.BonusCookEssenceOutput);
             Assert.Equal(1, m.BonusNightRawEssence);
-            Assert.Equal(19, m.BonusHighValueContainerWeight);
+            Assert.Equal(23, m.BonusHighValueContainerWeight);
             Assert.Equal(2, m.BonusSquadBagStacks);
             Assert.Equal(20f, m.BonusSquadDownSeconds);
             Assert.Equal(1, m.BonusTripFinds);
@@ -195,6 +195,24 @@ namespace DarkwoodExtraction.Domain.Tests
 
             // Second purge refused (no imprints).
             Assert.False(svc.PurgeSkills().Success);
+        }
+
+        [Fact]
+        public void PurgeSkillsTakesTheExtraBarricadeHealthAway()
+        {
+            var store = MakeStore(credits: 300);
+            var hideout = store.Current.Hideout;
+            hideout.UnlockedSkills.AddRange(new[] { "eng_fuel_efficiency", "eng_reserve_tank" });
+            var kind = HideoutFortificationCatalog.KindWindow;
+            var strong = HideoutFortificationCatalog.ComputeMaxBarricadeHealth(kind, 1.3f);
+            var normal = HideoutFortificationCatalog.ComputeMaxBarricadeHealth(kind, 1f);
+            Assert.True(strong > normal);
+            hideout.Fortifications.Add(new HideoutFortificationRecord { FixtureId = "a", Kind = kind, Barricaded = true, MaxBarricadeHealth = strong, BarricadeHealth = strong });
+            hideout.Fortifications.Add(new HideoutFortificationRecord { FixtureId = "b", Kind = kind, Barricaded = true, MaxBarricadeHealth = strong, BarricadeHealth = 10 });
+
+            Assert.True(Service(store).PurgeSkills().Success);
+            Assert.Equal(new[] { (normal, normal), (10, normal) },
+                store.Current.Hideout.Fortifications.Select(r => (r.BarricadeHealth, r.MaxBarricadeHealth)));
         }
 
         [Fact]

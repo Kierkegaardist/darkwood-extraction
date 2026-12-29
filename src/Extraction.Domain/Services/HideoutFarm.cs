@@ -41,6 +41,14 @@ namespace DarkwoodExtraction.Domain.Services
             return crop == null ? Empty : bed.CropAge >= crop.Raids ? Ripe : Growing;
         }
 
+        /// <summary>What is in the bed when it is taken down.</summary>
+        public static IEnumerable<KeyValuePair<string, int>> Uprooted(FurnitureCatalogConfig config, HideoutBuiltFurnitureRecord bed)
+        {
+            var crop = CropOf(config, bed);
+            if (crop != null)
+                yield return new KeyValuePair<string, int>(crop.TypeId, StageOf(config, bed) == Ripe ? crop.Yield : 1);
+        }
+
         public static List<HideoutBuiltFurnitureRecord> Beds(FurnitureCatalogConfig config, CampaignProfile profile)
         {
             return (profile?.Hideout?.BuiltFurniture ?? new List<HideoutBuiltFurnitureRecord>()).Where(b => b != null && IsFarm(config?.Find(b.TypeId))).ToList();

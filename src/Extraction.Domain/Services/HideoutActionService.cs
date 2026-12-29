@@ -900,6 +900,12 @@ namespace DarkwoodExtraction.Domain.Services
             updated.Hideout.CookedEssence += quote.EssenceOutput;
             updated.Hideout.UnlockedSkills.Clear();
             updated.Hideout.PerkRanks.Clear();
+            // Barricades built with the barricade skill are stronger than the save allows without it.
+            foreach (var record in (updated.Hideout.Fortifications ?? new List<HideoutFortificationRecord>()).Where(r => r != null))
+            {
+                record.MaxBarricadeHealth = Math.Min(record.MaxBarricadeHealth, MaxBarricadeHealth(updated, record));
+                record.BarricadeHealth = Math.Min(record.BarricadeHealth, record.MaxBarricadeHealth);
+            }
             updated.Hideout.GeneratorFuelUnits = Math.Min(updated.Hideout.GeneratorFuelUnits, HideoutState.BaseGeneratorCapacity);
             if (updated.Hideout.GeneratorFuelUnits == 0)
                 updated.Hideout.GeneratorOn = false;
@@ -1427,7 +1433,7 @@ namespace DarkwoodExtraction.Domain.Services
                 .Where(e => e != null && !string.IsNullOrEmpty(e.TypeId) && e.Amount > 0).ToList();
             if (entries.Count == 0)
             {
-                quote.RefusalReason = "That preset is empty.";
+                quote.RefusalReason = "That kit is empty.";
                 return quote;
             }
             name = string.IsNullOrWhiteSpace(preset.Name) ? DefaultPresetName(slot) : preset.Name;
@@ -1565,12 +1571,12 @@ namespace DarkwoodExtraction.Domain.Services
 
         private static string PresetSlotRefusal(int slot)
         {
-            return slot >= 0 && slot < CampaignProfile.LoadoutPresetSlots ? null : "There is no such preset slot.";
+            return slot >= 0 && slot < CampaignProfile.LoadoutPresetSlots ? null : "There is no such kit.";
         }
 
         private static string DefaultPresetName(int slot)
         {
-            return "PRESET " + (slot + 1);
+            return "KIT " + (slot + 1);
         }
 
         /// <summary>Unbroken glass is picked up again. Metal traps become scrap, and less or none once they have gone off.</summary>

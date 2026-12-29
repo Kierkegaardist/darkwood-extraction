@@ -89,7 +89,8 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>The same as at the hideout, and more while the faction is cut off. Never less, or wares could be sold on at a profit.</summary>
         public static int BuyPrice(TraderOfferEntry offer, MerchantProfileConfig merchant, CampaignProfile profile, ContentCatalog catalog)
         {
-            var price = EconomyCalculator.GetBuyPriceForTrust(offer, MerchantTrustPolicy.GetTrust(profile, merchant?.MerchantId), catalog);
+            var price = EconomyCalculator.GetMarketPrice(offer, merchant?.MerchantId, profile?.MerchantState?.VisitSequence ?? 0,
+                MerchantTrustPolicy.GetTrust(profile, merchant?.MerchantId), catalog);
             return IsPoor(profile?.War, merchant?.MerchantId) ? (int)Math.Ceiling(price * PoorPrice) : price;
         }
 
@@ -269,7 +270,8 @@ namespace DarkwoodExtraction.Domain.Services
                 return scars;
             var rng = new Random(state.HitSeed);
             var openings = plan.ToGrid().Openings.ToList();
-            brokenDoors = Enumerable.Range(0, openings.Count).Where(i => openings[i].Kind != HideoutPlanOpening.KindWindow).OrderBy(_ => rng.Next()).Take(DoorsBroken).ToList();
+            var armory = plan.ArmoryDoor();
+            brokenDoors = Enumerable.Range(0, openings.Count).Where(i => i != armory && openings[i].Kind != HideoutPlanOpening.KindWindow).OrderBy(_ => rng.Next()).Take(DoorsBroken).ToList();
             var gates = plan.Posts.Where(p => p.Kind == CompoundPost.Gate).ToList();
             for (var i = 0; i < ScarsLeft; i++)
             {
@@ -349,7 +351,7 @@ namespace DarkwoodExtraction.Domain.Services
                     {
                         hurt++;
                         one.Key.WoundedFor = PeopleRoster.WoundedRaids;
-                        one.Key.GrudgeFor = PeopleRoster.GrudgeRaids;
+                        PeopleRoster.Wrong(one.Key);
                     }
                 }
                 lines.Add(WarPolicy.NameOf(side.Key) + " " + PeopleRoster.CountMen(profile, side.Key) + "/" + PeopleRoster.FactionSize + "  -" + dead + (hurt > 0 ? ", WOUNDED " + hurt : string.Empty));

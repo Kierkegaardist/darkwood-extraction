@@ -105,6 +105,13 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         public VaultHudState HudState { get; private set; }
 
+        /// <summary>Where the safe stands.</summary>
+        internal bool TryGetPosition(out Vector3 position)
+        {
+            position = _safe != null ? _safe.transform.position : Vector3.zero;
+            return _safe != null;
+        }
+
         public bool IsUnlockChannelActive
         {
             get { return HudState.State == VaultLifecycleState.Unlocking; }
@@ -556,7 +563,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private void TryBeginUnlock()
         {
-            if (IsExtracting() || (PluginServices.SecurePouch != null && PluginServices.SecurePouch.IsChannelActive))
+            if (IsExtracting())
                 return;
 
             Player player = Player.Instance;
@@ -1045,6 +1052,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (!_vaultInventory.open)
                 return;
             _vaultInventory.RefreshingItems = true;
+            RaidWorldUtil.Caption(_vaultInventory, "VAULT");
             RaidWorldUtil.PlayFirstValid(_vaultInventory.transform.position, 1f, "open_drawer");
             player.deselectObject(true);
         }

@@ -431,7 +431,11 @@ namespace DarkwoodExtraction.Domain.Services
 
         public static int PriceOf(TeamConfig config, Person person, bool helped)
         {
-            return helped || person != null && person.Grateful ? 0 : Math.Max(0, config?.RecruitCredits ?? 0);
+            if (helped || person != null && person.Grateful)
+                return 0;
+            // A better man asks for more.
+            var price = Math.Max(0, config?.RecruitCredits ?? 0) * PersonDealPolicy.Worth(person) * PersonDealPolicy.Greed(person);
+            return (int)Math.Round(price / 5.0) * 5;
         }
 
         /// <summary>
@@ -475,7 +479,8 @@ namespace DarkwoodExtraction.Domain.Services
             {
                 var item = new SerializedItem
                 {
-                    InstanceId = "own_" + person.Id + "_" + person.JoinedNumber, TypeId = weapon.TypeId, Amount = 1,
+                    // A new id each time: the weapon of an earlier stay may still be in the stash.
+                    InstanceId = Guid.NewGuid().ToString("N"), TypeId = weapon.TypeId, Amount = 1,
                     Durability = (catalog.FindItem(weapon.TypeId)?.NominalDurability ?? 100f) * OwnWeaponDurability
                 };
                 if (weapon.IsGun)

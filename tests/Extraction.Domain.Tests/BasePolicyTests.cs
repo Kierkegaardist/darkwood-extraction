@@ -363,6 +363,33 @@ namespace DarkwoodExtraction.Domain.Tests
             }
         }
 
+        [Theory]
+        [InlineData("base_trader", "ARMORY")]
+        [InlineData("base_piotrek", "ARMORY")]
+        [InlineData("base_wolfman", "ARMORY")]
+        [InlineData("base_the_three", "CRYPT")]
+        public void ABaseIsAloneOnItsMapAndLocksItsArmory(string sectorId, string room)
+        {
+            var raid = Catalog.FindBase(sectorId);
+            Assert.Equal(1, raid.ExpectedChunkCount);
+            Assert.Empty(raid.MapLayout.MajorLocationPool);
+            Assert.Contains("*", raid.MapLayout.StripNativeGridObjects);
+            Assert.DoesNotContain(raid.MapLayout.GridObjects, g => g.PresetName.StartsWith("mini_", StringComparison.Ordinal));
+
+            var plan = raid.Compound;
+            var post = Assert.Single(plan.Posts, p => p.Kind == CompoundPost.Armory);
+            var walls = plan.Rooms.FindAll(r => r.Name == room);
+            Assert.Contains(walls, r => post.X >= r.X0 * HideoutPlanGrid.CellSize && post.X <= (r.X1 + 1) * HideoutPlanGrid.CellSize
+                && post.Z >= r.Z0 * HideoutPlanGrid.CellSize && post.Z <= (r.Z1 + 1) * HideoutPlanGrid.CellSize);
+            // One way in, and nobody has anything to do behind it.
+            Assert.InRange(plan.ArmoryDoor(), 0, plan.Openings.Count - 1);
+            Assert.Single(plan.Openings, o => o.Kind != HideoutPlanOpening.KindWindow && walls.Exists(r => o.Vertical
+                ? (o.Line == r.X0 || o.Line == r.X1 + 1) && o.Start + 1 >= r.Z0 && o.Start + 1 <= r.Z1
+                : (o.Line == r.Z0 || o.Line == r.Z1 + 1) && o.Start + 1 >= r.X0 && o.Start + 1 <= r.X1));
+            Assert.DoesNotContain(plan.Posts, p => p != post && walls.Exists(r => p.X >= r.X0 * HideoutPlanGrid.CellSize && p.X <= (r.X1 + 1) * HideoutPlanGrid.CellSize
+                && p.Z >= r.Z0 * HideoutPlanGrid.CellSize && p.Z <= (r.Z1 + 1) * HideoutPlanGrid.CellSize));
+        }
+
         [Fact]
         public void EveryArmoryHoldsWhatItsFactionFightsWith()
         {

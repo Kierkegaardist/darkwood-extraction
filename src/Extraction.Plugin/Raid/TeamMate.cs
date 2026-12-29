@@ -50,6 +50,9 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>An outsider who joins when both get out.</summary>
         public bool Recruited;
         public int RecruitPrice;
+        /// <summary>For an escort who has come along for a while: Time.time when he leaves. 0 for the whole raid.</summary>
+        public float LeavesAt;
+        public bool LeaveWarned { get; set; }
         /// <summary>One of the faction the player belongs to, along for this raid.</summary>
         public bool Escort;
 
