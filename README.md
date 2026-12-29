@@ -1,6 +1,6 @@
 # Darkwood: Extraction
 
-A **BepInEx 5** + **Harmony** singleplayer extraction overhaul mod for **Darkwood** (`v0.8.6`).
+A **BepInEx 5** + **Harmony** singleplayer extraction overhaul mod for **Darkwood** (`v0.8.7`).
 
 It turns Darkwood into a persistent extraction loop built around a safe hideout (`med_hideout_04`) with isolated saves, rotating merchants, 16-step merchant questlines, contracts, raid insurance, a secure case, locked vaults, base power/perks/fortifications/sieges, dynamic raid conditions, and four expanded dedicated single-biome raid maps.
 
@@ -8,7 +8,7 @@ It turns Darkwood into a persistent extraction loop built around a safe hideout 
 
 ---
 
-## Features (`v0.8.6`)
+## Features (`v0.8.7`)
 
 - **Four Raid Sectors:**
   - **Dry Meadow (`3×3`, 9 chunks, 14 min daylight)** — dedicated single-biome map with physical sealed borders, unsealed `med_cottage_tree_01` and `med_bunker_enter_01` exteriors, 6 major POIs, scaled micro-POIs, 6 patrol groups, POI defenders, 2 unmarked guarded field stashes, and 3 standard extraction radios + 1 shortcut evac beacon.
@@ -73,7 +73,7 @@ The setup is not code-signed, so Windows SmartScreen may show a warning.
      - GOG: `C:\GOG Games\Darkwood\` or `C:\Program Files (x86)\GOG Galaxy\Games\Darkwood\`
    - Launch Darkwood once and close it so BepInEx creates `BepInEx\plugins\`.
 2. **Install Darkwood: Extraction:**
-   - Download `DarkwoodExtraction-v0.8.6.zip` or the latest release zip from this repo's [Releases](https://github.com/Kierkegaardist/darkwood-extraction/releases) page.
+   - Download `DarkwoodExtraction-v0.8.7.zip` or the latest release zip from this repo's [Releases](https://github.com/Kierkegaardist/darkwood-extraction/releases) page.
    - Extract the zip into `<Darkwood>\BepInEx\plugins\` so you end up with:
      ```
      BepInEx\plugins\DarkwoodExtraction\Extraction.Plugin.dll
