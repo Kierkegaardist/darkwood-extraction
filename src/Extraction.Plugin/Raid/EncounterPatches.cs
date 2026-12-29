@@ -525,6 +525,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 IRaidDropService drops = PluginServices.Drops;
                 bool inBody;
                 bool leavesLoot = identity.LeavesLoot(out inBody) && (credited || director == null || !director.IsBattleDead(identity));
+                if (credited || director == null || !director.IsBattleDead(identity))
+                    identity.Carried.AddRange(OwnWeapon.Take(character, identity));
                 if (!inBody && identity.CategoryTag == RaidEncounterIdentity.ScavCategory
                     && FillPerson(character, identity, drops as EncounterDropService, leavesLoot))
                 {
@@ -573,7 +575,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (!drops.FillPerson(identity.SpawnId, character, items))
                 return false;
             if (taken > 0)
-                PluginServices.Diagnostics?.LogInfo("Scavengers: " + identity.SpawnId + " had " + taken + " stacks he had taken.");
+                PluginServices.Diagnostics?.LogInfo("Scavengers: " + identity.SpawnId + " had " + taken + " stacks with him, his weapon included.");
             identity.Carried.Clear();
             return true;
         }

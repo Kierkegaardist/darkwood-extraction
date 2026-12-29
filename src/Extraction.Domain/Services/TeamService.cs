@@ -179,6 +179,7 @@ namespace DarkwoodExtraction.Domain.Services
         public const string DutyClean = "clean";
         public const string DutyScavenge = "scavenge";
         public const string DutyRepair = "repair";
+        private const float OwnWeaponDurability = 0.2f;
         public const string DutyGuard = "guard";
         public const string DutyTrain = "train";
         public const string DutyFarm = "farm";
@@ -445,8 +446,8 @@ namespace DarkwoodExtraction.Domain.Services
             return profile.Credits - alreadyOwed < price ? "NEEDS " + price + " CR" : string.Empty;
         }
 
-        /// <summary>Takes him in. False without a bed for him.</summary>
-        public static bool Join(ContentCatalog catalog, CampaignProfile profile, Person person, int price)
+        /// <summary>Takes him in, with the worn weapon he fought with. False without a bed for him.</summary>
+        public static bool Join(ContentCatalog catalog, CampaignProfile profile, Person person, int price, string ownWeapon = "")
         {
             if (person == null || !string.IsNullOrEmpty(person.FactionId) || catalog != null && FreeBeds(catalog.Furniture, profile) <= 0)
                 return false;
@@ -469,6 +470,20 @@ namespace DarkwoodExtraction.Domain.Services
             person.Raids = 0;
             person.Kills = 0;
             person.Training = 0;
+            var weapon = catalog?.Team?.Find(ownWeapon);
+            if (weapon != null)
+            {
+                var item = new SerializedItem
+                {
+                    InstanceId = "own_" + person.Id + "_" + person.JoinedNumber, TypeId = weapon.TypeId, Amount = 1,
+                    Durability = (catalog.FindItem(weapon.TypeId)?.NominalDurability ?? 100f) * OwnWeaponDurability
+                };
+                if (weapon.IsGun)
+                    person.Weapon = item;
+                else
+                    person.Melee = item;
+            }
+
             return true;
         }
     }

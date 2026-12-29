@@ -854,7 +854,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             else
                 FactionCombatAdapter.ConfigureMutant(character);
             if (prefab == Gunman)
-                ArmedScavConfigurator.TryArm(character, _diagnostics);
+                ArmedScavConfigurator.TryArm(character, _diagnostics, null, isLeader ? ArmsPolicy.Officer : 0, UnityEngine.Random.Range(0, int.MaxValue));
             else if (prefab == Breacher)
                 ArmedScavConfigurator.ApplyStatMultipliers(character, BreacherStrength, BreacherStrength);
             float toughness = isHuman ? AssaultStyle.Of(_crewFactionId).Toughness * (isLeader ? LeaderToughness : 1f) : 1f;

@@ -151,6 +151,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         /// <summary>He follows the player and joins if both get out.</summary>
         public bool Recruited { get; set; }
         public int RecruitPrice { get; set; }
+        /// <summary>What a recruit brings along: the weapon he fought with. Empty for bare hands.</summary>
+        public string OwnWeapon { get; set; } = string.Empty;
         /// <summary>Sent along by his faction.</summary>
         public bool Escort { get; set; }
         /// <summary>He came through a battle over a base that the player's side has won.</summary>

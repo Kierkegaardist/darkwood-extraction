@@ -710,6 +710,8 @@ namespace DarkwoodExtraction.Domain.Raids
         public DarkwoodExtraction.Domain.Services.HideoutVisualsConfig HideoutVisuals { get; set; } = new DarkwoodExtraction.Domain.Services.HideoutVisualsConfig();
         public DarkwoodExtraction.Domain.Services.FurnitureCatalogConfig Furniture { get; set; } = new DarkwoodExtraction.Domain.Services.FurnitureCatalogConfig();
         public DarkwoodExtraction.Domain.Services.MessConfig Mess { get; set; } = new DarkwoodExtraction.Domain.Services.MessConfig();
+        /// <summary>Null without arms.json: every gunman has the plain pistol or shotgun.</summary>
+        public DarkwoodExtraction.Domain.Services.ArmsConfig Arms { get; set; }
         public DarkwoodExtraction.Domain.Services.TeamConfig Team { get; set; } = new DarkwoodExtraction.Domain.Services.TeamConfig();
 
         private Dictionary<string, ItemCatalogEntry> _itemIndex;

@@ -208,7 +208,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             Person person = RaidPeople.TakeOutsider(wounded);
             if (person == null)
                 return null;
-            Character character = SpawnStationed(Player.Instance.gameObject, position, person.Model, _diagnostics);
+            int seed = EncounterDropService.StableHash(person.Id);
+            string melee = MeleeFor(person.Model, 0, seed);
+            Character character = SpawnStationed(Player.Instance.gameObject, position, melee != null ? ArmedScavConfigurator.GunmanPrefab : person.Model, _diagnostics);
             if (character == null)
                 return null;
 
@@ -217,7 +219,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             FactionCombatAdapter.ConfigureOutsider(character);
             RegisterFactionCharacter(character);
             if (PeopleRoster.IsGunman(person.Model))
-                GunmanCover.Arm(character, _diagnostics, ArmedScavConfigurator.PistolArchetype);
+                GunmanCover.Arm(character, _diagnostics, ArmedScavConfigurator.PistolArchetype, 0, seed);
+            else if (melee != null)
+                MeleeArms.Arm(character, melee);
             RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
                 character, _sessionId, encounterId, "day/" + encounterId + "/" + _nextSpawnNumber++, EncounterOrigin.DaytimePatrol,
                 EncounterLootPolicy.AllowSalvageAndCorpse, RaidEncounterIdentity.ScavCategory, OutsiderDropTier);

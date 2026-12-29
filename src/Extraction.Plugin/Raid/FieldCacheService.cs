@@ -504,7 +504,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 FactionCombatAdapter.ConfigureGroupMember(guard, RaidEncounterIdentity.IsHumanPrefab(prefab), groupIsHuman);
             }
             if (config.GuardsRangedArmed)
-                GunmanCover.Arm(guard, _diagnostics, config.GuardsRangedArchetype);
+                GunmanCover.Arm(guard, _diagnostics, config.GuardsRangedArchetype,
+                    encounters != null ? encounters.ArmsLevel(EncounterOrigin.FieldCacheGuard, string.Empty) : 0, EncounterDropService.StableHash(cache.Id + "/" + index));
             var identity = RaidEncounterIdentity.Attach(
                 guard, _sessionId, cache.Id, cache.Id + "/" + index, EncounterOrigin.FieldCacheGuard,
                 EncounterLootPolicy.AllowSalvageAndCorpse, RaidEncounterIdentity.CategoryForPrefab(prefab), config.GuardDropTierId, factionId);

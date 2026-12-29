@@ -464,7 +464,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     continue;
                 FactionCombatAdapter.ConfigureFactionMember(character, true, person.FactionId, false);
                 if (PeopleRoster.IsGunman(person.Model))
-                    GunmanCover.Arm(character, _diagnostics, null);
+                    GunmanCover.Arm(character, _diagnostics, null, 1, EncounterDropService.StableHash(person.Id));
                 RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
                     character, _sessionId, EncounterId, "help/" + person.Id + "/" + _nextSpawnNumber++, EncounterOrigin.DaytimePatrol,
                     EncounterLootPolicy.DenyAll, RaidEncounterIdentity.ScavCategory, string.Empty, person.FactionId);

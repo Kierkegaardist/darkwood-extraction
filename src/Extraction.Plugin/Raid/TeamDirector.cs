@@ -202,7 +202,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             TakeRules(mate);
             RaidPeople.Enlist(character, identity, person);
             if (gun != null)
-                mate.Carry(WeaponStance.OfModel(melee?.Model ?? PeopleRoster.GunmanModel,
+                mate.Carry(WeaponStance.OfModel(melee?.Model ?? PeopleRoster.GunmanModel, melee?.TypeId,
                     Mathf.RoundToInt((melee?.Damage ?? ArmedScavConfigurator.GunmanFistDamage) * RaidPeople.MeleeSkill(person))));
             return mate;
         }
@@ -352,6 +352,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             SerializedItem melee = mate.IsGuest ? null : TeamPolicy.MeleeItemOf(Config, mate.Person);
             if (melee != null)
                 gear.Add(melee.Clone());
+            if (mate.IsGuest)
+                gear.AddRange(OwnWeapon.Take(mate.Character, mate.Identity));
             if (mate.IsGuest || mate.Weapon == null || mate.Person.Weapon == null)
                 return gear;
             SerializedItem weapon = mate.Person.Weapon.Clone();
@@ -377,6 +379,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             fate.Escort = mate.Escort;
             fate.Rescued = mate.Rescued;
             fate.RecruitPrice = mate.RecruitPrice;
+            fate.OwnWeapon = mate.Recruited ? OwnWeapon.TypeOf(mate.Character) ?? string.Empty : string.Empty;
             fate.Wounded = !dead && GroupReactions.FallsBack(mate.Character.health, mate.Character.maxHealth);
         }
 

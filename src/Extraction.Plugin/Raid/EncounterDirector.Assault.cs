@@ -351,14 +351,14 @@ namespace DarkwoodExtraction.Plugin.Raid
                         spot = home;
                     bool dog = i >= wanted, gun = !dog && i % style.GunEvery == 0;
                     Character man = Spawn(spot, dog ? DogPrefab : gun ? ArmedScavConfigurator.GunmanPrefab : MeleeAttacker, AssaultGroupId, EncounterOrigin.DaytimePatrol,
-                        dog ? "mutant_drop" : "scav_drop", true, gun, null, AttackerId);
+                        dog ? "mutant_drop" : "scav_drop", true, gun, null, AttackerId, null, i == 0 && !_hadLeader);
                     // A faction may have no more men, but still its dogs.
                     if (man == null)
                         continue;
                     // With nobody else left, one of the gunmen came for a man with a melee weapon.
                     RaidEncounterIdentity identity = man.GetComponent<RaidEncounterIdentity>();
                     if (!dog && !gun && PeopleRoster.IsGunman(identity?.Person?.Model))
-                        GunmanCover.Arm(man, _diagnostics, null);
+                        GunmanCover.Arm(man, _diagnostics, null, ArmsLevel(EncounterOrigin.DaytimePatrol, AssaultGroupId), EncounterDropService.StableHash(identity.Person.Id));
                     bool leads = !dog && !_hadLeader && identity != null;
                     float toughness = dog ? 1f : style.Toughness * (leads ? LeaderToughness : 1f);
                     if (toughness > 1f)

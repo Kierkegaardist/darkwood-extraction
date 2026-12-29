@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using DarkwoodExtraction.Domain.Inventory;
+using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
 
 namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
@@ -19,7 +19,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
     /// </summary>
     public static class ProvenanceTracker
     {
-        private static readonly ConditionalWeakTable<InvItemClass, ItemMetadata> Table = new ConditionalWeakTable<InvItemClass, ItemMetadata>();
+        private static readonly WeakMap<InvItemClass, ItemMetadata> Table = new WeakMap<InvItemClass, ItemMetadata>();
 
         public static bool TryGet(InvItemClass item, out ItemMetadata metadata)
         {
@@ -62,8 +62,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         {
             if (item == null)
                 return;
-            Table.Remove(item);
-            Table.Add(item, new ItemMetadata
+            Table.Set(item, new ItemMetadata
             {
                 InstanceId = string.IsNullOrEmpty(instanceId) ? NewId() : instanceId,
                 Origin = origin,

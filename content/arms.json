@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "betterChance": 0.08,
+  "maxAmmo": 1,
+  "minDurability": 0.1,
+  "maxDurability": 0.35,
+  "guns": [
+    { "typeId": "weapon_pistol_01_pellet", "damage": 14, "range": 480, "minRange": 120, "spread": 6, "recover": 1.4, "interval": 2.8 },
+    { "typeId": "weapon_pistol_03_oneShot", "damage": 21, "range": 480, "minRange": 120, "spread": 5, "recover": 1.6, "interval": 3.6 },
+    { "typeId": "weapon_pistol_02_semi", "damage": 13, "range": 520, "minRange": 120, "spread": 5, "recover": 0.8, "interval": 1.7 },
+    { "typeId": "weapon_rifle_01_pellet", "damage": 17, "range": 600, "minRange": 140, "spread": 3, "recover": 1.6, "interval": 3.4 },
+    { "typeId": "weapon_rifle_02_boltAction", "damage": 32, "range": 680, "minRange": 160, "spread": 2, "recover": 1.8, "interval": 4.2 },
+    { "typeId": "weapon_submachine_01_full", "damage": 7, "range": 440, "minRange": 100, "spread": 8, "recover": 1.2, "interval": 2.8, "burst": 4 },
+    { "typeId": "weapon_assault_01_burst", "damage": 10, "range": 560, "minRange": 120, "spread": 5, "recover": 1.2, "interval": 3, "burst": 3 },
+    { "typeId": "weapon_shotgun_03_singleShot", "damage": 7, "range": 400, "minRange": 80, "spread": 6, "recover": 1.6, "interval": 3.6, "shotgun": true },
+    { "typeId": "weapon_shotgun_01_breakAction_Double", "damage": 7, "range": 400, "minRange": 80, "spread": 6, "recover": 1.4, "interval": 2.8, "shotgun": true },
+    { "typeId": "weapon_shotgun_02_pumpAction", "damage": 7, "range": 420, "minRange": 80, "spread": 5, "recover": 1.1, "interval": 2.2, "shotgun": true }
+  ],
+  "melee": [
+    { "typeId": "stick", "damage": 12, "reach": 90, "recover": 0.5, "long": true },
+    { "typeId": "knife", "damage": 15, "reach": 78, "recover": 0.6 },
+    { "typeId": "sickle", "damage": 18, "reach": 78, "recover": 0.8 },
+    { "typeId": "shovel", "damage": 20, "reach": 95, "recover": 0.9, "long": true },
+    { "typeId": "axe", "damage": 26, "reach": 90, "recover": 1, "long": true }
+  ],
+  "levels": [
+    {
+      "melee": [ { "typeId": "", "weight": 14 }, { "typeId": "stick", "weight": 4 }, { "typeId": "knife", "weight": 3 }, { "typeId": "sickle", "weight": 2 }, { "typeId": "shovel", "weight": 2 }, { "typeId": "axe", "weight": 1 } ],
+      "pistol": [ { "typeId": "weapon_pistol_01_pellet", "weight": 6 }, { "typeId": "weapon_pistol_03_oneShot", "weight": 2 }, { "typeId": "weapon_rifle_01_pellet", "weight": 1 } ],
+      "shotgun": [ { "typeId": "weapon_shotgun_03_singleShot", "weight": 1 } ]
+    },
+    {
+      "melee": [ { "typeId": "", "weight": 8 }, { "typeId": "knife", "weight": 3 }, { "typeId": "sickle", "weight": 3 }, { "typeId": "shovel", "weight": 3 }, { "typeId": "axe", "weight": 3 } ],
+      "pistol": [ { "typeId": "weapon_pistol_01_pellet", "weight": 2 }, { "typeId": "weapon_pistol_03_oneShot", "weight": 3 }, { "typeId": "weapon_rifle_01_pellet", "weight": 3 }, { "typeId": "weapon_pistol_02_semi", "weight": 1 } ],
+      "shotgun": [ { "typeId": "weapon_shotgun_03_singleShot", "weight": 3 }, { "typeId": "weapon_shotgun_01_breakAction_Double", "weight": 1 } ]
+    },
+    {
+      "melee": [ { "typeId": "", "weight": 2 }, { "typeId": "sickle", "weight": 2 }, { "typeId": "shovel", "weight": 2 }, { "typeId": "axe", "weight": 4 } ],
+      "pistol": [ { "typeId": "weapon_pistol_02_semi", "weight": 4 }, { "typeId": "weapon_rifle_02_boltAction", "weight": 2 }, { "typeId": "weapon_submachine_01_full", "weight": 2 }, { "typeId": "weapon_assault_01_burst", "weight": 1 } ],
+      "shotgun": [ { "typeId": "weapon_shotgun_01_breakAction_Double", "weight": 2 }, { "typeId": "weapon_shotgun_02_pumpAction", "weight": 1 } ]
+    }
+  ],
+  "boss": {
+    "pistol": [ { "typeId": "weapon_pistol_02_semi", "weight": 1 } ],
+    "shotgun": [ { "typeId": "weapon_shotgun_01_breakAction_Double", "weight": 1 }, { "typeId": "weapon_shotgun_02_pumpAction", "weight": 1 } ]
+  }
+}

@@ -39,6 +39,7 @@ namespace DarkwoodExtraction.Domain.Services
                 HideoutVisuals = LoadIfPresent<HideoutVisualsConfig>(contentDir, "hideout_visuals.json"),
                 Furniture = LoadIfPresent<FurnitureCatalogConfig>(contentDir, "furniture.json"),
                 Team = LoadIfPresent<TeamConfig>(contentDir, "team.json"),
+                Arms = LoadIfPresent<ArmsConfig>(contentDir, "arms.json"),
                 Mess = LoadIfPresent<MessConfig>(contentDir, "mess.json")
             };
 

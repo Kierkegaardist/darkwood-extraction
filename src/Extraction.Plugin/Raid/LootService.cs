@@ -1038,6 +1038,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 }
             }
 
+            if (tierId == null)
+                return manifest;
             LootTierConfig tier = FindTier(tierId);
             List<LootEntryConfig> pool;
             if (tier == null)

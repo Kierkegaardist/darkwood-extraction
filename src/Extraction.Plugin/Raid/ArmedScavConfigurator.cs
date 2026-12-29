@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 
 namespace DarkwoodExtraction.Plugin.Raid
@@ -17,6 +18,9 @@ namespace DarkwoodExtraction.Plugin.Raid
     {
         public const string PistolArchetype = "pistol";
         public const string ShotgunArchetype = "shotgun";
+
+        private const string PlainPistol = "weapon_pistol_01_pellet";
+        private const string PlainShotgun = "weapon_shotgun_03_singleShot";
 
         private const string BulletPrefabPath = "Prefabs/FX/BulletPistol";
 
@@ -64,7 +68,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private static GameObject _shotgunTemplate;
         private static bool _missingReported;
         private static tk2dSpriteAnimation _gunmanSource;
-        private static tk2dSpriteAnimation _gunmanAnimations;
+        private static WeaponLook _gunmanLook;
 
         /// <summary>False when the character has no ranged attack, or when it keeps its rocks.</summary>
         public static bool TryArm(Character character, IDiagnosticsService diagnostics)
@@ -127,6 +131,42 @@ namespace DarkwoodExtraction.Plugin.Raid
             return true;
         }
 
+        /// <summary>Gives an enemy a gun fit for his level: 0 to 2, or ArmsPolicy.Boss.</summary>
+        /// <param name="seed">The same man always has the same gun.</param>
+        internal static bool TryArm(Character character, IDiagnosticsService diagnostics, string archetype, int level, int seed)
+        {
+            bool shotgun = string.Equals(archetype, ShotgunArchetype, StringComparison.OrdinalIgnoreCase);
+            if (!TryArm(character, diagnostics, archetype))
+                return false;
+            EnemyGun gun = ArmsPolicy.Pick(PluginServices.Catalog?.Arms, shotgun, level, new System.Random(seed));
+            if (gun != null)
+            {
+                foreach (Character.SensorType sensor in character.sensorTypes)
+                {
+                    if (sensor.isRanged)
+                        sensor.damage = gun.Damage;
+                }
+
+                foreach (Character.Attack attack in character.attacks)
+                {
+                    if (attack.minAttackDistance <= 0)
+                        continue;
+                    attack.minAttackDistance = gun.MinRange;
+                    attack.maxAttackDistance = gun.Range;
+                    attack.recoverTime = gun.Recover;
+                    attack.attackInterval = gun.Interval;
+                }
+
+                character.wantToRangedAttackDistance = gun.Range;
+                character.accuracy = gun.Spread;
+                character.farViewDistance = Math.Max(character.farViewDistance, gun.Range + 80);
+            }
+
+            OwnWeapon.Mark(character, gun != null ? gun.TypeId : shotgun ? PlainShotgun : PlainPistol, gun != null ? gun.Burst : 1);
+            HeldWeapon.Attach(character);
+            return true;
+        }
+
         /// <summary>
         /// Gives a teammate the weapon the player handed him, with its own damage, range and rhythm. Null leaves him
         /// his fists.
@@ -162,8 +202,12 @@ namespace DarkwoodExtraction.Plugin.Raid
                 character.nearViewDistance = Math.Max(character.nearViewDistance, weapon.Range);
                 character.skirmisher = true;
                 character.skirmishDistance = weapon.MinRange + 80f;
+                HeldWeapon.Attach(character);
                 return;
             }
+
+            if (weapon != null && !weapon.IsGun && MeleeArms.Knows(weapon.TypeId) && MeleeArms.Arm(character, weapon.TypeId, weapon.Damage))
+                return;
 
             List<Character.SensorType> sensors = CloneSensors(character);
             foreach (Character.SensorType sensor in sensors)
@@ -212,7 +256,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         {
             tk2dSpriteAnimator animator = character.GetComponent<tk2dSpriteAnimator>();
             tk2dSpriteAnimation source = animator != null ? animator.Library : null;
-            if (source == null || source == _gunmanAnimations || character.attacks == null || character.hasRangedAttack)
+            if (source == null || IsGunman(animator) || character.attacks == null || character.hasRangedAttack)
                 return false;
             tk2dSpriteAnimationClip aim = source.GetClipByName("PistolAim");
             tk2dSpriteAnimationClip fire = source.GetClipByName("PistolFire");
@@ -220,9 +264,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (aim == null || aim.Empty || fire == null || fire.Empty || source.GetClipByName(clipName) != null)
                 return false;
 
-            if (_gunmanAnimations == null || _gunmanSource != source)
+            if (_gunmanLook == null || _gunmanSource != source)
                 BuildGunmanAnimations(source, aim, fire, clipName);
-            animator.Library = _gunmanAnimations;
+            animator.Library = _gunmanLook.Armed;
 
             List<Character.SensorType> sensors = CloneSensors(character);
             foreach (Character.SensorType fists in sensors)
@@ -277,12 +321,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 frames = frames.ToArray()
             };
             // Added at the end, because animators also look clips up by number.
-            List<tk2dSpriteAnimationClip> clips = new List<tk2dSpriteAnimationClip>(source.clips) { clip };
-
-            GameObject holder = new GameObject("ExtractionGunmanAnimations");
-            UnityEngine.Object.DontDestroyOnLoad(holder);
-            _gunmanAnimations = holder.AddComponent<tk2dSpriteAnimation>();
-            _gunmanAnimations.clips = clips.ToArray();
+            List<tk2dSpriteAnimationClip> empty = new List<tk2dSpriteAnimationClip>(source.clips) { clip };
+            _gunmanLook = WeaponLook.Create(null, empty.ConvertAll(one => WeaponLook.Suited(one, "long", aim.frames[0].spriteCollection)).ToArray(), empty.ToArray());
             _gunmanSource = source;
         }
 
@@ -293,18 +333,27 @@ namespace DarkwoodExtraction.Plugin.Raid
             return frame;
         }
 
-        private static void SetEvent(tk2dSpriteAnimationFrame frame, string info, int number)
+        internal static void SetEvent(tk2dSpriteAnimationFrame frame, string info, int number)
         {
             frame.triggerEvent = true;
             frame.eventInfo = info;
             frame.eventInt = number;
         }
 
+        /// <summary>He plays the pictures of a man with a gun.</summary>
+        internal static bool IsGunman(tk2dSpriteAnimator animator)
+        {
+            return _gunmanLook != null && WeaponLook.Of(animator) == _gunmanLook;
+        }
+
         /// <summary>How far in front of the shooter the muzzle flash belongs. 0 for models without a visible gun.</summary>
         internal static float BarrelLength(Character shooter)
         {
             tk2dSpriteAnimator animator = shooter != null ? shooter.GetComponent<tk2dSpriteAnimator>() : null;
-            return animator != null && _gunmanAnimations != null && animator.Library == _gunmanAnimations ? GunmanBarrelLength : 0f;
+            if (animator == null || !IsGunman(animator))
+                return 0f;
+            HeldWeapon gun = shooter.GetComponent<HeldWeapon>();
+            return Mathf.Max(GunmanBarrelLength, gun != null ? gun.Muzzle : 0f);
         }
 
         /// <summary>
@@ -559,14 +608,17 @@ namespace DarkwoodExtraction.Plugin.Raid
                 _shooterFaction = shooter.faction;
             }
 
+            string shot = ShotSound(shooter);
             if (IsShotgun)
-                RaidWorldUtil.PlayFirstValid(transform.position, 1f, "shotgun_8_shot", "shotgun_shot_01");
+                RaidWorldUtil.PlayFirstValid(transform.position, 1f, shot, "shotgun_8_shot", "shotgun_shot_01");
             else
-                RaidWorldUtil.PlayFirstValid(transform.position, 1f, "gun_shot_small_caliber_01", "gun_shot_small_caliber_02_outside");
+                RaidWorldUtil.PlayFirstValid(transform.position, 1f, shot, "gun_shot_small_caliber_01", "gun_shot_small_caliber_02_outside");
             ShowMuzzleFlash();
             EncounterDirector.ReportGunfire(transform.position);
             _mate = TeamMate.Of(shooter);
             _mate?.OnShot();
+            OwnWeapon own = shooter != null && (_mate == null || _mate.Weapon == null) ? shooter.GetComponent<OwnWeapon>() : null;
+            own?.OnShot(_bullet != null ? _bullet.damage : 0);
 
             Lag(shooter);
             if (PelletCount > 1 && _bullet != null)
@@ -575,6 +627,18 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (_mate == null)
                 TeamDirector.OnEnemyShot(shooter, transform.position, _direction);
             GunmanCover.OnShot(_shooter, transform.position, _direction, _mate != null && TeamDirector.Suppresses(_mate) ? _mate.Weapon.Interval + PinExtraSeconds : PinSeconds);
+        }
+
+        /// <summary>The sound of the gun in his hands, unless Darkwood has only a loop for it. Never null.</summary>
+        private static string ShotSound(Character shooter)
+        {
+            TeamMate mate = TeamMate.Of(shooter);
+            string type = mate != null && mate.Weapon != null ? mate.Weapon.TypeId : OwnWeapon.TypeOf(shooter);
+            ItemsDatabase items = ItemsDatabase.Instance;
+            InvItem item = type != null && items != null && items.hasItem(type) ? items.getItem(type, false) : null;
+            if (item == null || !item.isFirearm || string.IsNullOrEmpty(item.attackSound) || !AudioController.IsValidAudioID(item.attackSound))
+                return string.Empty;
+            return AudioController.GetAudioItem(item.attackSound).Loop == AudioItem.LoopMode.DoNotLoop ? item.attackSound : string.Empty;
         }
 
         /// <summary>Whoever crosses his sights fast is harder to hit, all the more so from close by.</summary>

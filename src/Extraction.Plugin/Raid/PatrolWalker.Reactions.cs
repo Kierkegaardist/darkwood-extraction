@@ -443,6 +443,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             List<SerializedItem> loot = PluginServices.LootService.RollEnemyDrop(identity.DropTierId, seedOffset, out _)
                 ? PluginServices.LootService.RollRewardManifest(identity.DropTierId, null, seedOffset)
                 : new List<SerializedItem>();
+            loot.AddRange(OwnWeapon.Take(victim, identity));
             loot.AddRange(identity.Carried);
             identity.Carried.Clear();
             return PackInto(winners, loot);

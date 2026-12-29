@@ -110,7 +110,8 @@ namespace DarkwoodExtraction.Domain.Tests
             {
                 Assert.NotNull(Catalog.FindItem(weapon.TypeId));
                 Assert.True(weapon.Damage > 0, weapon.TypeId);
-                Assert.Equal(weapon.IsGun, PeopleRoster.IsGunman(weapon.Model));
+                // The plain villager is the gunman, and also shows every melee weapon that no other model holds.
+                Assert.Equal(weapon.IsGun || ArmsPolicy.FindMelee(Catalog.Arms, weapon.TypeId) != null, PeopleRoster.IsGunman(weapon.Model));
                 if (!weapon.IsGun)
                     continue;
                 Assert.NotNull(Catalog.FindItem(weapon.AmmoTypeId));

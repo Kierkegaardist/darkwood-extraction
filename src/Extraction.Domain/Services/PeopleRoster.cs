@@ -236,7 +236,7 @@ namespace DarkwoodExtraction.Domain.Services
             foreach (var fate in recruits)
             {
                 var person = state.People.Find(p => p.Id == fate.PersonId);
-                if (!TeamPolicy.Join(catalog, profile, person, fate.RecruitPrice))
+                if (!TeamPolicy.Join(catalog, profile, person, fate.RecruitPrice, fate.OwnWeapon))
                     continue;
                 var line = LineOf(person, fate, true);
                 line.Status = SquadReportLine.Joined;

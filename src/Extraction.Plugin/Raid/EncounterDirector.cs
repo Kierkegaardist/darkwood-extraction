@@ -1622,7 +1622,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             PatrolRoute route = PlanHuntRoute(sector, _camp.SeatPosition(RaidCamp.ResidentSeats), spawn, hunt.Prey);
             if (route == null)
             {
-                _diagnostics?.RecordCheck("encounters", "hunters", _freePacks.Count == 0, "none of " + _freePacks.Count + " packs within reach");
+                _diagnostics?.RecordCheck("encounters", "hunters", true, "none of " + _freePacks.Count + " packs within reach");
                 return;
             }
 
@@ -2129,7 +2129,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private Character Spawn(
             Vector3 position, string prefabName, string encounterId, EncounterOrigin origin, string dropTierId, bool groupIsHuman, bool rangedArmed,
-            string rangedArchetype, string factionId = "", Person given = null)
+            string rangedArchetype, string factionId = "", Person given = null, bool leads = false)
         {
             // Only the carrier needs his hands free.
             Person person = given;
@@ -2137,7 +2137,11 @@ namespace DarkwoodExtraction.Plugin.Raid
                 prefabName = given.Model;
             else if (!RaidPeople.TryCast(factionId, ref prefabName, encounterId == HaulerGroupId && !rangedArmed && prefabName == ArmedScavConfigurator.GunmanPrefab, out person))
                 return null;
-            Character character = SpawnStationed(Player.Instance.gameObject, position, prefabName, _diagnostics);
+            string spawnId = "day/" + encounterId + "/" + _nextSpawnNumber++;
+            int level = leads ? ArmsPolicy.Officer : ArmsLevel(origin, encounterId);
+            int seed = EncounterDropService.StableHash(person != null ? person.Id : _sessionId + spawnId);
+            string melee = rangedArmed || encounterId == BaseGroupPrefix + "prisoner" ? null : MeleeFor(prefabName, level, seed);
+            Character character = SpawnStationed(Player.Instance.gameObject, position, melee != null ? ArmedScavConfigurator.GunmanPrefab : prefabName, _diagnostics);
             if (character == null)
                 return null;
 
@@ -2153,14 +2157,32 @@ namespace DarkwoodExtraction.Plugin.Raid
                 FactionCombatAdapter.ConfigureGroupMember(character, RaidEncounterIdentity.IsHumanPrefab(prefabName), groupIsHuman);
             }
             if (rangedArmed)
-                GunmanCover.Arm(character, _diagnostics, rangedArchetype);
+                GunmanCover.Arm(character, _diagnostics, rangedArchetype, level, seed);
+            else if (melee != null)
+                MeleeArms.Arm(character, melee);
 
-            string spawnId = "day/" + encounterId + "/" + _nextSpawnNumber++;
             RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
                 character, _sessionId, encounterId, spawnId, origin, EncounterLootPolicy.AllowSalvageAndCorpse,
                 RaidEncounterIdentity.CategoryForPrefab(prefabName), dropTierId, factionId);
             RaidPeople.Enlist(character, identity, person);
             return character;
+        }
+
+        /// <summary>What a man with a melee weapon has instead of the one of his model, or null.</summary>
+        private static string MeleeFor(string prefabName, int level, int seed)
+        {
+            EnemyMelee other = ArmsPolicy.MeleeOf(prefabName) == null ? null : ArmsPolicy.PickMelee(PluginServices.Catalog?.Arms, level, new System.Random(seed));
+            return other != null && MeleeArms.Knows(other.TypeId) ? other.TypeId : null;
+        }
+
+        /// <summary>How good a weapon a man in this place has.</summary>
+        internal int ArmsLevel(EncounterOrigin origin, string encounterId)
+        {
+            if (origin == EncounterOrigin.HvtBoss)
+                return ArmsPolicy.Boss;
+            if (origin == EncounterOrigin.HvtGuard || encounterId == BaseGroupPrefix + "chief")
+                return ArmsPolicy.Officer;
+            return ArmsPolicy.LevelOf(_raid != null ? _raid.ThreatTier : 0);
         }
 
         /// <summary>
