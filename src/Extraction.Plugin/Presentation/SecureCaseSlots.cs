@@ -28,13 +28,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
     using UIInvSlot = global::UIInvSlot;
 
     /// <summary>
-    /// The secure case: slots of the game's own kind to the right of the open backpack, with a gap. They only show what the pouch service
+    /// The secure case: slots of the game's own kind below the open backpack, clear of the windows that open beside it. They only show what the pouch service
     /// holds, and every move goes through that service. The game treats them like those of a dead man, which it never fills by itself.
     /// </summary>
     internal sealed class SecureCaseSlots
     {
         private const float SlotSize = 60f;
         private const float Gap = 24f;
+        private const float LabelHeight = 45f;
         private const float PollSeconds = 0.1f;
 
         /// <summary>The game keeps this setter to itself.</summary>
@@ -133,19 +134,20 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _backpack = bag.thisUI.transform;
             _root = new GameObject("ExtractionSecureCase");
             _root.transform.SetParent(_backpack, false);
-            float x = Mathf.Max(1, bag.maxColumns) * SlotSize + Gap;
-            _root.transform.localPosition = new Vector3(x, 0f, 0f);
+            int columns = Mathf.Max(1, bag.maxColumns);
+            float z = -(Mathf.CeilToInt(bag.slots.Count / (float)columns) * SlotSize + Gap + LabelHeight);
+            _root.transform.localPosition = new Vector3(0f, 0f, z);
             _case = _root.AddComponent<Inventory>();
             _case.dontInitialize = true;
             _case.ignoreInOverview = true;
             _case.invType = Inventory.InvType.deathDrop;
-            _case.maxColumns = 1;
+            _case.maxColumns = columns;
             _case.open = true;
             // The popup of an item works out its place from the slot and the window it lies in.
             _case.thisUI = bag.thisUI;
             for (int i = 0; i < capacity; i++)
             {
-                GameObject tile = Core.AddPrefab("UI/InvSlot", new Vector3(x, 0f, -i * SlotSize), Quaternion.Euler(90f, 0f, 0f), bag.thisUI);
+                GameObject tile = Core.AddPrefab("UI/InvSlot", new Vector3(i % columns * SlotSize, 0f, z - i / columns * SlotSize), Quaternion.Euler(90f, 0f, 0f), bag.thisUI);
                 tile.transform.localScale = Vector3.one;
                 InvSlot slot = new InvSlot { name = "Case" + i, inventory = _case, invItem = new InvItemClass() };
                 slot.UIInvSlot = tile.GetComponent<UIInvSlot>();
@@ -160,14 +162,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 slot.UIInvSlot.sprite.Build();
             }
 
-            InventoryLabel label = Core.AddPrefab("UI/InventoryLabel", new Vector3(0f, 0f, 45f), Quaternion.identity, _root).GetComponent<InventoryLabel>();
+            InventoryLabel label = Core.AddPrefab("UI/InventoryLabel", new Vector3((columns - 1) * SlotSize / 2f, 0f, LabelHeight), Quaternion.identity, _root).GetComponent<InventoryLabel>();
             label.transform.localEulerAngles = new Vector3(90f, 0f, 0f);
             label.transform.localScale = Vector3.one;
             Vector3 scale = label.labelSprite.scale;
-            scale.x = 2f;
+            scale.x = 2f * columns;
             label.labelSprite.scale = scale;
             label.labelSprite.SortingOrder = -1;
-            label.leftText.transform.localPosition = new Vector3(-15f, 5f, 0f);
+            label.leftText.transform.localPosition = new Vector3(-(columns - 1) * SlotSize / 2f - 15f, 5f, 0f);
             label.leftText.text = "CASE";
             label.rightText.text = string.Empty;
             float tooWide = (label.leftText.GetEstimatedMeshBoundsForString("CASE").size.x + 30f) / label.thisRenderer.bounds.size.x;

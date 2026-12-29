@@ -7,27 +7,16 @@ using UnityEngine.UI;
 
 namespace DarkwoodExtraction.Plugin.Presentation
 {
-    /// <summary>What the open journals of the merchants have in common: two leaves, their writing and their lists.</summary>
-    internal abstract class MerchantPages : PaperPanel
+    /// <summary>What the writing on every paper page has in common.</summary>
+    internal abstract class WrittenPages : PaperPanel
     {
-        protected const float L = 380f;
-        protected const float LR = 864f;
-        protected const float R = 1040f;
-        protected const float RR = 1524f;
-        protected const float Leaf = 484f;
         protected const float Small = 1.875f;
         protected const float Least = 1.75f;
         protected const float Pitch = 38f;
-        private const float Clear = 16f;
 
-        protected MerchantPages(Transform parent, string name, Action onClose)
+        protected WrittenPages(Transform parent, string name, Action onClose)
             : base(parent, name, onClose)
         {
-        }
-
-        protected override void DrawSheets()
-        {
-            Paper.OpenBook(Sheets, Paper.Spread);
         }
 
         /// <summary>A little smaller where that is enough to fit.</summary>
@@ -60,14 +49,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return Paper.Write(parent, x, y, text, SizeFor(text, size, width), color, side);
         }
 
-        /// <summary>A name and at the other edge its value. The value has the first claim on the line.</summary>
-        protected static void Pair(Transform parent, float left, float y, string name, string value, float size, Color nameColor, Color valueColor, float valueSize = 0f)
-        {
-            float end = left + Leaf;
-            Writing right = Paper.Write(parent, end, y, value, valueSize > 0f ? valueSize : size, valueColor, Side.Right);
-            Put(parent, left, y, name, size, nameColor, Side.Left, Leaf - right.Width - (value.Length > 0 ? Clear : 0f));
-        }
-
         /// <summary>The y that the next line would have.</summary>
         protected static float Paragraph(Transform parent, float x, float y, string text, float size, Color color, float width, float pitch)
         {
@@ -78,6 +59,68 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
 
             return y;
+        }
+
+        /// <summary>As many of these on a line as fit, and none of them torn apart if it can be helped.</summary>
+        protected static List<string> Groups(IEnumerable<string> parts, float size, float width)
+        {
+            List<string> lines = new List<string>();
+            foreach (string part in parts.Where(one => !string.IsNullOrEmpty(one)))
+            {
+                string longer = lines.Count > 0 ? lines[lines.Count - 1] + " / " + part : part;
+                if (lines.Count > 0 && Writing.WidthOf(longer, size) <= width)
+                    lines[lines.Count - 1] = longer;
+                else
+                    lines.AddRange(Paper.Wrap(part, size, width));
+            }
+
+            return lines;
+        }
+
+        /// <summary>One below the other. Returns the y after the last one.</summary>
+        protected static float Stack(Transform parent, float x, float y, IEnumerable<string> lines, float size, Color color)
+        {
+            foreach (string line in lines)
+            {
+                Paper.Write(parent, x, y, line, size, color, Side.Left);
+                y += Pitch;
+            }
+
+            return y;
+        }
+
+        /// <summary>One of several to choose from. A ring is around what is chosen.</summary>
+        protected static InkButton Option(Transform parent, string name, float x, float y, string text, bool chosen, bool can, float width, Action onClick)
+        {
+            float size = SizeFor(text, Paper.Body, width), wide = Writing.WidthOf(text, size);
+            if (chosen)
+                Circle(parent, x, y, wide);
+            if (!can)
+            {
+                Paper.Write(parent, x, y, text, size, Paper.Grey, Side.Left);
+                return null;
+            }
+
+            if (!chosen)
+                Paper.Underline(parent, x, y + 7f, wide, Paper.Ink);
+            return Paper.Verb(parent, name, x, y, text, size, Paper.Ink, Side.Left, Mathf.Max(width, wide), onClick);
+        }
+
+        /// <summary>A ring around a word, level with it.</summary>
+        protected static void Circle(Transform parent, float x, float y, float wide)
+        {
+            RectTransform ring = Paper.Ring(parent, x + wide / 2f, y - 11f, wide + (wide > 200f ? 66f : 46f), 46f, Paper.Red).rectTransform;
+            // Pencils draw from the upper left corner, so the pivot stays there and the turn is made up for.
+            Vector3 middle = new Vector3(ring.sizeDelta.x / 2f, -ring.sizeDelta.y / 2f);
+            Quaternion turn = Quaternion.Euler(0f, 0f, -2.35f);
+            ring.localRotation = turn;
+            ring.anchoredPosition += (Vector2)(middle - turn * middle);
+        }
+
+        /// <summary>The place in a list where the coordinates of the page hold.</summary>
+        protected static RectTransform OnPage(RectTransform list, float x, float y)
+        {
+            return SovietUiStyle.TopLeft(SovietUiStyle.NewRect("Page", list), -x, -y, 1920f, 1080f);
         }
 
         /// <summary>Something that can be done: red and underlined.</summary>
@@ -112,6 +155,35 @@ namespace DarkwoodExtraction.Plugin.Presentation
         protected static string Times(string name, int amount)
         {
             return amount > 1 ? name + " X" + amount : name;
+        }
+    }
+
+    /// <summary>What the pages of an open journal have in common: two leaves and pairs across them.</summary>
+    internal abstract class BookPages : WrittenPages
+    {
+        protected const float L = 380f;
+        protected const float LR = 864f;
+        protected const float R = 1040f;
+        protected const float RR = 1524f;
+        protected const float Leaf = 484f;
+        private const float Clear = 16f;
+
+        protected BookPages(Transform parent, string name, Action onClose)
+            : base(parent, name, onClose)
+        {
+        }
+
+        protected override void DrawSheets()
+        {
+            Paper.OpenBook(Sheets, Paper.Spread);
+        }
+
+        /// <summary>A name and at the other edge its value. The value has the first claim on the line.</summary>
+        protected static void Pair(Transform parent, float left, float y, string name, string value, float size, Color nameColor, Color valueColor, float valueSize = 0f)
+        {
+            float end = left + Leaf;
+            Writing right = Paper.Write(parent, end, y, value, valueSize > 0f ? valueSize : size, valueColor, Side.Right);
+            Put(parent, left, y, name, size, nameColor, Side.Left, Leaf - right.Width - (value.Length > 0 ? Clear : 0f));
         }
     }
 

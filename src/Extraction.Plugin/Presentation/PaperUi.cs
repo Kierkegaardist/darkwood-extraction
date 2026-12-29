@@ -42,7 +42,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal static readonly Color Alarm = new Color32(255, 98, 77, 255);
         internal static readonly Color Unlit = new Color32(74, 71, 65, 255);
 
-        private static readonly Color Lit = new Color(0.83f, 0.83f, 0.83f, 1f);
+        internal static readonly Color Lit = new Color(0.83f, 0.83f, 0.83f, 1f);
         private static readonly Dictionary<string, Texture2D> Swatches = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
         private static Texture2D _soft;
 
@@ -290,6 +290,34 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return pencil;
         }
 
+        /// <summary>A line of a drawing: gone over twice, never quite in the same place.</summary>
+        internal static void Pen(Transform parent, float x, float y, Color color, float width, params Vector2[] points)
+        {
+            System.Random hand = new System.Random((int)(x * 7f + y * 31f + points.Length));
+            for (int pass = 0; pass < 2; pass++)
+                Stroke(parent, color, Mathf.Max(1f, width - pass), points.Select(point => new Vector2(x + point.x + Crayon.Range(hand, -1f, 1f), y + point.y + Crayon.Range(hand, -1f, 1f))).ToArray());
+        }
+
+        /// <summary>A part of a sheet, turned to the left by a quarter.</summary>
+        internal static void Turned(Transform parent, string sprite, Rect part, float x, float y, float width, float height, Color tint)
+        {
+            RectTransform turned = SovietUiStyle.NewRect("Turned", parent);
+            turned.anchorMin = turned.anchorMax = new Vector2(0f, 1f);
+            turned.pivot = new Vector2(0.5f, 0.5f);
+            turned.anchoredPosition = new Vector2(x + width / 2f, -y - height / 2f);
+            turned.sizeDelta = new Vector2(height, width);
+            turned.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            Piece(turned, sprite, part, 0f, 0f, height, width, tint);
+        }
+
+        /// <summary>The picture of an item, as large as this place allows.</summary>
+        internal static void ItemIn(Transform parent, string typeId, float x, float y, float width, float height)
+        {
+            Sprite sprite = DarkwoodAssetBridge.GetItemPixels(typeId);
+            if (sprite != null)
+                Centered(parent, sprite, x, y, Mathf.Min(width / sprite.rect.width, height / sprite.rect.height));
+        }
+
         /// <summary>Through a word that stands at this place.</summary>
         internal static void Strike(Transform parent, float x, float y, float width, Color color)
         {
@@ -377,7 +405,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             button.onClick.AddListener(() =>
             {
-                DarkwoodAssetBridge.PlayClick();
+                if (!button.Quiet)
+                    DarkwoodAssetBridge.PlayClick();
                 if (onClick != null)
                     onClick();
             });
@@ -1004,6 +1033,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal Color? Bright;
         /// <summary>Told when the mouse or the gamepad comes to it.</summary>
         internal Action Entered;
+        /// <summary>What it does makes a noise of its own.</summary>
+        internal bool Quiet;
         private Color _ink = Color.black;
 
         internal void SetInk(Color ink)
@@ -1122,9 +1153,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Page.gameObject.SetActive(false);
         }
 
-        protected RectTransform Roll(string name, float x, float y, float width, float height)
+        protected RectTransform Roll(string name, float x, float y, float width, float height, Transform parent = null)
         {
-            RectTransform content = Paper.Roll(Body, name, x, y, width, height);
+            RectTransform content = Paper.Roll(parent != null ? parent : Body, name, x, y, width, height);
             _rolls.Add(new KeyValuePair<string, RectTransform>(name, content));
             return content;
         }

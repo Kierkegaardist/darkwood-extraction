@@ -73,9 +73,9 @@ namespace DarkwoodExtraction.Domain.Services
                 Allowed = transfer > 0,
                 FuelDelta = transfer,
                 RefusalReason = transfer > 0 ? string.Empty
-                    : profile == null ? "No campaign is loaded."
-                    : headroom == 0 ? "The generator tank is full."
-                    : "The gasoline can is empty."
+                    : profile == null ? "No campaign loaded"
+                    : headroom == 0 ? "Tank full"
+                    : "Can empty"
             };
         }
 

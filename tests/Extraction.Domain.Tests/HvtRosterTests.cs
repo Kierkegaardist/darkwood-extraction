@@ -37,6 +37,35 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void EveryBossHasATraitOfItsOwn()
+        {
+            var bosses = Catalog.Raids.Raids.SelectMany(HvtRosterPolicy.All).ToList();
+            Assert.All(bosses, b => Assert.NotEmpty(b.Traits));
+            Assert.All(bosses.SelectMany(b => b.Traits), t => Assert.Contains(t, HvtBossConfig.AllTraits));
+            // The Wolfman is in two sectors, everybody else in one.
+            var owners = bosses.SelectMany(b => b.Traits.Select(t => (Trait: t, b.BossName))).Distinct().ToList();
+            Assert.Equal(HvtBossConfig.AllTraits.OrderBy(t => t, StringComparer.Ordinal), owners.Select(o => o.Trait).OrderBy(t => t, StringComparer.Ordinal));
+        }
+
+        [Fact]
+        public void ARollKeepsTheTraitsAndSharesNoList()
+        {
+            var original = Catalog.Raids.Raids.Single(r => r.SectorId == "dry_meadow").HvtBoss;
+            var rolled = Rolled("dry_meadow", 3).HvtBoss;
+            Assert.Equal(original.Traits, rolled.Traits);
+            rolled.Traits.Clear();
+            Assert.NotEmpty(original.Traits);
+        }
+
+        [Fact]
+        public void AnUnknownTraitIsReported()
+        {
+            var catalog = Content.Load();
+            catalog.Raids.Raids.Single(r => r.SectorId == "swamp").HvtBoss.Traits.Add("flies");
+            Assert.Contains(EconomyCalculator.ValidateNoArbitrage(catalog), i => i.Detail.Contains("'flies'"));
+        }
+
+        [Fact]
         public void ARollIsRepeatableAndLeavesTheCatalogAlone()
         {
             var original = Catalog.Raids.Raids.Single(r => r.SectorId == "old_woods");
@@ -44,7 +73,7 @@ namespace DarkwoodExtraction.Domain.Tests
                 (Rolled("old_woods", 5).HvtBoss.BossName, Rolled("old_woods", 5).HvtBoss.Fight.Label));
             for (var seed = 0; seed < 50; seed++)
                 Rolled("old_woods", seed);
-            Assert.Equal(("THE ALPHA STALKER", 2.25f, 2, string.Empty),
+            Assert.Equal(("THE ALPHA STALKER", 2.7f, 2, string.Empty),
                 (original.HvtBoss.BossName, original.HvtBoss.HealthMultiplier, original.HvtBoss.GuardCount, original.HvtBoss.Fight.Label));
         }
 

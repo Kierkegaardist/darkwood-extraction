@@ -254,7 +254,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             CloseBuilder();
             ShowModal("Saw", () =>
             {
-                _saw.Show(profile);
+                _saw.Show();
                 SelectForPad(_saw.FirstSelected);
             }, _saw.Hide);
         }
@@ -753,7 +753,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (_backdrop.activeSelf != visible)
                 _backdrop.SetActive(visible);
             // Less dark behind pages.
-            float dark = _deploy.IsVisible || _radio.IsVisible || _debrief.IsVisible || _talk.IsVisible || _oven.IsVisible || _quartermaster.IsVisible || _trade.IsVisible ? 0.6f : 0.78f;
+            float dark = _deploy.IsVisible || _radio.IsVisible || _debrief.IsVisible || _talk.IsVisible || _oven.IsVisible || _quartermaster.IsVisible || _trade.IsVisible || _saw.IsVisible || _team.IsVisible ? 0.6f : 0.78f;
             _backdrop.GetComponent<UnityEngine.UI.Image>().color = new Color(0f, 0f, 0f, dark);
             if (visible)
                 return;
@@ -850,6 +850,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _generator.Tick();
             _oven.Tick();
             _saw.Tick();
+            _kitchen.Tick();
             _mainMenu.Tick(AnyModalVisible);
             _hud.Tick(Core.mainMenu || WarMap.IsOpen || AnyModalVisible);
             TickSquad(phase);

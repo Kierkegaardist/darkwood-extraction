@@ -35,6 +35,8 @@ namespace DarkwoodExtraction.Domain.Services
 
                 foreach (var boss in HvtRosterPolicy.All(raid))
                 {
+                    foreach (var trait in (boss.Traits ?? new List<string>()).Where(t => !HvtBossConfig.AllTraits.Contains(t)))
+                        report(Rule, $"{where} boss '{boss.BossName}' has the unknown trait '{trait}'.");
                     if (!FactionStandingPolicy.IsKnownFaction(boss.AllyFactionId) && NativeEncounterPolicy.IsHumanPrefab(boss.BossPrefab))
                         report(Rule, $"{where} boss '{boss.BossName}' is human but has no known allyFactionId.");
                 }

@@ -17,7 +17,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
     /// The merchant's journal: on the left leaf the merchant and what is chosen, on the right his wares. For contracts, upgrades
     /// and quests the left leaf lists them and the right one shows the chosen one.
     /// </summary>
-    internal sealed class QuartermasterPanel : MerchantPages
+    internal sealed class QuartermasterPanel : BookPages
     {
         internal enum Tab
         {
@@ -503,7 +503,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 entry.MarkSize = new Vector2(70f, 66f);
                 Paper.Item(list, entry.TypeId, entry.Mark.x, entry.Mark.y, 54f);
 
-                InkButton pick = Paper.Zone(list, "Row_" + entry.Key, 0f, top, 370f, height, 98f, b + ExtraLine * (name.Count - 1) + 11f, Writing.WidthOf(name[name.Count - 1], size), () => Pick(entry));
+                InkButton pick = Paper.Zone(list, "Row_" + entry.Key, 0f, top, 370f, height, 98f, b + ExtraLine * (name.Count - 1) + 6f, Writing.WidthOf(name[name.Count - 1], size), () => Pick(entry));
                 entry.Target = pick;
                 if (entry.Stamp != null)
                 {

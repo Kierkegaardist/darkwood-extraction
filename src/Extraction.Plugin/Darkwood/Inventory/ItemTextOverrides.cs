@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using DarkwoodExtraction.Plugin.Runtime;
 
 namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
 {
@@ -51,6 +53,29 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             }
             foreach (var pair in Added)
                 table[pair.Key] = pair.Value;
+            DescribeCooking(table);
+        }
+
+        /// <summary>The game calls everything that can be cooked an ingredient. Here some of it is food, and the rest is essence for skills.</summary>
+        private static void DescribeCooking(Dictionary<string, string> table)
+        {
+            var catalog = PluginServices.Catalog;
+            if (catalog == null)
+                return;
+            foreach (var item in catalog.Items.Items)
+            {
+                var food = catalog.Team.Foods.Find(f => string.Equals(f.TypeId, item.TypeId, StringComparison.OrdinalIgnoreCase));
+                if (food == null && item.Category != "essence")
+                    continue;
+                var key = item.TypeId + "_desc";
+                if (!table.TryGetValue(key, out var original))
+                    continue;
+                var isIngredient = item.TypeId.StartsWith("exp_", StringComparison.OrdinalIgnoreCase);
+                var use = food != null ? "FOOD: feeds " + food.Feeds + (food.Feeds == 1 ? " man" : " men") + " at a stove. No essence."
+                    : item.EssenceValue > 0 ? "ESSENCE: +" + item.EssenceValue + " for skills at the essence lab. Not food." : "Spoiled. No food, no essence.";
+                Originals[key] = original;
+                table[key] = use + (isIngredient ? " Spoils." : food != null && original.Length > 0 ? " " + original : string.Empty);
+            }
         }
 
         public static void Restore()

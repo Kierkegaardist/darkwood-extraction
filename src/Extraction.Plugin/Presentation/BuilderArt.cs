@@ -12,50 +12,27 @@ using UObject = UnityEngine.Object;
 
 namespace DarkwoodExtraction.Plugin.Presentation
 {
-    /// <summary>A few straight lines as a symbol, in a square from -1 to 1.</summary>
-    internal sealed class LineGlyph : MaskableGraphic
-    {
-        /// <summary>x0, y0, x1, y1 and thickness of each line.</summary>
-        private float[][] _lines = new float[0][];
-
-        internal void Set(params float[][] lines)
-        {
-            _lines = lines;
-            SetVerticesDirty();
-        }
-
-        protected override void OnPopulateMesh(VertexHelper vh)
-        {
-            vh.Clear();
-            var rect = GetPixelAdjustedRect();
-            var half = Mathf.Min(rect.width, rect.height) / 2f;
-            foreach (var l in _lines)
-            {
-                Vector2 a = rect.center + new Vector2(l[0], l[1]) * half, b = rect.center + new Vector2(l[2], l[3]) * half;
-                var along = (b - a).normalized;
-                var side = new Vector2(-along.y, along.x) * (l[4] * half / 2f);
-                var first = vh.currentVertCount;
-                foreach (var corner in new[] { a - side, a + side, b + side, b - side })
-                    vh.AddVert(corner, color, Vector2.zero);
-                vh.AddTriangle(first, first + 1, first + 2);
-                vh.AddTriangle(first, first + 2, first + 3);
-            }
-        }
-    }
-
-    /// <summary>A room from above: floor, furniture, walls, doors and windows.</summary>
+    /// <summary>A room from above, drawn on paper: walls, doors, windows and the outlines of its furniture. It stands on the lower edge of its rect.</summary>
     internal sealed class RoomSketch : MaskableGraphic
     {
-        private static readonly Color Floor = new Color(0.33f, 0.27f, 0.2f, 1f);
-        private static readonly Color Rug = new Color(0.42f, 0.24f, 0.17f, 1f);
-        private static readonly Color Piece = new Color(0.62f, 0.54f, 0.4f, 1f);
-        private static readonly Color Lamp = new Color(0.95f, 0.78f, 0.38f, 1f);
-        private static readonly Color Wall = new Color(0.86f, 0.82f, 0.72f, 1f);
-        private static readonly Color Door = new Color(0.7f, 0.4f, 0.18f, 1f);
-        private static readonly Color Glass = new Color(0.45f, 0.66f, 0.72f, 1f);
+        private sealed class Box
+        {
+            internal Rect Area;
+            internal Color Ink;
+            /// <summary>In units of the page: how thick its outline is, or a line that has no width of its own.</summary>
+            internal float Line;
+            internal bool IsOutline;
+        }
 
-        private readonly List<KeyValuePair<Rect, Color>> _boxes = new List<KeyValuePair<Rect, Color>>();
+        private static readonly Color Glass = new Color32(34, 75, 143, 255);
+
+        private readonly List<Box> _boxes = new List<Box>();
         private Vector2 _size = Vector2.one;
+
+        internal static float ScaleFor(RoomBlueprint room, float width, float height)
+        {
+            return Mathf.Min(width / (room.Width * HideoutPlanGrid.CellSize), height / (room.Depth * HideoutPlanGrid.CellSize));
+        }
 
         internal void Set(RoomBlueprint room, FurnitureCatalogConfig config)
         {
@@ -63,54 +40,58 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _boxes.Clear();
             _size = new Vector2(room.Width, room.Depth) * cell;
             var grid = new HideoutPlanGrid(room.ToPlan());
-            foreach (var c in grid.Cells())
-                Box(c[0] * cell, c[1] * cell, (c[0] + 1) * cell, (c[1] + 1) * cell, Floor);
             foreach (var piece in room.Pieces.Select(p => new { At = p, Type = config.Find(p.TypeId) }).Where(p => p.Type != null).OrderBy(p => p.Type.Flat ? 0 : 1))
             {
                 var body = HideoutBuildPolicy.Around(piece.Type, piece.At.X + _size.x / 2f, piece.At.Z + _size.y / 2f, piece.At.Yaw);
-                Box(body.X0 + 3f, body.Z0 + 3f, body.X1 - 3f, body.Z1 - 3f, piece.Type.Flat ? Rug : HideoutBuildPolicy.IsLamp(piece.Type) ? Lamp : Piece);
+                _boxes.Add(new Box { Area = Rect.MinMaxRect(body.X0, body.Z0, body.X1, body.Z1), Ink = HideoutBuildPolicy.IsLamp(piece.Type) ? Paper.Red : Paper.Grey, Line = 2f, IsOutline = true });
             }
             foreach (var vertical in new[] { false, true })
             {
                 foreach (var e in grid.Edges(vertical))
-                    Edge(vertical, e[0], e[1], e[1] + 1, 9f, Wall);
+                    Edge(vertical, e[0], e[1], e[1] + 1, 3f, Paper.Ink);
             }
             foreach (var o in grid.Openings)
-                Edge(o.Vertical, o.Line, o.Start + 0.7f, o.Start + HideoutPlanGrid.OpeningEdges - 0.7f, 10f, o.Kind == HideoutPlanOpening.KindWindow ? Glass : Door);
+                Edge(o.Vertical, o.Line, o.Start + 0.5f, o.Start + HideoutPlanGrid.OpeningEdges - 0.5f, 5f, o.Kind == HideoutPlanOpening.KindWindow ? Glass : Paper.Red);
             SetVerticesDirty();
         }
 
-        private void Edge(bool vertical, float line, float from, float to, float half, Color tint)
+        private void Edge(bool vertical, float line, float from, float to, float thick, Color ink)
         {
             const float cell = HideoutPlanGrid.CellSize;
-            if (vertical)
-                Box(line * cell - half, from * cell - half, line * cell + half, to * cell + half, tint);
-            else
-                Box(from * cell - half, line * cell - half, to * cell + half, line * cell + half, tint);
-        }
-
-        private void Box(float x0, float z0, float x1, float z1, Color tint)
-        {
-            _boxes.Add(new KeyValuePair<Rect, Color>(Rect.MinMaxRect(x0, z0, x1, z1), tint));
+            _boxes.Add(new Box { Area = vertical ? Rect.MinMaxRect(line * cell, from * cell, line * cell, to * cell) : Rect.MinMaxRect(from * cell, line * cell, to * cell, line * cell), Ink = ink, Line = thick });
         }
 
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
             var rect = GetPixelAdjustedRect();
-            // Small rooms look small beside large ones.
-            var scale = Mathf.Min(rect.width / Mathf.Max(_size.x + 20f, 420f), rect.height / Mathf.Max(_size.y + 20f, 340f));
+            var scale = Mathf.Min(rect.width / _size.x, rect.height / _size.y);
+            var origin = new Vector2(rect.center.x - _size.x * scale / 2f, rect.yMin);
             foreach (var box in _boxes)
             {
-                Vector2 a = rect.center + (box.Key.min - _size / 2f) * scale, b = rect.center + (box.Key.max - _size / 2f) * scale;
-                var first = vh.currentVertCount;
-                vh.AddVert(new Vector3(a.x, a.y), box.Value * color, Vector2.zero);
-                vh.AddVert(new Vector3(a.x, b.y), box.Value * color, Vector2.zero);
-                vh.AddVert(new Vector3(b.x, b.y), box.Value * color, Vector2.zero);
-                vh.AddVert(new Vector3(b.x, a.y), box.Value * color, Vector2.zero);
-                vh.AddTriangle(first, first + 1, first + 2);
-                vh.AddTriangle(first, first + 2, first + 3);
+                Vector2 a = origin + box.Area.min * scale, b = origin + box.Area.max * scale;
+                var half = box.Line / 2f;
+                if (!box.IsOutline)
+                {
+                    Fill(vh, a.x - half, a.y - half, b.x + half, b.y + half, box.Ink);
+                    continue;
+                }
+                Fill(vh, a.x, a.y, b.x, a.y + box.Line, box.Ink);
+                Fill(vh, a.x, b.y - box.Line, b.x, b.y, box.Ink);
+                Fill(vh, a.x, a.y, a.x + box.Line, b.y, box.Ink);
+                Fill(vh, b.x - box.Line, a.y, b.x, b.y, box.Ink);
             }
+        }
+
+        private void Fill(VertexHelper vh, float x0, float y0, float x1, float y1, Color ink)
+        {
+            var first = vh.currentVertCount;
+            vh.AddVert(new Vector3(x0, y0), ink * color, Vector2.zero);
+            vh.AddVert(new Vector3(x0, y1), ink * color, Vector2.zero);
+            vh.AddVert(new Vector3(x1, y1), ink * color, Vector2.zero);
+            vh.AddVert(new Vector3(x1, y0), ink * color, Vector2.zero);
+            vh.AddTriangle(first, first + 1, first + 2);
+            vh.AddTriangle(first, first + 2, first + 3);
         }
     }
 
@@ -171,7 +152,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private static readonly Dictionary<string, List<Layer>> Known = new Dictionary<string, List<Layer>>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, Texture2D> Floors = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
 
-        internal static void AddFurniture(Transform parent, FurnitureDefinition definition, Color tint)
+        /// <summary>Returns how large it is drawn.</summary>
+        internal static Vector2 AddFurniture(RectTransform parent, FurnitureDefinition definition, Color tint)
         {
             if (!Known.TryGetValue(definition.TypeId, out var layers))
             {
@@ -194,6 +176,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 piece.color = tint;
                 piece.Set(layer.Texture, layer.Points, layer.Uvs, layer.Tints, layer.Triangles, layer.Extent);
             }
+            if (layers.Count == 0)
+                return Vector2.zero;
+            var extent = layers[0].Extent;
+            var points = layers.SelectMany(l => l.Points).ToList();
+            var half = Mathf.Min(parent.sizeDelta.x / extent.x, parent.sizeDelta.y / extent.y) / 2f;
+            return new Vector2(points.Max(p => p.x) - points.Min(p => p.x), points.Max(p => p.y) - points.Min(p => p.y)) * half;
         }
 
         private static List<Layer> Photograph(FurnitureDefinition definition)

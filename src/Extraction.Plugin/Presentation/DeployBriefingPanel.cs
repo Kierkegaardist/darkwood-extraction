@@ -260,10 +260,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Line("MEN", men.Count + "/" + PeopleRoster.FactionSize + (wounded > 0 ? "  WOUNDED " + wounded : string.Empty), Paper.Ink);
             Line("TRADE", hostile ? "HOSTILE" : "STOCK +" + BasePolicy.StockOf(profile?.War, faction) + (poor ? "  PRICES +15%" : string.Empty), hostile ? Paper.Red : Paper.Ink);
             Line("CHIEF", chief != null ? chief.Name + BasePolicy.AttitudeOf(chief)
-                : next == null ? "NONE" : next.Name + BasePolicy.AttitudeOf(next) + " IN " + TripView.Raids(state.ChiefGoneFor), chief != null ? Paper.Ink : Paper.Grey);
-            Line("ARMORY", state.ArmoryEmptyFor > 0 ? "EMPTY " + TripView.Raids(state.ArmoryEmptyFor) : chief != null ? "KEY: CHIEF" : "OPEN", Paper.Ink);
+                : next == null ? "NONE" : next.Name + BasePolicy.AttitudeOf(next) + " IN " + TeamPanel.Raids(state.ChiefGoneFor), chief != null ? Paper.Ink : Paper.Grey);
+            Line("ARMORY", state.ArmoryEmptyFor > 0 ? "EMPTY " + TeamPanel.Raids(state.ArmoryEmptyFor) : chief != null ? "KEY: CHIEF" : "OPEN", Paper.Ink);
             Line("KNOWN", friends.Count + enemies.Count == 0 ? "NOBODY" : "FRIENDS " + friends.Count + "  ENEMIES " + enemies.Count, enemies.Count > 0 ? Paper.Red : Paper.Ink);
-            Line(state.HitFor > 0 ? "DAMAGED" : state.BeatenFor > 0 ? "WEAKER" : "DEATHS", state.HitFor > 0 ? TripView.Raids(state.HitFor) : state.BeatenFor > 0 ? TripView.Raids(state.BeatenFor) : "PERMANENT",
+            Line(state.HitFor > 0 ? "DAMAGED" : state.BeatenFor > 0 ? "WEAKER" : "DEATHS", state.HitFor > 0 ? TeamPanel.Raids(state.HitFor) : state.BeatenFor > 0 ? TeamPanel.Raids(state.BeatenFor) : "PERMANENT",
                 state.HitFor > 0 || state.BeatenFor > 0 ? Paper.Red : Paper.Ink);
 
             void Line(string label, string text, Color color)
@@ -471,11 +471,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 Entry("VAULT", _raid.Vault.DisplayName + " / KEY: " + ItemText.Name(_raid.Vault.KeyTypeId), Paper.Ink);
             if (!string.IsNullOrEmpty(_raid.EntryKeyTypeId))
                 Entry("ENTRY", ItemText.Name(_raid.EntryKeyTypeId) + "  " + CountEntryKeys(_profile, _raid) + " / 1", HasEntryKey(_profile, _raid) ? Paper.Ink : Paper.Red);
-            string known = TripView.KnownOf(_profile, _raid.SectorId);
+            string known = TeamPanel.KnownOf(_profile, _raid.SectorId);
             if (known.Length > 0)
                 Entry("KNOWN", known, Paper.Ink);
             foreach (Person man in TripPolicy.MissingIn(_profile, _raid.SectorId))
-                Entry("MISSING", man.Name + " / " + TripView.Raids(man.MissingFor) + " LEFT", Paper.Red);
+                Entry("MISSING", man.Name + " / " + TeamPanel.Raids(man.MissingFor) + " LEFT", Paper.Red);
             string heat = SiegeText.HeatNote(_profile?.Hideout);
             if (heat.Length > 0)
                 Entry("HEAT", heat, Paper.Red);

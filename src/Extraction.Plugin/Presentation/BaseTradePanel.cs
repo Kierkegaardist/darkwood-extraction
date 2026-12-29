@@ -15,7 +15,7 @@ using UnityEngine;
 namespace DarkwoodExtraction.Plugin.Presentation
 {
     /// <summary>Trading with a faction's merchant at its base: his wares on the left leaf, what the player carries on the right.</summary>
-    internal sealed class BaseTradePanel : MerchantPages
+    internal sealed class BaseTradePanel : BookPages
     {
         private const float RowHeight = 83f;
         private const float ExtraLine = 35f;

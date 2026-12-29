@@ -224,6 +224,34 @@ namespace DarkwoodExtraction.Plugin.Hideout
         internal const string UseStations = "USE STASH OR WORKBENCH";
         internal const string FloorNotSaved = "STORE GEAR IN STASH — FLOOR ITEMS ARE NOT SAVED";
 
+        private const string ThrowAgain = "AGAIN TO THROW AWAY";
+        private const float ThrowSeconds = 4f;
+        private static InvItemClass _toThrow;
+        private static float _throwUntil;
+
+        /// <summary>A click beside all windows is being handled, not the closing of the inventory.</summary>
+        internal static bool ClickedOutside;
+
+        /// <summary>
+        /// Nothing can lie on the floor of the hideout, so what is dropped there is gone. True on the second try with the same item.
+        /// </summary>
+        internal static bool ConfirmsThrow(InvItemClass item)
+        {
+            if (RefuseWhileSealed())
+                return false;
+            if (_toThrow == item && Time.unscaledTime < _throwUntil)
+            {
+                _toThrow = null;
+                AudioController.Play("UI_placeItem");
+                return true;
+            }
+            _toThrow = item;
+            _throwUntil = Time.unscaledTime + ThrowSeconds;
+            _nextMessageAt = 0f;
+            Say(ThrowAgain);
+            return false;
+        }
+
         private const float MessageInterval = 1.5f;
         private static float _nextMessageAt;
 
@@ -532,18 +560,36 @@ namespace DarkwoodExtraction.Plugin.Hideout
     [HarmonyPatch(typeof(InvSlot), "dropItem", new Type[0])]
     internal static class InvSlotDropItemPatch
     {
-        private static bool Prefix()
+        private static bool Prefix(InvSlot __instance)
         {
             if (!HideoutRules.Active)
                 return true;
-            HideoutRules.Say(HideoutRules.FloorNotSaved);
+            if (!InvItemClass.isNull(__instance.invItem) && HideoutRules.ConfirmsThrow(__instance.invItem))
+            {
+                __instance.removeItem();
+                PluginServices.Coordinator?.CommitHideoutInventoryIfStable();
+            }
             return false;
         }
     }
 
+    [HarmonyPatch(typeof(InventoryController), "onShortClick", new Type[0])]
+    internal static class ClickOutsidePatch
+    {
+        private static void Prefix(InventoryController __instance)
+        {
+            HideoutRules.ClickedOutside = __instance.UIslot == null;
+        }
+
+        private static void Finalizer()
+        {
+            HideoutRules.ClickedOutside = false;
+        }
+    }
+
     /// <summary>
-    /// Mouse drop, and closing the inventory with an item on the cursor. Neither uses
-    /// InvSlot.dropItem. The item goes back to a slot, or stays on the cursor if there is none.
+    /// Mouse drop, and closing the inventory with an item on the cursor. Neither uses InvSlot.dropItem. Dropped twice, the
+    /// item is thrown away. On closing it goes back to a slot, or stays on the cursor if there is none.
     /// </summary>
     [HarmonyPatch(typeof(Player), "spawnDroppedInvItem", new[] { typeof(InvItemClass) })]
     internal static class PlayerSpawnDroppedInvItemPatch
@@ -560,6 +606,17 @@ namespace DarkwoodExtraction.Plugin.Hideout
             __result = null;
             try
             {
+                NativeItemReference held;
+                if (HideoutRules.ClickedOutside && PluginServices.InventoryBridge is DarkwoodInventoryBridge bridge && bridge.PeekHeldItem(out held) != null)
+                {
+                    if (HideoutRules.ConfirmsThrow(__0))
+                    {
+                        bridge.ClearHeldItem();
+                        Player.Instance.refreshRecipes();
+                        PluginServices.Coordinator?.CommitHideoutInventoryIfStable();
+                    }
+                    return false;
+                }
                 PluginServices.InventoryBridge?.ResolveCursorHeldItem();
             }
             catch (Exception ex)

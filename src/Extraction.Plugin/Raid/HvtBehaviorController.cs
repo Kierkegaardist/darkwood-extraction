@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Raids;
@@ -9,7 +10,7 @@ namespace DarkwoodExtraction.Plugin.Raid
     using Character = global::Character;
     using Player = global::Player;
 
-    /// <summary>Plays the fight a boss rolled for this raid. Sleeps with the boss while the world grid hides it.</summary>
+    /// <summary>Plays the boss's own moves and the fight it rolled for this raid. Sleeps with the boss while the world grid hides it.</summary>
     internal sealed class HvtBehaviorController : MonoBehaviour
     {
         private const float CallIntervalSeconds = 15f;
@@ -26,11 +27,32 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float AimSeconds = 0.75f;
         private const float ShotSeconds = 0.13f;
         private const int ShotsPerBurst = 5;
-        private const float FirstBurstDelay = 1.5f;
-        private const float BurstPauseSeconds = 6f;
+        private const float FirstBurstDelay = 2f;
+        private const float BurstPauseSeconds = 7f;
         private const int RifleDamage = 8;
         private const float RifleSpreadDegrees = 6f;
         private const float TurnDegreesPerSecond = 220f;
+
+        /// <summary>Between two moves the game's own AI fights.</summary>
+        private const float MoveGapSeconds = 1.6f;
+        /// <summary>The share of his health it takes to stagger him, so that nobody can hold him in place with a pistol.</summary>
+        private const float PoiseShare = 0.14f;
+        private const float MostTrappedSeconds = 3f;
+        /// <summary>Left alone for this long he recovers.</summary>
+        private const float RestSeconds = 20f;
+        private const float RestSharePerSecond = 0.01f;
+
+        private readonly List<BossMove> _moves = new List<BossMove>();
+        private BossBody _body;
+        private BossFight _state;
+        private BossMove _move;
+        private IEnumerator _steps;
+        private float _nextMoveAt;
+        private bool _hardened;
+        private float _staggerBelow;
+        private bool _wasStaggered;
+        private float _huntedAt;
+        private float _trappedAt = -1f;
 
         private readonly List<float> _summonsLeft = new List<float>();
         private Character _boss;
@@ -45,8 +67,12 @@ namespace DarkwoodExtraction.Plugin.Raid
         private int _shotsLeft;
         private float _nextShotTime;
 
-        public void Initialize(Character boss, HvtFightConfig fight, EncounterDirector director, IDiagnosticsService diagnostics)
+        /// <summary>The name of the move he is in the middle of, for tests.</summary>
+        internal string CurrentMove { get { return _move == null ? string.Empty : _move.GetType().Name; } }
+
+        public void Initialize(Character boss, HvtBossConfig config, EncounterDirector director, IDiagnosticsService diagnostics)
         {
+            HvtFightConfig fight = config.Fight;
             _boss = boss;
             _fight = fight;
             _director = director;
@@ -55,13 +81,53 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (fight.SummonAtHealth != null)
                 _summonsLeft.AddRange(fight.SummonAtHealth);
             boss.chaseSpeed *= fight.SpeedMultiplier;
+            // The Sow never staggers, by nature.
+            _hardened = !boss.dontGetInterrupted;
+            boss.afraidOfGunshots = false;
+            _huntedAt = -1f;
+
+            _body = new BossBody(boss, config.DamageMultiplier);
+            _state = new BossFight(_body, config, director);
+            foreach (string trait in config.Traits)
+            {
+                foreach (BossMove move in MovesOf(trait))
+                {
+                    move.Join(_state);
+                    _moves.Add(move);
+                }
+            }
+        }
+
+        private static IEnumerable<BossMove> MovesOf(string trait)
+        {
+            switch (trait)
+            {
+                case HvtBossConfig.PackTrait: return new BossMove[] { new SicMove(), new RecallMove(), new ChargeMove() };
+                case HvtBossConfig.TrapsTrait: return new BossMove[] { new TrapsMove(), new FirebombMove() };
+                case HvtBossConfig.AmbushTrait: return new BossMove[] { new AmbushMove(), new ScentMove() };
+                case HvtBossConfig.FilthTrait: return new BossMove[] { new SquealMove(), new MuckMove() };
+                case HvtBossConfig.StalkTrait: return new BossMove[] { new ShriekMove(), new CircleMove() };
+                case HvtBossConfig.BurrowTrait: return new BossMove[] { new BurrowMove() };
+                case HvtBossConfig.BroodTrait: return new BossMove[] { new EggsMove(), new SwapMove(), new DartMove() };
+                default: return new BossMove[0];
+            }
         }
 
         private void Update()
         {
-            if (_boss == null || _fight == null || !_boss.alive || _boss.dying)
+            if (_boss == null || _fight == null)
                 return;
+            if (!_boss.alive || _boss.dying)
+            {
+                if (_move != null)
+                    EndMove();
+                return;
+            }
+
             bool hunting = IsHuntingPlayer();
+            _state.Look();
+            TickPoise();
+            TickMoves();
             if (hunting && !_hunting)
                 _nextBurstTime = Mathf.Max(_nextBurstTime, Time.time + FirstBurstDelay);
             _hunting = hunting;
@@ -74,7 +140,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (_boss.Health <= 0f || _boss.maxHealth <= 0f)
                 return;
             float health = _boss.Health / _boss.maxHealth;
-            if (_enrages && health <= EnrageHealthFraction)
+            if (_enrages && health <= EnrageHealthFraction && !_body.Held)
             {
                 _enrages = false;
                 Enrage();
@@ -93,6 +159,119 @@ namespace DarkwoodExtraction.Plugin.Raid
         private void OnDisable()
         {
             StopShooting();
+            if (_move != null)
+                EndMove();
+        }
+
+        private void OnDestroy()
+        {
+            foreach (BossMove move in _moves)
+                move.Leave();
+        }
+
+        // ---- His own moves ----
+
+        private void TickMoves()
+        {
+            bool hunts = _state.Prey != null;
+            if (hunts)
+            {
+                if (_huntedAt < 0f)
+                {
+                    foreach (BossMove move in _moves)
+                        move.Rouse();
+                }
+
+                _huntedAt = Time.time;
+                foreach (BossMove move in _moves)
+                    move.Watch();
+            }
+            else if (_huntedAt >= 0f && Time.time - _huntedAt > RestSeconds)
+            {
+                _huntedAt = -1f;
+            }
+
+            if (!hunts && _huntedAt < 0f && _boss.Health > 0f && _boss.Health < _boss.maxHealth)
+                _boss.Health = Mathf.Min(_boss.maxHealth, _boss.Health + _boss.maxHealth * RestSharePerSecond * Time.deltaTime);
+
+            if (_move != null)
+            {
+                _body.Keep();
+                if (_boss.inBearTrap || _boss.gettingHit && _move.Breakable)
+                {
+                    EndMove();
+                    return;
+                }
+
+                bool more = false;
+                try
+                {
+                    more = _steps.MoveNext();
+                }
+                catch (Exception ex)
+                {
+                    // He must get his body back, whatever went wrong.
+                    _diagnostics?.LogWarning("Encounters: " + CurrentMove + " failed: " + ex.Message);
+                    _moves.Remove(_move);
+                }
+
+                if (!more)
+                    EndMove();
+                return;
+            }
+
+            if (!hunts || _shooting || Time.time < _nextMoveAt || !_body.IsFree)
+                return;
+            foreach (BossMove move in _moves)
+            {
+                if (Time.time < move.ReadyAt || !move.Wants())
+                    continue;
+                _move = move;
+                _steps = move.Run();
+                return;
+            }
+        }
+
+        private void EndMove()
+        {
+            BossMove move = _move;
+            _move = null;
+            _steps = null;
+            move.Breakable = false;
+            move.ReadyAt = Time.time + move.Cooldown;
+            _nextMoveAt = Time.time + MoveGapSeconds;
+            _body.Release();
+        }
+
+        /// <summary>He only staggers after a good deal of damage, or when a blow lands in the middle of a warning.</summary>
+        private void TickPoise()
+        {
+            if (_boss.Health <= 0f || _boss.maxHealth <= 0f)
+                return;
+            if (_hardened)
+            {
+                if (_boss.gettingHit && !_wasStaggered || _staggerBelow <= 0f)
+                    _staggerBelow = _boss.Health - _boss.maxHealth * PoiseShare;
+                _wasStaggered = _boss.gettingHit;
+                _boss.dontGetInterrupted = !(_boss.Health <= _staggerBelow || _move != null && _move.Breakable);
+            }
+
+            // A trap holds him, but not for good.
+            if (!_boss.inBearTrap && !_boss.immobilised)
+                _trappedAt = -1f;
+            else if (_trappedAt < 0f)
+                _trappedAt = Time.time;
+            else if (Time.time - _trappedAt > MostTrappedSeconds && !_boss.endingInBearTrap)
+                FreeFromTrap();
+        }
+
+        private void FreeFromTrap()
+        {
+            _boss.startingInBearTrap = false;
+            _boss.endingInBearTrap = _boss.inBearTrap;
+            if (_boss.effects != null)
+                _boss.effects.deleteThisTypeOfEffect(CharacterEffectType.immobilise);
+            _boss.immobilised = false;
         }
 
         private bool IsHuntingPlayer()
@@ -177,7 +356,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             }
 
-            if (!_hunting || Time.time < _nextBurstTime || _boss.playingCustomAni || _boss.gettingHit || _boss.attacking
+            if (!_hunting || _move != null || Time.time < _nextBurstTime || _boss.playingCustomAni || _boss.gettingHit || _boss.attacking
                 || _boss.inBearTrap || _boss.jumping || _boss.inWater)
                 return;
             float distance = RaidWorldUtil.FlatDistance(_boss.transform.position, _boss.target.position);

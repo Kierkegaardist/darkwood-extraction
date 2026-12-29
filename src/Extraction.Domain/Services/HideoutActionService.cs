@@ -1308,8 +1308,11 @@ namespace DarkwoodExtraction.Domain.Services
                 SetSawBatch(quote, batch, perLogFuel);
                 return Decide(quote, null);
             }
-            return Decide(quote, $"Not enough stash or backpack space for {least * SawBoardsPerLog} boards.");
+            return Decide(quote, $"{NoRoomForBoards} for {least * SawBoardsPerLog} boards.");
         }
+
+        /// <summary>How the refusal begins when the boards do not fit anywhere.</summary>
+        public const string NoRoomForBoards = "Not enough stash or backpack space";
 
         private static void SetSawBatch(HideoutActionQuote quote, int logs, int perLogFuel)
         {

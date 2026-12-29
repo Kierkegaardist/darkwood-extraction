@@ -952,7 +952,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             PublishIntel(config, area, areaPosition, spawn);
             HvtPlaced = true;
 
-            boss.gameObject.AddComponent<HvtBehaviorController>().Initialize(boss, config.Fight, this, _diagnostics);
+            boss.gameObject.AddComponent<HvtBehaviorController>().Initialize(boss, config, this, _diagnostics);
             BossLook.Apply(boss, config.BossPrefab);
             if (config.Campfire)
                 PlaceHvtCamp(post);
@@ -998,25 +998,30 @@ namespace DarkwoodExtraction.Plugin.Raid
             NoteBoss(identity, boss.transform.position);
             _resident = boss;
             _residentSite = NativeEncounterStripper.Current?.SiteOf(boss.transform);
-            boss.gameObject.AddComponent<HvtBehaviorController>().Initialize(boss, config.Fight, this, _diagnostics);
+            boss.gameObject.AddComponent<HvtBehaviorController>().Initialize(boss, config, this, _diagnostics);
             _diagnostics?.RecordCheck("encounters", "resident_boss", true, config.BossName + " [" + config.Fight.Label + "]");
         }
 
         /// <summary>Brings the helpers of a fight in from out of reach, already after the player.</summary>
         internal int SummonAllies(HvtFightConfig fight)
         {
+            return SummonAllies(fight.SummonPrefabs, fight.SummonCount);
+        }
+
+        internal int SummonAllies(IList<string> prefabs, int count)
+        {
             Vector3 player;
-            if (_raid == null || fight.SummonPrefabs == null || fight.SummonPrefabs.Count == 0
+            if (_raid == null || prefabs == null || prefabs.Count == 0
                 || !RaidWorldUtil.IsPlayerAlive() || !RaidWorldUtil.TryGetPlayerPosition(out player))
                 return 0;
 
             int spawned = 0;
-            for (int i = 0; i < fight.SummonCount; i++)
+            for (int i = 0; i < count; i++)
             {
                 Vector3 position;
                 if (!TryFindSummonSpot(player, out position))
                     continue;
-                string prefab = fight.SummonPrefabs[i % fight.SummonPrefabs.Count];
+                string prefab = prefabs[i % prefabs.Count];
                 bool isHuman = RaidEncounterIdentity.IsHumanPrefab(prefab);
                 Character ally = Spawn(position, prefab, "summon", EncounterOrigin.HvtGuard, isHuman ? "scav_drop" : "mutant_drop", isHuman, false, null);
                 if (ally == null)
@@ -1034,6 +1039,16 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             return spawned;
+        }
+
+        /// <summary>One of the boss's brood comes out right here.</summary>
+        internal void HatchAt(string prefab, Vector3 position)
+        {
+            if (_raid == null)
+                return;
+            Character young = Spawn(position, prefab, "summon", EncounterOrigin.HvtGuard, "mutant_drop", false, false, null);
+            if (young != null)
+                young.attackPlayer();
         }
 
         private bool TryFindSummonSpot(Vector3 player, out Vector3 spot)

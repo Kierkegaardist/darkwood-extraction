@@ -233,6 +233,22 @@ namespace DarkwoodExtraction.Domain.Raids
 
     public sealed class HvtBossConfig
     {
+        /// <summary>Hangs back behind its dogs, howls for new ones, and charges in a straight line.</summary>
+        public const string PackTrait = "pack_leader";
+        /// <summary>Bear traps, and fire for whoever hides.</summary>
+        public const string TrapsTrait = "trapper";
+        /// <summary>Vanishes and comes from behind; faster when the player bleeds.</summary>
+        public const string AmbushTrait = "ambusher";
+        /// <summary>A squeal that robs the breath, and ground that bursts.</summary>
+        public const string FilthTrait = "filth";
+        /// <summary>Circles while it is watched, and shrieks for another.</summary>
+        public const string StalkTrait = "stalker";
+        /// <summary>Goes under the ground and comes up beneath the player.</summary>
+        public const string BurrowTrait = "burrower";
+        /// <summary>Lays eggs and changes places with its brood.</summary>
+        public const string BroodTrait = "brood_mother";
+        public static readonly string[] AllTraits = { PackTrait, TrapsTrait, AmbushTrait, FilthTrait, StalkTrait, BurrowTrait, BroodTrait };
+
         /// <summary>What its trophy is unlocked by. Empty for the sector's own boss, which goes by the sector.</summary>
         public string BossId { get; set; } = string.Empty;
         /// <summary>The chance of this boss against the sector's others.</summary>
@@ -242,6 +258,8 @@ namespace DarkwoodExtraction.Domain.Raids
         /// <summary>The boss and its guards leave this faction alone, and the other way round.</summary>
         public string AllyFactionId { get; set; } = string.Empty;
         public bool Campfire { get; set; }
+        /// <summary>What this boss does in every fight, and no other boss.</summary>
+        public List<string> Traits { get; set; } = new List<string>();
         public List<HvtFightConfig> Fights { get; set; } = new List<HvtFightConfig>();
         /// <summary>The fight this raid rolled. Set by HvtRosterPolicy.</summary>
         public HvtFightConfig Fight { get; set; } = new HvtFightConfig();
@@ -262,6 +280,7 @@ namespace DarkwoodExtraction.Domain.Raids
             var copy = (HvtBossConfig)MemberwiseClone();
             copy.GuardPrefabs = CloneList.Values(GuardPrefabs);
             copy.PreferredLandmarks = CloneList.Values(PreferredLandmarks);
+            copy.Traits = CloneList.Values(Traits);
             copy.Fights = CloneList.Deep(Fights, x => x.Clone());
             copy.Fight = Fight?.Clone() ?? new HvtFightConfig();
             return copy;

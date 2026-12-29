@@ -7,208 +7,55 @@ using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
-using UnityEngine.UI;
-using UButton = UnityEngine.UI.Button;
 
 namespace DarkwoodExtraction.Plugin.Presentation
 {
-    /// <summary>The player's men: who comes along, and what they carry.</summary>
-    internal sealed class TeamPanel
+    /// <summary>The player's men, in the journal: who comes along, what they carry, how they fight, and trips without the player.</summary>
+    internal sealed partial class TeamPanel : BookPages
     {
+        private enum Tab
+        {
+            Gear,
+            Orders,
+            Trips
+        }
+
         private const int AmmoStep = 5;
-        private const float Width = 940f;
-        private const float Height = 830f;
-        private const float ListWidth = 290f;
-        private const float ManHeight = 58f;
-        private const float WeaponHeight = 48f;
-        private const float RightX = 24f + ListWidth + 16f;
-        private const float RightWidth = Width - RightX - 24f;
         private const float UnitsPerMetre = 20f;
-        private const float GearHeight = 214f;
-        private const float RulesHeight = 128f;
+        private const float RowPitch = 88f;
+        private const float RosterX = 346f;
+        private const float RosterY = 261f;
+        private const float RosterHeight = 528f;
+        private const float NameX = 389f;
+        private const float FirstRow = 301f;
+        private const float WideX = 1006f;
+        private const float WideWidth = 542f;
+        private static readonly string[] TabLabels = { "GEAR", "ORDERS", "TRIPS" };
         private static readonly FireRule[] Rules = { FireRule.Free, FireRule.Return, FireRule.Hold };
 
-        private readonly GameObject _root;
-        private readonly UButton _close;
-        private readonly Text _counts;
-        private readonly RectTransform _men;
-        private readonly GameObject _detail;
-        private readonly Text _empty;
-        private readonly Text _name;
-        private readonly Text _state;
-        private readonly Text _record;
-        private readonly RectTransform _weaponIcon;
-        private readonly Text _weapon;
-        private readonly Text _weaponStats;
-        private readonly Text _rounds;
-        private readonly RectTransform _roundsBar;
-        private readonly UButton _ammoOne;
-        private readonly UButton _ammoFill;
-        private readonly UButton _unarm;
-        private readonly RectTransform _meleeIcon;
-        private readonly Text _melee;
-        private readonly Text _meleeStats;
-        private readonly UButton _meleeBack;
-        private readonly UButton[] _fire = new UButton[3];
-        private readonly UButton[] _targets = new UButton[4];
-        private readonly UButton _lastResort;
-        private readonly UButton _copyRules;
-        private readonly Text _bandages;
-        private readonly UButton _bandageGive;
-        private readonly UButton _bandageTake;
-        private readonly Text _storage;
-        private readonly RectTransform _weapons;
-        private readonly UButton _squad;
-        private readonly UButton _duty;
-        private readonly UButton _dismiss;
-        private readonly HideoutFeedback _feedback;
-
-        private readonly TripView _trips;
-        private readonly UButton _tripsButton;
-        private readonly UButton _meal;
-        private readonly UButton _supply;
-        private readonly UButton _autoSupply;
         private readonly List<string> _party = new List<string>();
-
-        private bool _plansTrip;
+        private readonly Dictionary<string, InkButton> _rows = new Dictionary<string, InkButton>();
+        private readonly Dictionary<string, GameObject> _lines = new Dictionary<string, GameObject>();
+        /// <summary>What can be done at the lower end of the left leaf, and on the right one, line by line.</summary>
+        private readonly List<InkButton[]> _below = new List<InkButton[]>();
+        private readonly List<InkButton[]> _acts = new List<InkButton[]>();
+        private List<Person> _men = new List<Person>();
+        private CampaignProfile _profile;
+        private RectTransform _roster;
+        private RectTransform _marks;
+        private RectTransform _part;
+        private bool? _isBook;
+        private Tab _tab;
         private string _chosen;
+        private string _at;
         private bool _dismissArmed;
+        private bool _asking;
+        private int _firstSeen;
+        private int _lastSeen;
 
         internal TeamPanel(Transform parent, Action onClose)
+            : base(parent, "Team", onClose)
         {
-            RectTransform card = SovietUiStyle.CreateDocumentCard("Team", parent, new Vector2(Width, Height), "TEAM", string.Empty);
-            _root = card.gameObject;
-            _close = HideoutPower.CreateCloseButton(card, onClose);
-            _counts = SovietUiStyle.CreateHeading("Counts", card, string.Empty, 16, SovietUiStyle.Ember, TextAnchor.MiddleLeft);
-            SovietUiStyle.TopLeft(_counts.rectTransform, 24f, 64f, ListWidth, 30f);
-            SovietUiStyle.FitText(_counts, 11);
-            _men = SovietUiStyle.CreateScrollArea("Men", card, 24f, 98f, ListWidth, Height - 98f - 78f - 92f, 4f);
-            _supply = SovietUiStyle.CreateButton("Supply", card, "SUPPLY ALL", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => Change("hand out supplies", s => s.SupplyAll()));
-            SovietUiStyle.TopLeft((RectTransform)_supply.transform, 24f, Height - 78f - 84f, ListWidth * 0.5f - 3f, 38f);
-            _autoSupply = SovietUiStyle.CreateButton("AutoSupply", card, string.Empty, 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone,
-                () => Change("change auto supply", s => s.SetAutoSupply(Profile?.Population?.AutoSupply != true)));
-            SovietUiStyle.TopLeft((RectTransform)_autoSupply.transform, 24f + ListWidth * 0.5f + 3f, Height - 78f - 84f, ListWidth * 0.5f - 3f, 38f);
-            _tripsButton = SovietUiStyle.CreateButton("TripsButton", card, "TRIPS", 15, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, ToggleTrips);
-            SovietUiStyle.TopLeft((RectTransform)_tripsButton.transform, 24f, Height - 78f - 42f, ListWidth * 0.5f - 3f, 42f);
-            _meal = SovietUiStyle.CreateButton("Meal", card, string.Empty, 12, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () =>
-            {
-                Change("serve a meal", s => s.Feed());
-                if (TeamPolicy.Hungry(Profile).Count == 0)
-                    PluginServices.Team?.ServeMeal();
-            });
-            SovietUiStyle.TopLeft((RectTransform)_meal.transform, 24f + ListWidth * 0.5f + 3f, Height - 78f - 42f, ListWidth * 0.5f - 3f, 42f);
-            _trips = new TripView(card, RightX, 64f, RightWidth, Height - 64f - 78f, SendParty, () =>
-            {
-                _feedback.Clear();
-                Refresh();
-            });
-
-            _empty = SovietUiStyle.CreateHeading("Empty", card, string.Empty, 16, SovietUiStyle.Ash, TextAnchor.MiddleCenter);
-            SovietUiStyle.TopLeft(_empty.rectTransform, RightX, 98f, RightWidth, 120f);
-
-            RectTransform detail = SovietUiStyle.NewRect("Detail", card);
-            SovietUiStyle.TopLeft(detail, RightX, 64f, RightWidth, Height - 64f - 78f);
-            _detail = detail.gameObject;
-            _name = SovietUiStyle.CreateHeading("Name", detail, string.Empty, 24, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
-            SovietUiStyle.TopLeft(_name.rectTransform, 0f, 0f, 290f, 34f);
-            SovietUiStyle.FitText(_name, 14);
-            _squad = SovietUiStyle.CreateButton("Squad", detail, string.Empty, 14, SovietUiStyle.Moss, SovietUiStyle.Bone, ToggleSquad);
-            SovietUiStyle.TopLeft((RectTransform)_squad.transform, RightWidth - 290f, 0f, 170f, 38f);
-            _dismiss = SovietUiStyle.CreateButton("Dismiss", detail, string.Empty, 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Ash, Dismiss);
-            SovietUiStyle.TopLeft((RectTransform)_dismiss.transform, RightWidth - 112f, 0f, 112f, 38f);
-            _state = Line(detail, "State", 13, SovietUiStyle.Ember, 0f, 40f, RightWidth - 300f, 22f);
-            _record = Line(detail, "Record", 12, SovietUiStyle.Ash, 0f, 62f, RightWidth - 300f, 20f);
-            _duty = SovietUiStyle.CreateButton("Duty", detail, string.Empty, 11, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, ToggleDuty);
-            SovietUiStyle.TopLeft((RectTransform)_duty.transform, RightWidth - 290f, 44f, 290f, 34f);
-
-            Image plate = SovietUiStyle.CreatePanel("Gear", detail, SovietUiStyle.SurfaceInset, false);
-            SovietUiStyle.TopLeft(plate.rectTransform, 0f, 90f, RightWidth, GearHeight);
-            SovietUiStyle.CreateFrame("Rule", plate.transform, SovietUiStyle.BorderMid);
-            _weaponIcon = SovietUiStyle.NewRect("Icon", plate.transform);
-            SovietUiStyle.TopLeft(_weaponIcon, 12f, 10f, 56f, 56f);
-            _weapon = SovietUiStyle.CreateHeading("Weapon", plate.transform, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
-            SovietUiStyle.TopLeft(_weapon.rectTransform, 82f, 6f, RightWidth - 212f, 24f);
-            SovietUiStyle.FitText(_weapon, 11);
-            _weaponStats = Line(plate.transform, "Stats", 12, SovietUiStyle.Ash, 82f, 28f, RightWidth - 212f, 18f);
-            _rounds = Line(plate.transform, "Rounds", 13, SovietUiStyle.Bone, 82f, 47f, RightWidth - 212f, 20f);
-            _unarm = SovietUiStyle.CreateButton("Unarm", plate.transform, "TAKE BACK", 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone,
-                () => Change("take back a weapon", s => s.Unarm(_chosen)));
-            SovietUiStyle.TopLeft((RectTransform)_unarm.transform, RightWidth - 122f, 12f, 110f, 34f);
-            _roundsBar = SovietUiStyle.CreateProgressBar("RoundsBar", plate.transform, BarStyle.Neutral);
-            SovietUiStyle.TopLeft(_roundsBar, 12f, 77f, RightWidth - 24f - 272f, 26f);
-            _ammoOne = SovietUiStyle.CreateButton("AmmoOne", plate.transform, "+" + AmmoStep, 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => GiveAmmo(AmmoStep));
-            SovietUiStyle.TopLeft((RectTransform)_ammoOne.transform, RightWidth - 274f, 73f, 80f, 34f);
-            _ammoFill = SovietUiStyle.CreateButton("AmmoFill", plate.transform, "FILL", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => GiveAmmo(int.MaxValue));
-            SovietUiStyle.TopLeft((RectTransform)_ammoFill.transform, RightWidth - 186f, 73f, 174f, 34f);
-
-            SovietUiStyle.CreateDivider(plate.transform, 12f, 113f, RightWidth - 24f, 1f, SovietUiStyle.BorderMid);
-            _meleeIcon = SovietUiStyle.NewRect("MeleeIcon", plate.transform);
-            SovietUiStyle.TopLeft(_meleeIcon, 12f, 120f, 44f, 44f);
-            _melee = SovietUiStyle.CreateHeading("Melee", plate.transform, string.Empty, 17, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
-            SovietUiStyle.TopLeft(_melee.rectTransform, 82f, 119f, RightWidth - 212f, 24f);
-            SovietUiStyle.FitText(_melee, 11);
-            _meleeStats = Line(plate.transform, "MeleeStats", 12, SovietUiStyle.Ash, 82f, 142f, RightWidth - 212f, 18f);
-            _meleeBack = SovietUiStyle.CreateButton("MeleeBack", plate.transform, "TAKE BACK", 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone,
-                () => Change("take back a weapon", s => s.Unarm(_chosen, true)));
-            SovietUiStyle.TopLeft((RectTransform)_meleeBack.transform, RightWidth - 122f, 125f, 110f, 34f);
-            SovietUiStyle.CreateDivider(plate.transform, 12f, 169f, RightWidth - 24f, 1f, SovietUiStyle.BorderMid);
-
-            _bandages = Line(plate.transform, "Bandages", 13, SovietUiStyle.Bone, 12f, 174f, RightWidth - 24f - 272f, 34f);
-            _bandageGive = SovietUiStyle.CreateButton("BandageGive", plate.transform, "+1", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone,
-                () => Change("hand over a bandage", s => s.GiveBandage(_chosen, false)));
-            SovietUiStyle.TopLeft((RectTransform)_bandageGive.transform, RightWidth - 274f, 174f, 80f, 34f);
-            _bandageTake = SovietUiStyle.CreateButton("BandageTake", plate.transform, "TAKE BACK", 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone,
-                () => Change("take back a bandage", s => s.GiveBandage(_chosen, true)));
-            SovietUiStyle.TopLeft((RectTransform)_bandageTake.transform, RightWidth - 186f, 174f, 174f, 34f);
-
-            Image rules = SovietUiStyle.CreatePanel("Rules", detail, SovietUiStyle.SurfaceInset, false);
-            SovietUiStyle.TopLeft(rules.rectTransform, 0f, 90f + GearHeight + 8f, RightWidth, RulesHeight);
-            SovietUiStyle.CreateFrame("Rule", rules.transform, SovietUiStyle.BorderMid);
-            Line(rules.transform, "RuleLabel", 12, SovietUiStyle.Ember, 12f, 8f, 92f, 32f).text = "RULE";
-            float third = (RightWidth - 24f - 92f - 12f) / 3f;
-            for (int i = 0; i < _fire.Length; i++)
-            {
-                FireRule rule = Rules[i];
-                _fire[i] = SovietUiStyle.CreateButton("Fire" + i, rules.transform, FirePolicy.LabelOf(rule), 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => SetRules(man => man.Fire = rule));
-                SovietUiStyle.TopLeft((RectTransform)_fire[i].transform, 104f + i * (third + 6f), 8f, third, 32f);
-            }
-            Line(rules.transform, "TargetLabel", 12, SovietUiStyle.Ember, 12f, 46f, 92f, 32f).text = "SHOOT AT";
-            float fourth = (RightWidth - 24f - 92f - 18f) / 4f;
-            for (int i = 0; i < _targets.Length; i++)
-            {
-                GunTargets kind = FirePolicy.Kinds[i];
-                _targets[i] = SovietUiStyle.CreateButton("Target" + i, rules.transform, FirePolicy.LabelOf(kind), 12, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => SetRules(man => man.GunTargets ^= kind));
-                SovietUiStyle.TopLeft((RectTransform)_targets[i].transform, 104f + i * (fourth + 6f), 46f, fourth, 32f);
-            }
-            _lastResort = SovietUiStyle.CreateButton("LastResort", rules.transform, "LAST RESORT: SHOOT ANYTHING WHEN BADLY HURT", 11, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => SetRules(man => man.LastResort = !man.LastResort));
-            SovietUiStyle.TopLeft((RectTransform)_lastResort.transform, 12f, 86f, RightWidth - 24f - 136f, 32f);
-            _copyRules = SovietUiStyle.CreateButton("CopyRules", rules.transform, "COPY TO ALL", 12, SovietUiStyle.EmberDeep, SovietUiStyle.Bone, () => Change("copy the rules", s => s.CopyRules(_chosen)));
-            SovietUiStyle.TopLeft((RectTransform)_copyRules.transform, RightWidth - 142f, 86f, 130f, 32f);
-            float below = 90f + GearHeight + 8f + RulesHeight + 6f;
-
-            _storage = Line(detail, "Storage", 12, SovietUiStyle.Ember, 0f, below, RightWidth, 22f);
-            _weapons = SovietUiStyle.CreateScrollArea("Weapons", detail, 0f, below + 24f, RightWidth, Height - 64f - 78f - below - 24f, 3f);
-
-            _feedback = new HideoutFeedback(card, "Team", 24f, Height - 66f, Width - 48f, 42f);
-            _root.SetActive(false);
-        }
-
-        private static Text Line(Transform parent, string name, int size, Color color, float x, float y, float width, float height)
-        {
-            Text text = SovietUiStyle.CreateText(name, parent, string.Empty, size, color, TextAnchor.MiddleLeft, FontStyle.Bold);
-            SovietUiStyle.FitText(text, 9);
-            SovietUiStyle.TopLeft(text.rectTransform, x, y, width, height);
-            return text;
-        }
-
-        internal bool IsVisible
-        {
-            get { return _root.activeSelf; }
-        }
-
-        internal GameObject FirstSelected
-        {
-            get { return _detail.activeSelf ? _squad.gameObject : _close.gameObject; }
         }
 
         private static CampaignProfile Profile
@@ -216,288 +63,594 @@ namespace DarkwoodExtraction.Plugin.Presentation
             get { return PluginServices.Coordinator?.CurrentProfile; }
         }
 
+        private static TeamConfig Config
+        {
+            get { return PluginServices.Catalog.Team; }
+        }
+
+        private Person Chosen
+        {
+            get { return _men.Find(man => man.Id == _chosen); }
+        }
+
+        protected override string FirstName
+        {
+            get { return "Man" + _chosen; }
+        }
+
         internal void Show(string personId)
         {
-            _feedback.Clear();
+            SetStatus(string.Empty, true);
             if (!string.IsNullOrEmpty(personId))
                 _chosen = personId;
             _dismissArmed = false;
-            _plansTrip = false;
+            _tab = Tab.Gear;
             _party.Clear();
-            _trips.ClearSupplies();
-            _root.SetActive(true);
+            _supplies.Clear();
+            _men = TeamPolicy.Members(Profile);
+            _firstSeen = 0;
+            _lastSeen = int.MaxValue;
+            Open();
             Refresh();
         }
 
         internal void Hide()
         {
-            _root.SetActive(false);
+            Close();
         }
 
         internal void RefreshIfOpen()
         {
-            if (IsVisible)
+            if (IsVisible && !_asking)
                 Refresh();
         }
 
-        // ---- what it shows ----
+        // ---- Pages ----
+
+        /// <summary>A single leaf as long as there is nobody.</summary>
+        protected override void DrawSheets()
+        {
+            _isBook = _men.Count > 0;
+            if (_isBook == true)
+                base.DrawSheets();
+            else
+                Paper.SingleLeaf(Sheets, 639f, 60f);
+        }
 
         private void Refresh()
         {
-            CampaignProfile profile = Profile;
-            List<Person> men = TeamPolicy.Members(profile);
-            FurnitureCatalogConfig furniture = PluginServices.Catalog.Furniture;
-            TeamConfig config = PluginServices.Catalog.Team;
-            int free = TeamPolicy.FreeBeds(furniture, profile);
-            int squad = men.Count(p => p.InSquad && p.WoundedFor == 0);
-            _counts.text = "SQUAD " + squad + "/" + config.SquadSize + "  \u2022  FREE BEDS " + free;
-
-            Person chosen = men.Find(p => p.Id == _chosen) ?? men.FirstOrDefault();
-            _chosen = chosen?.Id;
-            SovietUiStyle.Clear(_men);
-            _party.RemoveAll(id => !men.Exists(p => p.Id == id && CanGo(p)));
-            _plansTrip &= men.Count > 0;
-            foreach (Person man in men)
-                AddMan(man, _plansTrip ? _party.Contains(man.Id) : man == chosen);
-            _tripsButton.gameObject.SetActive(men.Count > 0);
-            _meal.gameObject.SetActive(men.Count > 0);
-            int hungry = TeamPolicy.Hungry(profile).Count;
-            bool cooks = TeamPolicy.MealHealth(furniture, profile) > 0;
-            SovietUiStyle.SetButtonLabel(_meal, !cooks ? "MEAL: NO KITCHEN" : hungry == 0 ? "MEAL: ALL FED" : "MEAL: FOOD " + TeamPolicy.CountPortions(PluginServices.Catalog, profile) + "/" + hungry);
-            _meal.interactable = cooks && hungry > 0;
-            _supply.gameObject.SetActive(men.Count > 0);
-            _autoSupply.gameObject.SetActive(men.Count > 0);
-            bool auto = profile?.Population?.AutoSupply == true;
-            SovietUiStyle.SetButtonLabel(_autoSupply, auto ? "AFTER RAIDS: ON" : "AFTER RAIDS: OFF");
-            SovietUiStyle.SetButtonChosen(_autoSupply, auto);
-            int away = men.Count(TripPolicy.IsAway);
-            SovietUiStyle.SetButtonLabel(_tripsButton, away > 0 ? "TRIPS  \u2022  " + away + " AWAY" : "TRIPS");
-            SovietUiStyle.SetButtonChosen(_tripsButton, _plansTrip);
-            if (_plansTrip)
+            _profile = Profile;
+            _men = TeamPolicy.Members(_profile);
+            if (_isBook != _men.Count > 0)
             {
-                _detail.SetActive(false);
-                _empty.gameObject.SetActive(false);
-                _trips.Show(profile, men.FindAll(p => _party.Contains(p.Id)));
+                SovietUiStyle.Clear(Sheets);
+                DrawSheets();
+            }
+
+            _chosen = (Chosen ?? _men.FirstOrDefault())?.Id;
+            _party.RemoveAll(id => !_men.Exists(man => man.Id == id && CanGo(man)));
+            Redraw();
+        }
+
+        private void PickTab(int index)
+        {
+            if ((int)_tab == index)
+                return;
+            DarkwoodAssetBridge.PlayTab();
+            _tab = (Tab)index;
+            _dismissArmed = false;
+            SetStatus(string.Empty, true);
+            Refresh();
+            if (UiInput.ControllerMode)
+                Focus(Row(_chosen));
+        }
+
+        protected override void Draw()
+        {
+            _rows.Clear();
+            _lines.Clear();
+            _below.Clear();
+            _acts.Clear();
+            _part = _marks = _roster = null;
+            int squad = _men.Count(man => man.InSquad && man.WoundedFor == 0);
+            int free = TeamPolicy.FreeBeds(PluginServices.Catalog.Furniture, _profile);
+            string members = "SQUAD " + squad + "/" + Config.SquadSize, beds = "FREE BEDS " + free;
+            if (_men.Count == 0)
+            {
+                Paper.Write(Body, 700f, 161f, "TEAM", Paper.Title, Paper.Ink, Side.Left);
+                Paper.Rule(Body, 700f, 184f, 520f);
+                Paper.Write(Body, 700f, 241f, members);
+                Paper.Write(Body, 1220f, 241f, beds, Paper.Body, free > 0 ? Paper.Ink : Paper.Red, Side.Right);
+                Paper.Write(Body, 700f, 368f, "NO MEN", 2.5f, Paper.Ink, Side.Left);
+                Put(Body, 700f, 425f, free > 0 ? "RECRUIT OUTSIDERS ON RAIDS" : "NO FREE BED", Paper.Body, free > 0 ? Paper.Grey : Paper.Red, Side.Left, 520f);
+                if (free == 0)
+                    Put(Body, 700f, 473f, "BUILD " + ModKeys.Tag(ModKey.Build) + " > LIVING", Paper.Body, Paper.Grey, Side.Left, 520f);
                 return;
             }
 
-            _trips.Hide();
-            _detail.SetActive(chosen != null);
-            _empty.gameObject.SetActive(chosen == null);
-            _empty.text = free > 0 ? "NO MEN\nRECRUIT OUTSIDERS ON RAIDS" : "NO MEN\nNO FREE BED: BUILD " + ModKeys.Tag(ModKey.Build) + " > LIVING";
-            if (chosen != null)
-                FillDetail(profile, config, furniture, chosen);
+            Paper.Tabs(Under, 1648f, 84f, TabLabels, (int)_tab, PickTab);
+            Paper.Write(Body, L, 166f, "TEAM", Paper.Title, Paper.Ink, Side.Left);
+            int away = _men.Count(TripPolicy.IsAway);
+            Writing range = Paper.Write(Body, LR, 161f, away > 0 ? away + " AWAY" : string.Empty, Paper.Body, Paper.Grey, Side.Right);
+            Paper.Rule(Body, L, 185f, Leaf);
+            Pair(Body, L, 235f, members, beds, Paper.Body, Paper.Ink, Paper.Ink);
+            DrawRoster(range, away == 0);
+            DrawCare();
+            _part = Paper.Layer("Part", Body);
+            Mark();
+            DrawPart();
+            Connect();
         }
 
-        private void AddMan(Person man, bool chosen)
+        // ---- The left leaf ----
+
+        private void DrawRoster(Writing range, bool counts)
         {
-            RectTransform row = SovietUiStyle.CreateRow(_men, ManHeight, Color.clear);
-            string id = man.Id;
-            UButton button = SovietUiStyle.CreateButton("Man", row, string.Empty, 14, chosen ? SovietUiStyle.Blood : SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, () => Choose(id));
-            SovietUiStyle.Stretch((RectTransform)button.transform, 0f, 0f, 0f, 0f);
-            Text name = SovietUiStyle.CreateHeading("Name", button.transform, man.Name, 16, SovietUiStyle.Bone, TextAnchor.MiddleLeft);
-            SovietUiStyle.FitText(name, 11);
-            SovietUiStyle.Stretch(name.rectTransform, 12f, 5f, 70f, 28f);
-            Text state = Line(button.transform, "State", 11, man.WoundedFor > 0 || man.MissingFor > 0 ? SovietUiStyle.BloodBright : man.TripRaids > 0 ? SovietUiStyle.Ember : man.InSquad ? SovietUiStyle.MossBright : SovietUiStyle.Ash, 0f, 0f, 1f, 1f);
-            SovietUiStyle.Stretch(state.rectTransform, 12f, 30f, 70f, 6f);
-            state.text = man.MissingFor > 0 ? "MISSING  \u2022  " + TripView.Raids(man.MissingFor) + " LEFT"
-                : man.TripRaids > 0 ? TripPolicy.TaskOf(PluginServices.Catalog.Team, man.TripTask).Label + "  \u2022  " + TripPolicy.SectorName(PluginServices.Catalog, man.TripSector) + "  \u2022  " + TripView.Raids(man.TripRaids) : StateOf(man) + "  \u2022  " + GearOf(man);
-            string[] items = new[] { TeamPolicy.MeleeItemOf(PluginServices.Catalog.Team, man), TeamPolicy.GunOf(PluginServices.Catalog.Team, man) != null ? man.Weapon : null }
-                .Where(item => item != null).Select(item => item.TypeId).ToArray();
-            for (int i = 0; i < items.Length; i++)
-                SovietUiStyle.CreateItemSlot(button.transform, items[i], ListWidth - 21f - 8f - (items.Length - i) * 38f, 11f, 36f);
-            SovietUiStyle.Stretch(name.rectTransform, 12f, 5f, 26f + items.Length * 38f, 28f);
-            SovietUiStyle.Stretch(state.rectTransform, 12f, 30f, 26f + items.Length * 38f, 6f);
+            RectTransform list = Roll("Men", RosterX, RosterY, 550f, RosterHeight);
+            _roster = OnPage(list, RosterX, RosterY);
+            _marks = Paper.Layer("Marks", _roster);
+            List<float> tops = new List<float> { 0f };
+            for (int i = 0; i < _men.Count; i++)
+            {
+                DrawMan(_men[i], FirstRow + i * RowPitch);
+                tops.Add((i + 1) * RowPitch);
+            }
+
+            Paper.SetHeight(list, _men.Count * RowPitch);
+            RowSnap.On(list, tops, RowPitch, (first, last) =>
+            {
+                if (counts)
+                    range.Text = last - first + 1 < _men.Count ? first + 1 + "-" + (last + 1) + " / " + _men.Count : string.Empty;
+                bool shifts = _tab == Tab.Trips && _party.Exists(id => IsHidden(id, _firstSeen, _lastSeen) != IsHidden(id, first, last));
+                _firstSeen = first;
+                _lastSeen = last;
+                if (shifts)
+                    RedrawPart();
+            });
         }
+
+        private bool IsHidden(string id, int first, int last)
+        {
+            int at = _men.FindIndex(man => man.Id == id);
+            return at < first || at > last;
+        }
+
+        private void DrawMan(Person man, float y)
+        {
+            string id = man.Id;
+            bool goes = _tab == Tab.Trips && _party.Contains(id);
+            string skill = goes ? SkillText(man) : string.Empty;
+            float width = 268f;
+            if (skill.Length > 0)
+            {
+                Paper.Write(_roster, 705f, y, skill, Paper.Body, Paper.Ink, Side.Right);
+                width = Mathf.Min(width, 705f - Writing.WidthOf(skill, Paper.Body) - 36f - NameX);
+            }
+
+            Writing name = Put(_roster, NameX, y, man.Name, Paper.Body, Paper.Ink, Side.Left, width);
+            InkButton row = Paper.Zone(_roster, "Man" + id, RosterX, y - 40f, 550f, RowPitch, NameX, y + 11f, name.Width, () => Choose(id));
+            row.Entered = () => Reach(id);
+            _rows[id] = row;
+            _lines[id] = Paper.Underline(_roster, NameX, y + 7f, name.Width, Paper.Ink).gameObject;
+
+            SerializedItem melee = TeamPolicy.MeleeItemOf(Config, man);
+            bool gun = TeamPolicy.GunOf(Config, man) != null;
+            if (melee != null)
+                Paper.Item(_roster, melee.TypeId, gun ? 784f : 840f, y - 15f, 41f);
+            if (gun)
+                Paper.Item(_roster, man.Weapon.TypeId, 840f, y - 15f, 41f);
+
+            string gear = gun ? man.Rounds + " RDS" : TeamPolicy.IsUnarmed(man) ? "UNARMED" : "MELEE";
+            Color color = man.WoundedFor > 0 || man.MissingFor > 0 ? Paper.Red : Paper.Grey;
+            if (TripPolicy.IsAway(man))
+            {
+                Put(_roster, NameX, y + 41f, man.MissingFor > 0 ? "MISSING / " + Raids(man.MissingFor) + " LEFT"
+                    : TripPolicy.TaskOf(Config, man.TripTask).Label + " / " + TripPolicy.SectorName(PluginServices.Catalog, man.TripSector) + " / " + Raids(man.TripRaids), Small, color, Side.Left, LR - NameX);
+                return;
+            }
+
+            Writing right = Paper.Write(_roster, LR, y + 41f, gear, Small, Paper.Grey, Side.Right);
+            Put(_roster, NameX, y + 41f, StateOf(man), Small, color, Side.Left, LR - NameX - right.Width - 16f);
+        }
+
+        /// <summary>What is done for all of them at once.</summary>
+        private void DrawCare()
+        {
+            Paper.Rule(Body, L, 812f, Leaf);
+            InkButton supply = Act(Body, "Supply", L, 872f, "SUPPLY ALL", Paper.Body, Side.Left, 180f, () => Change("hand out supplies", s => s.SupplyAll()));
+            bool auto = _profile?.Population?.AutoSupply == true;
+            InkButton after = Option(Body, "AutoSupply", 575f, 872f, "AFTER RAIDS " + (auto ? "ON" : "OFF"), false, true, LR - 575f, () => Change("change auto supply", s => s.SetAutoSupply(!auto)));
+            _below.Add(new[] { supply, after });
+
+            int hungry = TeamPolicy.Hungry(_profile).Count;
+            bool cooks = TeamPolicy.MealHealth(PluginServices.Catalog.Furniture, _profile) > 0;
+            Paper.Write(Body, LR, 945f, !cooks ? "NO KITCHEN" : hungry == 0 ? "ALL FED" : "FOOD " + TeamPolicy.CountPortions(PluginServices.Catalog, _profile) + "/" + hungry, Paper.Body, Paper.Grey, Side.Right);
+            if (!cooks || hungry == 0)
+            {
+                Paper.Write(Body, L, 945f, "MEAL", Paper.Body, Paper.Grey, Side.Left);
+                return;
+            }
+
+            _below.Add(new[]
+            {
+                Act(Body, "Meal", L, 945f, "MEAL", Paper.Body, Side.Left, 200f, () =>
+                {
+                    Change("serve a meal", s => s.Feed());
+                    if (TeamPolicy.Hungry(Profile).Count == 0)
+                        PluginServices.Team?.ServeMeal();
+                })
+            });
+        }
+
+        private void Mark()
+        {
+            SovietUiStyle.Clear(_marks);
+            for (int i = 0; i < _men.Count; i++)
+            {
+                Person man = _men[i];
+                bool marked = _tab == Tab.Trips ? _party.Contains(man.Id) : man.Id == _chosen;
+                _lines[man.Id].SetActive(!marked);
+                if (marked)
+                    Circle(_marks, NameX, FirstRow + i * RowPitch, ((RectTransform)_lines[man.Id].transform).sizeDelta.x);
+            }
+        }
+
+        private InkButton Row(string id)
+        {
+            InkButton row;
+            return id != null && _rows.TryGetValue(id, out row) ? row : null;
+        }
+
+        /// <summary>With the gamepad the other leaf follows the focus. With the mouse only a click chooses.</summary>
+        private void Reach(string id)
+        {
+            _at = id;
+            if (!UiInput.ControllerMode || _part == null)
+                return;
+            if (_tab != Tab.Trips && id != _chosen)
+                Pick(id);
+            else
+                Connect();
+        }
+
+        private void Pick(string id)
+        {
+            _chosen = id;
+            _dismissArmed = false;
+            SetStatus(string.Empty, true);
+            Mark();
+            RedrawPart();
+        }
+
+        private void Choose(string id)
+        {
+            if (_tab == Tab.Trips)
+            {
+                PickForTrip(id);
+                return;
+            }
+
+            if (id != _chosen)
+                Pick(id);
+            if (UiInput.ControllerMode)
+                Focus(FirstAct() ?? Row(id));
+        }
+
+        // ---- The right leaf ----
+
+        private void RedrawPart()
+        {
+            string focus = FocusIn(_part);
+            SovietUiStyle.Clear(_part);
+            _acts.Clear();
+            DrawPart();
+            Connect();
+            if (focus != null)
+                Focus(Find(focus) ?? FirstAct() ?? Row(_chosen));
+        }
+
+        private void DrawPart()
+        {
+            if (_tab == Tab.Trips)
+            {
+                DrawTrips();
+                return;
+            }
+
+            Person man = Chosen;
+            if (man == null)
+                return;
+            Put(_part, R, 166f, man.Name, Paper.Title, Paper.Ink, Side.Left, Leaf);
+            Paper.Rule(_part, R, 185f, Leaf);
+            string refusal = man.InSquad ? string.Empty : PluginServices.TeamGear.FindSquadRefusal(_profile, man);
+            string verb = man.InSquad ? "SEND HOME" : TripPolicy.IsAway(man) ? "AWAY" : man.WoundedFor > 0 ? "WOUNDED" : refusal.Length > 0 ? "SQUAD FULL" : "ADD TO SQUAD";
+            Put(_part, R, 236f, RankOf(man), Paper.Body, Paper.Ink, Side.Left, Leaf - Writing.WidthOf(verb, Paper.Body) - 16f);
+            Do("Squad", RR, 236f, verb, refusal.Length == 0, _part, () => Change("change the squad", s => s.SetSquad(_chosen, !man.InSquad)));
+            float shift = 0f;
+            if (TripPolicy.IsAway(man) || man.WoundedFor > 0)
+            {
+                foreach (string line in Groups(StateOf(man).Split(new[] { " / " }, StringSplitOptions.None), Paper.Body, Leaf))
+                {
+                    Paper.Write(_part, R, 285f + shift, line, Paper.Body, man.WoundedFor > 0 || man.MissingFor > 0 ? Paper.Red : Paper.Grey, Side.Left);
+                    shift += 49f;
+                }
+            }
+
+            RectTransform page = Paper.Layer("Detail", _part);
+            int before = _acts.Count;
+            if (_tab == Tab.Gear)
+            {
+                float heading = DrawGear(page, man, shift);
+                if (heading <= 790f)
+                {
+                    DrawWeapons(page, heading, true);
+                    return;
+                }
+
+                RectTransform all = Again(page, before, "Gear", 260f, 729f);
+                Paper.SetHeight((RectTransform)all.parent, DrawWeapons(all, DrawGear(all, man, shift), false) - 260f);
+                return;
+            }
+
+            if (DrawOrders(page, man, shift) <= 989f)
+                return;
+            RectTransform longer = Again(page, before, "Orders", 260f, 729f);
+            Paper.SetHeight((RectTransform)longer.parent, DrawOrders(longer, man, shift) - 260f);
+        }
+
+        /// <summary>The same once more, in a place that can be scrolled.</summary>
+        private RectTransform Again(RectTransform page, int acts, string name, float top, float height)
+        {
+            SovietUiStyle.Clear(page);
+            _acts.RemoveRange(acts, _acts.Count - acts);
+            return OnPage(Roll(name, WideX, top, WideWidth, height, page), WideX, top);
+        }
+
+        /// <summary>A red word at the right edge, or a grey one if it cannot be done now.</summary>
+        private InkButton Word(string name, float x, float y, string text, bool can, Transform page, Side side, Action onClick, float width = Leaf)
+        {
+            if (can)
+                return Act(page, name, x, y, text, Paper.Body, side, width, onClick);
+            Put(page, x, y, text, Paper.Body, Paper.Grey, side, width);
+            return null;
+        }
+
+        private void Do(string name, float x, float y, string text, bool can, Transform page, Action onClick, float width = Leaf)
+        {
+            Next(Word(name, x, y, text, can, page, Side.Right, onClick, width));
+        }
+
+        /// <summary>The next line of what can be done, for the gamepad.</summary>
+        private void Next(params InkButton[] line)
+        {
+            line = line.Where(one => one != null).ToArray();
+            if (line.Length > 0)
+                _acts.Add(line);
+        }
+
+        private InkButton FirstAct()
+        {
+            return _acts.Count > 0 ? _acts[0][0] : null;
+        }
+
+        /// <summary>Returns where the heading of the storage belongs.</summary>
+        private float DrawGear(Transform page, Person man, float shift)
+        {
+            bool home = !TripPolicy.IsAway(man);
+            TeamWeapon weapon = TeamPolicy.GunOf(Config, man);
+            float y = 306f + shift;
+            if (weapon == null)
+            {
+                Paper.Write(page, R, y, "NO GUN");
+                y += 77f;
+            }
+            else
+            {
+                Paper.Item(page, man.Weapon.TypeId, 1080f, y + 9f, 70f);
+                float size = 2.125f;
+                y = Stack(page, 1140f, y, LinesOf(ItemText.Name(man.Weapon.TypeId).ToUpperInvariant(), ref size, 384f), size, Paper.Ink) - Pitch;
+                y = Stack(page, 1140f, y + 39f, Groups(StatsOf(weapon), Small, 384f), Small, Paper.Grey) - Pitch - 39f;
+                string ammo = ItemText.Name(weapon.AmmoTypeId).ToUpperInvariant();
+                if (Writing.WidthOf(ammo, Small) > 302f)
+                    ammo = ammo.Replace("CALIBER", "CAL.");
+                Put(page, R, y + 90f, ammo, Small, Paper.Grey, Side.Left, 302f);
+                Do("Unarm", RR, y + 90f, "TAKE BACK", home, page, () => Change("take back a weapon", s => s.Unarm(_chosen)), 160f);
+
+                int fill = Mathf.Min(AmmoPolicy.CountRounds(_profile, PluginServices.Catalog, weapon), PluginServices.TeamGear.RoomForAmmo(man));
+                bool can = home && fill > 0;
+                Paper.Write(page, R, y + 141f, "ROUNDS " + man.Rounds + "/" + weapon.MaxRounds, Paper.Body, man.Rounds > 0 ? Paper.Ink : Paper.Red, Side.Left);
+                Next(Word("AmmoStep", 1332f, y + 141f, "+" + Mathf.Clamp(fill, 1, AmmoStep), can, page, Side.Left, () => Change("hand over ammo", s => s.GiveAmmo(_chosen, AmmoStep))),
+                    Word("AmmoFill", RR, y + 141f, "FILL (+" + fill + ")", can, page, Side.Right, () => Change("hand over ammo", s => s.GiveAmmo(_chosen, int.MaxValue))));
+                Put(page, R, y + 181f, weapon.UsesMagazines ? Supplies(weapon.AmmoTypeId, weapon.RoundsPerItem, weapon.LooseTypeId) : Supplies(weapon.AmmoTypeId, 1), Small, Paper.Grey, Side.Left, Leaf);
+                y += 244f;
+            }
+
+            SerializedItem melee = TeamPolicy.MeleeItemOf(Config, man);
+            if (melee == null)
+            {
+                Paper.Write(page, R, y, "NO MELEE WEAPON");
+                Paper.Write(page, R, y + 37f, "FISTS / DMG " + Raid.ArmedScavConfigurator.GunmanFistDamage, Small, Paper.Grey, Side.Left);
+            }
+            else
+            {
+                Paper.Item(page, melee.TypeId, 1080f, y + 5f, 56f);
+                Do("MeleeBack", RR, y, "TAKE BACK", home, page, () => Change("take back a weapon", s => s.Unarm(_chosen, true)), 152f);
+                float size = Paper.Body;
+                y = Stack(page, 1140f, y, LinesOf(ItemText.Name(melee.TypeId).ToUpperInvariant(), ref size, 226f), size, Paper.Ink) - Pitch;
+                Stack(page, 1140f, y + 37f, StatsOf(TeamPolicy.MeleeOf(Config, man)), Small, Paper.Grey);
+            }
+
+            y += 98f;
+            Paper.Item(page, Config.BandageTypeId, 1069f, y + 5f, 54f);
+            int owned = InventoryOperations.CountItems(InventoryOperations.EnumerateItems(_profile.HomeInventory).Where(i => !InventoryOperations.IsIssued(i)), Config.BandageTypeId);
+            Put(page, 1118f, y, "BANDAGES " + man.Bandages + "/" + Config.MaxBandages, Paper.Body, Paper.Ink, Side.Left, 192f);
+            Next(Word("BandageGive", 1325f, y, "+1", home && owned > 0 && man.Bandages < Config.MaxBandages, page, Side.Left, () => Change("hand over a bandage", s => s.GiveBandage(_chosen, false))),
+                Word("BandageTake", RR, y, "TAKE BACK", home && man.Bandages > 0, page, Side.Right, () => Change("take back a bandage", s => s.GiveBandage(_chosen, true)), 156f));
+            string supplies = Supplies(Config.BandageTypeId, 1);
+            bool drops = Writing.WidthOf(supplies, Least) > 308f;
+            Put(page, 1118f, y + 38f, supplies, Small, Paper.Grey, Side.Left, drops ? 406f : 308f);
+            y += drops ? 40f : 0f;
+            Paper.Write(page, RR, y + 38f, "BAG " + Config.BagOf(man), Paper.Body, Paper.Ink, Side.Right);
+            return y + 105f;
+        }
+
+        /// <summary>Returns the lower end of the list.</summary>
+        private float DrawWeapons(Transform page, float heading, bool rolls)
+        {
+            List<SerializedItem> weapons = PluginServices.TeamGear.Weapons(_profile);
+            string title = weapons.Count > 0 ? "WEAPONS IN STORAGE" : "NO WEAPONS IN STORAGE";
+            Paper.Write(page, R, heading, title, Paper.Body, Paper.Grey, Side.Left);
+            float end = R + Writing.WidthOf(title, Paper.Body) + 20f;
+            Paper.Rule(page, end, heading - 12f, RR - end);
+            float top = heading + 20f, y = heading + 60f;
+            RectTransform list = rolls ? Roll("Weapons", 1020f, top, 524f, 969f - heading, page) : null;
+            Transform to = rolls ? OnPage(list, 1020f, top) : page;
+            bool home = !TripPolicy.IsAway(Chosen);
+            List<float> tops = new List<float> { 0f };
+            foreach (SerializedItem item in weapons)
+            {
+                TeamWeapon weapon = Config.Find(item.TypeId);
+                string id = item.InstanceId;
+                Paper.Item(to, item.TypeId, 1070f, y + 5f, 50f);
+                Do("Give" + id, RR, y, "GIVE", home, to, () => Change("hand over a weapon", s => s.Arm(_chosen, id)));
+                float size = Paper.Body;
+                y = Stack(to, 1118f, y, LinesOf(ItemText.Name(item.TypeId).ToUpperInvariant(), ref size, 326f), size, Paper.Ink) - Pitch;
+                List<string> stats = StatsOf(weapon);
+                if (weapon != null && weapon.IsGun)
+                    stats.Add(ItemText.Name(weapon.AmmoTypeId).ToUpperInvariant());
+                if (weapon != null && weapon.IsGun && item.Ammo > 0)
+                    stats.Add("LOADED " + item.Ammo);
+                y = Stack(to, 1118f, y + 36f, Groups(stats, Small, 406f), Small, Paper.Grey) - Pitch - 36f + RowPitch;
+                tops.Add(y - 40f - top);
+            }
+
+            if (rolls)
+            {
+                Paper.SetHeight(list, tops[tops.Count - 1]);
+                if (weapons.Count > 0)
+                    RowSnap.On(list, tops, RowPitch, (first, last) => { });
+            }
+
+            return y - 20f;
+        }
+
+        /// <summary>Returns the lower end.</summary>
+        private float DrawOrders(Transform page, Person man, float shift)
+        {
+            bool home = !TripPolicy.IsAway(man);
+            float y = 285f + shift;
+            Paper.Write(page, R, y, "RAIDS " + man.Raids + " / KILLS " + man.Kills);
+            y += 43f;
+            List<string> traits = Groups(man.Traits, Small, Leaf);
+            y = Stack(page, R, y, traits, Small, Paper.Grey) + (traits.Count > 0 ? 5f : 0f);
+            y = Stack(page, R, y, Groups(Config.TripTasks.Where(t => TripPolicy.SkillOf(Config, man, t) > 0).Select(t => t.Label + " " + TripPolicy.SkillOf(Config, man, t)), Small, Leaf), Small, Paper.Grey);
+            float rule = Mathf.Max(435f, y - 12f);
+            Paper.Rule(page, R, rule, Leaf);
+
+            string dismiss = _dismissArmed ? "CONFIRM" : "DISMISS";
+            Next(Option(page, "Duty", R, rule + 53f, "HOME / " + TeamPolicy.LabelOf(man.Duty), false, home, Leaf - Writing.WidthOf(dismiss, Paper.Body) - 16f, () => Change("give him a duty", s => s.SetDuty(_chosen, TeamPolicy.NextDuty(man.Duty)))),
+                Word("Dismiss", RR, rule + 53f, dismiss, home, page, Side.Right, Dismiss));
+            y = Stack(page, R, rule + 98f, Groups(DutyText(man), Paper.Body, Leaf), Paper.Body, Paper.Grey) - Pitch + 57f;
+
+            Paper.Write(page, R, y, "RULE", Paper.Body, Paper.Grey, Side.Left);
+            Paper.Write(page, 1290f, y, "SHOOT AT", Paper.Body, Paper.Grey, Side.Left);
+            for (int i = 0; i < FirePolicy.Kinds.Length; i++)
+            {
+                y += i == 0 ? 56f : 57f;
+                InkButton left;
+                if (i < Rules.Length)
+                {
+                    FireRule rule_ = Rules[i];
+                    left = Option(page, "Fire" + i, R, y, FirePolicy.LabelOf(rule_), man.Fire == rule_, home, 220f, () => SetRules(one => one.Fire = rule_));
+                }
+                else
+                {
+                    left = Option(page, "LastResort", R, y, "LAST RESORT " + (man.LastResort ? "ON" : "OFF"), false, home, 230f, () => SetRules(one => one.LastResort = !one.LastResort));
+                }
+
+                GunTargets kind = FirePolicy.Kinds[i];
+                Next(left, Option(page, "Target" + i, 1290f, y, FirePolicy.LabelOf(kind), (man.GunTargets & kind) != 0, home, 220f, () => SetRules(one => one.GunTargets ^= kind)));
+            }
+
+            Put(page, R, y + 53f, "SHOOT ANYTHING WHEN BADLY HURT", Paper.Body, Paper.Grey, Side.Left, Leaf);
+            Paper.Rule(page, R, y + 85f, Leaf);
+            Next(Word("CopyRules", R, y + 145f, "COPY TO ALL", home && _men.Count > 1, page, Side.Left, () => Change("copy the rules", s => s.CopyRules(_chosen))));
+            return y + 169f;
+        }
+
+        // ---- Words ----
 
         private static string StateOf(Person man)
         {
             if (TripPolicy.IsAway(man))
-                return TripPolicy.SectorName(PluginServices.Catalog, man.TripSector) + ": " + (man.MissingFor > 0 ? "MISSING, " + TripView.Raids(man.MissingFor) + " LEFT" : "BACK IN " + TripView.Raids(man.TripRaids));
-            return man.WoundedFor > 0 ? "WOUNDED: " + man.WoundedFor + (man.WoundedFor == 1 ? " RAID" : " RAIDS") : man.InSquad ? "SQUAD" + FedText(man) : (string.IsNullOrEmpty(man.Duty) ? "HOME" : TeamPolicy.LabelOf(man.Duty)) + FedText(man);
+                return TripPolicy.SectorName(PluginServices.Catalog, man.TripSector) + " / " + (man.MissingFor > 0 ? "MISSING / " + Raids(man.MissingFor) + " LEFT" : "BACK IN " + Raids(man.TripRaids));
+            if (man.WoundedFor > 0)
+                return "WOUNDED / " + Raids(man.WoundedFor);
+            return (man.InSquad ? "SQUAD" : string.IsNullOrEmpty(man.Duty) ? "HOME" : TeamPolicy.LabelOf(man.Duty)) + (man.FedHealth > 0 ? " / FED +" + man.FedHealth + "%" : string.Empty);
         }
 
-        private static string FedText(Person man)
+        private static string RankOf(Person man)
         {
-            return man.FedHealth > 0 ? "  \u2022  FED +" + man.FedHealth + "%" : string.Empty;
+            int rank = TeamPolicy.RankOf(Config, man);
+            return TeamPolicy.Rank(Config, man).Label + (rank + 1 < Config.Ranks.Count ? " " + TeamPolicy.ExperienceOf(Config, man) + "/" + Config.Ranks[rank + 1].Experience : string.Empty);
         }
 
-        private static string RankOf(TeamConfig config, Person man)
+        private static List<string> StatsOf(TeamWeapon weapon)
         {
-            int rank = TeamPolicy.RankOf(config, man);
-            string next = rank + 1 < config.Ranks.Count ? " " + TeamPolicy.ExperienceOf(config, man) + "/" + config.Ranks[rank + 1].Experience : string.Empty;
-            return TeamPolicy.Rank(config, man).Label + next;
-        }
-
-        private static string GearOf(Person man)
-        {
-            return TeamPolicy.GunOf(PluginServices.Catalog.Team, man) != null ? man.Rounds + " RDS" : TeamPolicy.IsUnarmed(man) ? "UNARMED" : "MELEE";
-        }
-
-        private static string StatsOf(TeamWeapon weapon)
-        {
+            List<string> stats = new List<string>();
             if (weapon == null)
-                return "FISTS  \u2022  DMG " + Raid.ArmedScavConfigurator.GunmanFistDamage;
-            string damage = "DMG " + weapon.Damage + (weapon.Shotgun ? " x PELLETS" : weapon.Burst > 1 ? " x " + weapon.Burst : string.Empty);
-            return weapon.IsGun ? damage + "  \u2022  RANGE " + Mathf.RoundToInt(weapon.Range / UnitsPerMetre) + "m  \u2022  " + ItemText.Name(weapon.AmmoTypeId).ToUpperInvariant() : damage;
+                return stats;
+            stats.Add("DMG " + weapon.Damage + (weapon.Shotgun ? " X PELLETS" : weapon.Burst > 1 ? " X " + weapon.Burst : string.Empty));
+            if (weapon.IsGun)
+                stats.Add(Mathf.RoundToInt(weapon.Range / UnitsPerMetre) + "M");
+            return stats;
         }
 
-        private void FillDetail(CampaignProfile profile, TeamConfig config, FurnitureCatalogConfig furniture, Person man)
+        /// <summary>What his work at home brings.</summary>
+        private string[] DutyText(Person man)
         {
-            bool home = !TripPolicy.IsAway(man);
-            _dismiss.interactable = _duty.interactable = home;
-            _name.text = man.Name;
-            _state.text = StateOf(man) + (man.Traits.Count > 0 ? "  \u2022  " + string.Join("  \u2022  ", man.Traits.ToArray()) : string.Empty);
-            _record.text = RankOf(config, man) + "  \u2022  RAIDS " + man.Raids + "  \u2022  KILLS " + man.Kills
-                + string.Concat(config.TripTasks.Where(t => TripPolicy.SkillOf(config, man, t) > 0).Select(t => "  \u2022  " + t.Label + " " + TripPolicy.SkillOf(config, man, t)).ToArray());
-            string refusal = man.InSquad ? string.Empty : PluginServices.TeamGear.FindSquadRefusal(profile, man);
-            SovietUiStyle.SetButtonLabel(_squad, man.InSquad ? "SEND HOME" : TripPolicy.IsAway(man) ? "AWAY" : man.WoundedFor > 0 ? "WOUNDED" : refusal.Length > 0 ? "SQUAD FULL" : "ADD TO SQUAD");
-            _squad.interactable = refusal.Length == 0;
-            MessConfig mess = PluginServices.Catalog.Mess;
-            SovietUiStyle.SetButtonLabel(_duty, "HOME: " + TeamPolicy.LabelOf(man.Duty) + "  \u2022  " + (man.Duty == TeamPolicy.DutyScavenge
-                ? (config.ScavengeFinds + HideoutRoomPolicy.ExtraFinds(furniture, profile) + TeamPolicy.RankOf(config, man) + (man.Has(PeopleRoster.Carrier) ? 1 : 0)) + " FINDS  \u2022  "
-                    + Mathf.RoundToInt((float)(TeamPolicy.IsUnarmed(man) ? config.ScavengeUnarmedWoundChance : config.ScavengeWoundChance) * 100f) + "% WOUND"
-                : man.Duty == TeamPolicy.DutyGuard ? "-" + config.GuardHeat + " HEAT / RAID  \u2022  MAX " + config.MaxGuards
-                : man.Duty == TeamPolicy.DutyTrain ? HideoutBuildPolicy.CountKind(furniture, profile, HideoutBuildPolicy.IsTraining) == 0 ? "NEEDS DUMMY"
-                    : TeamPolicy.TrainingLeft(config, man) == 0 ? "MAX" : "+" + TeamPolicy.TrainingGain(PluginServices.Catalog, profile) + " XP / RAID"
-                : man.Duty == TeamPolicy.DutyFarm ? FarmPolicy.Beds(furniture, profile).Count == 0 ? "NEEDS MUSHROOM BED" : "TENDS " + furniture.BedsPerFarmer + " BEDS  \u2022  +" + furniture.FarmerYield + " EACH"
-                : man.Duty == TeamPolicy.DutyRepair ? HideoutBuildPolicy.Damaged(furniture, profile).Count + " DAMAGED"
-                : "HOUSE " + HideoutMessPolicy.PercentClean(mess, profile) + "% CLEAN"));
-            SovietUiStyle.SetButtonChosen(_duty, !string.IsNullOrEmpty(man.Duty));
-            SovietUiStyle.SetButtonLabel(_dismiss, _dismissArmed ? "CONFIRM" : "DISMISS");
-
-            TeamWeapon weapon = TeamPolicy.GunOf(config, man);
-            bool gun = weapon != null;
-            SovietUiStyle.Clear(_weaponIcon);
-            SovietUiStyle.CreateItemSlot(_weaponIcon, gun ? man.Weapon.TypeId : null, 0f, 0f, 56f, gun);
-            _weapon.text = gun ? ItemText.Name(man.Weapon.TypeId).ToUpperInvariant() : "NO GUN";
-            _weaponStats.text = gun ? StatsOf(weapon) : string.Empty;
-            _unarm.interactable = home && gun;
-            SerializedItem melee = TeamPolicy.MeleeItemOf(config, man);
-            SovietUiStyle.Clear(_meleeIcon);
-            SovietUiStyle.CreateItemSlot(_meleeIcon, melee?.TypeId, 0f, 0f, 44f, melee != null);
-            _melee.text = melee != null ? ItemText.Name(melee.TypeId).ToUpperInvariant() : "NO MELEE WEAPON";
-            _meleeStats.text = StatsOf(TeamPolicy.MeleeOf(config, man));
-            _meleeBack.interactable = home && melee != null;
-            for (int i = 0; i < _fire.Length; i++)
+            FurnitureCatalogConfig furniture = PluginServices.Catalog.Furniture;
+            switch (man.Duty)
             {
-                SovietUiStyle.SetButtonChosen(_fire[i], man.Fire == Rules[i]);
-                _fire[i].interactable = home;
+                case TeamPolicy.DutyScavenge:
+                    int finds = Config.ScavengeFinds + HideoutRoomPolicy.ExtraFinds(furniture, _profile) + TeamPolicy.RankOf(Config, man) + (man.Has(PeopleRoster.Carrier) ? 1 : 0);
+                    return new[] { finds + " FINDS", Percent((float)(TeamPolicy.IsUnarmed(man) ? Config.ScavengeUnarmedWoundChance : Config.ScavengeWoundChance)) + " WOUND" };
+                case TeamPolicy.DutyGuard:
+                    return new[] { "-" + Config.GuardHeat + " HEAT PER RAID", "MAX " + Config.MaxGuards };
+                case TeamPolicy.DutyTrain:
+                    return new[]
+                    {
+                        HideoutBuildPolicy.CountKind(furniture, _profile, HideoutBuildPolicy.IsTraining) == 0 ? "NEEDS DUMMY"
+                            : TeamPolicy.TrainingLeft(Config, man) == 0 ? "MAX" : "+" + TeamPolicy.TrainingGain(PluginServices.Catalog, _profile) + " XP PER RAID"
+                    };
+                case TeamPolicy.DutyFarm:
+                    return FarmPolicy.Beds(furniture, _profile).Count == 0 ? new[] { "NEEDS MUSHROOM BED" } : new[] { "TENDS " + furniture.BedsPerFarmer + " BEDS", "+" + furniture.FarmerYield + " EACH" };
+                case TeamPolicy.DutyRepair:
+                    return new[] { HideoutBuildPolicy.Damaged(furniture, _profile).Count + " DAMAGED" };
+                default:
+                    return new[] { "HOUSE " + HideoutMessPolicy.PercentClean(PluginServices.Catalog.Mess, _profile) + "% CLEAN" };
             }
-            for (int i = 0; i < _targets.Length; i++)
-            {
-                SovietUiStyle.SetButtonChosen(_targets[i], (man.GunTargets & FirePolicy.Kinds[i]) != 0);
-                _targets[i].interactable = home;
-            }
-            SovietUiStyle.SetButtonChosen(_lastResort, man.LastResort);
-            _lastResort.interactable = home;
-            _copyRules.interactable = home && TeamPolicy.Members(profile).Count > 1;
-            _rounds.gameObject.SetActive(gun);
-            _roundsBar.gameObject.SetActive(gun);
-            _ammoOne.gameObject.SetActive(gun);
-            _ammoFill.gameObject.SetActive(gun);
-            if (gun)
-            {
-                int fill = Mathf.Min(AmmoPolicy.CountRounds(profile, PluginServices.Catalog, weapon), PluginServices.TeamGear.RoomForAmmo(man));
-                _rounds.text = "ROUNDS " + man.Rounds + "/" + weapon.MaxRounds + "  \u2022  " + (weapon.UsesMagazines ? Supplies(profile, weapon.AmmoTypeId, weapon.RoundsPerItem, weapon.LooseTypeId) : Supplies(profile, weapon.AmmoTypeId, 1));
-                _rounds.color = man.Rounds > 0 ? SovietUiStyle.Bone : SovietUiStyle.BloodBright;
-                SovietUiStyle.SetProgress(_roundsBar, man.Rounds / (float)Mathf.Max(1, weapon.MaxRounds));
-                SovietUiStyle.SetButtonLabel(_ammoOne, "+" + Mathf.Clamp(fill, 1, AmmoStep));
-                SovietUiStyle.SetButtonLabel(_ammoFill, "FILL (+" + fill + ")");
-                _ammoOne.interactable = _ammoFill.interactable = home && fill > 0;
-            }
-
-            int bandages = InventoryOperations.CountItems(InventoryOperations.EnumerateItems(profile.HomeInventory).Where(i => !InventoryOperations.IsIssued(i)), config.BandageTypeId);
-            _bandages.text = "BANDAGES " + man.Bandages + "/" + config.MaxBandages + "  \u2022  " + Supplies(profile, config.BandageTypeId, 1) + "  \u2022  BAG " + config.BagOf(man);
-            _bandageGive.interactable = home && bandages > 0 && man.Bandages < config.MaxBandages;
-            _bandageTake.interactable = home && man.Bandages > 0;
-
-            List<SerializedItem> weapons = PluginServices.TeamGear.Weapons(profile);
-            _storage.text = weapons.Count > 0 ? "WEAPONS IN STORAGE" : "NO WEAPONS IN STORAGE";
-            SovietUiStyle.Clear(_weapons);
-            foreach (SerializedItem item in weapons)
-                AddWeapon(item, config.Find(item.TypeId), home);
         }
 
-        private void AddWeapon(SerializedItem item, TeamWeapon weapon, bool canGive)
+        /// <param name="loose">Counted as well, one by one.</param>
+        private string Supplies(string typeId, int each, string loose = null)
         {
-            RectTransform row = SovietUiStyle.CreateRow(_weapons, WeaponHeight, SovietUiStyle.RowTint);
-            SovietUiStyle.CreateItemSlot(row, item.TypeId, 6f, 4f, 40f);
-            Text name = Line(row, "Name", 13, SovietUiStyle.Bone, 56f, 4f, RightWidth - 200f, 22f);
-            name.text = ItemText.Name(item.TypeId).ToUpperInvariant();
-            Text stats = Line(row, "Stats", 11, SovietUiStyle.Ash, 56f, 25f, RightWidth - 200f, 18f);
-            stats.text = StatsOf(weapon) + (weapon.IsGun && item.Ammo > 0 ? "  \u2022  LOADED " + item.Ammo : string.Empty);
-            string id = item.InstanceId;
-            UButton give = SovietUiStyle.CreateButton("Give", row, "GIVE", 13, SovietUiStyle.EmberDeep, SovietUiStyle.Bone,
-                () => Change("hand over a weapon", s => s.Arm(_chosen, id)));
-            give.interactable = canGive;
-            SovietUiStyle.TopLeft((RectTransform)give.transform, RightWidth - 21f - 106f, 6f, 100f, 36f);
+            HomeInventorySnapshot home = _profile.HomeInventory;
+            Func<IEnumerable<SerializedItem>, int> count = items =>
+            {
+                List<SerializedItem> own = items.Where(i => !InventoryOperations.IsIssued(i)).ToList();
+                return InventoryOperations.CountItems(own, typeId) * each + (loose != null ? InventoryOperations.CountItems(own, loose) : 0);
+            };
+            int all = count(InventoryOperations.EnumerateItems(home));
+            int stored = count(InventoryOperations.EnumerateStorageInventories(home).SelectMany(InventoryOperations.EnumerateItems));
+            return "STORAGE " + stored + (all > stored ? " / ON YOU " + (all - stored) : string.Empty);
         }
 
-        // ---- what it does ----
+        // ---- What it does ----
 
         private static bool CanGo(Person man)
         {
             return man.WoundedFor == 0 && !TripPolicy.IsAway(man);
-        }
-
-        private void ToggleTrips()
-        {
-            _plansTrip = !_plansTrip;
-            _dismissArmed = false;
-            _feedback.Clear();
-            Refresh();
-        }
-
-        /// <summary>Or calls back the party that has just left for there.</summary>
-        private void SendParty(string sectorId)
-        {
-            bool back = PluginServices.TeamGear.CanCallBack(Profile, sectorId);
-            List<string> ids = _party.ToList();
-            string task = _trips.TaskId;
-            List<string> supplies = _trips.Supplies;
-            Change(back ? "call them back" : "send them out", s => back ? s.CallBack(sectorId) : s.SendOnTrip(sectorId, ids, task, supplies));
-        }
-
-        /// <summary>For a party, puts him in or takes him out.</summary>
-        private void PickForTrip(string personId)
-        {
-            Person man = TeamPolicy.Find(Profile, personId);
-            bool full = !_party.Contains(personId) && _party.Count >= PluginServices.Catalog.Team.TripMen;
-            if (man == null || !CanGo(man) || full)
-                _feedback.Set(full ? "PARTY FULL" : man != null && man.WoundedFor > 0 ? "WOUNDED" : "AWAY", false);
-            else if (!_party.Remove(personId))
-                _party.Add(personId);
-            Refresh();
-        }
-
-        private void Choose(string personId)
-        {
-            if (_plansTrip)
-            {
-                _feedback.Clear();
-                PickForTrip(personId);
-                return;
-            }
-
-            _chosen = personId;
-            _dismissArmed = false;
-            _feedback.Clear();
-            Refresh();
-        }
-
-        private void ToggleSquad()
-        {
-            Person man = TeamPolicy.Find(Profile, _chosen);
-            if (man != null)
-                Change("change the squad", s => s.SetSquad(_chosen, !man.InSquad));
-        }
-
-        private void ToggleDuty()
-        {
-            Person man = TeamPolicy.Find(Profile, _chosen);
-            if (man != null)
-                Change("give him a duty", s => s.SetDuty(_chosen, TeamPolicy.NextDuty(man.Duty)));
         }
 
         private void SetRules(Action<Person> change)
@@ -509,48 +662,62 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Change("set his rules", s => s.SetRules(_chosen, man.Fire, man.GunTargets, man.LastResort));
         }
 
-        /// <summary>"STORAGE 5  •  ON YOU 2"</summary>
-        /// <param name="loose">Counted as well, one by one.</param>
-        private static string Supplies(CampaignProfile profile, string typeId, int each, string loose = null)
-        {
-            int all = InventoryOperations.CountItems(InventoryOperations.EnumerateItems(profile.HomeInventory).Where(i => !InventoryOperations.IsIssued(i)), typeId);
-            int stored = InventoryOperations.CountItems(InventoryOperations.EnumerateStorageInventories(profile.HomeInventory).SelectMany(InventoryOperations.EnumerateItems).Where(i => !InventoryOperations.IsIssued(i)), typeId);
-            all *= each;
-            stored *= each;
-            if (loose != null)
-            {
-                all += InventoryOperations.CountItems(InventoryOperations.EnumerateItems(profile.HomeInventory).Where(i => !InventoryOperations.IsIssued(i)), loose);
-                stored += InventoryOperations.CountItems(InventoryOperations.EnumerateStorageInventories(profile.HomeInventory).SelectMany(InventoryOperations.EnumerateItems).Where(i => !InventoryOperations.IsIssued(i)), loose);
-            }
-            return "STORAGE " + stored + (all > stored ? "  \u2022  ON YOU " + (all - stored) : string.Empty);
-        }
-
-        private void GiveAmmo(int rounds)
-        {
-            Change("hand over ammo", s => s.GiveAmmo(_chosen, rounds));
-        }
-
         private void Dismiss()
         {
-            if (!_dismissArmed)
+            if (_dismissArmed)
             {
-                _dismissArmed = true;
-                SovietUiStyle.SetButtonLabel(_dismiss, "CONFIRM");
+                Change("dismiss him", s => s.Dismiss(_chosen));
                 return;
             }
 
-            Change("dismiss him", s => s.Dismiss(_chosen));
+            _dismissArmed = true;
+            RedrawPart();
         }
 
         private void Change(string actionName, Func<TeamService, TradeResult> execute)
         {
             _dismissArmed = false;
-            RaidCoordinator coordinator = PluginServices.Coordinator as RaidCoordinator;
-            TradeResult result = coordinator?.RequestTeamChange(actionName, execute);
-            bool done = result != null && result.Success;
-            string text = result != null ? result.Message : coordinator?.LastError;
-            _feedback.Set((string.IsNullOrEmpty(text) ? "NOT POSSIBLE NOW" : text).ToUpperInvariant(), done);
+            _asking = true;
+            try
+            {
+                RaidCoordinator coordinator = PluginServices.Coordinator as RaidCoordinator;
+                TradeResult result = coordinator?.RequestTeamChange(actionName, execute);
+                string text = result != null ? result.Message : coordinator?.LastError;
+                SetStatus((string.IsNullOrEmpty(text) ? "NOT POSSIBLE NOW" : text).ToUpperInvariant(), result != null && result.Success);
+            }
+            finally
+            {
+                _asking = false;
+            }
+
             Refresh();
+        }
+
+        // ---- Gamepad ----
+
+        private void Connect()
+        {
+            InkButton slip = Find("Tab" + TabLabels[(int)_tab]), first = FirstAct() ?? slip;
+            InkButton man = Row(_tab == Tab.Trips ? _at : _chosen) ?? Row(_chosen);
+            List<InkButton[]> left = _men.Select(one => new[] { Row(one.Id) }).Concat(_below).ToList();
+            left.Add(new[] { CloseButton });
+            Chain(left, null, first, null);
+            Chain(_acts, man, slip, CloseButton);
+            for (int i = 0; i < TabLabels.Length; i++)
+                Lead(Find("Tab" + TabLabels[i]), i > 0 ? Find("Tab" + TabLabels[i - 1]) : null, i + 1 < TabLabels.Length ? Find("Tab" + TabLabels[i + 1]) : CloseButton, FirstAct() ?? man, null);
+        }
+
+        private static void Chain(List<InkButton[]> lines, InkButton before, InkButton after, InkButton under)
+        {
+            for (int i = 0; i < lines.Count; i++)
+            {
+                InkButton[] line = lines[i];
+                for (int k = 0; k < line.Length; k++)
+                {
+                    Lead(line[k], i > 0 ? lines[i - 1][Mathf.Min(k, lines[i - 1].Length - 1)] : null, i + 1 < lines.Count ? lines[i + 1][Mathf.Min(k, lines[i + 1].Length - 1)] : under,
+                        k > 0 ? line[k - 1] : before, k + 1 < line.Length ? line[k + 1] : after);
+                }
+            }
         }
     }
 }
