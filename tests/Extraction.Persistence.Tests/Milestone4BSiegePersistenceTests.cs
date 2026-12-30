@@ -451,11 +451,14 @@ namespace DarkwoodExtraction.Persistence.Tests
         }
 
         [Fact]
-        public void ADefeatCostsTheCarriedGearAndATaxButNothingStored()
+        public void ADefeatCostsATaxButNeitherCarriedNorStoredItems()
         {
             var store = OpenActive(out var id);
             var before = store.Current;
-            Capture(store, id, SiegeOutcomeKind.Defeat, null, Forts(), Traps(), 5);
+            // What was used up in the siege stays used up.
+            var left = before.ActiveSiege.DeployedLoadout.Clone();
+            left.Hotbar.Slots.Clear();
+            Capture(store, id, SiegeOutcomeKind.Defeat, left, Forts(), Traps(), 5);
             var after = Reopen(store.CommitSiegeSettlement(id, _catalog, store.Current.CampaignRevision, out var report));
             Assert.Equal(333, before.Credits);
             Assert.Equal((284, -49, before.Standing, before.Hideout.RawEssence), (after.Credits, report.CreditsDelta, after.Standing, after.Hideout.RawEssence)); // 49.95, rounded down
@@ -464,12 +467,14 @@ namespace DarkwoodExtraction.Persistence.Tests
             Assert.Equal(Text(before.HomeInventory.Stash), Text(after.HomeInventory.Stash));
             Assert.Equal(Text(before.SecurePouch), Text(after.SecurePouch));
             Assert.Equal(Text(before.OverflowItems), Text(after.OverflowItems));
-            Assert.Empty(InventoryOperations.EnumerateItems(after.HomeInventory.ToLoadout()));
+            Assert.Equal("carried-rag", Assert.Single(InventoryOperations.EnumerateItems(after.HomeInventory.ToLoadout())).InstanceId);
+            Assert.Equal((1, 0), (Places(after, "carried-rag"), Places(after, "carried-toolbox")));
             Assert.Equal(Text(Forts()), Text(after.Hideout.Fortifications));
             Assert.Equal(Text(Traps()), Text(after.Hideout.PlacedTraps));
             Assert.Equal((string.Empty, 1), (after.ActiveRecoveryKitId, report.ReclaimedIssuedCount));
-            Assert.DoesNotContain(report.LostItems, l => l.Origin == ItemOrigin.IssuedRecovery);
-            Assert.True(report.LostKitValue > 0);
+            Assert.Empty(report.LostItems);
+            Assert.Single(report.RecoveredItems);
+            Assert.Equal(0, report.LostKitValue);
         }
 
         [Theory]
@@ -783,7 +788,7 @@ namespace DarkwoodExtraction.Persistence.Tests
             Assert.Null(end.ActiveSiege);
             Assert.Null(end.Hideout.PendingSiege);
             Assert.Equal((won ? 633 : 284, won ? 0 : 25, 43), (end.Credits, end.Hideout.Heat, end.Hideout.GeneratorFuelUnits));
-            Assert.Equal(won ? 1 : 0, Places(end, "carried-rag"));
+            Assert.Equal(1, Places(end, "carried-rag"));
             Assert.Equal(won ? 3 : 0, Count(end, "wood") - Count(start, "wood"));
             Assert.Equal(Text(start.SecurePouch), Text(end.SecurePouch));
             AssertUniqueIds(end);
@@ -833,7 +838,7 @@ namespace DarkwoodExtraction.Persistence.Tests
                 : status == SiegeLedgerStatus.Active ? (SiegeOutcomeKind.Defeat, 284, 25)
                 : (SiegeOutcomeKind.Victory, 633, 0);
             Assert.Equal(expected, (Assert.Single(end.CompletedSieges).Outcome, end.Credits, end.Hideout.Heat));
-            Assert.Equal(status == SiegeLedgerStatus.Active ? 0 : 1, Places(end, "carried-rag"));
+            Assert.Equal(1, Places(end, "carried-rag"));
             Assert.Null(end.ActiveSiege);
         }
 

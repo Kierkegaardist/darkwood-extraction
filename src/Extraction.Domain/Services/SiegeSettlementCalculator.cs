@@ -177,15 +177,7 @@ namespace DarkwoodExtraction.Domain.Services
                     // Guessing would either take the player's gear or bring back what was used up.
                     if (siege.CapturedSurvivors == null)
                         throw new InvalidRunTransitionException($"Siege '{siegeId}' was won, but the surviving loadout was not captured.");
-                    var survivors = RecoveryKitPolicy.ReclaimIssuedItems(siege.CapturedSurvivors, out var reclaimed);
-                    report.ReclaimedIssuedCount = reclaimed;
-                    report.RecoveredItems = RaidSettlementCalculator.Lines(InventoryOperations.EnumerateItems(survivors), catalog);
-                    foreach (var item in InventoryOperations.EnumerateItems(survivors))
-                    {
-                        if (item.Origin == ItemOrigin.FoundInRaid)
-                            item.Origin = ItemOrigin.Standard;
-                    }
-                    RaidSettlementCalculator.BringHome(updated, survivors, catalog);
+                    KeepCarried(updated, siege.CapturedSurvivors, catalog, report);
                     ApplyDamage(hideout, siege);
                     foreach (var item in siege.RewardManifest)
                         StoreReward(updated, item, catalog);
@@ -242,11 +234,9 @@ namespace DarkwoodExtraction.Domain.Services
                     break;
 
                 case SiegeOutcomeKind.Defeat:
-                    // Only what was carried is lost. The stash and the secure pouch never entered the ledger.
-                    var lost = RecoveryKitPolicy.ReclaimIssuedItems(siege.DeployedLoadout, out var reclaimedLost);
-                    report.ReclaimedIssuedCount = reclaimedLost;
-                    report.LostItems = RaidSettlementCalculator.Lines(InventoryOperations.EnumerateItems(lost), catalog);
-                    report.LostKitValue = report.LostItems.Sum(l => l.EstimatedValue);
+                    // At home nobody loses what he carries. Without a capture (the game was closed) it is what he
+                    // had at the start: better some used ammo back than everything gone.
+                    KeepCarried(updated, siege.CapturedSurvivors ?? siege.DeployedLoadout, catalog, report);
                     ApplyDamage(hideout, siege);
                     updated.Credits -= (int)Math.Floor(Math.Max(0, updated.Credits) * DefeatCreditTaxFraction);
                     hideout.PendingSiege = null;
@@ -303,6 +293,19 @@ namespace DarkwoodExtraction.Domain.Services
             if (excess > 0)
                 updated.CompletedSieges.RemoveRange(0, excess);
             return updated;
+        }
+
+        private static void KeepCarried(CampaignProfile profile, LoadoutSnapshot carried, ContentCatalog catalog, SiegeSummaryReport report)
+        {
+            var kept = RecoveryKitPolicy.ReclaimIssuedItems(carried, out var reclaimed);
+            report.ReclaimedIssuedCount = reclaimed;
+            report.RecoveredItems = RaidSettlementCalculator.Lines(InventoryOperations.EnumerateItems(kept), catalog);
+            foreach (var item in InventoryOperations.EnumerateItems(kept))
+            {
+                if (item.Origin == ItemOrigin.FoundInRaid)
+                    item.Origin = ItemOrigin.Standard;
+            }
+            RaidSettlementCalculator.BringHome(profile, kept, catalog);
         }
 
         public static CompletedSiegeRecord FindRecord(CampaignProfile profile, string siegeId)

@@ -2619,6 +2619,16 @@ namespace DarkwoodExtraction.Plugin.Runtime
                         throw new InvalidOperationException("The surviving loadout could not be captured.");
                 }
 
+                // A lost siege costs no gear either. If this fails, settlement falls back to the gear at the start.
+                if (pending.Outcome == SiegeOutcomeKind.Defeat && pending.Survivors == null)
+                {
+                    Guarded("siege.defeat.loadout", () =>
+                    {
+                        PluginServices.InventoryBridge.ResolveCursorHeldItem();
+                        pending.Survivors = PluginServices.InventoryBridge.CaptureRaidLoadout();
+                    });
+                }
+
                 var siege = store.Current.ActiveSiege;
                 if (siege != null && siege.SiegeId == pending.SiegeId && siege.Status < SiegeLedgerStatus.OutcomeCaptured)
                 {
@@ -2626,7 +2636,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
                     {
                         SiegeId = pending.SiegeId,
                         Outcome = pending.Outcome,
-                        SurvivingLoadout = pending.Outcome == SiegeOutcomeKind.Victory ? pending.Survivors : null,
+                        SurvivingLoadout = pending.Survivors,
                         Fortifications = pending.Fortifications,
                         Traps = pending.Traps,
                         Barricades = pending.Barricades,
