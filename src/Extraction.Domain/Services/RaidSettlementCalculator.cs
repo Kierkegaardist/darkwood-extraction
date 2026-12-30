@@ -409,22 +409,22 @@ namespace DarkwoodExtraction.Domain.Services
                 worst = foe;
                 lowestStanding = Math.Min(FactionStandingPolicy.GetFieldStanding(updated, foe), FactionStandingPolicy.ForcedSiegeHostilityThreshold);
             }
-            SiegeKind kind;
-            string attackerFactionId;
-            if (!string.IsNullOrEmpty(worst) && lowestStanding <= FactionStandingPolicy.ForcedSiegeHostilityThreshold)
-            {
-                kind = SiegeKind.ScavengerRaid;
-                attackerFactionId = worst;
-            }
             else
             {
-                kind = hash % 2 == 0 ? SiegeKind.ScavengerRaid : SiegeKind.NightfallSwarm;
-                attackerFactionId = kind == SiegeKind.ScavengerRaid ? worst : string.Empty;
+                worst = FactionStandingPolicy.PickAmongHunters(updated, worst, hash);
+            }
+            var isHunted = !string.IsNullOrEmpty(worst) && lowestStanding <= FactionStandingPolicy.ForcedSiegeHostilityThreshold;
+            var kind = SiegePlanner.IsSwarm(updated, hash, isHunted) ? SiegeKind.NightfallSwarm : SiegeKind.ScavengerRaid;
+            var attackerFactionId = kind == SiegeKind.ScavengerRaid ? worst : string.Empty;
+            if (kind == SiegeKind.ScavengerRaid && !BasePolicy.CanSiege(updated, FactionStandingPolicy.PickSiegeCrew(updated, attackerFactionId, hash)))
+            {
+                kind = SiegeKind.NightfallSwarm;
+                attackerFactionId = string.Empty;
             }
             hideout.PendingSiege = new PendingSiegeRecord
             {
                 Kind = kind,
-                ThreatTier = Math.Max(1, Math.Min(3, catalog.FindRaid(run.SectorId)?.ThreatTier ?? 1)),
+                ThreatTier = SiegeSettlementCalculator.TierFor(updated, catalog.FindRaid(run.SectorId)?.ThreatTier ?? 1),
                 Seed = hash,
                 AttackerFactionId = attackerFactionId,
                 TriggeredUtc = DateTime.UtcNow

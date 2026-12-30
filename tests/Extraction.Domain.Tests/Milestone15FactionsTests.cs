@@ -190,9 +190,10 @@ namespace DarkwoodExtraction.Domain.Tests
         [Fact]
         public void HighHostilityForcesScavengerSiegeAndSiegeVictoryRaisesOnlyTrust()
         {
-            // Force heat to hit 100 with wolfman at -2 -> MUST be ScavengerRaid led by wolfman.
+            // Heat hits 100 with wolfman at -2, and the last attack was by mutants -> MUST be ScavengerRaid led by wolfman.
             var profile = Make.WithRun(Make.NewCampaign(400), RunOutcomeKind.Extracted, new LoadoutSnapshot());
             profile.Hideout.Heat = 90;
+            profile.CompletedSieges.Add(new CompletedSiegeRecord { SiegeId = "swarm", Kind = SiegeKind.NightfallSwarm });
             profile.FactionStanding["wolfman"] = -2;
             profile.FactionStanding["trader"] = -1;
             profile.ActiveRun.SectorId = "dry_meadow";

@@ -320,6 +320,40 @@ namespace DarkwoodExtraction.Domain.Services
             return men.Where(p => p != chief && p.WoundedFor == 0 && !p.Grateful).ToList();
         }
 
+        private const int MinSiegeCrew = 4;
+
+        /// <summary>Whether a faction has the men for an attack on the hideout.</summary>
+        public static bool CanSiege(CampaignProfile profile, string factionId)
+        {
+            return profile?.Population == null || SiegeCrew(profile, factionId).Count >= MinSiegeCrew;
+        }
+
+        /// <summary>How many of its fit men a faction sends against the hideout at most: a quarter stays at home.</summary>
+        public static int SiegeSize(int fitMen)
+        {
+            return Math.Max(1, (fitMen * 3 + 3) / 4);
+        }
+
+        /// <summary>
+        /// How many men each wave keeps when only so many can come. The largest wave gives one up first, of equal ones
+        /// the earliest. While there are enough, every wave keeps one; the last one always does, for it has the leader.
+        /// </summary>
+        public static int[] TrimWaves(IEnumerable<int> men, int most)
+        {
+            var left = men.ToArray();
+            for (var over = left.Sum() - Math.Max(1, most); over > 0; over--)
+            {
+                var from = 0;
+                for (var i = 1; i < left.Length; i++)
+                {
+                    if (left[i] > left[from] && (i < left.Length - 1 || left[i] > 1))
+                        from = i;
+                }
+                left[from]--;
+            }
+            return left;
+        }
+
         /// <summary>
         /// What became of the men who attacked the hideout. The dead are gone, but a siege never finishes a faction:
         /// with too few left the rest are only wounded. Null when none of them was known.

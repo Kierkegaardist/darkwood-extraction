@@ -57,6 +57,56 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void TheFirstSiegeIsSmallAndOnlyHeldOnesRaiseTheTier()
+        {
+            var profile = Make.NewCampaign(0);
+            Assert.Equal(1, SiegeSettlementCalculator.TierFor(profile, 3));
+            profile.CompletedSieges.Add(new CompletedSiegeRecord { SiegeId = "a", Outcome = SiegeOutcomeKind.Defeat });
+            Assert.Equal(1, SiegeSettlementCalculator.TierFor(profile, 4));
+            profile.CompletedSieges.Add(new CompletedSiegeRecord { SiegeId = "b", Outcome = SiegeOutcomeKind.Victory });
+            Assert.Equal((1, 2, 2), (SiegeSettlementCalculator.TierFor(profile, 1), SiegeSettlementCalculator.TierFor(profile, 2), SiegeSettlementCalculator.TierFor(profile, 4)));
+            profile.CompletedSieges.Add(new CompletedSiegeRecord { SiegeId = "c", Outcome = SiegeOutcomeKind.Victory });
+            profile.CompletedSieges.Add(new CompletedSiegeRecord { SiegeId = "d", Outcome = SiegeOutcomeKind.Victory });
+            Assert.Equal(3, SiegeSettlementCalculator.TierFor(profile, 4));
+        }
+
+        [Theory]
+        [InlineData(19, 15)]
+        [InlineData(7, 6)]
+        [InlineData(4, 3)]
+        [InlineData(1, 1)]
+        [InlineData(0, 1)]
+        public void AFactionNeverSendsMoreMenThanItHas(int fit, int most)
+        {
+            Assert.Equal(most, BasePolicy.SiegeSize(fit));
+            var waves = BasePolicy.TrimWaves(new[] { 4, 5, 6, 6 }, most);
+            Assert.Equal(most, waves.Sum());
+            Assert.True(waves.All(w => w >= 0) && waves[3] >= 1);
+            Assert.True(most < 4 || waves.All(w => w >= 1));
+        }
+
+        [Fact]
+        public void WithoutFitMenAFactionCannotAttack()
+        {
+            var profile = Make.NewCampaign(0);
+            Assert.True(BasePolicy.CanSiege(profile, "trader"));
+            PeopleRoster.EnsureInitialized(profile);
+            var crew = BasePolicy.SiegeCrew(profile, "trader");
+            foreach (var man in crew.Skip(4))
+                man.WoundedFor = 2;
+            Assert.True(BasePolicy.CanSiege(profile, "trader"));
+            crew[0].WoundedFor = 1;
+            Assert.False(BasePolicy.CanSiege(profile, "trader"));
+        }
+
+        [Fact]
+        public void WavesThatFitStayAsTheyAre()
+        {
+            Assert.Equal(new[] { 2, 2, 3, 2 }, BasePolicy.TrimWaves(new[] { 2, 2, 3, 2 }, 15));
+            Assert.Equal(new[] { 1, 1, 2, 2 }, BasePolicy.TrimWaves(new[] { 4, 5, 6, 6 }, 6));
+        }
+
+        [Fact]
         public void GroundDecidesWhatABaseSells()
         {
             var profile = Make.NewCampaign(0);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Raids;
 
@@ -208,6 +209,17 @@ namespace DarkwoodExtraction.Domain.Services
             var after = Clamp((long)before + delta);
             profile.FactionStanding[descriptor.FactionId] = after;
             return after - before;
+        }
+
+        /// <summary>
+        /// Of several factions that are after the player it is not always the worst enemy that comes: one time in three
+        /// it is another one of them.
+        /// </summary>
+        public static string PickAmongHunters(CampaignProfile profile, string worst, int seed)
+        {
+            var others = All.Where(f => f.FactionId != worst && GetFieldStanding(profile, f.FactionId) <= ForcedSiegeHostilityThreshold).ToList();
+            var roll = seed >> 8 & 0xFFFF;
+            return string.IsNullOrEmpty(worst) || others.Count == 0 || roll % 3 != 0 ? worst : others[roll / 3 % others.Count].FactionId;
         }
 
         /// <summary>

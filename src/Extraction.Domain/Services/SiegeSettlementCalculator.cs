@@ -30,6 +30,13 @@ namespace DarkwoodExtraction.Domain.Services
 
         private const int MaxThreatTier = 3;
 
+        /// <summary>The first attack is a small one, wherever the player has been. Each one held allows the next tier.</summary>
+        public static int TierFor(CampaignProfile profile, int sectorTier)
+        {
+            var held = profile?.CompletedSieges?.Count(s => s != null && s.Outcome == SiegeOutcomeKind.Victory) ?? 0;
+            return ClampTier(Math.Min(sectorTier, 1 + held));
+        }
+
         /// <summary>
         /// The most fuel the generator can burn during the whole siege: 0 if it is off, and never more than is in
         /// the tank. Nothing is taken from the tank before settlement.

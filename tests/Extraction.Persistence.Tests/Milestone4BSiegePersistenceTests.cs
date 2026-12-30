@@ -85,6 +85,8 @@ namespace DarkwoodExtraction.Persistence.Tests
             for (var i = 0; i < 20; i++)
             {
                 var profile = RunProfile("run-" + i, RunOutcomeKind.Extracted, 85, sector);
+                for (var held = 1; held < tier; held++)
+                    profile.CompletedSieges.Add(new CompletedSiegeRecord { SiegeId = "held-" + held, Outcome = SiegeOutcomeKind.Victory });
                 var settled = RaidSettlementCalculator.Settle(profile, "run-" + i, _catalog, out var report);
                 var pending = settled.Hideout.PendingSiege;
                 var hash = HideoutFortificationCatalog.ComputeFnv1a("run-" + i);

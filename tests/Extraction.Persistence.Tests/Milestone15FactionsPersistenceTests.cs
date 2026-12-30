@@ -67,6 +67,8 @@ namespace DarkwoodExtraction.Persistence.Tests
                 p.FactionStanding["trader"] = 5;
                 p.FactionStanding["wolfman"] = -3;
                 p.Hideout.Heat = 95;
+                // Mutants never come twice in a row while a faction is after the player.
+                p.CompletedSieges.Add(new CompletedSiegeRecord { SiegeId = "swarm", Kind = SiegeKind.NightfallSwarm });
                 while (RaidConditionService.RollForSector(p, "dry_meadow").ConditionId != RaidConditionService.ClearId)
                     p.ConditionEpoch++;
                 return p;
@@ -89,7 +91,9 @@ namespace DarkwoodExtraction.Persistence.Tests
             store.CommitSettlement(runId, _catalog, store.Current.CampaignRevision, out var report);
 
             Assert.Equal(-2, report.FactionStandingDeltas["piotrek"]);
-            Assert.Equal("wolfman", store.Current.Hideout.PendingSiege.AttackerFactionId);
+            // Both are after the player by now; which of them comes depends on the run id.
+            var attacker = store.Current.Hideout.PendingSiege.AttackerFactionId;
+            Assert.Contains(attacker, new[] { "wolfman", "piotrek" });
 
             // Reload and start the siege, verifying AttackerFactionId propagates into ActiveSiegeLedger.
             var reloaded = Open();
@@ -99,8 +103,8 @@ namespace DarkwoodExtraction.Persistence.Tests
             Assert.Equal(-2, Assert.Single(reloaded.Current.CompletedRuns).FactionStandingDeltas["piotrek"]);
 
             reloaded.PrepareSiege(reloaded.Current.HomeInventory, reloaded.Current.CampaignRevision);
-            Assert.Equal("wolfman", reloaded.Current.ActiveSiege.AttackerFactionId);
-            Assert.Equal("wolfman", Open().Current.ActiveSiege.AttackerFactionId);
+            Assert.Equal(attacker, reloaded.Current.ActiveSiege.AttackerFactionId);
+            Assert.Equal(attacker, Open().Current.ActiveSiege.AttackerFactionId);
         }
 
         [Fact]

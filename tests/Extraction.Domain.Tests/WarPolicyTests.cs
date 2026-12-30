@@ -203,8 +203,8 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             var styles = FactionStandingPolicy.All.Select(f => AssaultStyle.Of(f.FactionId)).ToList();
             Assert.Equal(4, styles.Select(s => s.Text).Where(s => s.Length > 0).Distinct().Count());
-            Assert.All(styles, s => Assert.True(s.GunEvery > 1 && s.Groups > 0 && s.WaveTime > 0.5f && s.Toughness < 1.5f));
-            Assert.Equal(new[] { 0, 1, 1, 2 }, styles.Select(s => s.Sides).OrderBy(n => n));
+            Assert.All(styles, s => Assert.True(s.GunEvery > 1 && s.Groups > 0 && s.Toughness < 1.5f));
+            Assert.Equal(4, styles.Select(s => s.InSiege).Where(s => s.Length > 0).Distinct().Count());
             Assert.Equal(string.Empty, AssaultStyle.Of(null).InSiege);
         }
 
