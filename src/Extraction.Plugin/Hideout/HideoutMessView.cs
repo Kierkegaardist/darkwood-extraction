@@ -72,7 +72,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
         private readonly List<GameObject> _owned = new List<GameObject>();
         private GrimeOverlay _overlay;
         private bool _active;
-        private bool _treeFelled;
         private float _nextSweep;
         private Vector3 _playerWas;
 
@@ -121,7 +120,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 _diagnostics?.LogInfo(LogTag + _piles.Count + " spots, " + HideoutMessPolicy.PercentClean(Config, profile) + "% clean");
             if (_overlay != null)
                 Aim(_overlay, wanted, first || rebuilt);
-            CheckHouseTree(wanted);
         }
 
         internal void Cleanup()
@@ -132,7 +130,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
             _owned.Clear();
             _piles.Clear();
             _active = false;
-            _treeFelled = false;
             InReach = null;
             PlayerCleans = false;
         }
@@ -361,14 +358,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 overlay.Wanted[i] = best * GrimeStrength;
             }
             Reveal(overlay, atOnce ? 1000f : 0f);
-        }
-
-        private void CheckHouseTree(List<HideoutMessRecord> wanted)
-        {
-            if (_treeFelled || wanted.Exists(m => m.Id != null && m.Id.StartsWith("ruin/", StringComparison.OrdinalIgnoreCase)))
-                return;
-            _treeFelled = true;
-            PluginServices.StructureView?.FellHouseTree();
         }
 
         private static void Reveal(GrimeOverlay overlay, float elapsed)

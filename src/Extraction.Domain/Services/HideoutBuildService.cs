@@ -1025,6 +1025,12 @@ namespace DarkwoodExtraction.Domain.Services
             foreach (var starter in missing)
             {
                 var definition = _catalog.Furniture.Find(starter.TypeId);
+                // The first bed for a recruit. Older campaigns with beds of their own do not need it.
+                if (HideoutBuildPolicy.IsBed(definition) && !definition.Personal && HideoutBuildPolicy.TeamBeds(_catalog.Furniture, profile).Count > 0)
+                {
+                    updated.Hideout.StartersGiven.Add(starter.Key);
+                    continue;
+                }
                 var spot = FindSpot(updated, definition, starter.Spots);
                 if (spot == null)
                     continue;

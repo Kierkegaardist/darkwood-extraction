@@ -11,7 +11,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 {
     /// <summary>
     /// The compass at the top of the screen. North stays up, the player is the pin. The needle is about one exit, the
-    /// rings are the others. Beside it is the time. Places are pixels from the middle of the dial, y down.
+    /// rings are the others, a red one the exit that takes a flare or gasoline. Beside it is the time. Places are pixels from the middle of the dial, y down.
     /// </summary>
     internal sealed class RaidCompass
     {
@@ -26,6 +26,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private const float ChangeAfter = 0.35f;
         private const float Jump = 10f;
         private const string CacheKey = "\ncache";
+        private static readonly Color FlareRing = new Color(1f, 0.42f, 0.16f, 1f);
         private static readonly float[] Radii = { Rim, 31f, 17f };
         private static readonly Dictionary<string, Texture2D> Parts = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
 
@@ -107,7 +108,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _exits.Clear();
             foreach (ExtractionPointInfo point in snapshot.Extracts ?? new List<ExtractionPointInfo>())
             {
-                if (point != null && (point.Kind != ExtractionPointKind.ConditionalShortcut || point.IsActiveSignal))
+                if (point != null)
                     _exits.Add(point);
             }
 
@@ -173,12 +174,18 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _focusId = id;
         }
 
+        /// <summary>The flare exit costs something, so the needle leaves it alone until the player is there or has lit it.</summary>
+        private static bool IsFree(ExtractionPointInfo exit)
+        {
+            return exit.Kind != ExtractionPointKind.ConditionalShortcut || exit.IsActiveSignal;
+        }
+
         private ExtractionPointInfo Nearest(bool inside)
         {
             ExtractionPointInfo best = null;
             foreach (ExtractionPointInfo one in _exits)
             {
-                if ((!inside || one.PlayerInsideZone) && (best == null || one.DistanceFromPlayer < best.DistanceFromPlayer))
+                if ((inside ? one.PlayerInsideZone : IsFree(one)) && (best == null || one.DistanceFromPlayer < best.DistanceFromPlayer))
                     best = one;
             }
 
@@ -248,6 +255,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 if (used == _rings.Count)
                     _rings.Add(Part(_ringRoot, "exit"));
                 Put(_rings[used], at.x, at.y, 0f);
+                _rings[used].color = IsFree(exit) ? Color.white : FlareRing;
                 Show(_rings[used++], true);
                 Take(at, 14f);
             }

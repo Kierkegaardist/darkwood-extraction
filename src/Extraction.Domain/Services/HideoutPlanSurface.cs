@@ -58,6 +58,9 @@ namespace DarkwoodExtraction.Domain.Services
 
         private static readonly HideoutPlanGrid Native = new HideoutPlanGrid(HideoutPlan.Default);
 
+        /// <summary>The native house in its picture, up to the outer edge of its walls. Around it are rubble, cables and the shed.</summary>
+        public static readonly PlanBox PaintedHouse = new PlanBox { X0 = -544f - OuterArt, Z0 = -96f - OuterArt, X1 = 608f + OuterArt, Z1 = 608f + OuterArt };
+
         public static List<PlanWall> Walls(HideoutPlanGrid grid)
         {
             var walls = new List<PlanWall>();

@@ -499,7 +499,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             for (int i = 0; i < lines.Count; i++)
                 Paper.Write(Body, Left, 302f + down + pitch * i, lines[i], 1.875f, output > 0 ? Paper.Ink : Paper.Grey, Side.Left);
             int most = _service != null ? _service.GetMaxCookBatch(_profile) : OvenPerkService.MaxCookBatch;
-            string hint = "BATCH MAX " + most + (_mods.BonusCookEssenceOutput > 0 ? " / +" + _mods.BonusCookEssenceOutput + " BONUS" : string.Empty) + " / SPOILING FIRST";
+            string hint = "BATCH MAX " + most + (_mods.BonusCookEssenceOutput > 0 ? " / +" + _mods.BonusCookEssenceOutput + " BONUS" : string.Empty);
             float hintAt = 302f + down + pitch * lines.Count;
             float last = Several(Left, hintAt, refusal ?? hint, 1.75f, refusal != null ? Paper.Red : Paper.Grey, Room, pitch);
             down += Mathf.Max(0f, last - down - (302f + 2f * pitch));

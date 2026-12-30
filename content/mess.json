@@ -89,7 +89,7 @@
     {
       "room": "west", "cleanAtLevels": 1,
       "spots": [
-        { "kind": "leaves", "x": -770, "z": 150, "look": 1, "yaw": 45 }
+        { "kind": "leaves", "x": -850, "z": 150, "look": 1, "yaw": 45 }
       ]
     }
   ]

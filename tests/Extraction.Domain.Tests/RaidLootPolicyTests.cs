@@ -99,6 +99,17 @@ namespace DarkwoodExtraction.Domain.Tests
         }
 
         [Fact]
+        public void PilesOfLogsMostlyHoldWoodAndNails()
+        {
+            var kind = RaidLootPolicy.KindOf(Catalog.Loot, "WOODLOGS");
+            Assert.InRange(kind.EmptyChance, 0.05f, 0.2f);
+            var tier = Catalog.Loot.Tiers.Single(t => t.TierId == kind.TierId);
+            Assert.Equal(new[] { "nail", "wood", "woodLog" }, tier.Entries.Select(e => e.TypeId).OrderBy(i => i, StringComparer.Ordinal));
+            Assert.Null(RaidLootPolicy.KindOf(Catalog.Loot, "wardrobe"));
+            Assert.Null(RaidLootPolicy.KindOf(Catalog.Loot, null));
+        }
+
+        [Fact]
         public void HazardsBaitStationsAndProtectedObjectsAreIgnored()
         {
             AssertAction(RaidContainerAction.Ignore, f => f.HasTrigger = true);

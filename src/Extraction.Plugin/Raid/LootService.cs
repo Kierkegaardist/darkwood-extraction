@@ -49,6 +49,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const int FixedLootSeedSalt = 0x46495844;
         private const int EmptySeedSalt = 0x454D5054;
         private const int SalvageSeedSalt = 0x53414C56;
+        private const int KindSeedSalt = 0x4B494E44;
         private const int ClearedSeedSalt = 0x434C5244;
         private const string DroppedItemPrefab = "Items/DroppedItem";
 
@@ -87,6 +88,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private int _populatedCount;
         private int _emptyCount;
         private int _salvageCount;
+        private int _kindCount;
+        private int _kindEmptyCount;
         private int _lateItemsPurged;
         private string _standardTierId = DefaultStandardTierId;
         private string _highValueTierId = DefaultHighValueTierId;
@@ -107,6 +110,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _populatedCount = 0;
             _emptyCount = 0;
             _salvageCount = 0;
+            _kindCount = _kindEmptyCount = 0;
             _lateItemsPurged = 0;
             _filled.Clear();
             _emptied.Clear();
@@ -220,6 +224,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 Mark(source.gameObject);
                 inventory.clear();
                 WidenIfBody(inventory);
+                if (FillByKind(inventory))
+                    return;
                 if (_rng.NextDouble() < EmptyChanceAt(source.transform))
                 {
                     if (FillWithSalvage(inventory))
@@ -508,7 +514,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             int failed = counts.Failed + lore.Failures;
             _diagnostics?.RecordCheck("loot", "fixed_content", failed == 0,
                 "notes_removed=" + lore.NotesRemoved + " notes_defused=" + lore.NotesDefused
-                + " random_filled=" + _populatedCount + " random_empty=" + _emptyCount + " salvage=" + _salvageCount + " rerolled=" + counts.Rerolled + " emptied=" + counts.Emptied
+                + " random_filled=" + _populatedCount + " random_empty=" + _emptyCount + " salvage=" + _salvageCount + " by_kind=" + _kindCount + " by_kind_empty=" + _kindEmptyCount + " rerolled=" + counts.Rerolled + " emptied=" + counts.Emptied
                 + " empty_chance=" + EmptyChanceOfRaid(table).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " purged=" + counts.Purged + " ignored=" + counts.Ignored
                 + " loose_removed=" + counts.LooseRemoved + " loose_replaced=" + counts.LooseReplaced
                 + " noncatalog_removed=" + counts.NonCatalogRemoved
@@ -561,6 +567,26 @@ namespace DarkwoodExtraction.Plugin.Raid
             _salvageCount++;
             if (!RaidSceneProbe.IsDormant(inventory.transform))
                 _filled.Add(inventory);
+            return true;
+        }
+
+        /// <summary>
+        /// A container that holds what it is made for, like a pile of logs. Nobody else empties it. It has a seed of its own as well.
+        /// False if it is a container like any other.
+        /// </summary>
+        private bool FillByKind(Inventory inventory)
+        {
+            Item item = inventory.GetComponent<Item>();
+            ContainerKindConfig kind = item != null ? RaidLootPolicy.KindOf(_catalog.Loot, item.name) : null;
+            LootTierConfig tier = kind != null ? FindTier(kind.TierId) : null;
+            List<LootEntryConfig> pool;
+            if (tier == null || !TryBuildPool(tier, out pool))
+                return false;
+            Vector3 at = inventory.transform.position;
+            System.Random rng = new System.Random(_worldSeed ^ KindSeedSalt ^ unchecked(Mathf.RoundToInt(at.x) * 73856093 ^ Mathf.RoundToInt(at.z) * 19349663));
+            _kindCount++;
+            if (rng.NextDouble() < kind.EmptyChance || Fill(inventory, tier, pool, rng, false) == 0)
+                _kindEmptyCount++;
             return true;
         }
 
@@ -644,6 +670,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             Mark(inventory.gameObject);
             inventory.clear();
             WidenIfBody(inventory);
+            if (FillByKind(inventory))
+            {
+                counts.Rerolled++;
+                return;
+            }
+
             if (empty)
             {
                 if (FillWithSalvage(inventory))

@@ -703,6 +703,13 @@ namespace DarkwoodExtraction.Domain.Services
                     if (!(catalog.Loot.Tiers ?? new List<LootTierConfig>()).Any(t => t?.TierId == catalog.Loot.SalvageTierId))
                         Add(issues, "LootTierId", $"loot.json salvageTierId references unknown loot tier '{catalog.Loot.SalvageTierId}'.", 0);
                 }
+                foreach (var kind in (catalog.Loot.ContainerKinds ?? new List<ContainerKindConfig>()).Where(k => k != null))
+                {
+                    if (!RaidLootPolicy.IsValidChance(kind.EmptyChance))
+                        Add(issues, "LootChance", $"loot.json containerKinds '{kind.ObjectName}' emptyChance must be between 0 and 1.", 0);
+                    if (!(catalog.Loot.Tiers ?? new List<LootTierConfig>()).Any(t => t?.TierId == kind.TierId))
+                        Add(issues, "LootTierId", $"loot.json containerKinds '{kind.ObjectName}' references unknown loot tier '{kind.TierId}'.", 0);
+                }
                 if (!RaidLootPolicy.IsValidChance(catalog.Loot.RichPlaceChance))
                     Add(issues, "LootChance", "loot.json richPlaceChance must be between 0 and 1.", 0);
                 if (!RaidLootPolicy.IsValidChance(catalog.Loot.RichPlaceEmptyChance))

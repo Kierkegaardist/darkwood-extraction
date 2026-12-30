@@ -87,9 +87,9 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                     continue;
                 var isIngredient = item.TypeId.StartsWith("exp_", StringComparison.OrdinalIgnoreCase);
                 var use = food != null ? "FOOD: feeds " + food.Feeds + (food.Feeds == 1 ? " man" : " men") + " at a stove. No essence."
-                    : item.EssenceValue > 0 ? "ESSENCE: +" + item.EssenceValue + " for skills at the essence lab. Not food." : "Spoiled. No food, no essence.";
+                    : item.EssenceValue > 0 ? "ESSENCE: +" + item.EssenceValue + " for skills at the essence lab. Not food." : "No food, no essence.";
                 Originals[key] = original;
-                table[key] = use + (isIngredient ? " Spoils." : food != null && original.Length > 0 ? " " + original : string.Empty);
+                table[key] = use + (!isIngredient && food != null && original.Length > 0 ? " " + original : string.Empty);
             }
         }
 

@@ -298,6 +298,15 @@ namespace DarkwoodExtraction.Domain.Economy
         public List<LootEntryConfig> Entries { get; set; } = new List<LootEntryConfig>();
     }
 
+    /// <summary>Containers that hold what they are made for.</summary>
+    public sealed class ContainerKindConfig
+    {
+        /// <summary>Darkwood's own name for them, the same in every language.</summary>
+        public string ObjectName { get; set; } = string.Empty;
+        public string TierId { get; set; } = string.Empty;
+        public float EmptyChance { get; set; }
+    }
+
     public sealed class LootTableConfig
     {
         public int Version { get; set; } = 1;
@@ -315,6 +324,7 @@ namespace DarkwoodExtraction.Domain.Economy
         public float RichPlaceEmptyChance { get; set; } = 0.25f;
         /// <summary>Overrides ContainerEmptyChance by sector id.</summary>
         public Dictionary<string, float> ContainerEmptyChanceBySector { get; set; } = new Dictionary<string, float>();
+        public List<ContainerKindConfig> ContainerKinds { get; set; } = new List<ContainerKindConfig>();
         /// <summary>What an empty container may hold after all: building material, by sector id.</summary>
         public string SalvageTierId { get; set; } = string.Empty;
         public Dictionary<string, float> SalvageChanceBySector { get; set; } = new Dictionary<string, float>();

@@ -8,6 +8,7 @@
   "containerEmptyPlaceSpread": 0.2,
   "richPlaceChance": 0.05,
   "richPlaceEmptyChance": 0.25,
+  "containerKinds": [ { "objectName": "woodLogs", "tierId": "wood_pile", "emptyChance": 0.1 } ],
   "salvageTierId": "salvage",
   "salvageChanceBySector": { "dry_meadow": 0.4 },
   "clearedContainerLootChance": 0.5,
@@ -15,6 +16,17 @@
   "enemyDropRaidSpread": 0.08,
   "nightBonusChance": 0.15,
   "tiers": [
+    {
+      "tierId": "wood_pile",
+      "minRolls": 1,
+      "maxRolls": 2,
+      "extraRollChance": 0.35,
+      "entries": [
+        { "typeId": "wood", "weight": 45, "minAmount": 1, "maxAmount": 4 },
+        { "typeId": "woodLog", "weight": 30, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "nail", "weight": 25, "minAmount": 2, "maxAmount": 6 }
+      ]
+    },
     {
       "tierId": "salvage",
       "minRolls": 1,

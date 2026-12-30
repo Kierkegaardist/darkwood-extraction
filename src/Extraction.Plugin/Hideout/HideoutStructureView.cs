@@ -56,9 +56,10 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private static readonly string[] ClearedObjects =
         {
-            "wall_small_holes", "wall_big_destroyed", "wall_small_destroyed", "wall_big_holes", "fence_", "cote_1", "cote_3", "ladder_1", "deadbody_mutated_generator_shed"
+            "wall_small_holes", "wall_big_destroyed", "wall_small_destroyed", "wall_big_holes", "fence_", "cote_1", "cote_3", "ladder_1", "deadbody_mutated_generator_shed",
+            // The tree that grew through the ruined room.
+            "_Tree_dry_medium3lv_01_ani_cottageTree"
         };
-        private const string HouseTree = "_Tree_dry_medium3lv_01_ani_cottageTree";
 
         private readonly IDiagnosticsService _diagnostics;
         private readonly List<GameObject> _shell = new List<GameObject>();
@@ -216,26 +217,14 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 var name = part.name;
                 var isWall = (name.StartsWith("Wall_", StringComparison.Ordinal) || name.StartsWith("WallSmall_", StringComparison.Ordinal))
                     && part.GetComponent<Item>() == null && part.GetComponent<Window>() == null && part.GetComponent<Door>() == null;
-                var isJunk = parent.name == "Objects" && !name.StartsWith(HouseTree, StringComparison.Ordinal)
-                    && ClearedObjects.Any(n => name.StartsWith(n, StringComparison.OrdinalIgnoreCase));
-                if (isWall || isJunk || parent.name == "Tress" || parent.name == "Trees" && !name.StartsWith(HouseTree, StringComparison.Ordinal))
+                var isJunk = parent.name == "Objects" && ClearedObjects.Any(n => name.StartsWith(n, StringComparison.OrdinalIgnoreCase))
+                    || parent.name == "Decals" && name.StartsWith("junk_", StringComparison.OrdinalIgnoreCase);
+                if (isWall || isJunk || parent.name == "Tress" || parent.name == "Trees")
                     gone.Add(part.gameObject);
             }
             foreach (var go in gone.Where(g => g != null))
                 UObject.DestroyImmediate(go);
             return gone.Count;
-        }
-
-        /// <summary>The tree that grew through the ruined room, once that room is restored.</summary>
-        internal void FellHouseTree()
-        {
-            if (_location == null)
-                return;
-            foreach (var tree in _location.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith(HouseTree, StringComparison.Ordinal)).ToList())
-            {
-                if (tree != null)
-                    UObject.Destroy(tree.gameObject);
-            }
         }
 
         /// <summary>The location is where the game believes the player to be at home.</summary>
@@ -260,7 +249,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         /// <summary>
         /// Floor, walls, shed and rubble of the native house are one picture, and so is its shading. The picture is laid again
-        /// without the shed, which is a room like any other now, and the shading follows the walls that really stand.
+        /// without the shed, which is a room like any other now, and without the rubble around the house. The shading follows the walls that really stand.
         /// </summary>
         private void Repaint()
         {
@@ -293,7 +282,9 @@ namespace DarkwoodExtraction.Plugin.Hideout
             var corners = definition.positions.Select(c => _picture.transform.TransformPoint(Vector3.Scale(c, _picture.scale))).ToArray();
             Vector3 along = corners[1] - corners[0], up = corners[2] - corners[0];
             var holes = HideoutPlanSurface.Doorsteps(Grid);
-            List<float> across = CutsAlong(corners[0], along, holes), upward = CutsAlong(corners[0], up, holes);
+            var house = HideoutPlanSurface.PaintedHouse;
+            var edges = holes.Concat(new[] { house }).ToList();
+            List<float> across = CutsAlong(corners[0], along, edges), upward = CutsAlong(corners[0], up, edges);
             var vertices = new List<Vector3>();
             var uvs = new List<Vector2>();
             var colors = new List<Color>();
@@ -306,13 +297,11 @@ namespace DarkwoodExtraction.Plugin.Hideout
                     var at = corners[0] + along * s + up * t;
                     vertices.Add(new Vector3(at.x, 0f, at.z));
                     uvs.Add(definition.uvs[0] + (definition.uvs[1] - definition.uvs[0]) * s + (definition.uvs[2] - definition.uvs[0]) * t);
-                    var color = _picture.color;
-                    color.a *= PaintedAt(at.x, at.z);
-                    colors.Add(color);
+                    colors.Add(_picture.color);
                     if (row == upward.Count - 1 || column == across.Count - 1)
                         continue;
                     var middle = corners[0] + along * ((s + across[column + 1]) / 2f) + up * ((t + upward[row + 1]) / 2f);
-                    if (holes.Exists(h => h.Contains(middle.x, middle.z)))
+                    if (!house.Contains(middle.x, middle.z) || holes.Exists(h => h.Contains(middle.x, middle.z)))
                         continue;
                     int first = row * across.Count + column, above = first + across.Count;
                     triangles.AddRange(new[] { first, above, first + 1, first + 1, above, above + 1 });
@@ -334,13 +323,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 cuts.Add(Vector3.Dot(new Vector3(hole.X1 - corner.x, 0f, hole.Z1 - corner.z), side) / side.sqrMagnitude);
             }
             return cuts.Where(c => c >= 0f && c <= 1f).Distinct().OrderBy(c => c).ToList();
-        }
-
-        /// <summary>The shed, its rubble and the cable to it lie south of the house. The rubble of the house does not reach that far.</summary>
-        private static float PaintedAt(float x, float z)
-        {
-            var south = x > -90f ? -122f : -270f;
-            return Mathf.Clamp01((z - south) / PaintingStep + 1f);
         }
 
         /// <summary>The native lamp on the south wall of the shed gives way to one that the player can move.</summary>

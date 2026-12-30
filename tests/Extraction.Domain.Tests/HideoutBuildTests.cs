@@ -72,12 +72,33 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal(Catalog.Furniture.Starters.Select(s => s.TypeId), built.Select(b => b.TypeId));
             // On the first of the wanted spots, in a house without anything in the way.
             Assert.All(Catalog.Furniture.Starters.Zip(built), p => Assert.Equal(p.First.Spots[0], new[] { p.Second.WorldX, p.Second.WorldZ, p.Second.RotationY }));
-            Assert.Empty(HideoutBuildPolicy.TeamBeds(Catalog.Furniture, store.Current));
+            // One bed is there for the first recruit.
+            Assert.Equal("bed_mattress", Assert.Single(HideoutBuildPolicy.TeamBeds(Catalog.Furniture, store.Current)).TypeId);
+            Assert.NotEqual("NEEDS FREE BED", TeamPolicy.FindRecruitRefusal(Catalog, store.Current, 0, 0, 0));
+            Assert.Equal("NEEDS FREE BED", TeamPolicy.FindRecruitRefusal(Catalog, store.Current, 1, 0, 0));
             Assert.Equal(0, HideoutBuildPolicy.CountLimited(Catalog.Furniture, store.Current));
             Assert.Equal("YOUR BED", HideoutBuildPolicy.LabelOf(Catalog.Furniture, built[0]));
             Assert.Equal("Cannot be scrapped.", service.Scrap(built[0].FurnitureId).Message);
             Assert.True(service.Move(built[0].FurnitureId, X, Z, 90f).Success);
             Assert.True(service.Scrap(built[1].FurnitureId).Success);
+            Assert.False(service.PlaceStarters());
+        }
+
+        [Fact]
+        public void ACampaignWithATeamBedGetsNoSecondOne()
+        {
+            var profile = Make.NewCampaign(0);
+            profile.Hideout.StartersGiven.AddRange(Catalog.Furniture.Starters.Select(s => s.Key).Where(k => k != "bed_team"));
+            profile.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = "built/bed_own/1", TypeId = "bed_own", Number = 1, WorldX = 1010f, WorldZ = 530f });
+            var without = new MemoryStore(profile.Clone());
+            Assert.True(new HideoutBuildService(without, Catalog).PlaceStarters());
+            Assert.Single(HideoutBuildPolicy.TeamBeds(Catalog.Furniture, without.Current));
+
+            profile.Hideout.BuiltFurniture.Add(new HideoutBuiltFurnitureRecord { FurnitureId = "built/bed_cot/1", TypeId = "bed_cot", Number = 1, WorldX = X, WorldZ = Z });
+            var with = new MemoryStore(profile);
+            var service = new HideoutBuildService(with, Catalog);
+            Assert.True(service.PlaceStarters());
+            Assert.Equal("bed_cot", Assert.Single(HideoutBuildPolicy.TeamBeds(Catalog.Furniture, with.Current)).TypeId);
             Assert.False(service.PlaceStarters());
         }
 

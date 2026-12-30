@@ -90,6 +90,13 @@ namespace DarkwoodExtraction.Domain.Services
             return table.ContainerEmptyChance;
         }
 
+        /// <summary>The rule for containers of this name, or null.</summary>
+        public static ContainerKindConfig KindOf(LootTableConfig table, string objectName)
+        {
+            return string.IsNullOrEmpty(objectName) ? null
+                : table?.ContainerKinds?.Find(k => k != null && string.Equals(k.ObjectName, objectName, StringComparison.OrdinalIgnoreCase));
+        }
+
         /// <summary>Chance that a container which would stand empty in this sector holds building material.</summary>
         public static float SalvageChance(LootTableConfig table, string sectorId)
         {

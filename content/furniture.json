@@ -66,7 +66,8 @@
     { "key": "lamp_north_east", "typeId": "lamp_floor", "spots": [ [ 650, 560, 0 ], [ 1080, 400, 0 ] ] },
     { "key": "lamp_workshop", "typeId": "lamp_floor", "spots": [ [ -340, 566, 0 ], [ -480, 260, 0 ] ] },
     { "key": "lamp_west", "typeId": "lamp_floor", "spots": [ [ -950, 120, 0 ], [ -950, -54, 0 ] ] },
-    { "key": "lamp_shed", "typeId": "lamp_wall", "spots": [ [ 238, -582, 180 ] ] }
+    { "key": "lamp_shed", "typeId": "lamp_wall", "spots": [ [ 238, -582, 180 ] ] },
+    { "key": "bed_team", "typeId": "bed_mattress", "spots": [ [ -655, 137, 0 ], [ -900, 60, 90 ] ] }
   ],
   "structure": {
     "maxFloor": 600, "maxLine": 26, "minRoomSide": 3, "yardMargin": 450, "refundPercent": 50,
