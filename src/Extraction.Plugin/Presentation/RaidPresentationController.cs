@@ -57,7 +57,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private SquadHud _squad;
         private SquadKeys _squadKeys;
         private CleanHud _clean;
-        private JamCue _jam;
         private SquadMarks _marks;
         private readonly HideoutBuilder _builder = new HideoutBuilder(new HideoutBuildMode());
         private BuilderBar _builderBar;
@@ -695,7 +694,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _squad = new SquadHud(hudCanvas.transform);
                 _squadKeys = new SquadKeys(new CommandWheel(hudCanvas.transform));
                 _clean = new CleanHud(hudCanvas.transform);
-                _jam = new JamCue(hudCanvas.transform);
                 var chromeCanvas = SovietUiStyle.CreateCanvas("HideoutChrome", root.transform, 4850, true);
                 _hideoutChrome = chromeCanvas.gameObject;
                 _deployButton = SovietUiStyle.CreateButton("HideoutDeploy", chromeCanvas.transform, "DEPLOY  " + ModKeys.Tag(ModKey.Deploy), 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OpenDeployBriefingFromHud);
@@ -933,7 +931,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
             // Its names would lie on top of the open backpack.
             var bagOpen = player != null && ((player.Inventory != null && player.Inventory.open) || player.openedItemInventory != null);
             _squad.Tick(fights && !bagOpen && !WarMap.IsOpen && !AnyModalVisible);
-            _jam.Tick(fights && !bagOpen && !WarMap.IsOpen && !AnyModalVisible);
             _marks.Tick(fights && ModKeys.IsOn(ModKeys.ShowMarks) && !AnyModalVisible && !WarMap.IsOpen);
             var refused = !fights || AnyModalVisible || _inputGate.IsModalActive || Core.loadingGame || Core.ForbidInputs || PluginServices.Team == null
                 || player == null || !player.alive || player.dying || player.inMenu() || (player.Inventory != null && player.Inventory.open);

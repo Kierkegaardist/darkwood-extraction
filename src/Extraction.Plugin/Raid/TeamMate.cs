@@ -607,7 +607,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             _nextBurstShot = Time.time + BurstSeconds;
             _burstLeft--;
-            if (!IsUp || Character.gettingHit || Character.target == null || ManGunJam.Holds(Character))
+            if (!IsUp || Character.gettingHit || Character.target == null)
             {
                 _burstLeft = 0;
                 return;

@@ -2467,11 +2467,6 @@ namespace DarkwoodExtraction.Plugin.Runtime
             return RunHomeAction(HideoutActionKind.RemoveWeaponPart, "remove part", (actions, home) => actions.RemoveWeaponPart(home, weapon, slot));
         }
 
-        internal HideoutActionResult RequestCleanWeapon(NativeItemReference weapon)
-        {
-            return RunHomeAction(HideoutActionKind.CleanWeapon, "clean weapon", (actions, home) => actions.CleanWeapon(home, weapon));
-        }
-
         internal HideoutActionResult RequestMakeWeaponPart(string partId)
         {
             var result = RunHomeAction(HideoutActionKind.MakeWeaponPart, "make part", (actions, home) => actions.MakeWeaponPart(home, partId));

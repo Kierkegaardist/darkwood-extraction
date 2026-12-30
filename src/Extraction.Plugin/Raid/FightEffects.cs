@@ -12,55 +12,6 @@ namespace DarkwoodExtraction.Plugin.Raid
     using Character = global::Character;
     using Player = global::Player;
 
-    /// <summary>The gun of a man who shoots, enemy or team. For as long as it is jammed he does not attack.</summary>
-    internal sealed class ManGunJam : MonoBehaviour
-    {
-        /// <summary>He is slower at it than the player.</summary>
-        private const float ClearSeconds = 2.5f;
-
-        internal int Dirt;
-        internal float Until;
-        private float _lastShotAt = -999f;
-
-        internal bool IsJammed
-        {
-            get { return Time.time < Until; }
-        }
-
-        internal static bool Holds(Character man)
-        {
-            ManGunJam jam = man != null ? man.GetComponent<ManGunJam>() : null;
-            return jam != null && jam.IsJammed;
-        }
-
-        internal static void Give(Character man, int dirt)
-        {
-            ManGunJam jam = man.GetComponent<ManGunJam>();
-            if (jam == null)
-                jam = man.gameObject.AddComponent<ManGunJam>();
-            jam.Dirt = dirt;
-        }
-
-        /// <summary>One bullet has left. The next one may not.</summary>
-        internal static void AfterShot(Character man, List<WeaponPart> parts, string typeId)
-        {
-            ManGunJam jam = man != null ? man.GetComponent<ManGunJam>() : null;
-            RaidEncounterIdentity identity = jam != null ? man.GetComponent<RaidEncounterIdentity>() : null;
-            // The moves of a boss are his own.
-            if (jam == null || jam.IsJammed || identity != null && identity.BossId.Length > 0)
-                return;
-            bool rested = Time.time - jam._lastShotAt >= GunCondition.PauseSeconds;
-            jam._lastShotAt = Time.time;
-            jam.Dirt = GunCondition.AfterShot(jam.Dirt, parts, man.inWater, UnityEngine.Random.value);
-            if (rested || UnityEngine.Random.value >= GunCondition.JamChance(jam.Dirt, parts))
-                return;
-            jam.Until = Time.time + ClearSeconds;
-            InvItem gun = typeId != null && ItemsDatabase.Instance.hasItem(typeId) ? ItemsDatabase.Instance.getItem(typeId, false) : null;
-            if (gun != null)
-                GunJams.PlayJam(gun, man.transform);
-        }
-    }
-
     /// <summary>Dogs smell what became of theirs and do not bite at once.</summary>
     internal sealed class DogDread : MonoBehaviour
     {
@@ -93,7 +44,7 @@ namespace DarkwoodExtraction.Plugin.Raid
     {
         private static bool Prefix(Character __instance)
         {
-            return !ManGunJam.Holds(__instance) && !DogDread.Holds(__instance);
+            return !DogDread.Holds(__instance);
         }
     }
 

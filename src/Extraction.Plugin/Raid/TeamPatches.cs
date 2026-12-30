@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using DarkwoodExtraction.Plugin.Runtime;
 using HarmonyLib;
 using UnityEngine;
@@ -54,6 +55,116 @@ namespace DarkwoodExtraction.Plugin.Raid
                 if (!aggressively && !__instance.attacksFaction(global::Faction.player) && __instance.GetComponent<RaidEncounterIdentity>() != null)
                     return false;
                 return TeamMate.Of(__instance) == null || !TeamMate.IsOwnSide(attackerTransform);
+            }
+        }
+
+        /// <summary>
+        /// Darkwood finds a way around walls and then smooths it, which pulls it right through the ends of walls and the
+        /// frames of doors. Where that happens, his men take the way as it was found, straightened and clear of walls.
+        /// </summary>
+        [HarmonyPatch(typeof(global::AIPath), "OnPathComplete", new[] { typeof(Pathfinding.Path) })]
+        internal static class WayAroundWallsPatch
+        {
+            /// <summary>The nodes of the map are up to 16 away from a wall.</summary>
+            private const float Shoulder = 14f;
+            private const float Body = 20f, Clear = 27f;
+            private static readonly Collider[] Near = new Collider[8];
+
+            private static void Prefix(global::AIPath __instance, Pathfinding.Path _p)
+            {
+                if (TeamMate.All.Count == 0 || _p == null || _p.error || _p.vectorPath == null || _p.path == null || _p.path.Count < 2 || TeamMate.Of(__instance) == null)
+                    return;
+                float y = __instance.transform.position.y;
+                List<Vector3> smooth = _p.vectorPath;
+                bool touches = false;
+                for (int i = 1; i < smooth.Count && !touches; i++)
+                    touches = IsBlocked(At(smooth[i - 1], y), At(smooth[i], y), Shoulder, WallMask);
+                if (!touches)
+                    return;
+
+                Vector3 end = At(smooth[smooth.Count - 1], y);
+                List<Vector3> found = _p.path.ConvertAll(node => OffWalls(At((Vector3)node.position, y)));
+                if (!IsBlocked(found[found.Count - 1], end, 0f, WallMask))
+                    found.Add(end);
+                Pathfinding.GridGraph grid = AstarPath.active != null && AstarPath.active.astarData != null ? AstarPath.active.astarData.gridGraph : null;
+                int solid = WallMask | (grid != null ? (int)grid.collision.mask : 0);
+                Vector3 here = At(__instance.transform.position, y);
+                List<Vector3> way = new List<Vector3> { here };
+                Vector3 off = OffWalls(here);
+                if (off != here)
+                    way.Add(here = off);
+                for (int at = 0; at < found.Count; at++)
+                {
+                    // As far as he can walk straight on, else to the next point.
+                    while (at + 1 < found.Count && !IsBlocked(here, found[at + 1], Body, solid))
+                        at++;
+                    here = found[at];
+                    way.Add(here);
+                }
+
+                _p.vectorPath = way;
+            }
+
+            private static Vector3 At(Vector3 point, float y)
+            {
+                return new Vector3(point.x, y, point.z);
+            }
+
+            private static Vector3 OffWalls(Vector3 point)
+            {
+                for (int round = 0; round < 2; round++)
+                {
+                    Vector3 push = Vector3.zero;
+                    int count = Physics.OverlapSphereNonAlloc(point, Clear, Near, WallMask, QueryTriggerInteraction.Ignore);
+                    for (int i = 0; i < count; i++)
+                    {
+                        Vector3 away = point - Near[i].bounds.ClosestPoint(point);
+                        away.y = 0f;
+                        float distance = away.magnitude;
+                        if (distance > 0.1f && distance < Clear)
+                            push += away / distance * (Clear - distance);
+                    }
+
+                    if (push == Vector3.zero || IsBlocked(point, point + push, 0f, WallMask))
+                        break;
+                    point += push;
+                }
+
+                return point;
+            }
+        }
+
+        private const int WallMask = EncounterDirector.WallLayerMask;
+
+        private static bool IsBlocked(Vector3 from, Vector3 to, float width, int mask)
+        {
+            Vector3 way = to - from;
+            float length = way.magnitude;
+            RaycastHit hit;
+            // A sweep does not see a wall it touches at its start, so the line itself is checked too.
+            return length > 0.5f && (Physics.Raycast(from, way / length, out hit, length, mask, QueryTriggerInteraction.Ignore)
+                || (width > 0f && Physics.SphereCast(from, width, way / length, out hit, length, mask, QueryTriggerInteraction.Ignore)));
+        }
+
+        /// <summary>Darkwood's walkers drop every point closer than 70 and head for the next. His men do so only once nothing stands before it.</summary>
+        [HarmonyPatch(typeof(global::AIPath), "CalculateVelocity", new[] { typeof(Vector3) })]
+        internal static class NoShortcutPatch
+        {
+            private const float NativeReach = 70f, CornerReach = 16f, Body = 18f;
+
+            private static void Prefix(global::AIPath __instance, Vector3 currentPosition, Pathfinding.Path ___path, ref int ___currentWaypointIndex)
+            {
+                if (TeamMate.All.Count == 0 || TeamMate.Of(__instance) == null)
+                    return;
+                __instance.pickNextWaypointDist = CornerReach;
+                List<Vector3> way = ___path != null ? ___path.vectorPath : null;
+                if (way == null || way.Count < 3)
+                    return;
+                int last = way.Count - 1, at = Mathf.Clamp(___currentWaypointIndex, 1, last);
+                while (at < last && RaidWorldUtil.FlatDistance(currentPosition, way[at]) < NativeReach
+                    && !IsBlocked(currentPosition, new Vector3(way[at + 1].x, currentPosition.y, way[at + 1].z), Body, WallMask))
+                    at++;
+                ___currentWaypointIndex = at;
             }
         }
 

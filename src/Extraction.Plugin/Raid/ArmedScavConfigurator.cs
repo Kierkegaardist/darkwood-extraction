@@ -169,15 +169,12 @@ namespace DarkwoodExtraction.Plugin.Raid
 
             string typeId = gun != null ? gun.TypeId : shotgun ? PlainShotgun : PlainPistol;
             OwnWeapon.Mark(character, typeId, gun != null ? gun.Burst : 1, upgrades);
-            ArmsConfig arms = PluginServices.Catalog?.Arms;
-            if (arms != null)
-                ManGunJam.Give(character, GunCondition.DirtAt(arms.MinDurability + (arms.MaxDurability - arms.MinDurability) * new System.Random(seed ^ DirtSalt).NextDouble()));
             Hold(character, typeId, parts);
             HeldWeapon.Attach(character);
             return true;
         }
 
-        private const int PartsSalt = 0x5041, DirtSalt = 0x4454;
+        private const int PartsSalt = 0x5041;
 
         internal static List<string> PartsFor(string typeId, int level, string factionId, int seed)
         {
@@ -665,7 +662,6 @@ namespace DarkwoodExtraction.Plugin.Raid
             _mate?.OnShot();
             OwnWeapon own = shooter != null && (_mate == null || _mate.Weapon == null) ? shooter.GetComponent<OwnWeapon>() : null;
             own?.OnShot(_bullet != null ? _bullet.damage : 0);
-            ManGunJam.AfterShot(shooter, parts, _mate != null && _mate.Weapon != null ? _mate.Weapon.TypeId : own != null ? own.TypeId : null);
 
             Lag(shooter);
             if (PelletCount > 1 && _bullet != null)

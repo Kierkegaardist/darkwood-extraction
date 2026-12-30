@@ -49,7 +49,6 @@ namespace DarkwoodExtraction.Domain.Services
             // A negative durability is the "full" sentinel.
             if (!entry.IgnoreDurabilityInValue && entry.NominalDurability > 0f && item.Durability >= 0f)
                 value *= Math.Min(1.0, item.Durability / (double)entry.NominalDurability);
-            value *= GunCondition.Worth(item);
 
             if (entry.HasAmmo && item.Ammo > 0)
             {

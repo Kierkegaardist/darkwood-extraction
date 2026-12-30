@@ -927,8 +927,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             }
             fillRect.gameObject.SetActive(value > 0.001f);
+            // A thin bar has no room for a gap between frame and fill.
+            float inset = bar.rect.height < 6f ? 1f : 2f;
             fillRect.anchorMax = new Vector2(value, 1f);
-            fillRect.offsetMax = new Vector2(Mathf.Lerp(2f, -2f, value), -2f);
+            fillRect.offsetMin = new Vector2(inset, inset);
+            fillRect.offsetMax = new Vector2(Mathf.Lerp(inset, -inset, value), -inset);
         }
 
         // ---- text formatting -------------------------------------------------------------

@@ -477,7 +477,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 Do("MeleeBack", RR, y, "TAKE BACK", home, page, () => Change("take back a weapon", s => s.Unarm(_chosen, true)), 152f);
                 float size = Paper.Body;
                 y = Stack(page, 1140f, y, LinesOf(ItemText.Name(melee.TypeId).ToUpperInvariant(), ref size, 226f), size, Paper.Ink) - Pitch;
-                y = Stack(page, 1140f, y + 37f, Groups(StatsOf(TeamPolicy.MeleeOf(Config, man)), Small, 384f), Small, Paper.Grey) - Pitch - 37f;
+                y = Stack(page, 1140f, y + 37f, Groups(StatsOf(TeamPolicy.MeleeOf(Config, man), melee), Small, 384f), Small, Paper.Grey) - Pitch - 37f;
             }
 
             y += 98f;
@@ -515,7 +515,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 Do("Give" + id, RR, y, "GIVE", home, to, () => Change("hand over a weapon", s => s.Arm(_chosen, id)));
                 float size = Paper.Body;
                 y = Stack(to, 1118f, y, LinesOf(ItemText.Name(item.TypeId).ToUpperInvariant(), ref size, 326f), size, Paper.Ink) - Pitch;
-                List<string> stats = StatsOf(weapon);
+                List<string> stats = StatsOf(weapon, item);
                 if (weapon != null && weapon.IsGun)
                     stats.Add(ItemText.Name(weapon.AmmoTypeId).ToUpperInvariant());
                 if (weapon != null && weapon.IsGun && item.Ammo > 0)
@@ -595,7 +595,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return TeamPolicy.Rank(Config, man).Label + (rank + 1 < Config.Ranks.Count ? " " + TeamPolicy.ExperienceOf(Config, man) + "/" + Config.Ranks[rank + 1].Experience : string.Empty);
         }
 
-        private static List<string> StatsOf(TeamWeapon weapon)
+        /// <param name="melee">With this, how much of it is left.</param>
+        private static List<string> StatsOf(TeamWeapon weapon, SerializedItem melee = null)
         {
             List<string> stats = new List<string>();
             if (weapon == null)
@@ -603,6 +604,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             stats.Add("DMG " + weapon.Damage + (weapon.Shotgun ? " X PELLETS" : weapon.Burst > 1 ? " X " + weapon.Burst : string.Empty));
             if (weapon.IsGun)
                 stats.Add(Mathf.RoundToInt(weapon.Range / UnitsPerMetre) + "M");
+            float full = melee != null ? PluginServices.Catalog.FindItem(melee.TypeId)?.NominalDurability ?? 0f : 0f;
+            if (!weapon.IsGun && full > 0f)
+                stats.Add("CONDITION " + (melee.Durability < 0f ? 100 : Mathf.RoundToInt(Mathf.Clamp01(melee.Durability / full) * 100f)) + "%");
             stats.AddRange(weapon.PartsOn.Select(part => part.ShortName));
             return stats;
         }

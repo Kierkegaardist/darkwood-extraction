@@ -169,7 +169,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 row.Ammo = Label(card.transform, 12, SovietUiStyle.Bone, TextAnchor.MiddleRight, RowWidth - 66f, 2f, 58f, 18f);
                 row.Order = Label(card.transform, 10, SovietUiStyle.Ash, TextAnchor.MiddleLeft, 10f, 18f, RowWidth - 18f, 13f);
                 row.Health = SovietUiStyle.CreateProgressBar("Health", card.transform, SovietUiStyle.SurfaceInset, SovietUiStyle.BloodBright);
-                SovietUiStyle.TopLeft(row.Health, 10f, RowHeight - 6f, RowWidth - 18f, 3f);
+                SovietUiStyle.TopLeft(row.Health, 10f, RowHeight - 7f, RowWidth - 18f, 5f);
                 card.gameObject.SetActive(false);
                 _rows[i] = row;
             }

@@ -87,13 +87,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 MinDurabilityFraction = arms.MinDurability, MaxDurabilityFraction = arms.MaxDurability
             };
             List<SerializedItem> found = PluginServices.LootService.RollRewardManifest(null, new[] { left }, EncounterDropService.StableHash(identity.SpawnId) ^ SeedSalt);
-            ManGunJam gun = character.GetComponent<ManGunJam>();
             foreach (SerializedItem item in found)
-            {
                 item.UpgradeIds = UpgradesNow(character);
-                if (gun != null)
-                    GunCondition.Set(item, gun.Dirt);
-            }
             return found;
         }
 
@@ -137,7 +132,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (_left <= 0 || Time.time < _nextAt)
                 return;
             global::Character character = GetComponent<global::Character>();
-            if (character == null || !character.alive || character.gettingHit || character.target == null || ManGunJam.Holds(character))
+            if (character == null || !character.alive || character.gettingHit || character.target == null)
             {
                 _left = 0;
                 return;

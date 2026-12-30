@@ -142,7 +142,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             ItemUpgrade upgrade;
             if (Upgrades.TryGetValue(upgradeId, out upgrade) && upgrade != null)
                 return upgrade;
-            if (!GunCondition.Is(upgradeId) && WeaponPartPolicy.Find(Config, WeaponPartPolicy.PartIdOf(upgradeId)) == null)
+            if (WeaponPartPolicy.Find(Config, WeaponPartPolicy.PartIdOf(upgradeId)) == null)
                 return null;
             GameObject holder = new GameObject(upgradeId);
             holder.SetActive(false);
@@ -163,8 +163,6 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         /// <summary>On the card of the weapon.</summary>
         private static string NameOf(string upgradeId)
         {
-            if (GunCondition.Is(upgradeId))
-                return "CONDITION " + GunCondition.PercentOf(GunCondition.DirtOf(new[] { upgradeId })) + "%";
             WeaponPart part = WeaponPartPolicy.Find(Config, WeaponPartPolicy.PartIdOf(upgradeId));
             string name = part.DisplayName.ToUpperInvariant();
             if (part.Permanent)
@@ -304,7 +302,6 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             if (__instance == Player.Instance)
             {
                 OilFire.Tick(__instance);
-                GunJams.Tick(__instance);
                 GunLight.Tick(__instance);
             }
 
@@ -312,7 +309,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             tk2dSpriteAnimationClip clip = torso != null ? torso.CurrentClip : null;
             if (clip == null || clip.name == null)
                 return;
-            float pace = GunJams.IsClearing(__instance) && clip.name.StartsWith("Reload", StringComparison.Ordinal) ? GunJams.PaceOf(clip) : WeaponBuilds.PaceOf(__instance, clip.name);
+            float pace = WeaponBuilds.PaceOf(__instance, clip.name);
             if (pace != 1f)
                 torso.ClipFps = clip.fps * pace;
         }
@@ -369,9 +366,10 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
     {
         private static bool Prefix(string type, ref ItemUpgrade __result)
         {
-            if (!WeaponPartPolicy.IsPart(type) && !GunCondition.Is(type))
+            bool isFormerDirt = WeaponPartPolicy.IsFormerDirt(type);
+            if (!WeaponPartPolicy.IsPart(type) && !isFormerDirt)
                 return true;
-            __result = WeaponBuilds.UpgradeFor(type);
+            __result = isFormerDirt ? null : WeaponBuilds.UpgradeFor(type);
             return false;
         }
     }
@@ -439,20 +437,15 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
     [HarmonyPatch(typeof(Player), "fireWeapon", new Type[0])]
     internal static class WeaponPartShotPatch
     {
-        private static bool Prefix(Player __instance, out bool __state)
+        private static void Prefix(Player __instance)
         {
-            __state = GunJams.MayFire(__instance);
-            if (__state)
-                WeaponBuilds.ShotLoudness = WeaponBuilds.LoudnessOf(__instance.currentItem);
-            return __state;
+            WeaponBuilds.ShotLoudness = WeaponBuilds.LoudnessOf(__instance.currentItem);
         }
 
-        private static void Postfix(Player __instance, bool __state)
+        private static void Postfix(Player __instance)
         {
-            if (!__state || __instance != Player.Instance)
-                return;
-            GunJams.AfterShot(__instance);
-            WeaponBuilds.AfterUse(__instance, __instance.currentItem);
+            if (__instance == Player.Instance)
+                WeaponBuilds.AfterUse(__instance, __instance.currentItem);
         }
 
         private static Exception Finalizer(Exception __exception)

@@ -25,6 +25,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private const float BedChance = 0.25f;
         private const float FurnitureChance = 0.6f;
         private const float FurnitureGap = 30f;
+        private const float WallGap = 40f;
+        private const float RoomView = 150f;
         private const float GreetDistance = 130f;
         private const float HomeLeash = 160f;
         private const float CleanReach = 44f;
@@ -215,7 +217,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             for (int i = 0; i < 40 && cells.Count > 0; i++)
             {
                 spot = CellCenter(cells[Random.Range(0, cells.Count)]);
-                if (IsFree(spot, mate))
+                // Rather not right at a wall.
+                if (IsFree(spot, mate) && (i >= 30 || !Physics.CheckSphere(spot, WallGap, EncounterDirector.WallLayerMask, QueryTriggerInteraction.Ignore)))
                     return true;
             }
 
@@ -370,8 +373,19 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (Random.value < BedChance && TeamPolicy.AssignBeds(PluginServices.Catalog.Furniture, PluginServices.Coordinator?.CurrentProfile).TryGetValue(mate.Person.Id, out bed))
                 spot = HomeSpot(HideoutFurniturePolicy.Standing(PluginServices.Coordinator?.CurrentProfile, bed));
             mate.Spot = spot;
-            mate.View = Quaternion.Euler(0f, Random.Range(0, 4) * 90f, 0f) * Vector3.forward;
+            mate.View = IntoTheRoom(spot);
             mate.Settled = false;
+        }
+
+        /// <summary>One of the four directions, never with his nose to a wall if there is another.</summary>
+        private static Vector3 IntoTheRoom(Vector3 spot)
+        {
+            return Enumerable.Range(0, 4).Select(i => Quaternion.Euler(0f, i * 90f, 0f) * Vector3.forward).OrderBy(_ => Random.value)
+                .OrderByDescending(way =>
+                {
+                    RaycastHit wall;
+                    return Physics.Raycast(spot, way, out wall, RoomView, EncounterDirector.WallLayerMask, QueryTriggerInteraction.Ignore) ? wall.distance : RoomView;
+                }).First();
         }
 
         /// <summary>In front of a table, a stove or whatever else there is to use.</summary>

@@ -31,8 +31,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         FitWeaponPart = 22,
         RemoveWeaponPart = 23,
         MakeWeaponPart = 24,
-        StripWeapon = 25,
-        CleanWeapon = 26
+        StripWeapon = 25
     }
 
     public sealed class TrapPlacementRequest

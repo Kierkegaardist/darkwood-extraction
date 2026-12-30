@@ -59,43 +59,6 @@ namespace DarkwoodExtraction.Domain.Services
             return Commit(quote.Action, profile, updated, PartName(partId) + " MADE", home);
         }
 
-        /// <summary>The bench level with the cleaning kit, and what one cleaning takes.</summary>
-        public const int CleaningLevel = 2;
-        public static readonly IReadOnlyList<RecipeIngredientSpec> CleaningCost = new[]
-        {
-            new RecipeIngredientSpec { TypeId = "rag", Amount = 1 }, new RecipeIngredientSpec { TypeId = "alcohol", Amount = 1 }
-        };
-
-        public HideoutActionQuote QuoteCleanWeapon(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference weapon)
-        {
-            return SimulateClean(WithHideout(profile), currentHome, weapon, out _);
-        }
-
-        public HideoutActionResult CleanWeapon(HomeInventorySnapshot currentHome, NativeItemReference weapon)
-        {
-            var profile = WithHideout(_store.Current);
-            var quote = SimulateClean(profile, currentHome, weapon, out var home);
-            return quote.Allowed ? Commit(quote.Action, profile, profile.Clone(), "GUN CLEANED", home) : Fail(quote, profile);
-        }
-
-        private HideoutActionQuote SimulateClean(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference weapon, out HomeInventorySnapshot home)
-        {
-            home = CopyHome(profile, currentHome);
-            var quote = NewQuote(profile, HideoutActionKind.CleanWeapon);
-            AddMaterialDeltas(quote, CleaningCost);
-            SerializedSlot slot = null;
-            var refusal = BenchRefusal(profile, home, CleaningLevel) ?? Locate(home, weapon, out slot, out _);
-            refusal = refusal
-                ?? (slot.Item.IsRecipe || !IsGun(slot.Item.TypeId) ? "NOT A GUN" : null)
-                ?? (GunCondition.DirtOf(slot.Item.UpgradeIds) == 0 ? "CLEAN" : null);
-            if (refusal != null)
-                return Decide(quote, refusal);
-            if (!TryConsume(home, IngredientNeeds(CleaningCost), out var missing))
-                return Decide(quote, "SHORT OF " + (missing == "rag" ? "RAG" : DisplayName(missing).ToUpperInvariant()));
-            GunCondition.Set(slot.Item, 0);
-            return Decide(quote, null);
-        }
-
         public HideoutActionQuote QuoteStripWeapon(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference weapon, out float partChance)
         {
             return SimulateStrip(WithHideout(profile), currentHome, weapon, null, out _, out partChance);
@@ -234,7 +197,7 @@ namespace DarkwoodExtraction.Domain.Services
 
         private bool IsGun(string typeId)
         {
-            return GunCondition.IsGun(_catalog, typeId);
+            return WeaponPartPolicy.IsGun(_catalog, typeId);
         }
 
         private List<WeaponPart> PartsInside(CampaignProfile profile, string typeId)
@@ -255,7 +218,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (parts.Count == 0)
                 return 0f;
             var full = NominalDurability(gun.TypeId);
-            var condition = (gun.Durability < 0f || full <= 0f ? 1f : Math.Min(1f, gun.Durability / full)) * GunCondition.ShareOf(GunCondition.DirtOf(gun.UpgradeIds));
+            var condition = gun.Durability < 0f || full <= 0f ? 1f : Math.Min(1f, gun.Durability / full);
             var worth = (float)parts.Average(p => Math.Max(1, SellPrice(p.ItemTypeId)));
             return Math.Min(0.25f + 0.6f * condition, 0.8f * SellPrice(gun.TypeId) * condition / worth);
         }

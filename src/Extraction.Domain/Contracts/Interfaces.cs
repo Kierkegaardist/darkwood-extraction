@@ -461,7 +461,6 @@ namespace DarkwoodExtraction.Domain.Contracts
         HideoutActionQuote QuoteFitWeaponPart(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference weapon, string partId);
         HideoutActionQuote QuoteRemoveWeaponPart(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference weapon, string slot);
         HideoutActionQuote QuoteMakeWeaponPart(CampaignProfile profile, HomeInventorySnapshot currentHome, string partId);
-        HideoutActionQuote QuoteCleanWeapon(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference weapon);
 
         HideoutActionQuote QuoteStripWeapon(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference weapon, out float partChance);
 
@@ -487,7 +486,6 @@ namespace DarkwoodExtraction.Domain.Contracts
         HideoutActionResult FitWeaponPart(HomeInventorySnapshot currentHome, NativeItemReference weapon, string partId);
         HideoutActionResult RemoveWeaponPart(HomeInventorySnapshot currentHome, NativeItemReference weapon, string slot);
         HideoutActionResult MakeWeaponPart(HomeInventorySnapshot currentHome, string partId);
-        HideoutActionResult CleanWeapon(HomeInventorySnapshot currentHome, NativeItemReference weapon);
 
         HideoutActionResult StripWeapon(HomeInventorySnapshot currentHome, NativeItemReference weapon, double roll);
 

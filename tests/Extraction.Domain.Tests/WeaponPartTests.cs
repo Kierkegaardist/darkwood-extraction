@@ -43,8 +43,9 @@ namespace DarkwoodExtraction.Domain.Tests
                 var name = icon.Name.Split('+');
                 Assert.NotNull(Catalog.FindItem(name[0]));
                 Assert.Equal(name.Skip(1).OrderBy(p => p, StringComparer.Ordinal), name.Skip(1));
+                // The staff and the knife took parts once. Those that still carry some keep their looks.
                 foreach (var part in name.Skip(1))
-                    Assert.Contains(name[0], WeaponPartPolicy.Find(Config, part).TypeIds);
+                    Assert.True(name[0] == "stick" || name[0] == "knife" || WeaponPartPolicy.Find(Config, part).TypeIds.Contains(name[0]), icon.Name);
                 var r = icon.Value.ToObject<int[]>();
                 Assert.True(r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= width && r[1] + r[3] <= height, icon.Name);
             }
@@ -64,9 +65,9 @@ namespace DarkwoodExtraction.Domain.Tests
                 if (!part.Permanent)
                     Assert.Equal(1, Catalog.FindItem(part.ItemTypeId).MaxStack);
                 var gains = part.Damage > 1 || part.Spread < 1 || part.Handling > 1 || part.Recoil < 1 || part.Noise < 1 || part.Reload > 1 || part.Rate > 1 || part.Zoom > 1 || part.Clips.Count > 0
-                    || part.Swing > 1 || part.Reach > 1 || part.Stamina < 1 || part.Wear < 1 || part.Bleed > 0 || part.Stagger > 0 || part.Pull > 0 || part.Burn > 0 || part.Dirt < 1 || part.Light > 0;
+                    || part.Swing > 1 || part.Reach > 1 || part.Stamina < 1 || part.Wear < 1 || part.Bleed > 0 || part.Stagger > 0 || part.Pull > 0 || part.Burn > 0 || part.Light > 0;
                 var costs = part.Damage < 1 || part.Spread > 1 || part.Handling < 1 || part.Recoil > 1 || part.Noise > 1 || part.Rate < 1 || part.Reload < 1 || part.Fov < 1 || part.Shots > 0
-                    || part.Swing < 1 || part.Reach < 1 || part.Stamina > 1 || part.Dirt > 1 || part.WalkSpread > 1 || part.Wear > 1 || part.Burn > 0 || part.JamsBelow > 0 || part.Light > 0;
+                    || part.Swing < 1 || part.Reach < 1 || part.Stamina > 1 || part.WalkSpread > 1 || part.Wear > 1 || part.Burn > 0 || part.Light > 0;
                 // One of its kind, and hard enough to get.
                 if (string.IsNullOrEmpty(part.BossId))
                     Assert.True(gains && costs, part.PartId);
@@ -185,12 +186,12 @@ namespace DarkwoodExtraction.Domain.Tests
         {
             string Of(string typeId, string partId) => string.Join("; ", WeaponPartPolicy.Compare(typeId, 0, new List<WeaponPart>(), new List<WeaponPart> { WeaponPartPolicy.Find(Config, partId) })
                 .Select(c => c.Name + " " + c.Value + (c.Better ? " +" : " -")));
-            Assert.Equal("DAMAGE 100 > 110 +; STAMINA 100 > 110 -; WEAR 100 > 120 -; BLEEDING 12 IN 6 S +", Of("stick", "nails"));
-            Assert.Equal("WEAR 100 > 130 -; BLEEDING 9 IN 6 S +; SLOWS 40%  3 S +", Of("stick", "barbed_wire"));
+            Assert.Equal("DAMAGE 100 > 110 +; STAMINA 100 > 110 -; WEAR 100 > 120 -; BLEEDING 12 IN 6 S +", Of("shovel", "nails"));
+            Assert.Equal("WEAR 100 > 130 -; BLEEDING 9 IN 6 S +; SLOWS 40%  3 S +", Of("shovel", "barbed_wire"));
             Assert.Equal("SWING 100 > 88 -; REACH 100 > 120 +", Of("axe", "long_handle"));
-            Assert.Equal("STAMINA 100 > 80 +; LASTS 40 HITS -", Of("knife", "rag_wrap"));
+            Assert.Equal("STAMINA 100 > 80 +; LASTS 40 HITS -", Of("axe", "rag_wrap"));
             Assert.Equal("DAMAGE 100 > 90 -; PULLS 2 M +", Of("sickle", "hooked_tines"));
-            Assert.Equal("BURNS 15 S ONCE +", Of("stick", "oil_rag"));
+            Assert.Equal("BURNS 15 S ONCE +", Of("plank_nails", "oil_rag"));
             Assert.Contains("WALK AIM 100 > 50 +", Of("weapon_rifle_02_boltAction", "solid_stock"));
         }
 

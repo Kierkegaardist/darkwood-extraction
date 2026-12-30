@@ -156,8 +156,7 @@ namespace DarkwoodExtraction.Domain.Services
                 if (catalog != null)
                     lines.AddRange(TeamPolicy.RepairWhileAway(catalog, profile));
                 if (catalog != null)
-                    lines.AddRange(GunCondition.CleanWhileAway(catalog, profile, TeamPolicy.OnDuty(profile, TeamPolicy.DutyRepair)));
-                GunCondition.DirtySquad(squad, string.Equals(facts?.SectorId, "swamp", StringComparison.OrdinalIgnoreCase));
+                    lines.AddRange(TeamPolicy.WearMelee(catalog, profile, squad.Where(p => facts?.People?.Any(f => f != null && f.PersonId == p.Id && f.Dead) != true)));
                 var mended = catalog != null ? HideoutBuildPolicy.MendRacks(catalog, profile) : 0;
                 if (mended > 0)
                     lines.Add("WEAPON RACKS: " + mended + " REPAIRED");

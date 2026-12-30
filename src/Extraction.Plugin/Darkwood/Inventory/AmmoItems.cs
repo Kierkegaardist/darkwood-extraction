@@ -226,7 +226,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         private static bool Prefix(InvItemClass __instance)
         {
             var gun = __instance.baseClass;
-            if (GunJams.IsClearing(__instance) || !gun.hasAmmo || gun.ammoReloadType != InvItem.AmmoReloadType.magazine)
+            if (!gun.hasAmmo || gun.ammoReloadType != InvItem.AmmoReloadType.magazine)
                 return true;
             var magazine = LiveAmmo.Magazine(gun.ammoType);
             if (magazine == null)

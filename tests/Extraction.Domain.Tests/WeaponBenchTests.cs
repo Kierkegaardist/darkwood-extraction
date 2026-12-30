@@ -157,13 +157,30 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal("NOT A GUN", _bench.QuoteStripWeapon(_store.Current, Home, At(Put("axe")), out _).RefusalReason);
         }
 
+        [Theory]
+        [InlineData("stick", "nails")]
+        [InlineData("knife", "rag_wrap")]
+        public void WhatCannotBeRepairedTakesNoPartsButGivesOldOnesBack(string typeId, string partId)
+        {
+            var part = WeaponPartPolicy.Find(Catalog.WeaponParts, partId);
+            Put(part.ItemTypeId);
+            var plain = Put(typeId);
+            Assert.Empty(WeaponPartPolicy.SlotsOn(Catalog.WeaponParts, plain));
+            Assert.Equal("DOES NOT FIT", _bench.FitWeaponPart(Home, At(plain), partId).Feedback);
+
+            var old = Put(typeId);
+            old.UpgradeIds = new List<string> { WeaponPartPolicy.UpgradeIdOf(part, part.Shots) };
+            Assert.Equal(new[] { part.Slot }, WeaponPartPolicy.SlotsOn(Catalog.WeaponParts, old));
+            Assert.True(_bench.RemoveWeaponPart(Home, At(old), part.Slot).Success);
+        }
+
         [Fact]
         public void EveryWeaponHasTheSlotsOfThePlan()
         {
             var count = new Dictionary<string, int>
             {
                 ["weapon_pistol_01_pellet"] = 3, ["weapon_pistol_03_oneShot"] = 3, [Pistol] = 6, ["weapon_shotgun_03_singleShot"] = 5, [Shotgun] = 5,
-                ["stick"] = 3, ["plank_nails"] = 2, ["knife"] = 2, ["sickle"] = 2, ["shovel"] = 3, ["axe"] = 3, ["pitchfork"] = 3, ["torch"] = 0,
+                ["stick"] = 0, ["plank_nails"] = 2, ["knife"] = 0, ["sickle"] = 2, ["shovel"] = 3, ["axe"] = 3, ["pitchfork"] = 3, ["torch"] = 0,
                 ["weapon_shotgun_02_pumpAction"] = 6, ["weapon_rifle_01_pellet"] = 4, ["weapon_rifle_02_boltAction"] = 5, ["weapon_submachine_01_full"] = 6, ["weapon_assault_01_burst"] = 6
             };
             foreach (var gun in count)

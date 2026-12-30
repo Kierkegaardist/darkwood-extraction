@@ -64,7 +64,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 var mark = new Mark { Tag = Point("Tag", root), Spot = Point("Spot", root) };
                 mark.Name = Label(mark.Tag, 11, 0f);
                 mark.Bar = SovietUiStyle.CreateProgressBar("Health", mark.Tag, SovietUiStyle.SurfaceInset, SovietUiStyle.BloodBright);
-                Center(mark.Bar, 0f, -10f, BarWidth, 3f);
+                Center(mark.Bar, 0f, -10f, BarWidth, 5f);
                 var rim = SovietUiStyle.CreatePanel("Rim", mark.Spot, SovietUiStyle.SurfaceDeep, false);
                 Center(rim.rectTransform, 0f, 0f, 15f, 15f);
                 rim.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);

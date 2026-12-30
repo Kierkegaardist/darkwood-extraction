@@ -66,7 +66,7 @@ namespace DarkwoodExtraction.Domain.Tests
             double Share(string faction, string part) => Picked(Semi, 2, faction).Where(p => p.Count > 0).Average(p => p.Any(id => WeaponPartPolicy.PartIdOf(id) == part) ? 1.0 : 0.0);
             Assert.True(Share("the_three", "silencer") > 1.5 * Share("piotrek", "silencer"));
             Assert.True(Share("trader", "long_barrel") > 1.5 * Share("the_three", "long_barrel"));
-            bool Poisoned(string faction) => Picked("knife", 2, faction).Any(p => p.Any(id => WeaponPartPolicy.PartIdOf(id) == "poisoned_edge"));
+            bool Poisoned(string faction) => Picked("sickle", 2, faction).Any(p => p.Any(id => WeaponPartPolicy.PartIdOf(id) == "poisoned_edge"));
             Assert.True(Poisoned("the_three"));
             Assert.False(Poisoned("trader") || Poisoned("wolfman") || Poisoned("piotrek") || Poisoned(null));
         }

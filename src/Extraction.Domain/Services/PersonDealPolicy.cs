@@ -349,7 +349,7 @@ namespace DarkwoodExtraction.Domain.Services
         public static double Condition(SerializedItem item, ItemCatalogEntry def)
         {
             if (item != null && def != null && def.HasAmmo)
-                return GunCondition.Worth(item);
+                return 1.0;
             if (item == null || def == null || def.IgnoreDurabilityInValue || def.NominalDurability <= 0f || item.Durability < 0f)
                 return 1.0;
             return Math.Min(1.0, item.Durability / (double)def.NominalDurability);

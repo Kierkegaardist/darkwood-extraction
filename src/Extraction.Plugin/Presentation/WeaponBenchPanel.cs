@@ -30,7 +30,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             { "weapon_pistol_01_pellet", "PELLET" }, { "weapon_pistol_03_oneShot", "ONE-SHOT" }, { "weapon_pistol_02_semi", "PISTOL" }, { "weapon_shotgun_03_singleShot", "SINGLE" },
             { "weapon_shotgun_01_breakAction_Double", "DOUBLE" }, { "weapon_shotgun_02_pumpAction", "PUMP" }, { "weapon_rifle_01_pellet", "PELLET RIFLE" }, { "weapon_rifle_02_boltAction", "HUNTING" },
             { "weapon_submachine_01_full", "SMG" }, { "weapon_assault_01_burst", "RIFLE" },
-            { "stick", "STICK" }, { "plank_nails", "BOARD" }, { "knife", "KNIFE" }, { "sickle", "SICKLE" }, { "shovel", "SHOVEL" }, { "axe", "AXE" }, { "pitchfork", "PITCHFORK" }
+            { "stick", "STAFF" }, { "plank_nails", "BOARD" }, { "knife", "KNIFE" }, { "sickle", "SICKLE" }, { "shovel", "SHOVEL" }, { "axe", "AXE" }, { "pitchfork", "PITCHFORK" }
         };
 
         private Tab _tab;
@@ -163,7 +163,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             CampaignProfile profile = Profile;
             int level = profile != null && profile.Upgrades != null ? profile.Upgrades.WeaponBenchLevel : 0;
             List<SerializedItem> weapons = InventoryOperations.EnumerateItems(_home)
-                .Where(i => !i.IsRecipe && !InventoryOperations.IsIssued(i) && WeaponPartPolicy.SlotsOf(Config, i.TypeId).Count > 0).ToList();
+                .Where(i => !i.IsRecipe && !InventoryOperations.IsIssued(i) && WeaponPartPolicy.SlotsOn(Config, i).Count > 0).ToList();
             SerializedItem weapon = weapons.FirstOrDefault(w => w.InstanceId == _weaponId) ?? weapons.FirstOrDefault();
             if (weapon == null || weapon.InstanceId != _weaponId)
             {
@@ -173,7 +173,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _weaponId = weapon != null ? weapon.InstanceId : null;
             if (_tab == Tab.Strip && !IsGun(weapon))
                 _tab = Tab.Fit;
-            List<string> slots = weapon != null ? WeaponPartPolicy.SlotsOf(Config, weapon.TypeId) : new List<string>();
+            List<string> slots = weapon != null ? WeaponPartPolicy.SlotsOn(Config, weapon) : new List<string>();
             if (!slots.Contains(_slot))
                 _slot = slots.Contains("barrel") ? "barrel" : slots.FirstOrDefault();
 
@@ -247,7 +247,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 Paper.Weapon(list, one, 446f, y - 12f, 70f, 70f, 3f);
                 float size = SizeFor(name, Small, 150f);
                 Paper.Write(list, 495f, y - 14f, name, size, isChosen ? Paper.Ink : Paper.Grey, Side.Left);
-                Paper.Write(list, 495f, y + 23f, ConditionOf(one) + "%", Small, Paper.Grey, Side.Left);
+                if (!IsGun(one))
+                    Paper.Write(list, 495f, y + 23f, ConditionOf(one) + "%", Small, Paper.Grey, Side.Left);
                 if (isChosen)
                     Paper.Underline(list, 495f, y - 7f, Writing.WidthOf(name, size), Paper.Ink);
                 Paper.Zone(list, "Weapon" + i, L, y - 62f, 250f, 100f, 495f, y + 34f, 80f, () =>
@@ -330,17 +331,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void DrawCondition(SerializedItem weapon)
         {
-            string text = "CONDITION  " + ConditionOf(weapon) + "%";
-            float jam = IsGun(weapon) ? GunCondition.JamChance(GunCondition.DirtOf(weapon.UpgradeIds), WeaponPartPolicy.PartsOf(Config, weapon.UpgradeIds)) * 100f : 0f;
-            if (jam <= 0f)
-            {
-                Put(Body, Middle, 752f, text, 2.25f, Paper.Ink, Side.Center, 285f);
-                return;
-            }
-
-            Put(Body, 881f, 752f, text, 2.25f, Paper.Red, Side.Center, 285f);
-            string chance = jam < 0.1f ? "< 0.1" : jam.ToString("0.#", CultureInfo.InvariantCulture);
-            Put(Body, 1113f, 752f, "JAM  " + chance + "%", 2f, Paper.Red, Side.Center, 170f);
+            if (!IsGun(weapon))
+                Put(Body, Middle, 752f, "CONDITION  " + ConditionOf(weapon) + "%", 2.25f, Paper.Ink, Side.Center, 285f);
         }
 
         private void Dot(Vector2 at)
@@ -354,7 +346,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private void DrawFit(SerializedItem weapon)
         {
             Paper.Write(Body, R, 285f, "PARTS", 2.25f, Paper.Ink, Side.Right);
-            bool isGun = IsGun(weapon);
             if (weapon == null || _slot == null)
             {
                 Paper.Write(Body, R, 365f, "-", 2f, Paper.Grey, Side.Right);
@@ -384,58 +375,23 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (!isOpen)
             {
                 Paper.Write(Body, L, 859f, "SELECT PART", 2.5f, Paper.Grey, Side.Left);
-                if (isGun)
-                    DrawClean(weapon);
-                else
-                    Put(Body, R, 859f, _slot.ToUpperInvariant(), 2.25f, Paper.Grey, Side.Right, 200f);
+                Put(Body, R, 859f, _slot.ToUpperInvariant(), 2.25f, Paper.Grey, Side.Right, 200f);
                 return;
             }
 
             WeaponPart part = rows.First(p => KeyOf(p) == _part);
             NativeItemReference at = At(weapon);
             HideoutActionQuote quote = part == null ? PluginServices.HideoutActions.QuoteRemoveWeaponPart(Profile, _home, at, _slot) : PluginServices.HideoutActions.QuoteFitWeaponPart(Profile, _home, at, part.PartId);
-            List<WeaponPart> before = WeaponPartPolicy.PartsOf(Config, weapon.UpgradeIds), after = before.Where(p => p.Slot != _slot).ToList();
+            List<WeaponPart> before = WeaponPartPolicy.PartsOf(Config, weapon.UpgradeIds).Where(p => WeaponPartPolicy.Fits(p, weapon.TypeId)).ToList(), after = before.Where(p => p.Slot != _slot).ToList();
             if (part != null)
                 after.Add(part);
             DrawChanges(WeaponPartPolicy.Compare(weapon.TypeId, PluginServices.Catalog.FindItem(weapon.TypeId)?.MaxAmmo ?? 0, before, after));
             string name = (part ?? there).DisplayName.ToUpperInvariant();
             bool isForGood = part != null && part.Permanent;
             Verb(part == null ? "REMOVE" : isForGood ? "CUT" : "FIT PART", quote, () => Run(c => part == null ? c.RequestRemoveWeaponPart(at, _slot) : c.RequestFitWeaponPart(at, part.PartId)));
-            if (isGun && !isForGood)
-            {
-                if (!quote.Allowed)
-                    Put(Body, L, 903f, quote.RefusalReason, Small, Paper.Red, Side.Left, 320f);
-                DrawClean(weapon);
-                return;
-            }
-
             Middling(quote.Allowed ? isForGood ? name + "   PERMANENT" : name : quote.RefusalReason, !quote.Allowed || isForGood);
             if (isForGood)
                 Cancel();
-        }
-
-        private void DrawClean(SerializedItem weapon)
-        {
-            NativeItemReference at = At(weapon);
-            HideoutActionQuote quote = PluginServices.HideoutActions.QuoteCleanWeapon(Profile, _home, at);
-            float x = 760f;
-            foreach (RecipeIngredientSpec need in HideoutActionService.CleaningCost)
-            {
-                int have = Owned(need.TypeId);
-                Paper.Item(Body, need.TypeId, x, 844f, 52f);
-                Put(Body, x + 41f, 855f, ItemText.Name(need.TypeId).ToUpperInvariant() + "  " + have + " / " + need.Amount, Small, have < need.Amount ? Paper.Red : Paper.Ink, Side.Left, 205f);
-                x += 260f;
-            }
-
-            if (quote.Allowed)
-            {
-                Act(Body, "Clean", R, 859f, "CLEAN", 2.5f, Side.Right, 180f, () => Run(c => c.RequestCleanWeapon(at), focus: "Weapon0"));
-                return;
-            }
-
-            bool isClean = GunCondition.DirtOf(weapon.UpgradeIds) == 0;
-            Paper.Write(Body, R, 859f, "CLEAN", 2.5f, Paper.Grey, Side.Right);
-            Put(Body, R, 903f, quote.RefusalReason, Small, isClean && quote.RefusalReason == "CLEAN" ? Paper.Grey : Paper.Red, Side.Right, 305f);
         }
 
         private void DrawChanges(List<WeaponPartChange> changes)
@@ -643,8 +599,6 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private static int ConditionOf(SerializedItem weapon)
         {
-            if (IsGun(weapon))
-                return GunCondition.PercentOf(GunCondition.DirtOf(weapon.UpgradeIds));
             float full = ItemsDatabase.Instance.getItem(weapon.TypeId, false).maxDurability;
             return weapon.Durability < 0f || full <= 0f ? 100 : Mathf.Clamp(Mathf.RoundToInt(weapon.Durability / full * 100f), 0, 100);
         }

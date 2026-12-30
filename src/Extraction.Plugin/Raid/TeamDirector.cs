@@ -188,7 +188,6 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return null;
             // Darkwood's gunman would otherwise count his own health, and it only fills up when he wakes up.
             ArmedScavConfigurator.Equip(character, gun ?? melee, true, _diagnostics);
-            ManGunJam.Give(character, GunCondition.DirtOf(person.Weapon?.UpgradeIds));
             character.maxHealth = HealthOf(person);
             character.health = character.maxHealth;
             RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
@@ -222,6 +221,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             mate.UnleashedUntil = 0f;
         }
 
+        private const float WalkingWidth = 36f;
+
         private TeamMate Enlist(Character character, RaidEncounterIdentity identity)
         {
             identity.IsTeammate = true;
@@ -238,6 +239,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             character.enemyInSightCounterTarget = Mathf.Min(character.enemyInSightCounterTarget, 0.6f);
             character.maxStamina = Mathf.Max(character.maxStamina, 1000f);
             character.stamina = character.maxStamina;
+            // The map of ways leaves 40 for a gap, his shoulders are 51 wide. Hits have a collider of their own.
+            if (character.GetComponent<Collider>() is CapsuleCollider shoulders)
+                shoulders.height = Mathf.Min(shoulders.height, WalkingWidth);
             LetThrough(mate, true);
 
             _baseSpeed[character] = character.chaseSpeed;

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using DarkwoodExtraction.Domain.Economy;
 using DarkwoodExtraction.Domain.Inventory;
+using DarkwoodExtraction.Domain.Raids;
 
 namespace DarkwoodExtraction.Domain.Services
 {
@@ -71,9 +72,6 @@ namespace DarkwoodExtraction.Domain.Services
         public float Burn { get; set; }
         /// <summary>Damage per second to whoever is hit while it burns.</summary>
         public float BurnDamage { get; set; }
-        /// <summary>How fast shots make the gun dirty, and the condition from which on it jams, 0 for the usual one.</summary>
-        public float Dirt { get; set; } = 1f;
-        public float JamsBelow { get; set; }
         /// <summary>The boss who leaves it. A weapon takes one such part.</summary>
         public string BossId { get; set; } = string.Empty;
         /// <summary>Damage to whoever looks the other way.</summary>
@@ -289,7 +287,6 @@ namespace DarkwoodExtraction.Domain.Services
             Add("RELOAD", p => p.Reload, false, true);
             Add("FIRE RATE", p => p.Rate, true);
             Add("AIM WALK", p => p.AimWalk, true);
-            Add("DIRT", p => p.Dirt, false);
             Add("BEHIND", p => p.Behind, true);
             Add("VIEW", p => p.Zoom, true);
             Add("ANGLE", p => p.Fov, true);
@@ -323,7 +320,6 @@ namespace DarkwoodExtraction.Domain.Services
                     changes.Add(new WeaponPartChange { Name = name, Value = now ?? "NONE", Better = now == null });
             }
 
-            Flaw("JAMS AT", all => all.Where(p => p.JamsBelow > 0f).Select(p => Number(100f * p.JamsBelow) + "%").FirstOrDefault());
             Flaw("SEEN", all => all.Where(p => p.Light > 0).Select(p => "FARTHER").FirstOrDefault());
             var worn = after.FirstOrDefault(p => p.Shots > 0 && !before.Contains(p));
             if (worn != null)
@@ -336,7 +332,26 @@ namespace DarkwoodExtraction.Domain.Services
             return parts.Select(p => p.FullDamageTo).Where(d => d > 0f).DefaultIfEmpty(0f).Min();
         }
 
-        /// <summary>The slots a weapon has, in the order of the bench.</summary>
+        public static bool IsGun(ContentCatalog catalog, string typeId)
+        {
+            return string.Equals(catalog?.FindItem(typeId)?.Category, "firearm", StringComparison.OrdinalIgnoreCase) && SlotsOf(catalog.WeaponParts, typeId).Count > 0;
+        }
+
+        /// <summary>Guns of v0.8.9 and v0.8.10 kept their dirt among their upgrades.</summary>
+        public static bool IsFormerDirt(string upgradeId)
+        {
+            return upgradeId != null && upgradeId.StartsWith("dirt:", StringComparison.Ordinal);
+        }
+
+        /// <summary>The slots of this very weapon. Parts from before its type stopped taking them can still be removed.</summary>
+        public static List<string> SlotsOn(WeaponPartsConfig config, SerializedItem weapon)
+        {
+            var own = SlotsOf(config, weapon?.TypeId);
+            var fitted = PartsOf(config, weapon?.UpgradeIds);
+            return Slots.Where(slot => own.Contains(slot) || fitted.Any(p => p.Slot == slot && !p.Permanent)).ToList();
+        }
+
+        /// <summary>The slots a weapon has, in the order of the bench. None for the staff and the knife, which cannot be repaired.</summary>
         public static List<string> SlotsOf(WeaponPartsConfig config, string weaponTypeId)
         {
             return Slots.Where(slot => config?.Parts?.Any(p => p != null && p.Slot == slot && Fits(p, weaponTypeId)) ?? false).ToList();
@@ -355,7 +370,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Upgrades as they are kept now. One that finds its slot taken stays what it was, and goes on working.</summary>
         public static List<string> Renewed(WeaponPartsConfig config, string weaponTypeId, IEnumerable<string> upgradeIds)
         {
-            var kept = (upgradeIds ?? Enumerable.Empty<string>()).ToList();
+            var kept = (upgradeIds ?? Enumerable.Empty<string>()).Where(id => !IsFormerDirt(id)).ToList();
             for (var i = 0; i < kept.Count; i++)
             {
                 if (string.IsNullOrEmpty(kept[i]) || IsPart(kept[i]) || !Former.TryGetValue(kept[i].Substring(kept[i].LastIndexOf('_') + 1), out var now))

@@ -434,6 +434,35 @@ namespace DarkwoodExtraction.Domain.Services
                 + new OvenPerkService().ResolveModifiers(profile).BonusWoundRecoveryRaids;
         }
 
+        /// <summary>What a raid takes off the melee weapon of whoever comes along, whether he used it or not.</summary>
+        public const float MeleeWearPerRaid = 0.1f;
+
+        /// <summary>After the raid, so that nothing breaks during one. A broken weapon goes back to the storage. One line for each.</summary>
+        public static List<string> WearMelee(ContentCatalog catalog, CampaignProfile profile, IEnumerable<Person> squad)
+        {
+            var lines = new List<string>();
+            foreach (var person in squad)
+            {
+                var item = MeleeItemOf(catalog.Team, person);
+                var full = catalog.FindItem(item?.TypeId)?.NominalDurability ?? 0f;
+                if (item == null || full <= 0f)
+                    continue;
+                var parts = WeaponPartPolicy.PartsOf(catalog.WeaponParts, item.UpgradeIds).Where(p => WeaponPartPolicy.Fits(p, item.TypeId));
+                var left = (item.Durability < 0f ? full : Math.Min(full, item.Durability)) - full * MeleeWearPerRaid * WeaponPartPolicy.Factor(parts, p => p.Wear);
+                item.Durability = left < full * 0.005f ? 0f : left;
+                if (item.Durability > 0f)
+                    continue;
+                if (person.Melee == item)
+                    person.Melee = null;
+                else
+                    person.Weapon = null;
+                TeamService.Store(profile, item, catalog);
+                lines.Add(person.Name + ": " + (catalog.FindItem(item.TypeId)?.DisplayName ?? item.TypeId).ToUpperInvariant() + " BROKEN");
+            }
+
+            return lines;
+        }
+
         /// <summary>His gun, or null.</summary>
         public static TeamWeapon GunOf(TeamConfig config, Person person)
         {
@@ -554,11 +583,16 @@ namespace DarkwoodExtraction.Domain.Services
             _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         }
 
+        private bool IsBroken(SerializedItem item)
+        {
+            return item.Durability == 0f && _catalog.FindItem(item.TypeId)?.IsMeleeWeapon == true;
+        }
+
         /// <summary>The weapons at home that he could be given.</summary>
         public List<SerializedItem> Weapons(CampaignProfile profile)
         {
             return InventoryOperations.EnumerateItems(profile?.HomeInventory)
-                .Where(i => !i.IsRecipe && !InventoryOperations.IsIssued(i) && _catalog.Team.Find(i.TypeId) != null)
+                .Where(i => !i.IsRecipe && !InventoryOperations.IsIssued(i) && _catalog.Team.Find(i.TypeId) != null && !IsBroken(i))
                 .OrderByDescending(i => _catalog.Team.Find(i.TypeId).IsGun).ThenByDescending(i => _catalog.FindItem(i.TypeId)?.BaseBuyPrice ?? 0).ToList();
         }
 
@@ -580,6 +614,8 @@ namespace DarkwoodExtraction.Domain.Services
                     item = slot.Item;
                     if (_catalog.Team.Find(item.TypeId) == null || item.IsRecipe || InventoryOperations.IsIssued(item))
                         return "Not a weapon for the team.";
+                    if (IsBroken(item))
+                        return "Broken.";
                     inventory.Slots.Remove(slot);
                     break;
                 }
