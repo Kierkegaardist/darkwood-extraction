@@ -22,13 +22,17 @@ namespace DarkwoodExtraction.Domain.Campaign
         DismantleFortification = 12,
         PlaceTrap = 13,
         DisarmTrap = 14,
-        PoweredWeaponUpgrade = 15,
         SortStash = 16,
         SaveLoadoutPreset = 17,
         EquipLoadoutPreset = 18,
         SawLogs = 19,
         PurgeSkills = 20,
-        CookAllEssence = 21
+        CookAllEssence = 21,
+        FitWeaponPart = 22,
+        RemoveWeaponPart = 23,
+        MakeWeaponPart = 24,
+        StripWeapon = 25,
+        CleanWeapon = 26
     }
 
     public sealed class TrapPlacementRequest
@@ -285,14 +289,6 @@ namespace DarkwoodExtraction.Domain.Campaign
         public bool RequiresWorkbench { get; set; } = true;
         public List<RecipeIngredientSpec> Ingredients { get; set; } = new List<RecipeIngredientSpec>();
         public List<RecipeOutputSpec> SecondaryOutputs { get; set; } = new List<RecipeOutputSpec>();
-    }
-
-    public sealed class PoweredWeaponUpgradeSpec
-    {
-        public DarkwoodExtraction.Domain.Raids.NativeItemReference Target { get; set; }
-        public string UpgradeId { get; set; } = string.Empty;
-        public string UpgradeDisplayName { get; set; } = string.Empty;
-        public List<RecipeIngredientSpec> Ingredients { get; set; } = new List<RecipeIngredientSpec>();
     }
 
     public sealed class RepairRequirementEntry

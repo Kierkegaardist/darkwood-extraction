@@ -155,6 +155,9 @@ namespace DarkwoodExtraction.Domain.Services
                 }
                 if (catalog != null)
                     lines.AddRange(TeamPolicy.RepairWhileAway(catalog, profile));
+                if (catalog != null)
+                    lines.AddRange(GunCondition.CleanWhileAway(catalog, profile, TeamPolicy.OnDuty(profile, TeamPolicy.DutyRepair)));
+                GunCondition.DirtySquad(squad, string.Equals(facts?.SectorId, "swamp", StringComparison.OrdinalIgnoreCase));
                 var mended = catalog != null ? HideoutBuildPolicy.MendRacks(catalog, profile) : 0;
                 if (mended > 0)
                     lines.Add("WEAPON RACKS: " + mended + " REPAIRED");
@@ -256,7 +259,7 @@ namespace DarkwoodExtraction.Domain.Services
             foreach (var fate in recruits)
             {
                 var person = state.People.Find(p => p.Id == fate.PersonId);
-                if (!TeamPolicy.Join(catalog, profile, person, fate.RecruitPrice, fate.OwnWeapon))
+                if (!TeamPolicy.Join(catalog, profile, person, fate.RecruitPrice, fate.OwnWeapon, fate.OwnWeaponParts))
                     continue;
                 var line = LineOf(person, fate, true);
                 line.Status = SquadReportLine.Joined;

@@ -50,7 +50,7 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.All(items, i => Assert.Equal(ItemOrigin.IssuedRecovery, i.Origin));
             Assert.All(items, i => Assert.Equal(issued.ActiveRecoveryKitId, i.IssuedKitId));
             Assert.All(items, i => Assert.Equal(0, EconomyCalculator.GetUnitSellValue(i, _catalog)));
-            Assert.Equal(50f, items[0].Durability);
+            Assert.Equal(500f, items[0].Durability);
             Assert.Empty(InventoryOperations.EnumerateItems(profile.HomeInventory));
             Assert.Equal(string.Empty, profile.ActiveRecoveryKitId);
         }

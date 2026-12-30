@@ -159,6 +159,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int RecruitPrice { get; set; }
         /// <summary>What a recruit brings along: the weapon he fought with. Empty for bare hands.</summary>
         public string OwnWeapon { get; set; } = string.Empty;
+        /// <summary>What is fitted to it.</summary>
+        public List<string> OwnWeaponParts { get; set; } = new List<string>();
         /// <summary>Sent along by his faction.</summary>
         public bool Escort { get; set; }
         /// <summary>He came through a battle over a base that the player's side has won.</summary>
@@ -184,6 +186,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public PersonFate Clone()
         {
             var copy = (PersonFate)MemberwiseClone();
+            copy.OwnWeaponParts = new List<string>(OwnWeaponParts ?? new List<string>());
             copy.Carried = (Carried ?? new List<SerializedItem>()).FindAll(item => item != null).ConvertAll(item => item.Clone());
             return copy;
         }

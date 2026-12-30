@@ -135,14 +135,17 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         /// <summary>Gives an enemy a gun fit for his level: 0 to 2, or ArmsPolicy.Boss.</summary>
         /// <param name="seed">The same man always has the same gun.</param>
-        internal static bool TryArm(Character character, IDiagnosticsService diagnostics, string archetype, int level, int seed)
+        internal static bool TryArm(Character character, IDiagnosticsService diagnostics, string archetype, int level, int seed, string factionId = "")
         {
             bool shotgun = string.Equals(archetype, ShotgunArchetype, StringComparison.OrdinalIgnoreCase);
             if (!TryArm(character, diagnostics, archetype))
                 return false;
             EnemyGun gun = ArmsPolicy.Pick(PluginServices.Catalog?.Arms, shotgun, level, new System.Random(seed));
+            List<string> upgrades = gun == null ? null : PartsFor(gun.TypeId, level, factionId, seed);
+            List<WeaponPart> parts = WeaponPartPolicy.PartsOf(PluginServices.Catalog?.WeaponParts, upgrades);
             if (gun != null)
             {
+                gun = ArmsPolicy.With(gun, parts, PluginServices.Catalog.FindItem(gun.TypeId)?.MaxAmmo ?? 0);
                 foreach (Character.SensorType sensor in character.sensorTypes)
                 {
                     if (sensor.isRanged)
@@ -165,10 +168,20 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             string typeId = gun != null ? gun.TypeId : shotgun ? PlainShotgun : PlainPistol;
-            OwnWeapon.Mark(character, typeId, gun != null ? gun.Burst : 1);
-            Hold(character, typeId);
+            OwnWeapon.Mark(character, typeId, gun != null ? gun.Burst : 1, upgrades);
+            ArmsConfig arms = PluginServices.Catalog?.Arms;
+            if (arms != null)
+                ManGunJam.Give(character, GunCondition.DirtAt(arms.MinDurability + (arms.MaxDurability - arms.MinDurability) * new System.Random(seed ^ DirtSalt).NextDouble()));
+            Hold(character, typeId, parts);
             HeldWeapon.Attach(character);
             return true;
+        }
+
+        private const int PartsSalt = 0x5041, DirtSalt = 0x4454;
+
+        internal static List<string> PartsFor(string typeId, int level, string factionId, int seed)
+        {
+            return ArmsPolicy.PickParts(PluginServices.Catalog?.Arms, PluginServices.Catalog?.WeaponParts, typeId, level, factionId, new System.Random(seed ^ PartsSalt));
         }
 
         /// <summary>
@@ -206,12 +219,12 @@ namespace DarkwoodExtraction.Plugin.Raid
                 character.nearViewDistance = Math.Max(character.nearViewDistance, weapon.Range);
                 character.skirmisher = true;
                 character.skirmishDistance = weapon.MinRange + 80f;
-                Hold(character, weapon.TypeId);
+                Hold(character, weapon.TypeId, weapon.PartsOn);
                 HeldWeapon.Attach(character);
                 return;
             }
 
-            if (weapon != null && !weapon.IsGun && MeleeArms.Knows(weapon.TypeId) && MeleeArms.Arm(character, weapon.TypeId, weapon.Damage))
+            if (weapon != null && !weapon.IsGun && MeleeArms.Knows(weapon.TypeId) && MeleeArms.Arm(character, weapon.TypeId, weapon.Damage, weapon.PartsOn))
                 return;
 
             List<Character.SensorType> sensors = CloneSensors(character);
@@ -334,14 +347,15 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>He holds this gun the way the player does.</summary>
-        private static void Hold(Character character, string typeId)
+        private static void Hold(Character character, string typeId, IEnumerable<WeaponPart> parts)
         {
             tk2dSpriteAnimator animator = character.GetComponent<tk2dSpriteAnimator>();
             if (!IsGunman(animator))
                 return;
             WeaponLook look;
-            if (!GunLooks.TryGetValue(typeId, out look))
-                GunLooks[typeId] = look = WeaponLook.CreateMen(typeId, null, _gunmanSource, _gunmanLook.Empty.clips, "long", null, _shotClip);
+            string shown = FittedParts.Shown(MenArt.NameFor(typeId), parts), key = typeId + "+" + shown;
+            if (!GunLooks.TryGetValue(key, out look))
+                GunLooks[key] = look = WeaponLook.CreateMen(typeId, shown, null, _gunmanSource, _gunmanLook.Empty.clips, "long", null, _shotClip);
             if (look != null)
                 animator.Library = look.Armed;
         }
@@ -373,7 +387,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             tk2dSpriteAnimator animator = shooter != null ? shooter.GetComponent<tk2dSpriteAnimator>() : null;
             if (animator == null || !IsGunman(animator))
                 return Vector2.zero;
-            float[] end = MenArt.MuzzleOf(WeaponLook.Of(animator).Men);
+            float[] end = MenArt.MuzzleOf(WeaponLook.Of(animator).Men, WeaponLook.Of(animator).Shown);
             if (end != null)
                 return Vector2.Scale(new Vector2(end[0], end[1]), animator.Sprite.scale) * shooter.transform.lossyScale.y;
             HeldWeapon gun = shooter.GetComponent<HeldWeapon>();
@@ -602,6 +616,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private Faction _shooterFaction;
         private float _travelled;
         private bool _spent;
+        private List<WeaponPart> _parts;
         /// <summary>Set when one of the player's own men fired it.</summary>
         private TeamMate _mate;
 
@@ -632,17 +647,25 @@ namespace DarkwoodExtraction.Plugin.Raid
                 _shooterFaction = shooter.faction;
             }
 
+            List<WeaponPart> parts = FittedParts.On(shooter, false);
+            bool quiet = parts.Exists(p => p.Quiet);
+            float volume, pitch;
+            WeaponPartPolicy.ShotSound(parts, out volume, out pitch);
+            _parts = parts;
             string shot = ShotSound(shooter);
             if (IsShotgun)
-                RaidWorldUtil.PlayFirstValid(transform.position, 1f, shot, "shotgun_8_shot", "shotgun_shot_01");
+                Pitch(RaidWorldUtil.PlayFirstValid(transform.position, volume, shot, "shotgun_8_shot", "shotgun_shot_01"), pitch);
             else
-                RaidWorldUtil.PlayFirstValid(transform.position, 1f, shot, "gun_shot_small_caliber_01", "gun_shot_small_caliber_02_outside");
-            ShowMuzzleFlash();
-            EncounterDirector.ReportGunfire(transform.position);
+                Pitch(RaidWorldUtil.PlayFirstValid(transform.position, volume, shot, "gun_shot_small_caliber_01", "gun_shot_small_caliber_02_outside"), pitch);
+            if (!quiet)
+                ShowMuzzleFlash();
+            EncounterDirector.ReportGunfire(transform.position, WeaponPartPolicy.Factor(parts, p => p.Noise));
+            FittedParts.Use(shooter, parts);
             _mate = TeamMate.Of(shooter);
             _mate?.OnShot();
             OwnWeapon own = shooter != null && (_mate == null || _mate.Weapon == null) ? shooter.GetComponent<OwnWeapon>() : null;
             own?.OnShot(_bullet != null ? _bullet.damage : 0);
+            ManGunJam.AfterShot(shooter, parts, _mate != null && _mate.Weapon != null ? _mate.Weapon.TypeId : own != null ? own.TypeId : null);
 
             Lag(shooter);
             if (PelletCount > 1 && _bullet != null)
@@ -651,6 +674,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (_mate == null)
                 TeamDirector.OnEnemyShot(shooter, transform.position, _direction);
             GunmanCover.OnShot(_shooter, transform.position, _direction, _mate != null && TeamDirector.Suppresses(_mate) ? _mate.Weapon.Interval + PinExtraSeconds : PinSeconds);
+        }
+
+        private static void Pitch(AudioObject sound, float pitch)
+        {
+            if (sound != null && pitch != 1f)
+                sound.pitch = pitch;
         }
 
         /// <summary>The sound of the gun in his hands, unless Darkwood has only a loop for it. Never null.</summary>
@@ -710,6 +739,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 pellet._hasShooterFaction = _hasShooterFaction;
                 pellet._shooterFaction = _shooterFaction;
                 pellet._mate = _mate;
+                pellet._parts = _parts;
 
                 Bullet bullet = clone.GetComponent<Bullet>();
                 bullet.objectThatSpawnedMe = _bullet.objectThatSpawnedMe;
@@ -822,7 +852,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 // Darkwood's own way to a character ends in an error: it asks for a splash of blood that is not there.
                 CharBase victim = other.gameObject.layer == 11 || other.gameObject.layer == 21 ? VictimOf(other) : null;
                 if (victim != null)
-                    victim.getHit(_bullet.damage, _bullet.objectThatSpawnedMe, CanCutInHalf: false, byPlayer: false, canInterrupt: true);
+                    victim.getHit(_bullet.damage * WeaponPartPolicy.DamageAt(_parts, _travelled + Vector3.Distance(transform.position, point)), _bullet.objectThatSpawnedMe, CanCutInHalf: false, byPlayer: false, canInterrupt: true);
                 else
                     _bullet.onCollide(other, point);
             }

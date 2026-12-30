@@ -53,7 +53,22 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             }
             foreach (var pair in Added)
                 table[pair.Key] = pair.Value;
+            foreach (var part in PluginServices.Catalog?.WeaponParts?.Parts ?? new List<DarkwoodExtraction.Domain.Services.WeaponPart>())
+            {
+                if (string.IsNullOrEmpty(part.ItemTypeId))
+                    continue;
+                table[part.ItemTypeId + "_name"] = part.DisplayName;
+                table[part.ItemTypeId + "_desc"] = "";
+            }
             DescribeCooking(table);
+            WeaponBuilds.NameUpgrades();
+        }
+
+        internal static void Name(string upgradeId, string text)
+        {
+            // Before the first Apply there may be no texts at all. It names whatever was made until then.
+            if (_table != null)
+                Language.GetAllKeysForSheet("Modifiers")[upgradeId] = text;
         }
 
         /// <summary>The game calls everything that can be cooked an ingredient. Here some of it is food, and the rest is essence for skills.</summary>

@@ -193,6 +193,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 case InteractionKind.HideoutSaw:
                 case InteractionKind.HideoutFieldRadio:
                 case InteractionKind.HideoutMedStation:
+                case InteractionKind.HideoutWeaponBench:
                 case InteractionKind.HideoutSecureBox:
                 case InteractionKind.HideoutStash:
                 case InteractionKind.Trophy:

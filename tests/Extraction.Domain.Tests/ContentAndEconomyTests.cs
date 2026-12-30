@@ -202,9 +202,9 @@ namespace DarkwoodExtraction.Domain.Tests
         public void SellValueScalesWithDurabilityAndAddsLoadedAmmo()
         {
             Assert.Equal(155, Sell(Make.Item("shovel")));
-            Assert.Equal(155, Sell(Make.Item("shovel", durability: 100f)));
-            Assert.Equal(155, Sell(Make.Item("shovel", durability: 500f)));
-            Assert.Equal(52, Sell(Make.Item("shovel", durability: 34f))); // 52.7 rounds down
+            Assert.Equal(155, Sell(Make.Item("shovel", durability: 1000f)));
+            Assert.Equal(155, Sell(Make.Item("shovel", durability: 5000f)));
+            Assert.Equal(52, Sell(Make.Item("shovel", durability: 340f))); // 52.7 rounds down
             Assert.Equal(0, Sell(Make.Item("shovel", durability: 0f)));
             Assert.Equal(540 + 60, Sell(Make.Item("weapon_shotgun_01_breakAction_Double", ammo: 2)));
             Assert.Equal(270 + 30, Sell(Make.Item("weapon_shotgun_01_breakAction_Double", durability: 50f, ammo: 1)));
@@ -424,7 +424,7 @@ namespace DarkwoodExtraction.Domain.Tests
 
         [Theory]
         [InlineData("dry_meadow", MeadowKey, 71 + 281 + 247)]
-        [InlineData("silent_forest", ForestKey, 270 + 402 + 368 + 322)]
+        [InlineData("silent_forest", ForestKey, 270 + 402 + 368 + 333)]
         public void AKeyThatIsForSaleAlwaysCostsMoreThanItsVaultCanHold(string sectorId, string key, int expected)
         {
             // Written out independently of the validator.

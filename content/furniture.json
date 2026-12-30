@@ -332,6 +332,11 @@
       "bodies": [ [ -52, -37, 52, 37 ], [ -73, -37, 73, 37 ] ]
     },
     {
+      "typeId": "upgrade_weapons", "kind": "upgrade", "upgradeId": "weapon_bench", "displayName": "WEAPON BENCH", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
+      "width": 170, "depth": 108, "home": [ -400, 60, 0 ],
+      "bodies": [ [ -59, -54, 59, 34 ], [ -59, -54, 75, 52 ], [ -85, -54, 75, 52 ] ]
+    },
+    {
       "typeId": "upgrade_med", "kind": "upgrade", "upgradeId": "med_station", "displayName": "MED STATION", "prefab": "furnitures/cottage/wardrobe_big_1_burned", "scaleX": 0.1, "scaleZ": 0.06, "personal": true,
       "width": 140, "depth": 66, "home": [ 472.5, 308, 0 ],
       "bodies": [ [ -77, -30.5, 72.5, 33 ], [ -73, -30.5, 72.5, 35 ], [ -81, -15.5, 72, 34.5 ] ]

@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Services;
@@ -49,7 +50,14 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private const int MaxLeaveTries = 8;
 
-        internal delegate PatrolRoute ErrandPlanner(Vector3 from, Vector3 to, float maxLength, out Vector3 goal);
+        /// <summary>Runs over as many frames as the way takes, then the plan has a route or none.</summary>
+        internal delegate IEnumerator ErrandPlanner(Vector3 from, Vector3 to, float maxLength, ErrandPlan plan);
+
+        internal sealed class ErrandPlan
+        {
+            public PatrolRoute Route;
+            public Vector3 Goal;
+        }
 
         private enum ErrandKind
         {
@@ -103,19 +111,25 @@ namespace DarkwoodExtraction.Plugin.Raid
         private List<Vector3> _exits;
         private bool _heard;
         private Vector3 _noise;
+        private float _loudness = 1f;
         private float _gunfireTimer;
+        /// <summary>Decisions that wait for a way, one step per frame.</summary>
+        private readonly List<IEnumerator> _planning = new List<IEnumerator>();
+        private IEnumerator _contest;
 
         internal void SetPlanner(ErrandPlanner plan)
         {
             _plan = plan;
         }
 
-        internal void HearGunfire(Vector3 position)
+        /// <summary>Loudness 1 is an ordinary shot. Half as loud is heard half as far.</summary>
+        internal void HearGunfire(Vector3 position, float loudness)
         {
             if (_groups.Count == 0 || _exits != null || _gunfireTimer > 0f || _heard)
                 return;
             _heard = true;
             _noise = position;
+            _loudness = Mathf.Max(0.05f, loudness);
         }
 
         internal void AddRadioSite(RadioSite site)
@@ -136,6 +150,20 @@ namespace DarkwoodExtraction.Plugin.Raid
             _exits = null;
             _heard = false;
             _gunfireTimer = 0f;
+            _planning.Clear();
+            _contest = null;
+        }
+
+        private void TickPlanning()
+        {
+            for (int i = _planning.Count - 1; i >= 0; i--)
+            {
+                if (!_planning[i].MoveNext())
+                    _planning.RemoveAt(i);
+            }
+
+            if (_contest != null && !_contest.MoveNext())
+                _contest = null;
         }
 
         private void TickReactions(float elapsed)
@@ -148,7 +176,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (_heard)
             {
                 _heard = false;
-                _gunfireTimer = GunfireSeconds;
+                _gunfireTimer = GunfireSeconds * Mathf.Min(1f, _loudness);
                 RespondToGunfire(_noise);
                 return;
             }
@@ -171,9 +199,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                     site.Delay = NextWaveSeconds;
                 }
 
-                if (site.Sent || site.Delay > 0f)
+                if (site.Sent || site.Delay > 0f || _contest != null)
                     continue;
-                SendContenders(site);
+                _contest = SendContenders(site);
                 return;
             }
         }
@@ -195,23 +223,27 @@ namespace DarkwoodExtraction.Plugin.Raid
                 float distance = RaidWorldUtil.FlatDistance(LeaderPosition(group), noise);
                 if (group.Engaged && distance <= FightRadius)
                     fighting++;
-                distances.Add(MayInvestigate(group, noise) ? distance : float.PositiveInfinity);
+                distances.Add(MayInvestigate(group, noise) ? distance / _loudness : float.PositiveInfinity);
             }
 
             foreach (int index in GroupReactions.PickResponders(distances, fighting))
             {
                 Group group = _groups[index];
-                if (!StartErrand(group, ErrandKind.Investigate, noise, MaxInvestigateLength))
-                    continue;
-                group.GunfireCooldown = GunfireCooldownSeconds;
-                _diagnostics?.LogInfo("Patrols: " + group.Label + " heard gunfire " + Mathf.RoundToInt(distances[index]) + " away.");
+                string away = Mathf.RoundToInt(distances[index]) + " away.";
+                _planning.Add(StartErrand(group, ErrandKind.Investigate, noise, MaxInvestigateLength, started =>
+                {
+                    if (!started)
+                        return;
+                    group.GunfireCooldown = GunfireCooldownSeconds;
+                    _diagnostics?.LogInfo("Patrols: " + group.Label + " heard gunfire " + away);
+                }));
             }
         }
 
         /// <summary>Haulers mind their load, and whoever fights has other worries.</summary>
         private static bool MayInvestigate(Group group, Vector3 noise)
         {
-            if (group.Haul != null || group.Outsiders || group.AwaitsClash || group.Engaged)
+            if (group.Haul != null || group.Outsiders || group.AwaitsClash || group.Engaged || group.Planning)
                 return false;
             Errand errand = group.Errand;
             if (errand != null && errand.Kind == ErrandKind.Investigate)
@@ -221,31 +253,40 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         // ---- Radio cache ----
 
-        private void SendContenders(RadioSite site)
+        private IEnumerator SendContenders(RadioSite site)
         {
             site.Delay = ContestDelaySeconds;
             site.Sent = ++site.Tries >= MaxContestTries;
             if (site.Cache == null || site.IsLooted())
             {
                 site.Sent = true;
-                return;
+                yield break;
             }
 
             List<Group> near = _groups.FindAll(group => group.Members.Count >= MinContenderMen && group.Haul == null && !group.Outsiders && !group.AwaitsClash && !group.Engaged
-                && (group.Errand == null || group.Errand.Kind != ErrandKind.Contest));
+                && !group.Planning && (group.Errand == null || group.Errand.Kind != ErrandKind.Contest));
             near.Sort((a, b) => RaidWorldUtil.FlatDistance(LeaderPosition(a), site.Position)
                 .CompareTo(RaidWorldUtil.FlatDistance(LeaderPosition(b), site.Position)));
             List<string> sides = new List<string>();
             List<string> labels = new List<string>();
             foreach (Group group in near)
             {
+                // The search for the others' way took a while.
+                if (group.Members.Count < MinContenderMen || group.Members.Exists(member => member.Character == null) || _exits != null)
+                    continue;
                 string side = SideOf(group);
-                if (sides.Contains(side) || !StartErrand(group, ErrandKind.Contest, site.Position, MaxErrandLength))
+                if (sides.Contains(side))
+                    continue;
+                bool goes = false;
+                IEnumerator start = StartErrand(group, ErrandKind.Contest, site.Position, MaxErrandLength, started => goes = started);
+                while (start.MoveNext())
+                    yield return null;
+                if (!goes)
                     continue;
                 group.Errand.Site = site;
                 foreach (Member member in group.Members)
                 {
-                    RaidEncounterIdentity identity = member.Character.GetComponent<RaidEncounterIdentity>();
+                    RaidEncounterIdentity identity = member.Character != null ? member.Character.GetComponent<RaidEncounterIdentity>() : null;
                     if (identity != null)
                         identity.MutantDamageTaken = Mathf.Min(identity.MutantDamageTaken, EncounterDirector.HunterDamageShare);
                 }
@@ -257,7 +298,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             if (sides.Count == 0)
-                return;
+                yield break;
             site.Sent = true;
             site.Waves++;
             _diagnostics?.LogInfo("Radio cache: " + string.Join(", ", labels.ToArray()) + " on the way.");
@@ -454,6 +495,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         /// <summary>One group at a time: each needs a way across the sector.</summary>
         private void SendNextHome()
         {
+            if (_planning.Count > 0 || _contest != null)
+                return;
             foreach (Group group in _groups)
             {
                 if (group.Members.Count == 0 || group.Engaged || group.LeaveTries >= MaxLeaveTries || _exits.Count == 0
@@ -470,8 +513,14 @@ namespace DarkwoodExtraction.Plugin.Raid
                 List<Vector3> exits = new List<Vector3>(_exits);
                 exits.Sort((a, b) => RaidWorldUtil.FlatDistance(a, here).CompareTo(RaidWorldUtil.FlatDistance(b, here)));
                 Vector3 exit = exits[group.LeaveTries++ % exits.Count];
-                if (StartErrand(group, ErrandKind.Leave, exit, MaxErrandLength))
-                    _diagnostics?.LogInfo("Patrols: " + group.Label + " head for the exit at " + exit + ".");
+                Group leaving = group;
+                _planning.Add(StartErrand(leaving, ErrandKind.Leave, exit, MaxErrandLength, started =>
+                {
+                    if (started)
+                        _diagnostics?.LogInfo("Patrols: " + leaving.Label + " head for the exit at " + exit + ".");
+                    else if (leaving.Engaged)
+                        leaving.LeaveTries--;
+                }));
                 return;
             }
         }
@@ -516,20 +565,39 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         // ---- Errands ----
 
-        private bool StartErrand(Group group, ErrandKind kind, Vector3 to, float maxLength)
+        /// <summary>They go on with what they do until their way is found. Says at the end whether they set out.</summary>
+        private IEnumerator StartErrand(Group group, ErrandKind kind, Vector3 to, float maxLength, Action<bool> done)
         {
+            while (group.Planning)
+                yield return null;
+            if (_plan == null || (kind == ErrandKind.Return && group.Errand != null))
+            {
+                done(false);
+                yield break;
+            }
+
             Member awake = group.Members.Find(member => member.Character != null && member.Character.gameObject.activeInHierarchy);
             Vector3 from = awake != null ? awake.Character.transform.position : PointAt(group, group.March.Progress);
-            Vector3 goal = Vector3.zero;
-            PatrolRoute route = _plan != null ? _plan(from, to, maxLength, out goal) : null;
-            if (route == null || (kind != ErrandKind.Leave && RaidWorldUtil.FlatDistance(from, goal) < MinErrandDistance))
-                return false;
-            group.Errand = new Errand { Kind = kind, Goal = goal, Home = group.Errand != null ? group.Errand.Home : group.March };
+            ErrandPlan plan = new ErrandPlan();
+            IEnumerator search = _plan(from, to, maxLength, plan);
+            group.Planning = true;
+            while (search.MoveNext())
+                yield return null;
+            group.Planning = false;
+            // Meanwhile a fight may have begun, or the last of them died.
+            if (plan.Route == null || (kind != ErrandKind.Leave && RaidWorldUtil.FlatDistance(from, plan.Goal) < MinErrandDistance)
+                || group.Members.Count == 0 || group.Engaged)
+            {
+                done(false);
+                yield break;
+            }
+
+            group.Errand = new Errand { Kind = kind, Goal = plan.Goal, Home = group.Errand != null ? group.Errand.Home : group.March };
             bool looks = kind == ErrandKind.Investigate;
-            SwitchMarch(group, new PatrolMarch(route, _rng, looks ? MinLookSeconds : 5f, looks ? MaxLookSeconds : 6f));
+            SwitchMarch(group, new PatrolMarch(plan.Route, _rng, looks ? MinLookSeconds : 5f, looks ? MaxLookSeconds : 6f));
             if (kind != ErrandKind.Return && group.Haul == null)
                 SetSpeed(group, HurrySpeed);
-            return true;
+            done(true);
         }
 
         private static void SwitchMarch(Group group, PatrolMarch march)
@@ -557,7 +625,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             Vector3 home = PointAt(group, group.March.Progress);
             if (RaidWorldUtil.FlatDistance(from, home) > MaxOffRoute)
-                StartErrand(group, ErrandKind.Return, home, MaxErrandLength);
+                _planning.Add(StartErrand(group, ErrandKind.Return, home, MaxErrandLength, started => { }));
         }
 
         /// <summary>What they are doing, or null without an errand.</summary>

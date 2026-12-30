@@ -959,6 +959,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (definition.hasAmmo)
                 item.ammo = Mathf.Clamp(ammo, 0, definition.clipSize);
             item.durability = definition.hasDurability ? definition.maxDurability * fraction : definition.maxDurability;
+            if (definition.isFirearm)
+                Darkwood.Inventory.GunJams.SetDirt(item, GunCondition.DirtAt(fraction));
             // Containers can be rolled before Inventory.Start has linked their slots.
             if (slot.inventory != null)
                 item.refresh();
@@ -1122,7 +1124,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                     Amount = stack,
                     Ammo = definition.hasAmmo ? Mathf.Clamp(ammo, 0, definition.clipSize) : 0,
                     Durability = definition.hasDurability ? definition.maxDurability * fraction : -1f,
-                    Origin = ItemOrigin.FoundInRaid
+                    Origin = ItemOrigin.FoundInRaid,
+                    UpgradeIds = definition.isFirearm && fraction < 1f ? new List<string> { GunCondition.IdOf(GunCondition.DirtAt(fraction)) } : new List<string>()
                 });
                 amount -= stack;
             }
@@ -1200,6 +1203,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (definition.hasAmmo)
                 item.ammo = Mathf.Clamp(saved.Ammo, 0, definition.clipSize);
             item.durability = saved.Durability < 0f ? definition.maxDurability : saved.Durability;
+            foreach (string id in saved.UpgradeIds ?? new List<string>())
+            {
+                ItemUpgrade upgrade = WeaponPartPolicy.IsPart(id) || GunCondition.Is(id) ? database.getUpgrade(id) : null;
+                if (upgrade != null)
+                    item.addUpgrade(upgrade);
+            }
             ProvenanceTracker.Set(item, saved.InstanceId, saved.Origin, saved.IssuedKitId);
             // Containers can be rolled before Inventory.Start has linked their slots.
             if (slot.inventory != null)

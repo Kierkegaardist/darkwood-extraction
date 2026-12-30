@@ -35,23 +35,24 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>Gives an enemy the weapon. False when he keeps what he has.</summary>
-        internal static bool Arm(Character character, string typeId)
+        internal static bool Arm(Character character, string typeId, List<string> upgrades)
         {
-            if (!Knows(typeId) || !Arm(character, typeId, StatsOf(typeId).Damage))
+            List<WeaponPart> parts = WeaponPartPolicy.PartsOf(PluginServices.Catalog?.WeaponParts, upgrades);
+            if (!Knows(typeId) || !Arm(character, typeId, ArmsPolicy.With(StatsOf(typeId), parts).Damage, parts))
                 return false;
-            OwnWeapon.Mark(character, typeId, 1);
+            OwnWeapon.Mark(character, typeId, 1, upgrades);
             return true;
         }
 
-        internal static bool Arm(Character character, string typeId, int damage)
+        internal static bool Arm(Character character, string typeId, int damage, IEnumerable<WeaponPart> parts)
         {
             tk2dSpriteAnimator animator = character.GetComponent<tk2dSpriteAnimator>();
-            WeaponLook look = animator != null ? LookOf(typeId, animator.Library) : null;
+            WeaponLook look = animator != null ? LookOf(typeId, animator.Library, parts) : null;
             if (look == null)
                 return false;
             List<Character.Attack> attacks = ArmedScavConfigurator.CloneAttacks(character);
             List<Character.SensorType> sensors = ArmedScavConfigurator.CloneSensors(character);
-            character.wantToAttackDistance = Fit(typeId, damage, attacks, sensors);
+            character.wantToAttackDistance = Fit(typeId, damage, attacks, sensors, parts);
             character.attacks = attacks;
             character.sensorTypes = sensors;
             animator.Library = look.Armed;
@@ -60,9 +61,10 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>Speed, reach and damage of the weapon for the villager's own blows. Returns the reach.</summary>
-        internal static int Fit(string typeId, int damage, List<Character.Attack> attacks, List<Character.SensorType> sensors)
+        internal static int Fit(string typeId, int damage, List<Character.Attack> attacks, List<Character.SensorType> sensors, IEnumerable<WeaponPart> parts)
         {
-            EnemyMelee stats = StatsOf(typeId);
+            List<WeaponPart> fitted = new List<WeaponPart>(parts);
+            EnemyMelee stats = ArmsPolicy.With(StatsOf(typeId), fitted);
             // What is longer than an arm hits as far as Darkwood's man with the board.
             GameObject board = stats.Long ? Resources.Load(ModelPath + PeopleRoster.PlankModel) as GameObject : null;
             Character.SensorType reach = board != null ? board.GetComponent<Character>().sensorTypes[0] : null;
@@ -75,7 +77,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     sensor.sensor = reach.sensor;
             }
 
-            int reachOfPicture = PictureBlow.ReachOf(MenArt.NameFor(typeId));
+            int reachOfPicture = PictureBlow.ReachOf(MenArt.NameFor(typeId), WeaponPartPolicy.Factor(fitted, p => p.Reach));
             foreach (Character.Attack attack in attacks)
             {
                 attack.maxAttackDistance = reachOfPicture > 0 ? Math.Min(stats.Reach, reachOfPicture) : stats.Reach;
@@ -86,10 +88,11 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>Null for any body but the plain villager's.</summary>
-        internal static WeaponLook LookOf(string typeId, tk2dSpriteAnimation source)
+        internal static WeaponLook LookOf(string typeId, tk2dSpriteAnimation source, IEnumerable<WeaponPart> parts)
         {
             WeaponLook look;
-            if (Looks.TryGetValue(typeId, out look))
+            string shown = FittedParts.Shown(MenArt.NameFor(typeId), parts), key = typeId + "+" + shown;
+            if (Looks.TryGetValue(key, out look))
                 return look;
             HeldWeaponArt art = HeldWeaponArt.Load();
             tk2dSpriteAnimationClip aim = source != null ? source.GetClipByName("PistolAim") : null;
@@ -105,9 +108,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                     sensor = frame.eventInfo;
             }
 
-            look = WeaponLook.CreateMen(typeId, typeId, source, source.clips, art.GroupOf(picture), sensor, null);
+            look = WeaponLook.CreateMen(typeId, shown, typeId, source, source.clips, art.GroupOf(picture), sensor, null);
             if (look != null)
-                return Looks[typeId] = look;
+                return Looks[key] = look;
             tk2dSpriteCollectionData sheet = aim.frames[0].spriteCollection;
             tk2dSpriteAnimationClip[] clips = new tk2dSpriteAnimationClip[source.clips.Length];
             List<tk2dSpriteAnimationClip> blows = new List<tk2dSpriteAnimationClip>();
@@ -133,7 +136,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             look.Native = source.name;
             foreach (tk2dSpriteAnimationClip blow in blows)
                 look.Steps[blow] = swing.Steps;
-            return Looks[typeId] = look;
+            return Looks[key] = look;
         }
 
         private static tk2dSpriteAnimationClip Blow(string name, HeldWeaponArt.Swing swing, tk2dSpriteCollectionData sheet, string sensor)

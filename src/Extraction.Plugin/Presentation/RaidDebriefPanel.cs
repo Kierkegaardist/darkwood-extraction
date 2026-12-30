@@ -45,6 +45,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private readonly List<Entry> _stats = new List<Entry>();
         private readonly List<Entry> _totals = new List<Entry>();
         private readonly List<Entry> _report = new List<Entry>();
+        private const int LongList = 3;
         private readonly List<Section> _sections = new List<Section>();
         private List<SquadReportLine> _team = new List<SquadReportLine>();
         private bool _retry;
@@ -138,6 +139,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _team = summary.Squad ?? new List<SquadReportLine>();
             _canAbandon = retryRequired && (PluginServices.Coordinator as RaidCoordinator)?.ActivationMirrorPending == true;
             Finish(errorMessage);
+        }
+
+        /// <summary>Draws the page once unseen, so that the first real one does not have to wait for its pictures.</summary>
+        internal void Rehearse(RaidSummaryReport summary)
+        {
+            if (IsVisible)
+                return;
+            Show(summary, false, string.Empty);
+            _tab = 1;
+            Redraw();
+            Close();
         }
 
         internal void ShowSiege(SiegeSummaryReport summary, bool retryRequired, string errorMessage)
@@ -366,14 +378,21 @@ namespace DarkwoodExtraction.Plugin.Presentation
             string last = null;
             foreach (Entry entry in _report)
             {
+                // A long list gets the whole width below its label, and room between its entries.
+                bool isLong = _report.Count(e => e.Label == entry.Label) >= LongList;
                 if (entry.Label != last)
                 {
                     y += last == null ? 0f : 10f;
                     Paper.WriteFit(list, 12f, y, entry.Label, Paper.Body, Paper.Grey, Side.Left, 170f);
+                    y += isLong ? 40f : 0f;
+                }
+                else if (isLong)
+                {
+                    y += 10f;
                 }
 
                 last = entry.Label;
-                y = Paper.WriteLines(list, 196f, y, entry.Text, Paper.Body, entry.IsBad ? Paper.Red : Paper.Ink, 284f);
+                y = Paper.WriteLines(list, isLong ? 30f : 196f, y, entry.Text, Paper.Body, entry.IsBad ? Paper.Red : Paper.Ink, isLong ? 450f : 284f);
             }
 
             Paper.SetHeight(list, y);

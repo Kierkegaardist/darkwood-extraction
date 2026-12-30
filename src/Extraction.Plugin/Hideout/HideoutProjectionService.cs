@@ -48,7 +48,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
         // Purely visual components that a decoration may keep, besides the tk2d ones.
         private static readonly HashSet<string> VisualScripts = new HashSet<string> { "Light2D", "AnimateColor", "SpriteRandomizer" };
 
-        private enum Family { FieldRadio, MedStation, SecureLockbox, Workbench, PackRig }
+        private enum Family { FieldRadio, MedStation, SecureLockbox, Workbench, PackRig, WeaponBench }
 
         private sealed class FamilyState
         {
@@ -129,6 +129,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 RefreshFamily(Family.MedStation, "med_station", upgrades);
                 RefreshFamily(Family.SecureLockbox, "secure_case", upgrades);
                 RefreshFamily(Family.PackRig, "pack_rig", upgrades);
+                RefreshFamily(Family.WeaponBench, HideoutActionService.WeaponBenchId, upgrades);
             }
             if (IsStandaloneLayout)
                 Guard("dirt", () => PluginServices.MessView?.Show(profile));
@@ -463,6 +464,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             switch (family)
             {
                 case Family.FieldRadio: MarkStation(go, InteractionKind.HideoutFieldRadio, "hideout_field_radio", RadioCallSign.Label); RadioCallSign.Attach(go); break;
+                case Family.WeaponBench: MarkStation(go, InteractionKind.HideoutWeaponBench, "hideout_weapon_bench", "WEAPON BENCH"); break;
                 case Family.MedStation: MarkStation(go, InteractionKind.HideoutMedStation, "hideout_med_station", "MED STATION"); break;
                 case Family.SecureLockbox: MarkStation(go, InteractionKind.HideoutSecureBox, "hideout_secure_box", "SECURE LOCKBOX"); break;
             }

@@ -627,16 +627,13 @@ namespace DarkwoodExtraction.Plugin.Hideout
 
         private static bool Prefix(Player __instance, Item ___trapBeingDisarmed)
         {
-            var upgrading = PluginServices.IsInExtractionMode && __instance.upgradingItem;
-            if (!upgrading && !(HideoutRules.Active && (__instance.placingItem || __instance.disarmingTrap)))
+            if (!(HideoutRules.Active && (__instance.placingItem || __instance.disarmingTrap)))
                 return true;
             // Redrawing the inventory switches items, which would stop the bar halfway through this method.
             __instance.progressBar = null;
             try
             {
-                if (upgrading)
-                    PoweredWorkbench.Upgrade(__instance.itemBeingUpgraded, __instance.itemUpgradeBeingAdded);
-                else if (__instance.placingItem)
+                if (__instance.placingItem)
                     HideoutTraps.FinishPlacing(__instance);
                 else
                     HideoutTraps.FinishDisarming(___trapBeingDisarmed);
@@ -647,9 +644,6 @@ namespace DarkwoodExtraction.Plugin.Hideout
             }
             finally
             {
-                // resetProgressBar forgets the weapon and the upgrade, but leaves this flag to ProgressBar.stop.
-                if (upgrading)
-                    __instance.upgradingItem = false;
                 ResetProgressBar.Invoke(__instance, null);
             }
             return false;

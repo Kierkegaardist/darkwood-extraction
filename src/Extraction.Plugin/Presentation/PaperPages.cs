@@ -240,7 +240,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             _first = first;
             _last = last;
-            _seen(first, last);
+            _seen?.Invoke(first, last);
         }
     }
 }

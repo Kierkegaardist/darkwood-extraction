@@ -77,6 +77,45 @@
       ]
     },
     {
+      "upgradeId": "weapon_bench",
+      "displayName": "WEAPON BENCH",
+      "summary": "Fit, make and strip weapon parts.",
+      "minLevel": 0,
+      "maxLevel": 3,
+      "levels": [
+        {
+          "level": 1,
+          "credits": 300,
+          "description": "Fit and remove parts. Strip guns. Simple parts.",
+          "materials": [
+            { "typeId": "wood", "amount": 6 },
+            { "typeId": "nail", "amount": 6 },
+            { "typeId": "junk", "amount": 2 }
+          ]
+        },
+        {
+          "level": 2,
+          "credits": 800,
+          "description": "Metal parts.",
+          "materials": [
+            { "typeId": "toolbox", "amount": 1 },
+            { "typeId": "pipe_metal", "amount": 1 },
+            { "typeId": "junk", "amount": 4 }
+          ]
+        },
+        {
+          "level": 3,
+          "credits": 1500,
+          "description": "Fine parts.",
+          "materials": [
+            { "typeId": "firecraft_weaponParts", "amount": 2 },
+            { "typeId": "toolbox", "amount": 1 },
+            { "typeId": "wire", "amount": 4 }
+          ]
+        }
+      ]
+    },
+    {
       "upgradeId": "med_station",
       "displayName": "MED STATION",
       "summary": "More max health and stamina. Heals you in the hideout.",

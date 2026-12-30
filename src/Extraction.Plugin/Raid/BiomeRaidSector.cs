@@ -1011,7 +1011,94 @@ namespace DarkwoodExtraction.Plugin.Raid
             return TryFindPath(new Vector3(fromX, 0f, fromZ), new Vector3(toX, 0f, toZ), null, out pathLength);
         }
 
-        /// <summary>The walk between two points, if it never leaves the sector. Its points are added to the list.</summary>
+        /// <summary>
+        /// A walk that is looked for while the game goes on: a long one takes the path threads a tenth of a second.
+        /// Ask Poll every frame until it is true.
+        /// </summary>
+        internal sealed class WayQuery
+        {
+            private readonly BiomeRaidSector _sector;
+            private readonly Vector3 _to;
+            private ABPath _path;
+
+            internal readonly List<Vector3> Points = new List<Vector3>();
+            internal float Length { get; private set; }
+            internal bool Found { get; private set; }
+
+            internal WayQuery(BiomeRaidSector sector, Vector3 from, Vector3 to, int tags)
+            {
+                _sector = sector;
+                _to = to;
+                if (AstarPath.active == null || sector._layout == null)
+                    return;
+                try
+                {
+                    if (!Core.canWalkFromTo(from, to))
+                        return;
+                    ABPath path = ABPath.Construct(from, to, null);
+                    path.Claim(this);
+                    path.enabledTags = tags;
+                    _path = path;
+                    AstarPath.StartPath(path, true);
+                }
+                catch (Exception ex)
+                {
+                    _path = null;
+                    sector._diagnostics?.LogWarning(sector._label + ": path check failed: " + ex.Message);
+                }
+            }
+
+            internal bool Poll()
+            {
+                if (_path == null)
+                    return true;
+                // Only a returned path is out of the hands of the path threads.
+                if (AstarPath.active != null && _path.GetState() < PathState.Returned)
+                    return false;
+                ABPath path = _path;
+                _path = null;
+                if (path.GetState() < PathState.Returned)
+                    return true;
+                float length;
+                Found = _sector.Accepts(path, _to, Points, out length);
+                Length = length;
+                path.Release(this);
+                return true;
+            }
+        }
+
+        internal WayQuery BeginFindPath(Vector3 from, Vector3 to, int tags = AnyWayTags)
+        {
+            return new WayQuery(this, from, to, tags);
+        }
+
+        private bool Accepts(ABPath path, Vector3 to, List<Vector3> points, out float pathLength)
+        {
+            pathLength = 0f;
+            if (path.error || path.vectorPath == null || path.vectorPath.Count <= 1)
+                return false;
+
+            // An unreachable goal can snap to a neighbouring node; reject paths that end somewhere else.
+            Vector3 end = path.vectorPath[path.vectorPath.Count - 1];
+            if (RaidWorldUtil.FlatDistance(end, to) > SectorLayout.PathEndTolerance)
+                return false;
+
+            // Same boundary as the runtime containment, so following the route never starts the grace timer.
+            foreach (Vector3 waypoint in path.vectorPath)
+            {
+                if (!IsPointInSector(waypoint.x, waypoint.z, 0f))
+                    return false;
+            }
+
+            pathLength = path.GetTotalLength();
+            points?.AddRange(path.vectorPath);
+            return true;
+        }
+
+        /// <summary>
+        /// The walk between two points, if it never leaves the sector. Its points are added to the list. The game stands
+        /// still until it is found: for the loading screen and short ways only, see <see cref="BeginFindPath"/>.
+        /// </summary>
         internal bool TryFindPath(Vector3 from, Vector3 to, List<Vector3> points, out float pathLength, int tags = AnyWayTags)
         {
             pathLength = 0f;
@@ -1031,25 +1118,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 AstarPath.StartPath(path, true);
                 // This A* version has no Path.BlockUntilCalculated; WaitForPath is its synchronous equivalent.
                 AstarPath.WaitForPath(path);
-
-                if (path.error || path.vectorPath == null || path.vectorPath.Count <= 1)
-                    return false;
-
-                // An unreachable goal can snap to a neighbouring node; reject paths that end somewhere else.
-                Vector3 end = path.vectorPath[path.vectorPath.Count - 1];
-                if (RaidWorldUtil.FlatDistance(end, to) > SectorLayout.PathEndTolerance)
-                    return false;
-
-                // Same boundary as the runtime containment, so following the route never starts the grace timer.
-                foreach (Vector3 waypoint in path.vectorPath)
-                {
-                    if (!IsPointInSector(waypoint.x, waypoint.z, 0f))
-                        return false;
-                }
-
-                pathLength = path.GetTotalLength();
-                points?.AddRange(path.vectorPath);
-                return true;
+                return Accepts(path, to, points, out pathLength);
             }
             catch (Exception ex)
             {

@@ -14,7 +14,6 @@ namespace DarkwoodExtraction.Domain.Services
         public const int BaseTier2CraftFuelCost = 3;
         public const int BaseTier3CraftFuelCost = 6;
         public const int BaseRepairFuelCost = 4;
-        public const int BaseWeaponUpgradeFuelCost = 4;
         public const int BaseEmergencyTreatmentFuelCost = 5;
         public const int BaseOvenCookFuelCost = 10;
         public const int BaseSawLogFuelCost = 4;

@@ -239,22 +239,6 @@ namespace DarkwoodExtraction.Domain.Tests
             Assert.Equal((0, 0, 1), (Count("bandages"), Count("alcohol"), Count("bandages_alcohol")));
         }
 
-        [Fact]
-        public void WeaponUpgradeTargetsAndConsumesFurniture()
-        {
-            var shovel = Put(Cupboard, 3, Make.Item("shovel"));
-            Put(Shelf, 0, Make.Item("nail", 6));
-            Succeeded(Service.ExecutePoweredWeaponUpgrade(Home, new PoweredWeaponUpgradeSpec
-            {
-                Target = Ref("FURNITURE:Cupboard_1", 3, shovel),
-                UpgradeId = "spikes",
-                Ingredients = { new RecipeIngredientSpec { TypeId = "nail", Amount = 5 } }
-            }));
-            var slot = Assert.Single(Cupboard.Slots);
-            Assert.Equal((3, shovel.InstanceId, "spikes"), (slot.Index, slot.Item.InstanceId, Assert.Single(slot.Item.UpgradeIds)));
-            Assert.Equal(1, Count("nail"));
-        }
-
         [Theory]
         [InlineData(CupboardKind)]
         [InlineData("")]

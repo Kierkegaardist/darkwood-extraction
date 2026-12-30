@@ -47,6 +47,25 @@ namespace DarkwoodExtraction.Domain.Tests
             return string.Join("|", plan.Select(e => $"{e.Site.Id}:{e.Kind}:{e.Group?.GroupId}{e.Defenders?.GroupId}:{e.Count}:{e.Posture}:{e.Seed}"));
         }
 
+        /// <summary>Whoever goes to a front mostly finds the men who fight over it, but never for sure.</summary>
+        [Theory, MemberData(nameof(Sectors))]
+        public void AFrontIsHeldByTheMenWhoFightOverIt(string sector)
+        {
+            var raid = _catalog.FindRaid(sector).Clone();
+            var war = WarPolicy.StateOf(null, _catalog);
+            var front = war.Areas.First(a => a.SectorId == sector && raid.Territory.Any(t => t.LandmarkId == a.LandmarkId && !t.IsBase)
+                && NativeEncounterPolicy.Classify(Native, new[] { a.LandmarkId }) == EncounterSiteClass.Ordinary);
+            (front.Holder, front.Rival, front.Hold) = (raid.HomeFactionId, FactionStandingPolicy.RivalOf(raid.HomeFactionId), 20);
+            WarPolicy.ApplyToRaid(raid, war, 5);
+            Assert.Contains(raid.DaytimePatrols, p => p.AreaId == front.LandmarkId && p.FactionId == front.Rival);
+            var sides = new List<string>();
+            for (var seed = 0; seed < Seeds; seed++)
+                sides.AddRange(Plan(raid, seed * 7919 + 13).Where(e => e.Site.Is(front.LandmarkId) && e.Kind == SiteEncounterKind.Defenders).Take(1).Select(e => e.Defenders.FactionId));
+            Assert.InRange(sides.Count, Seeds * 0.65, Seeds * 0.92);
+            Assert.Contains(front.Holder, sides);
+            Assert.Contains(front.Rival, sides);
+        }
+
         [Theory, MemberData(nameof(Sectors))]
         public void NoPlaceButTheBossAreaIsEverACertainEncounter(string sector)
         {

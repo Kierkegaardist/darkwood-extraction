@@ -32,6 +32,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var stats = new SortedDictionary<string, double>(StringComparer.Ordinal);
             var held = new Dictionary<string, int>();
             var changed = new HashSet<string>();
+            var swings = new List<int>();
             int stillest = 0, longestContest = 0;
             void Add(string key, double n = 1) => stats[key] = (stats.TryGetValue(key, out var v) ? v : 0) + n;
             for (var c = 0; c < Campaigns; c++)
@@ -39,6 +40,7 @@ namespace DarkwoodExtraction.Domain.Tests
                 var rng = new Random(c * 31 + 7);
                 var profile = Start(c, joined, radio);
                 var still = 0;
+                var areasOf = FactionStandingPolicy.All.ToDictionary(f => f.FactionId, f => new List<int>());
                 var contest = new Dictionary<string, int>();
                 var ids = new HashSet<string>(profile.Population.People.Select(p => p.Id));
                 for (var r = 1; r <= Raids; r++)
@@ -115,13 +117,44 @@ namespace DarkwoodExtraction.Domain.Tests
                     foreach (var state in profile.War.Bases)
                         if (state.HitFor < 0 || state.HitFor > BasePolicy.HitRaids) errors.Add(at + "base hit for " + state.HitFor);
                     Add("lines", report.WarUpdates.Count + report.PeopleUpdates.Count);
-                    foreach (var line in report.WarUpdates.Where(l => l.Contains(" RAIDED: "))) Add("bases raided");
+                    foreach (var line in report.WarUpdates)
+                    {
+                        if (line.Contains(" RAIDED: ")) Add("bases raided");
+                        if (line.Contains(" HELD: ")) Add("bases held");
+                        if (line.StartsWith("OFFENSIVE: ")) Add("offensives");
+                        if (line.StartsWith("OFFENSIVE OVER: ") && !line.Contains(", 0 AREAS")) Add("offensives that took ground");
+                    }
+                    var push = WarPolicy.OffensiveOf(profile.War);
+                    if (push != null && (push.RaidsLeft > WarPolicy.OffensiveRaids || Catalog.FindRaid(push.SectorId) == null)) errors.Add(at + "offensive " + push.SectorId + " " + push.RaidsLeft);
+                    foreach (var f in FactionStandingPolicy.All)
+                    {
+                        var held30 = areasOf[f.FactionId];
+                        held30.Add(profile.War.Areas.Count(a => a.Holder == f.FactionId));
+                        if (r % 30 == 0)
+                        {
+                            swings.Add(held30.Skip(r - 30).Max() - held30.Skip(r - 30).Min());
+                        }
+                    }
                 }
             }
             double all = Campaigns * Raids;
             _output.WriteLine($"== joined '{joined}' radio {radio} accepts {accepts}: longest without a change {stillest} raids, longest contest {longestContest} raids, areas that ever changed {changed.Count * 100 / (Campaigns * profileAreas())}%");
             _output.WriteLine("   per raid: " + string.Join(", ", stats.Select(s => s.Key + " " + (s.Value / all).ToString("0.00"))));
             _output.WriteLine("   areas held: " + string.Join(", ", held.OrderByDescending(h => h.Value).Select(h => h.Key + " " + (h.Value / all).ToString("0.0"))));
+            _output.WriteLine($"   areas won and lost by a faction within 30 raids: {swings.Average():0.0}");
+            // The war develops: ground changes hands all the time, fronts are pushed, enemies raid each other's homes, and it is never the same faction.
+            Assert.InRange(stats["areas changed hands"] / all, 0.35, 0.9);
+            Assert.InRange(stillest, 1, 20);
+            Assert.InRange(swings.Average(), 2.2, 5.0);
+            Assert.InRange((stats["bases raided"] + stats["bases held"]) / all, 0.08, 0.3);
+            Assert.InRange(stats["bases held"] / (stats["bases raided"] + stats["bases held"]), 0.25, 0.75);
+            Assert.InRange(stats["offensives"] / all, 0.05, 0.2);
+            Assert.True(stats["offensives that took ground"] / stats["offensives"] > 0.6);
+            foreach (var f in FactionStandingPolicy.All)
+            {
+                Assert.True(stats["taken by " + f.ShortName] / all > 0.03, f.ShortName + " takes nothing");
+                Assert.True(stats["lost by " + f.ShortName] / all > 0.03, f.ShortName + " loses nothing");
+            }
             Assert.True(errors.Count == 0, errors.Count + " problems\n" + string.Join("\n", errors.Take(12)));
 
             int profileAreas() => WarPolicy.StateOf(Make.NewCampaign(0), Catalog).Areas.Count;

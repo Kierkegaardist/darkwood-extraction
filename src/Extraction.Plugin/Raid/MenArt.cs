@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using DarkwoodExtraction.Plugin.Darkwood.Inventory;
 using DarkwoodExtraction.Plugin.Presentation;
 using DarkwoodExtraction.Plugin.Runtime;
 using Newtonsoft.Json;
@@ -98,17 +99,20 @@ namespace DarkwoodExtraction.Plugin.Raid
             return collection != null && ByCollection.ContainsKey(collection);
         }
 
-        internal static float[] MuzzleOf(string name)
+        internal static float[] MuzzleOf(string name, string shown = "")
         {
             Library library;
-            return name != null && Load() != null && _data.Libraries.TryGetValue(name, out library) ? library.Muzzle : null;
+            if (name == null || Load() == null || !_data.Libraries.TryGetValue(name, out library) || library.Muzzle == null)
+                return null;
+            float[] shift = shown.Length > 0 ? WeaponPartArt.MuzzleShiftOf(name, shown) : null;
+            return shift == null ? library.Muzzle : new[] { library.Muzzle[0] + shift[0], library.Muzzle[1] + shift[1] };
         }
 
         /// <summary>The clip with the player's pictures, or null when this one keeps its own.</summary>
-        internal static tk2dSpriteAnimationClip ClipFor(string name, string clip, tk2dSpriteAnimationClip native, string blow, tk2dSpriteDefinition villager)
+        internal static tk2dSpriteAnimationClip ClipFor(string name, string shown, string clip, tk2dSpriteAnimationClip native, string blow, tk2dSpriteDefinition villager)
         {
             Clip made;
-            Library library = Ready(name, villager);
+            Library library = Ready(name, shown, villager);
             if (library == null || !library.Clips.TryGetValue(clip, out made))
                 return null;
             tk2dSpriteAnimationFrame[] frames = new tk2dSpriteAnimationFrame[made.Frames.Count];
@@ -220,6 +224,122 @@ namespace DarkwoodExtraction.Plugin.Raid
             return picture;
         }
 
+        /// <summary>Their pictures with these parts on the weapon, or without them if that does not work.</summary>
+        private static Library Ready(string name, string shown, tk2dSpriteDefinition villager)
+        {
+            Library plain = Ready(name, villager), made;
+            if (plain == null || string.IsNullOrEmpty(shown))
+                return plain;
+            string key = name + WeaponBuilds.LookMark + shown;
+            if (WithParts.TryGetValue(key, out made))
+                return made ?? plain;
+            try
+            {
+                made = AddParts(name, shown, plain, villager);
+            }
+            catch (Exception ex)
+            {
+                made = null;
+                PluginServices.Diagnostics?.LogWarning("Encounters: men with " + key + " show the plain weapon: " + ex.Message);
+            }
+            finally
+            {
+                Atlases.Clear();
+            }
+
+            WithParts[key] = made;
+            return made ?? plain;
+        }
+
+        private static readonly Dictionary<string, Library> WithParts = new Dictionary<string, Library>(StringComparer.Ordinal);
+
+        /// <summary>The finished pictures once more, with the patches of <see cref="WeaponPartArt"/> on them and room for what stands out.</summary>
+        private static Library AddParts(string name, string shown, Library plain, tk2dSpriteDefinition villager)
+        {
+            Dictionary<string, tk2dSpriteDefinition> legs = PicturesOf(_data.Legs);
+            Library made = new Library { Muzzle = MuzzleOf(name, shown), Clips = plain.Clips };
+            int width = plain.Sheet[0], x = 0, y = 0, row = 0;
+            foreach (KeyValuePair<string, object[]> entry in plain.Sprites)
+            {
+                object[] s = (object[])entry.Value.Clone();
+                int left = Convert.ToInt32(s[2]), bottom = Convert.ToInt32(s[3]), right = left + Convert.ToInt32(s[4]), top = bottom + Convert.ToInt32(s[5]);
+                int[] patch = WeaponPartArt.PatchOf(name, shown, (string)s[0]);
+                if (patch != null)
+                {
+                    left = Math.Min(left, patch[0] + patch[8]);
+                    bottom = Math.Min(bottom, patch[1] + patch[9]);
+                    right = Math.Max(right, patch[0] + patch[8] + patch[6]);
+                    top = Math.Max(top, patch[1] + patch[9] + patch[7]);
+                }
+
+                int wide = right - left, high = top - bottom;
+                if (x + wide > width)
+                {
+                    x = 0;
+                    y += row + 1;
+                    row = 0;
+                }
+
+                s[2] = left;
+                s[3] = bottom;
+                s[4] = wide;
+                s[5] = high;
+                s[6] = x;
+                s[7] = y;
+                made.Sprites[entry.Key] = s;
+                x += wide + 1;
+                row = Math.Max(row, high);
+            }
+
+            int height = y + row;
+            made.Sheet = new[] { width, height };
+            made.Plain = new Color32[width * height];
+            made.Coat = new byte[width * height];
+            made.Hat = new Color32[width * height];
+            foreach (KeyValuePair<string, object[]> entry in made.Sprites)
+            {
+                object[] s = entry.Value, old = plain.Sprites[entry.Key];
+                int left = Convert.ToInt32(s[2]), bottom = Convert.ToInt32(s[3]), start = StartOf(s, made.Sheet);
+                int oldStart = StartOf(old, plain.Sheet), shiftX = Convert.ToInt32(old[2]) - left, shiftY = Convert.ToInt32(old[3]) - bottom;
+                for (int v = 0; v < Convert.ToInt32(old[5]); v++)
+                {
+                    int from = oldStart + v * plain.Sheet[0], to = start + (v + shiftY) * width + shiftX, count = Convert.ToInt32(old[4]);
+                    Array.Copy(plain.Plain, from, made.Plain, to, count);
+                    Array.Copy(plain.Coat, from, made.Coat, to, count);
+                    Array.Copy(plain.Hat, from, made.Hat, to, count);
+                }
+
+                int[] patch = WeaponPartArt.PatchOf(name, shown, (string)s[0]);
+                if (patch == null)
+                    continue;
+                tk2dSpriteDefinition under = (string)s[1] != string.Empty ? legs[(string)s[1]] : null;
+                for (int v = 0; v < patch[7]; v++)
+                {
+                    for (int u = 0; u < patch[6]; u++)
+                    {
+                        Color32 part = WeaponPartArt.PatchPixel(patch, u, v);
+                        if (part.a == 0)
+                            continue;
+                        int px = patch[0] + patch[8] + u, py = patch[1] + patch[9] + v, at = start + (py - bottom) * width + px - left;
+                        // The cap is the villager's: the patch knows only the player's hat.
+                        if (made.Hat[at].a > 0)
+                            continue;
+                        made.Coat[at] = 0;
+                        made.Plain[at] = !WeaponPartArt.IsGap(part) ? part : under != null ? PixelAt(under, px + 0.5f, py + 0.5f) : new Color32(0, 0, 0, 0);
+                    }
+                }
+            }
+
+            Finish(name + WeaponBuilds.LookMark + shown, made, villager);
+            return made;
+        }
+
+        /// <summary>The lower left pixel of a picture on its sheet. Rows count from the top in the file and from the bottom in Unity.</summary>
+        private static int StartOf(object[] sprite, int[] sheet)
+        {
+            return (sheet[1] - Convert.ToInt32(sprite[7]) - Convert.ToInt32(sprite[5])) * sheet[0] + Convert.ToInt32(sprite[6]);
+        }
+
         private static Library Ready(string name, tk2dSpriteDefinition villager)
         {
             Library library;
@@ -253,9 +373,6 @@ namespace DarkwoodExtraction.Plugin.Raid
             library.Plain = new Color32[width * height];
             library.Coat = new byte[width * height];
             library.Hat = new Color32[width * height];
-            List<string> names = new List<string>();
-            List<Rect> regions = new List<Rect>();
-            List<Vector2> anchors = new List<Vector2>();
             foreach (KeyValuePair<string, object[]> entry in library.Sprites)
             {
                 object[] s = entry.Value;
@@ -273,8 +390,23 @@ namespace DarkwoodExtraction.Plugin.Raid
                     }
                 }
 
+            }
+
+            Finish(name, library, villager);
+        }
+
+        private static void Finish(string name, Library library, tk2dSpriteDefinition villager)
+        {
+            int width = library.Sheet[0], height = library.Sheet[1];
+            List<string> names = new List<string>();
+            List<Rect> regions = new List<Rect>();
+            List<Vector2> anchors = new List<Vector2>();
+            foreach (KeyValuePair<string, object[]> entry in library.Sprites)
+            {
+                object[] s = entry.Value;
+                int left = Convert.ToInt32(s[2]), bottom = Convert.ToInt32(s[3]), wide = Convert.ToInt32(s[4]), high = Convert.ToInt32(s[5]);
                 names.Add(entry.Key);
-                regions.Add(new Rect(column, row, wide, high));
+                regions.Add(new Rect(Convert.ToInt32(s[6]), Convert.ToInt32(s[7]), wide, high));
                 anchors.Add(new Vector2(-left, bottom + high));
             }
 
@@ -356,7 +488,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             get { return Load() != null ? _data.Cap.Sprite : null; }
         }
 
-        private static Dictionary<string, tk2dSpriteDefinition> PicturesOf(string name)
+        internal static Dictionary<string, tk2dSpriteDefinition> PicturesOf(string name)
         {
             tk2dSpriteAnimation animations = Resources.Load(name, typeof(tk2dSpriteAnimation)) as tk2dSpriteAnimation;
             if (animations == null)
@@ -392,6 +524,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 UnityEngine.Object.Destroy(file);
             }
+        }
+
+        /// <summary>Lets go of the game's sheets that <see cref="PixelAt"/> has read.</summary>
+        internal static void Forget()
+        {
+            Atlases.Clear();
         }
 
         /// <summary>The pixel of a picture at this place, measured from its middle. Clear outside.</summary>

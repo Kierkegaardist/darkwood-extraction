@@ -48,6 +48,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private GeneratorPanel _generator;
         private OvenPerkPanel _oven;
         private SawPanel _saw;
+        private WeaponBenchPanel _weapons;
         private RadioPanel _radio;
         private BaseTradePanel _trade;
         private TalkPanel _talk;
@@ -56,6 +57,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private SquadHud _squad;
         private SquadKeys _squadKeys;
         private CleanHud _clean;
+        private JamCue _jam;
         private SquadMarks _marks;
         private readonly HideoutBuilder _builder = new HideoutBuilder(new HideoutBuildMode());
         private BuilderBar _builderBar;
@@ -101,7 +103,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             get
             {
                 return _deploy.IsVisible || _quartermaster.IsVisible
-                    || _generator.IsVisible || _oven.IsVisible || _saw.IsVisible || _kitchen.IsVisible || _team.IsVisible || _radio.IsVisible || _trade.IsVisible || _talk.IsVisible;
+                    || _generator.IsVisible || _oven.IsVisible || _saw.IsVisible || _weapons.IsVisible || _kitchen.IsVisible || _team.IsVisible || _radio.IsVisible || _trade.IsVisible || _talk.IsVisible;
             }
         }
 
@@ -125,6 +127,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _generator.Hide();
             _oven.Hide();
             _saw.Hide();
+            _weapons.Hide();
             _kitchen.Hide();
             _team.Hide();
             _radio.Hide();
@@ -157,6 +160,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _generator.Hide();
             _oven.Hide();
             _saw.Hide();
+            _weapons.Hide();
             _kitchen.Hide();
             _team.Hide();
             _radio.Hide();
@@ -196,6 +200,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _quartermaster.Hide();
             _oven.Hide();
             _saw.Hide();
+            _weapons.Hide();
             _kitchen.Hide();
             _team.Hide();
             _radio.Hide();
@@ -223,6 +228,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _quartermaster.Hide();
             _generator.Hide();
             _saw.Hide();
+            _weapons.Hide();
             _kitchen.Hide();
             _team.Hide();
             _radio.Hide();
@@ -264,9 +270,30 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (_root == null)
                 return;
             _saw.Hide();
+            _weapons.Hide();
             _kitchen.Hide();
             _team.Hide();
             _radio.Hide();
+            SyncModal();
+        }
+
+        internal void ShowWeaponBench()
+        {
+            if (IsSiegeLocked() || _coordinator.Phase != SessionPhase.Hideout || !Build() || _debrief.IsVisible)
+                return;
+            HideHideoutModals();
+            ShowModal("WeaponBench", () =>
+            {
+                _weapons.Show();
+                SelectForPad(_weapons.FirstSelected);
+            }, _weapons.Hide);
+        }
+
+        public void HideWeaponBench()
+        {
+            if (_root == null)
+                return;
+            _weapons.Hide();
             SyncModal();
         }
 
@@ -279,6 +306,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _generator.Hide();
             _oven.Hide();
             _saw.Hide();
+            _weapons.Hide();
             _kitchen.Hide();
             _team.Hide();
             CloseBuilder();
@@ -461,6 +489,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _generator.RefreshIfOpen();
                 _oven.RefreshIfOpen();
                 _saw.RefreshIfOpen();
+                _weapons.RefreshIfOpen();
                 _radio.RefreshIfOpen();
                 _kitchen.RefreshIfOpen();
                 _team.RefreshIfOpen();
@@ -491,6 +520,24 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 return;
             _emergencyIsSiege = false;
             _emergencyDebrief = EmergencyDebrief.Show(_inputGate, _diagnostics, summary, retryRequired, errorMessage);
+        }
+
+        /// <summary>To be called while a loading screen is up.</summary>
+        internal void RehearseDebrief(RaidSummaryReport summary)
+        {
+            if (!Build() || AnyModalVisible)
+                return;
+            // With everything that comes with a page, since this may be the first one of the session.
+            OpenModal("Debrief", ModalInputPolicy.Exclusive);
+            try
+            {
+                _backdrop.SetActive(true);
+                _debrief.Rehearse(summary);
+            }
+            finally
+            {
+                SyncModal();
+            }
         }
 
         /// <summary>
@@ -598,6 +645,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _generator.Hide();
             _oven.Hide();
             _saw.Hide();
+            _weapons.Hide();
             _kitchen.Hide();
             _team.Hide();
             _radio.Hide();
@@ -647,6 +695,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _squad = new SquadHud(hudCanvas.transform);
                 _squadKeys = new SquadKeys(new CommandWheel(hudCanvas.transform));
                 _clean = new CleanHud(hudCanvas.transform);
+                _jam = new JamCue(hudCanvas.transform);
                 var chromeCanvas = SovietUiStyle.CreateCanvas("HideoutChrome", root.transform, 4850, true);
                 _hideoutChrome = chromeCanvas.gameObject;
                 _deployButton = SovietUiStyle.CreateButton("HideoutDeploy", chromeCanvas.transform, "DEPLOY  " + ModKeys.Tag(ModKey.Deploy), 14, SovietUiStyle.SurfaceRow, SovietUiStyle.Bone, OpenDeployBriefingFromHud);
@@ -674,6 +723,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _generator = new GeneratorPanel(_modalCanvas, HideGenerator);
                 _oven = new OvenPerkPanel(_modalCanvas, HideOven);
                 _saw = new SawPanel(_modalCanvas, HideSaw);
+                _weapons = new WeaponBenchPanel(_modalCanvas, HideWeaponBench);
                 _kitchen = new KitchenPanel(_modalCanvas, HideKitchen);
                 _team = new TeamPanel(_modalCanvas, HideTeam);
                 _radio = new RadioPanel(_modalCanvas, HideRadio);
@@ -753,7 +803,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             if (_backdrop.activeSelf != visible)
                 _backdrop.SetActive(visible);
             // Less dark behind pages.
-            float dark = _deploy.IsVisible || _radio.IsVisible || _debrief.IsVisible || _talk.IsVisible || _oven.IsVisible || _quartermaster.IsVisible || _trade.IsVisible || _saw.IsVisible || _team.IsVisible ? 0.6f : 0.78f;
+            float dark = _deploy.IsVisible || _radio.IsVisible || _debrief.IsVisible || _talk.IsVisible || _oven.IsVisible || _quartermaster.IsVisible || _trade.IsVisible || _saw.IsVisible || _weapons.IsVisible || _team.IsVisible ? 0.6f : 0.78f;
             _backdrop.GetComponent<UnityEngine.UI.Image>().color = new Color(0f, 0f, 0f, dark);
             if (visible)
                 return;
@@ -765,6 +815,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             if (EventSystem.current != null)
                 EventSystem.current.SetSelectedGameObject(UiInput.ControllerMode ? target : null);
+        }
+
+        /// <summary>The raid begins under the loading picture, which fades for two seconds. The HUD waits until its text is gone.</summary>
+        private static bool LoadingPictureUp()
+        {
+            UI ui = Singleton<UI>.Instance;
+            return ui != null && ui.loadingScreen != null && ui.loadingScreen.activeInHierarchy
+                && (ui.loadingBar == null || ui.loadingBar.color.a > 0.08f);
         }
 
         internal void Tick()
@@ -833,6 +891,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
                         HideOven();
                     else if (_saw.IsVisible)
                         HideSaw();
+                    else if (_weapons.IsVisible)
+                    {
+                        if (!_weapons.StepBack())
+                            HideWeaponBench();
+                    }
                     else if (_kitchen.IsVisible)
                         HideKitchen();
                     else if (_team.IsVisible)
@@ -850,9 +913,10 @@ namespace DarkwoodExtraction.Plugin.Presentation
             _generator.Tick();
             _oven.Tick();
             _saw.Tick();
+            _weapons.Tick();
             _kitchen.Tick();
             _mainMenu.Tick(AnyModalVisible);
-            _hud.Tick(Core.mainMenu || WarMap.IsOpen || AnyModalVisible);
+            _hud.Tick(Core.mainMenu || WarMap.IsOpen || AnyModalVisible || LoadingPictureUp());
             TickSquad(phase);
             var hands = Player.Instance;
             PluginServices.MessView?.Tick(phase == SessionPhase.Hideout && !placing && !AnyModalVisible && !IsSiegeLocked() && !_inputGate.IsModalActive && !Core.mainMenu
@@ -869,6 +933,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             // Its names would lie on top of the open backpack.
             var bagOpen = player != null && ((player.Inventory != null && player.Inventory.open) || player.openedItemInventory != null);
             _squad.Tick(fights && !bagOpen && !WarMap.IsOpen && !AnyModalVisible);
+            _jam.Tick(fights && !bagOpen && !WarMap.IsOpen && !AnyModalVisible);
             _marks.Tick(fights && ModKeys.IsOn(ModKeys.ShowMarks) && !AnyModalVisible && !WarMap.IsOpen);
             var refused = !fights || AnyModalVisible || _inputGate.IsModalActive || Core.loadingGame || Core.ForbidInputs || PluginServices.Team == null
                 || player == null || !player.alive || player.dying || player.inMenu() || (player.Inventory != null && player.Inventory.open);
@@ -918,6 +983,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 _generator.Hide();
                 _oven.Hide();
                 _saw.Hide();
+                _weapons.Hide();
                 _kitchen.Hide();
                 _team.Hide();
                 _radio.Hide();

@@ -35,7 +35,11 @@
         { "typeId": "sickle", "minStanding": 2, "bundleAmount": 1, "note": "" },
         { "typeId": "armor_light", "minStanding": 2, "bundleAmount": 1, "note": "" },
         { "typeId": "weapon_pistol_03_oneShot", "minStanding": 0, "bundleAmount": 1, "initialAmmo": 0, "requiredFlag": "quest_wolfman_s2", "note": "" },
-        { "typeId": "weapon_rifle_01_pellet", "minStanding": 0, "bundleAmount": 1, "initialAmmo": 0, "requiredFlag": "quest_wolfman_s4", "note": "" }
+        { "typeId": "weapon_rifle_01_pellet", "minStanding": 0, "bundleAmount": 1, "initialAmmo": 0, "requiredFlag": "quest_wolfman_s4", "note": "" },
+        { "typeId": "part_barbed_wire", "minStanding": 1, "bundleAmount": 1, "note": "" },
+        { "typeId": "part_weighted_head", "minStanding": 2, "bundleAmount": 1, "note": "" },
+        { "typeId": "part_short_stock", "minStanding": 2, "bundleAmount": 1, "note": "" },
+        { "typeId": "part_shell_loops", "minStanding": 1, "bundleAmount": 1, "note": "" }
       ]
     },
     {
@@ -67,7 +71,13 @@
         { "typeId": "key_radioTower_01", "minStanding": 5, "bundleAmount": 1, "requiredFlag": "chapter2_swamp_key", "note": "Swamp entry pass" },
         { "typeId": "gasBomb", "minStanding": 2, "bundleAmount": 1, "note": "" },
         { "typeId": "armor_light", "minStanding": 3, "bundleAmount": 1, "note": "" },
-        { "typeId": "lantern", "minStanding": 0, "bundleAmount": 1, "requiredFlag": "quest_trader_s2", "note": "" }
+        { "typeId": "lantern", "minStanding": 0, "bundleAmount": 1, "requiredFlag": "quest_trader_s2", "note": "" },
+        { "typeId": "part_taped_magazines", "minStanding": 2, "bundleAmount": 1, "note": "" },
+        { "typeId": "part_long_barrel", "minStanding": 3, "bundleAmount": 1, "note": "" },
+        { "typeId": "part_light_trigger", "minStanding": 4, "bundleAmount": 1, "note": "" },
+        { "typeId": "part_scope", "minStanding": 4, "bundleAmount": 1, "note": "" },
+        { "typeId": "part_polished_bolt", "minStanding": 4, "bundleAmount": 1, "note": "" },
+        { "typeId": "part_mounted_flashlight", "minStanding": 1, "bundleAmount": 1, "note": "" }
       ]
     },
     {
@@ -101,7 +111,12 @@
         { "typeId": "brokenGlass", "minStanding": 0, "bundleAmount": 1, "note": "" },
         { "typeId": "firecraft_handgunFrame", "minStanding": 0, "bundleAmount": 1, "requiredFlag": "quest_piotrek_s2", "note": "" },
         { "typeId": "firecraft_boltHandle", "minStanding": 0, "bundleAmount": 1, "requiredFlag": "quest_piotrek_s4", "note": "" },
-        { "typeId": "firecraft_tubularMagazine", "minStanding": 0, "bundleAmount": 1, "requiredFlag": "quest_piotrek_s4", "note": "" }
+        { "typeId": "firecraft_tubularMagazine", "minStanding": 0, "bundleAmount": 1, "requiredFlag": "quest_piotrek_s4", "note": "" },
+        { "typeId": "part_pipe_handle", "minStanding": 1, "bundleAmount": 1, "note": "" },
+        { "typeId": "part_solid_stock", "minStanding": 1, "bundleAmount": 1, "note": "" },
+        { "typeId": "part_heavy_barrel", "minStanding": 3, "bundleAmount": 1, "note": "" },
+        { "typeId": "part_tube_extension", "minStanding": 4, "bundleAmount": 1, "note": "" },
+        { "typeId": "part_reinforced_action", "minStanding": 4, "bundleAmount": 1, "note": "" }
       ]
     },
     {
@@ -128,7 +143,11 @@
         { "typeId": "bread", "minStanding": 0, "bundleAmount": 1, "note": "" },
         { "typeId": "potato_01", "minStanding": 0, "bundleAmount": 1, "note": "" },
         { "typeId": "meat", "minStanding": 2, "bundleAmount": 1, "note": "" },
-        { "typeId": "soup_01", "minStanding": 3, "bundleAmount": 1, "note": "" }
+        { "typeId": "soup_01", "minStanding": 3, "bundleAmount": 1, "note": "" },
+        { "typeId": "part_hooked_tines", "minStanding": 1, "bundleAmount": 1, "note": "" },
+        { "typeId": "part_silencer_pipe", "minStanding": 2, "bundleAmount": 1, "note": "" },
+        { "typeId": "part_poisoned_edge", "minStanding": 2, "bundleAmount": 1, "note": "" },
+        { "typeId": "part_silencer", "minStanding": 5, "bundleAmount": 1, "note": "" }
       ]
     }
   ]

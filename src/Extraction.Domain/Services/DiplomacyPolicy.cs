@@ -625,11 +625,7 @@ namespace DarkwoodExtraction.Domain.Services
                     continue;
                 war.Calls.Remove(call);
                 if (call.Kind == RadioCallKind.Defend && !AreAtPeace(war, call.FactionId, call.Enemy))
-                {
-                    var raided = BasePolicy.Overrun(profile, call.FactionId, call.Enemy, catalog, new Random(HideoutFortificationCatalog.ComputeFnv1a(call.Id + "/" + war.NextCallNumber)));
-                    if (raided != null)
-                        lines.Add(raided);
-                }
+                    lines.AddRange(BasePolicy.RaidBase(profile, catalog, call.Enemy, call.FactionId, new Random(HideoutFortificationCatalog.ComputeFnv1a(call.Id + "/" + war.NextCallNumber))));
                 if (call.Kind == RadioCallKind.Rescue && profile.Population?.People.RemoveAll(p => p.Id == call.PersonId) > 0)
                     lines.Add("PRISONER KILLED: " + call.PersonName + ", " + WarPolicy.NameOf(call.FactionId));
                 if (!call.Accepted)
@@ -811,15 +807,12 @@ namespace DarkwoodExtraction.Domain.Services
             var enemy = caller.RivalFactionId;
             RaidDefinition own = catalog.FindBaseOf(caller.FactionId), other = catalog.FindBaseOf(enemy);
             double roll = rng.NextDouble(), spread = 0.9 + 0.2 * rng.NextDouble();
-            var close = IsMember(war, caller.FactionId) || FactionStandingPolicy.GetStanding(profile, caller.FactionId) >= ChiefJobStanding;
-            if (!close || AreAtPeace(war, caller.FactionId, enemy) || HasTruce(war, enemy) || war.Calls.Any(c => IsBaseJob(c.Kind)))
+            if (!IsClose(profile, caller.FactionId) || AreAtPeace(war, caller.FactionId, enemy) || HasTruce(war, enemy) || war.Calls.Any(c => IsBaseJob(c.Kind)))
                 return null;
             if (roll < DefendChance)
             {
                 return SectorUnlockPolicy.IsUnlocked(profile, own) && BasePolicy.StateOf(war, caller.FactionId).HitFor == 0 && BasePolicy.StateOf(war, enemy).BeatenFor == 0
-                    && PeopleRoster.CountMen(profile, enemy) > BasePolicy.MinMenLeft
-                    ? new RadioCall { Kind = RadioCallKind.Defend, SectorId = own.SectorId, Enemy = enemy, Amount = 1, Credits = Round(pay * (220 + 60 * Tier(own)) * spread), Standing = 3 }
-                    : null;
+                    && PeopleRoster.CountMen(profile, enemy) > BasePolicy.MinMenLeft ? DefendJob(own, enemy, pay * spread) : null;
             }
             if (roll < DefendChance + ChiefChance && SectorUnlockPolicy.IsUnlocked(profile, other) && BasePolicy.StateOf(war, enemy).ChiefGoneFor == 0)
                 return new RadioCall { Kind = RadioCallKind.Chief, SectorId = other.SectorId, Enemy = enemy, Amount = 1, Credits = Round(pay * (320 + 90 * Tier(other)) * spread), Standing = 3 };
@@ -840,7 +833,45 @@ namespace DarkwoodExtraction.Domain.Services
                 return new RadioCall { Kind = RadioCallKind.Storm, SectorId = other.SectorId, Enemy = enemy, Amount = 1, Credits = Round(pay * (260 + 70 * Tier(other)) * spread), Standing = 3 };
             return null;
 
-            int Tier(RaidDefinition raid) => Math.Max(1, Math.Min(4, raid.ThreatTier));
+        }
+
+        private static int Tier(RaidDefinition raid) => Math.Max(1, Math.Min(4, raid.ThreatTier));
+
+        private static RadioCall DefendJob(RaidDefinition own, string enemy, double pay)
+        {
+            return new RadioCall { Kind = RadioCallKind.Defend, SectorId = own.SectorId, Enemy = enemy, Amount = 1, Credits = Round(pay * (220 + 60 * Tier(own))), Standing = 3 };
+        }
+
+        /// <summary>Close enough to be asked for help with a base.</summary>
+        private static bool IsClose(CampaignProfile profile, string factionId)
+        {
+            return IsMember(profile.War, factionId) || FactionStandingPolicy.GetStanding(profile, factionId) >= ChiefJobStanding;
+        }
+
+        /// <summary>
+        /// Its rival is on the way to the base of a faction that trusts the player: it calls him, and the attack comes
+        /// when the call runs out. False when he cannot be asked.
+        /// </summary>
+        internal static bool CallForHelp(CampaignProfile profile, ContentCatalog catalog, string factionId, string enemy, Random rng)
+        {
+            var war = profile.War;
+            var own = catalog.FindBaseOf(factionId);
+            // The base map only knows the attack of the rival.
+            if ((profile.Upgrades?.FieldRadioLevel ?? 0) < 1 || own == null || !Same(FactionStandingPolicy.RivalOf(factionId), enemy) || !IsClose(profile, factionId)
+                || HasTruce(war, enemy) || IsMember(war, enemy) || OpenCalls(war).Count >= MaxCalls || war.Calls.Any(c => IsBaseJob(c.Kind)) || !SectorUnlockPolicy.IsUnlocked(profile, own))
+                return false;
+            var call = DefendJob(own, Id(enemy), (IsMember(war, factionId) ? 1.4 : 1.0) * (0.9 + 0.2 * rng.NextDouble()));
+            call.Id = "call" + war.NextCallNumber++;
+            call.FactionId = Id(factionId);
+            call.RaidsLeft = DefendRaids;
+            war.Calls.Add(call);
+            return true;
+        }
+
+        /// <summary>Whether something is already going on between the bases of the two.</summary>
+        internal static bool IsBaseJobOpen(WarState war, string a, string b)
+        {
+            return war.Calls.Any(c => IsBaseJob(c.Kind) && c.Done < c.Amount && ((Same(c.FactionId, a) && Same(c.Enemy, b)) || (Same(c.FactionId, b) && Same(c.Enemy, a))));
         }
 
         private static int Round(double credits)

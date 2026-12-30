@@ -40,7 +40,8 @@ namespace DarkwoodExtraction.Domain.Services
                 Furniture = LoadIfPresent<FurnitureCatalogConfig>(contentDir, "furniture.json"),
                 Team = LoadIfPresent<TeamConfig>(contentDir, "team.json"),
                 Arms = LoadIfPresent<ArmsConfig>(contentDir, "arms.json"),
-                Mess = LoadIfPresent<MessConfig>(contentDir, "mess.json")
+                Mess = LoadIfPresent<MessConfig>(contentDir, "mess.json"),
+                WeaponParts = LoadIfPresent<WeaponPartsConfig>(contentDir, "weapon_parts.json")
             };
 
             RequireEntries(catalog.Items.Items, contentDir, "items.json", "items");

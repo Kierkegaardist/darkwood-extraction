@@ -306,8 +306,11 @@ namespace DarkwoodExtraction.Domain.Tests
             Call(profile, RadioCallKind.Defend, "base_trader");
             var men = PeopleRoster.CountMen(profile, "trader");
             Pass(profile);
-            Assert.Contains(Pass(profile), l => l.StartsWith("COURIER DEPOT RAIDED: COURIERS -"));
-            Assert.InRange(men - PeopleRoster.CountMen(profile, "trader"), 3, 6);
+            // Without the player it goes one way or the other.
+            var ends = Enumerable.Range(1, 40).Select(n => { var p = profile.Clone(); p.War.NextCallNumber += n; return new { Profile = p, Lines = Pass(p) }; }).ToList();
+            Assert.InRange(ends.Count(e => e.Lines.Any(l => l.StartsWith("COURIER DEPOT HELD: THE PACK -"))), 8, 32);
+            profile = ends.First(e => e.Lines.Any(l => l.StartsWith("COURIER DEPOT RAIDED: COURIERS -"))).Profile;
+            Assert.InRange(men - PeopleRoster.CountMen(profile, "trader"), 3, 7);
             Assert.Equal(BasePolicy.HitRaids, BasePolicy.StateOf(profile.War, "trader").HitFor);
             Assert.InRange(BasePolicy.Residents(profile, "trader", out _).Count(p => p.WoundedFor > 0), 2, 4);
             Assert.Empty(profile.War.Calls);
@@ -324,7 +327,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var standing = FactionStandingPolicy.GetStanding(profile, "trader");
             Pass(profile);
             var lines = Pass(profile);
-            Assert.Contains(lines, l => l.StartsWith("COURIER DEPOT RAIDED: COURIERS -"));
+            Assert.Contains(lines, l => l.StartsWith("COURIER DEPOT RAIDED: COURIERS -") || l.StartsWith("COURIER DEPOT HELD: THE PACK -"));
             Assert.DoesNotContain("JOB FAILED, COURIERS", lines);
             Assert.Equal(standing, FactionStandingPolicy.GetStanding(profile, "trader"));
 

@@ -182,8 +182,15 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private void DrawPlace()
         {
-            Paper.WriteFit(Body, 246f, 458f, _raid.DisplayName, Paper.Title, Paper.Ink, Side.Left, 480f);
-            Paper.Write(Body, 1040f, 452f, "DAYLIGHT   " + SovietUiStyle.Clock(_raid.DaylightDurationSeconds), Paper.Body, Paper.Ink, Side.Right);
+            Writing title = Paper.WriteFit(Body, 246f, 458f, _raid.DisplayName, Paper.Title, Paper.Ink, Side.Left, 480f);
+            Writing daylight = Paper.Write(Body, 1040f, 452f, "DAYLIGHT   " + SovietUiStyle.Clock(_raid.DaylightDurationSeconds), Paper.Body, Paper.Ink, Side.Right);
+            WarOffensive offensive = WarPolicy.OffensiveOf(_profile?.War);
+            if (offensive != null && string.Equals(offensive.SectorId, _raid.SectorId, StringComparison.OrdinalIgnoreCase))
+            {
+                float from = 246f + title.Width + 16f, to = 1040f - daylight.Width - 16f;
+                Paper.WriteFit(Body, (from + to) / 2f, 452f, WarPolicy.NameOf(offensive.FactionId) + " OFFENSIVE", Paper.Body, Paper.Red, Side.Center, to - from);
+            }
+
             Writing threat = Paper.Write(Body, 247f, 509f, "THREAT  " + _raid.ThreatTier + " / 4");
             Writing loot = Paper.Write(Body, 1040f, 510f, _raid.LootTierLabel, Paper.Body, Paper.Ink, Side.Right);
             if (ConditionText.IsSpecial(_condition?.DisplayName))
@@ -315,7 +322,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 bool issued = item.Origin == ItemOrigin.IssuedRecovery;
                 bool insured = _insureGear && _quote.EligibleInstanceIds != null && _quote.EligibleInstanceIds.Contains(item.InstanceId ?? string.Empty);
                 float middle = i * pitch + (roomy ? 48f : pitch / 2f);
-                Paper.Item(list, item.TypeId, 57f, middle, roomy ? 96f : 62f);
+                Paper.Item(list, item, 57f, middle, roomy ? 96f : 62f);
                 Writing amount = Paper.Write(list, 482f, middle + 12f, (insured ? "INS  " : string.Empty) + Mathf.Max(1, item.Amount), Paper.Body, Paper.Ink, Side.Right);
                 Paper.WriteFit(list, 134f, middle + 12f, ItemText.Name(item.TypeId), Paper.Body, Paper.Ink, Side.Left, 336f - amount.Width);
                 string detail = ItemText.Name(item.TypeId).ToUpperInvariant() + ItemText.Condition(item) + "   " + (issued ? "ISSUED" : value + " CR") + "   " + items[i].Key + (insured ? "   INSURED" : string.Empty);

@@ -49,6 +49,7 @@ namespace DarkwoodExtraction.Domain.Services
             // A negative durability is the "full" sentinel.
             if (!entry.IgnoreDurabilityInValue && entry.NominalDurability > 0f && item.Durability >= 0f)
                 value *= Math.Min(1.0, item.Durability / (double)entry.NominalDurability);
+            value *= GunCondition.Worth(item);
 
             if (entry.HasAmmo && item.Ammo > 0)
             {
@@ -56,6 +57,8 @@ namespace DarkwoodExtraction.Domain.Services
                 value += (double)rounds * entry.AmmoValueEach;
             }
 
+            value = value * WeaponPartPolicy.LooseShare(catalog.WeaponParts, item)
+                + WeaponPartPolicy.WorthOnWeapon(catalog.WeaponParts, item, id => catalog.FindItem(id)?.BaseSellPrice ?? 0);
             value *= (catalog.Trader?.DefaultSellMultiplier ?? 1f) * merchantMultiplier;
             return ToCredits(Math.Floor(value + Epsilon));
         }

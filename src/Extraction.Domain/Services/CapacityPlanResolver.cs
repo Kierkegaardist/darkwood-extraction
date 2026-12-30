@@ -96,6 +96,7 @@ namespace DarkwoodExtraction.Domain.Services
                 case "med_station": return upgrades.MedStationLevel;
                 case "workbench": return upgrades.WorkbenchLevel;
                 case "secure_case": return upgrades.SecureCaseLevel;
+                case "weapon_bench": return upgrades.WeaponBenchLevel;
                 default: return 0;
             }
         }

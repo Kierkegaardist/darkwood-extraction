@@ -124,7 +124,7 @@ namespace DarkwoodExtraction.Domain.Services
             void Fill(SiteEncounter entry, Random own)
             {
                 var defenders = DefendersOf(raid, entry.Site);
-                if (defenders.Count > 0 && (!config.Enabled || own.NextDouble() < DefenderShare))
+                if (defenders.Count > 0 && (!config.Enabled || defenders.Any(d => d.IsFront) || own.NextDouble() < DefenderShare))
                 {
                     var chosen = defenders[own.Next(defenders.Count)];
                     var size = Count(own, chosen.MinCount, chosen.MaxCount);

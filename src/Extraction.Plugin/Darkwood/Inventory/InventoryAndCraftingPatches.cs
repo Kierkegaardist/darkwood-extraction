@@ -265,15 +265,13 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
     // ---- generator power -------------------------------------------------------------------
 
     /// <summary>
-    /// Crafts, repairs and weapon upgrades that burn generator fuel. The campaign commits items and fuel in one write and the live
+    /// Crafts and repairs that burn generator fuel. The campaign commits items and fuel in one write and the live
     /// inventory is then redrawn from it, so the native code must not run for them as well.
     /// </summary>
     internal static class PoweredWorkbench
     {
         private const int FirstPoweredLevel = 2;
         private const string NeedsHideout = "Tier 2/3 crafting requires the powered hideout workbench.";
-        private const string UpgradeNeedsHideout = "Melee upgrades require the powered hideout workbench.";
-        private const string CannotUpgrade = "That cannot be upgraded.";
         private const string Unavailable = "The powered workbench is unavailable right now.";
 
         /// <summary>False in raids, and until the hideout action service is running.</summary>
@@ -342,60 +340,11 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
             if (done)
                 HideoutTransaction.Try("finishing a repair", () => AudioController.Play("UI_placeItem"));
         }
-
-        /// <summary>Checked before the progress bar starts, so that nobody waits for an upgrade that must fail.</summary>
-        public static bool CanStartUpgrade(InvItemClass item, ItemUpgrade upgrade)
-        {
-            return MayUpgrade(item, upgrade) && HideoutTransaction.CanStart(home =>
-                PluginServices.HideoutActions.QuotePoweredWeaponUpgrade(PluginServices.CampaignStore.Current, home, BuildUpgradeSpec(item, upgrade)));
-        }
-
-        public static void Upgrade(InvItemClass item, ItemUpgrade upgrade)
-        {
-            if (!MayUpgrade(item, upgrade))
-                return;
-            // Closed first: redrawing the inventory replaces the item that the menu still points to.
-            HideoutTransaction.Try("closing the upgrade menu", () =>
-            {
-                var menu = UI.Instance != null ? UI.Instance.upgradeItemMenu : null;
-                if (menu != null && menu.opened)
-                    menu.close();
-            });
-            var done = HideoutTransaction.Complete(InventoryCompletionKind.Upgrading, home =>
-                PluginServices.HideoutActions.ExecutePoweredWeaponUpgrade(home, BuildUpgradeSpec(item, upgrade)));
-            if (done)
-                HideoutTransaction.Try("finishing a weapon upgrade", () => AudioController.Play("UI_craftItem"));
-        }
-
-        private static bool MayUpgrade(InvItemClass item, ItemUpgrade upgrade)
-        {
-            if (HideoutRules.RefuseWhileSealed())
-                return false;
-            if (!PluginServices.IsInExtractionHideout)
-                return HideoutTransaction.Refuse(UpgradeNeedsHideout);
-            if (!Available)
-                return HideoutTransaction.Refuse(Unavailable);
-            if (InvItemClass.isNull(item) || upgrade == null)
-                return HideoutTransaction.Refuse(CannotUpgrade);
-            return !ProvenanceTracker.IsIssued(item) || HideoutTransaction.Refuse(ItemUpgradePolicy.IssuedRefusal);
-        }
-
-        /// <summary>Call it right after the capture, so that the target is where the captured inventory has it.</summary>
-        private static PoweredWeaponUpgradeSpec BuildUpgradeSpec(InvItemClass item, ItemUpgrade upgrade)
-        {
-            return new PoweredWeaponUpgradeSpec
-            {
-                Target = (PluginServices.InventoryBridge as DarkwoodInventoryBridge)?.FindReference(item),
-                UpgradeId = upgrade.name,
-                UpgradeDisplayName = Language.Get(upgrade.name, "Modifiers"),
-                Ingredients = CraftingPolicy.DescribeIngredients(upgrade.requirements)
-            };
-        }
     }
 
     /// <summary>
     /// One campaign action on the live hideout inventory: capture, commit, redraw from the save. Used by powered
-    /// crafts, repairs and weapon upgrades, fortifications and traps.
+    /// crafts and repairs, fortifications and traps.
     /// </summary>
     internal static class HideoutTransaction
     {
@@ -499,6 +448,43 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         {
             if (!string.IsNullOrEmpty(message))
                 Try("showing a message", () => Player.Instance.displayMessage(message));
+        }
+    }
+
+    /// <summary>
+    /// The containers of a new map may fill before the player is ready. Darkwood then fails at an item that could be
+    /// switched on, and leaves the rest of the container unmade. Nothing is switched on yet, so there is nothing to do.
+    /// </summary>
+    [HarmonyPatch(typeof(InvItemClass), "deactivateSwitches", new[] { typeof(string), typeof(bool) })]
+    internal static class InvItemClassDeactivateSwitchesPatch
+    {
+        [HarmonyPrefix]
+        private static bool Prefix()
+        {
+            Player player = Player.Instance;
+            return player != null && player.Inventory != null && player.Hotbar != null && player.effects != null && player.lightDot != null;
+        }
+    }
+
+    /// <summary>Darkwood rolls the content of a container some frames later, when the container may be gone again.</summary>
+    [HarmonyPatch(typeof(InventoryRandom), "init")]
+    internal static class InventoryRandomInitPatch
+    {
+        [HarmonyPrefix]
+        private static bool Prefix(InventoryRandom __instance)
+        {
+            return __instance != null;
+        }
+    }
+
+    /// <summary>A Banshee fades its overlay when it goes, also when the whole map is unloaded and the UI went first.</summary>
+    [HarmonyPatch(typeof(Character), "onBansheeOutOfSightOfPlayer")]
+    internal static class BansheeOutOfSightPatch
+    {
+        [HarmonyPrefix]
+        private static bool Prefix()
+        {
+            return Singleton<UI>.Instance != null && Player.Instance != null;
         }
     }
 
@@ -1135,17 +1121,6 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         }
     }
 
-    internal static class ItemUpgradePolicy
-    {
-        public const string IssuedRefusal = "Issued recovery gear cannot be upgraded.";
-
-        /// <summary>True when owned items alone cover the upgrade. Reads the live inventory, not the native "met" flags.</summary>
-        public static bool HasOwnedMaterials(ItemUpgrade upgrade)
-        {
-            return upgrade != null && upgrade.requirements != null && RepairPolicy.CoversCosts(upgrade.requirements);
-        }
-    }
-
     /// <summary>Tooltips show what the mod pays for an item instead of its native value.</summary>
     [HarmonyPatch(typeof(InvItemClass), "getSellValue", new Type[0])]
     internal static class ItemSellValuePatch
@@ -1286,7 +1261,10 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
         {
             if (!CraftingPolicy.Enforced)
                 return;
-            __instance.itemUpgradeSlots = HideoutActionService.GetMeleeUpgradeSlots(CraftingPolicy.CurrentPlan.WorkbenchLevel);
+            __instance.itemUpgradeSlots = 0;
+            var weapons = InventoryController.Instance.upgradeBtn;
+            if (weapons != null)
+                weapons.gameObject.SetActive(false);
             var button = InventoryController.Instance.upgradeWorkbenchBtn;
             if (button == null)
                 return;
@@ -1390,62 +1368,32 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
 
     // ---- weapon upgrades -------------------------------------------------------------------
 
-    /// <summary>Opens the upgrade menu. Repairs do not come through here.</summary>
+    /// <summary>Weapons are changed at the weapon bench. What the game's own workbench did to them is no longer offered.</summary>
+    [HarmonyPatch(typeof(InventoryController), "UpgradeMode", MethodType.Setter)]
+    internal static class NoUpgradeModePatch
+    {
+        private static bool Prefix(bool value)
+        {
+            return !value || !CraftingPolicy.Enforced;
+        }
+    }
+
     [HarmonyPatch(typeof(InvItemClass), "tryToUpgrade", new Type[0])]
     internal static class TryToUpgradePatch
     {
-        private static bool Prefix(InvItemClass __instance)
+        private static bool Prefix()
         {
-            if (!CraftingPolicy.Enforced)
-                return true;
-            if (HideoutRules.RefuseWhileSealed())
-                return false;
-            if (!PluginServices.IsInExtractionHideout)
-                return HideoutTransaction.Refuse("Melee upgrades require the hideout workbench.");
-            if (CraftingPolicy.CurrentPlan.WorkbenchLevel < 2)
-                return HideoutTransaction.Refuse("Weapon upgrades need workbench tier 2.");
-            return !ProvenanceTracker.IsIssued(__instance) || HideoutTransaction.Refuse(ItemUpgradePolicy.IssuedRefusal);
+            return !CraftingPolicy.Enforced;
         }
     }
 
-    /// <summary>Colours the weapons in upgrade mode. The native slot count follows another workbench scale.</summary>
     [HarmonyPatch(typeof(InvItemClass), "isUpgradeAvailable", new Type[0])]
     internal static class InvItemClassIsUpgradeAvailablePatch
     {
-        private static void Postfix(InvItemClass __instance, ref bool __result)
+        private static void Postfix(ref bool __result)
         {
             if (CraftingPolicy.Enforced)
-                __result = IsAvailable(__instance);
-        }
-
-        private static bool IsAvailable(InvItemClass item)
-        {
-            if (!PluginServices.IsInExtractionHideout || HideoutRules.IsSiegeLocked() || ProvenanceTracker.IsIssued(item)
-                || item.baseClass == null || item.baseClass.upgrades == null)
-                return false;
-            var slots = HideoutActionService.GetMeleeUpgradeSlots(CraftingPolicy.CurrentPlan.WorkbenchLevel);
-            return slots > 0 && item.upgrades.Count < slots
-                && item.baseClass.upgrades.Any(u => u != null && !item.hasUpgrade(u) && ItemUpgradePolicy.HasOwnedMaterials(u));
-        }
-    }
-
-    [HarmonyPatch(typeof(ItemUpgrade), "requirementsMet", new Type[0])]
-    internal static class ItemUpgradeRequirementsMetPatch
-    {
-        private static void Postfix(ItemUpgrade __instance, ref bool __result)
-        {
-            if (__result && PluginServices.IsInExtractionMode)
-                __result = ItemUpgradePolicy.HasOwnedMaterials(__instance);
-        }
-    }
-
-    /// <summary>The bar's end is handled by PlayerProgressBarCompletedPatch.</summary>
-    [HarmonyPatch(typeof(UpgradeItemBtn), "tryToCraft", new Type[0])]
-    internal static class UpgradeItemBtnTryToCraftPatch
-    {
-        private static bool Prefix(UpgradeItemBtn __instance)
-        {
-            return !CraftingPolicy.Enforced || PoweredWorkbench.CanStartUpgrade(__instance.invItem, __instance.itemUpgrade);
+                __result = false;
         }
     }
 }

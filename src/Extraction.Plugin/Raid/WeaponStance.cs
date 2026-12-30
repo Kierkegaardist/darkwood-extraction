@@ -41,7 +41,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>How that model fights hand to hand, with this damage. Null without such a model.</summary>
-        internal static WeaponStance OfModel(string model, string typeId, int damage)
+        internal static WeaponStance OfModel(string model, string typeId, int damage, IEnumerable<Domain.Services.WeaponPart> parts)
         {
             GameObject prefab = Resources.Load(ModelPath + model) as GameObject;
             Character source = prefab != null ? prefab.GetComponent<Character>() : null;
@@ -59,10 +59,10 @@ namespace DarkwoodExtraction.Plugin.Raid
                 sensor.damage = damage;
             if (MeleeArms.Knows(typeId))
             {
-                WeaponLook look = MeleeArms.LookOf(typeId, stance._library);
+                WeaponLook look = MeleeArms.LookOf(typeId, stance._library, parts);
                 if (look != null)
                 {
-                    MeleeArms.Fit(typeId, damage, stance._attacks, stance._sensors);
+                    MeleeArms.Fit(typeId, damage, stance._attacks, stance._sensors, parts);
                     stance._library = look.Armed;
                 }
             }

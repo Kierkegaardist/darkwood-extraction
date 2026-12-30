@@ -152,8 +152,6 @@ namespace DarkwoodExtraction.Persistence.Tests
                 return Pick(_catalog.Furniture.Rooms);
             if (type == typeof(PoweredRecipeSpec))
                 return new PoweredRecipeSpec { OutputTypeId = Pick(_catalog.Items.Items).TypeId, Ingredients = Ingredients(), WorkbenchLevel = _random.Next(4), RequiresWorkbench = _random.Next(2) == 0 };
-            if (type == typeof(PoweredWeaponUpgradeSpec))
-                return new PoweredWeaponUpgradeSpec { Target = Reference(profile), UpgradeId = "up" + _random.Next(4), Ingredients = Ingredients() };
             if (type == typeof(RepairQuote))
             {
                 return _services.OfType<HideoutActionService>().First().QuoteRepair(profile, profile.HomeInventory, Reference(profile),

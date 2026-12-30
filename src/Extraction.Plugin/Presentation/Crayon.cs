@@ -74,10 +74,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
             Color[] picture = new Color[width * height];
             Lay(picture, width, height, side, 92, mask, 1.6f, 7 + (side ?? string.Empty).Length);
-            return ToTexture(picture, width, height);
+            return ToTexture(RowsOf(picture, width, height), width, height);
         }
 
-        internal static Texture2D ToTexture(Color[] picture, int width, int height)
+        /// <summary>The picture as a texture wants it, from the bottom up.</summary>
+        internal static Color32[] RowsOf(Color[] picture, int width, int height)
         {
             Color32[] rows = new Color32[picture.Length];
             for (int y = 0; y < height; y++)
@@ -86,6 +87,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     rows[(height - 1 - y) * width + x] = picture[y * width + x];
             }
 
+            return rows;
+        }
+
+        internal static Texture2D ToTexture(Color32[] rows, int width, int height)
+        {
             Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
             texture.SetPixels32(rows);
             texture.wrapMode = TextureWrapMode.Clamp;

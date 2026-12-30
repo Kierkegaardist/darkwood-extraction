@@ -766,6 +766,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             switch (definition.UpgradeId)
             {
                 case "field_radio": Mark(Domain.Raids.InteractionKind.HideoutFieldRadio, "hideout_field_radio", RadioCallSign.Label); RadioCallSign.Attach(go); break;
+                case Domain.Services.HideoutActionService.WeaponBenchId: Mark(Domain.Raids.InteractionKind.HideoutWeaponBench, "hideout_weapon_bench", "WEAPON BENCH"); break;
                 case "med_station": Mark(Domain.Raids.InteractionKind.HideoutMedStation, "hideout_med_station", "MED STATION"); break;
                 case HideoutVisualPolicy.EssenceStoveId: Mark(Domain.Raids.InteractionKind.HideoutOven, "hideout_oven", "ESSENCE LAB"); break;
                 case "secure_case": Mark(Domain.Raids.InteractionKind.HideoutSecureBox, "hideout_secure_box", "SECURE LOCKBOX"); break;

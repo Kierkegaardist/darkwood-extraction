@@ -84,7 +84,13 @@
         { "typeId": "ring_wedding_babahunter", "weight": 2, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "bread", "weight": 6, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "potato_01", "weight": 6, "minAmount": 1, "maxAmount": 2 },
-        { "typeId": "antidote_poison", "weight": 6, "minAmount": 1, "maxAmount": 2 }
+        { "typeId": "antidote_poison", "weight": 6, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "part_wire_wrap", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_taped_magazines", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_shell_loops", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_short_stock", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_long_handle", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_nails", "weight": 1, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -157,7 +163,16 @@
         { "typeId": "pitchfork", "weight": 3, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.85 },
         { "typeId": "sickle", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.85 },
         { "typeId": "armor_light", "weight": 3, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.85 },
-        { "typeId": "gasBomb", "weight": 4, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "gasBomb", "weight": 4, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_short_stock", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_solid_stock", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_mounted_flashlight", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_shell_loops", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_taped_magazines", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_barbed_wire", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_weighted_head", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_compensator", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_choke", "weight": 1, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -225,7 +240,19 @@
         { "typeId": "armor_light", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
         { "typeId": "gasBomb", "weight": 5, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "weapon_submachine_01_full", "weight": 1, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 10, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.8 },
-        { "typeId": "weapon_assault_01_burst", "weight": 1, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 10, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.8 }
+        { "typeId": "weapon_assault_01_burst", "weight": 1, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 10, "minDurabilityFraction": 0.4, "maxDurabilityFraction": 0.8 },
+        { "typeId": "part_heavy_barrel", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_long_barrel", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_compensator", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_choke", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_large_magazine", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_tube_extension", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_light_trigger", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_reinforced_action", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_glow_sight", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_scope", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_polished_bolt", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_silencer", "weight": 1, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -252,7 +279,19 @@
         { "typeId": "pitchfork", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
         { "typeId": "sickle", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
         { "typeId": "armor_light", "weight": 5, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
-        { "typeId": "gasBomb", "weight": 6, "minAmount": 1, "maxAmount": 2 }
+        { "typeId": "gasBomb", "weight": 6, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "part_heavy_barrel", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_long_barrel", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_compensator", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_choke", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_large_magazine", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_tube_extension", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_light_trigger", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_reinforced_action", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_glow_sight", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_scope", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_polished_bolt", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_silencer", "weight": 1, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -333,7 +372,19 @@
         { "typeId": "armor_light", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 0.95 },
         { "typeId": "weapon_submachine_01_full", "weight": 2, "minAmount": 1, "maxAmount": 1, "minAmmo": 5, "maxAmmo": 20, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
         { "typeId": "weapon_assault_01_burst", "weight": 1, "minAmount": 1, "maxAmount": 1, "minAmmo": 5, "maxAmmo": 20, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
-        { "typeId": "exp_bio2_mushroom_01", "weight": 6, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "exp_bio2_mushroom_01", "weight": 6, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_heavy_barrel", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_long_barrel", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_compensator", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_choke", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_large_magazine", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_tube_extension", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_light_trigger", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_reinforced_action", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_glow_sight", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_scope", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_polished_bolt", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_silencer", "weight": 1, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -352,7 +403,16 @@
         { "typeId": "ring_wedding_babahunter", "weight": 8, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "pigHead", "weight": 6, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "chitin", "weight": 8, "minAmount": 1, "maxAmount": 2 },
-        { "typeId": "antidote_poison", "weight": 8, "minAmount": 1, "maxAmount": 2 }
+        { "typeId": "antidote_poison", "weight": 8, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "part_short_stock", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_solid_stock", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_mounted_flashlight", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_shell_loops", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_taped_magazines", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_barbed_wire", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_weighted_head", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_compensator", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_choke", "weight": 1, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -375,7 +435,19 @@
         { "typeId": "pitchfork", "weight": 5, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
         { "typeId": "sickle", "weight": 5, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
         { "typeId": "armor_light", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
-        { "typeId": "gasBomb", "weight": 7, "minAmount": 1, "maxAmount": 2 }
+        { "typeId": "gasBomb", "weight": 7, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "part_short_stock", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_solid_stock", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_mounted_flashlight", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_shell_loops", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_taped_magazines", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_barbed_wire", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_weighted_head", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_compensator", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_choke", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_heavy_barrel", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_scope", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_polished_bolt", "weight": 1, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -405,7 +477,19 @@
         { "typeId": "stone_weird_01", "weight": 7, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "armor_light", "weight": 5, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.75, "maxDurabilityFraction": 1.0 },
         { "typeId": "weapon_submachine_01_full", "weight": 2, "minAmount": 1, "maxAmount": 1, "minAmmo": 5, "maxAmmo": 20, "minDurabilityFraction": 0.6, "maxDurabilityFraction": 0.95 },
-        { "typeId": "weapon_assault_01_burst", "weight": 2, "minAmount": 1, "maxAmount": 1, "minAmmo": 5, "maxAmmo": 20, "minDurabilityFraction": 0.6, "maxDurabilityFraction": 0.95 }
+        { "typeId": "weapon_assault_01_burst", "weight": 2, "minAmount": 1, "maxAmount": 1, "minAmmo": 5, "maxAmmo": 20, "minDurabilityFraction": 0.6, "maxDurabilityFraction": 0.95 },
+        { "typeId": "part_heavy_barrel", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_long_barrel", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_compensator", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_choke", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_large_magazine", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_tube_extension", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_light_trigger", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_reinforced_action", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_glow_sight", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_scope", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_polished_bolt", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_silencer", "weight": 1, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -433,7 +517,13 @@
         { "typeId": "antidote_poison", "weight": 8, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "chitin", "weight": 6, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "pigHead", "weight": 4, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "ring_wedding_babahunter", "weight": 4, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "ring_wedding_babahunter", "weight": 4, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_wire_wrap", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_taped_magazines", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_shell_loops", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_short_stock", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_long_handle", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_nails", "weight": 1, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -463,7 +553,16 @@
         { "typeId": "pitchfork", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.9 },
         { "typeId": "sickle", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.9 },
         { "typeId": "armor_light", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.45, "maxDurabilityFraction": 0.9 },
-        { "typeId": "gasBomb", "weight": 5, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "gasBomb", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_short_stock", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_solid_stock", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_mounted_flashlight", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_shell_loops", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_taped_magazines", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_barbed_wire", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_weighted_head", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_compensator", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_choke", "weight": 1, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -498,7 +597,19 @@
         { "typeId": "pitchfork", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
         { "typeId": "sickle", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
         { "typeId": "armor_light", "weight": 4, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.55, "maxDurabilityFraction": 0.95 },
-        { "typeId": "gasBomb", "weight": 6, "minAmount": 1, "maxAmount": 2 }
+        { "typeId": "gasBomb", "weight": 6, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "part_heavy_barrel", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_long_barrel", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_compensator", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_choke", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_large_magazine", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_tube_extension", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_light_trigger", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_reinforced_action", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_glow_sight", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_scope", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_polished_bolt", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_silencer", "weight": 1, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -571,7 +682,19 @@
         { "typeId": "weapon_shotgun_02_pumpAction", "weight": 3, "minAmount": 1, "maxAmount": 1, "minAmmo": 1, "maxAmmo": 5, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
         { "typeId": "weapon_rifle_02_boltAction", "weight": 3, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 1, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
         { "typeId": "weapon_submachine_01_full", "weight": 2, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 10, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
-        { "typeId": "weapon_assault_01_burst", "weight": 2, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 10, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 }
+        { "typeId": "weapon_assault_01_burst", "weight": 2, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 10, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
+        { "typeId": "part_heavy_barrel", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_long_barrel", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_compensator", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_choke", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_large_magazine", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_tube_extension", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_light_trigger", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_reinforced_action", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_glow_sight", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_scope", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_polished_bolt", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_silencer", "weight": 1, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -608,7 +731,20 @@
         { "typeId": "weapon_shotgun_02_pumpAction", "weight": 2, "minAmount": 1, "maxAmount": 1, "minAmmo": 1, "maxAmmo": 4, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
         { "typeId": "weapon_rifle_02_boltAction", "weight": 2, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 1, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
         { "typeId": "weapon_submachine_01_full", "weight": 1, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 10, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
-        { "typeId": "weapon_assault_01_burst", "weight": 1, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 10, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 }
+        { "typeId": "weapon_assault_01_burst", "weight": 1, "minAmount": 1, "maxAmount": 1, "minAmmo": 0, "maxAmmo": 10, "minDurabilityFraction": 0.5, "maxDurabilityFraction": 0.9 },
+        { "typeId": "part_heavy_barrel", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_long_barrel", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_compensator", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_choke", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_large_magazine", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_tube_extension", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_light_trigger", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_reinforced_action", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_glow_sight", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_scope", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_polished_bolt", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_silencer", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_poisoned_edge", "weight": 2, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -632,7 +768,19 @@
         { "typeId": "old_medical_bag", "weight": 9, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "pills_02", "weight": 9, "minAmount": 2, "maxAmount": 3 },
         { "typeId": "soup_01", "weight": 8, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "armor_light", "weight": 7, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.75, "maxDurabilityFraction": 1.0 }
+        { "typeId": "armor_light", "weight": 7, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.75, "maxDurabilityFraction": 1.0 },
+        { "typeId": "part_heavy_barrel", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_long_barrel", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_compensator", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_choke", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_large_magazine", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_tube_extension", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_light_trigger", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_reinforced_action", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_glow_sight", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_scope", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_polished_bolt", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_silencer", "weight": 1, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -659,7 +807,19 @@
         { "typeId": "soup_01", "weight": 8, "minAmount": 1, "maxAmount": 1 },
         { "typeId": "armor_light", "weight": 8, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.65, "maxDurabilityFraction": 0.95 },
         { "typeId": "exp_bio3_mushroom_meat_01", "weight": 6, "minAmount": 1, "maxAmount": 1 },
-        { "typeId": "exp_bio3_meat_mutated", "weight": 5, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "exp_bio3_meat_mutated", "weight": 5, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_heavy_barrel", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_long_barrel", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_compensator", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_choke", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_large_magazine", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_tube_extension", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_light_trigger", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_reinforced_action", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_glow_sight", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_scope", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_polished_bolt", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_silencer", "weight": 1, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -675,7 +835,13 @@
         { "typeId": "ammo_single_shotgun", "weight": 14, "minAmount": 2, "maxAmount": 4 },
         { "typeId": "armor_light", "weight": 8, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
         { "typeId": "bandages_alcohol", "weight": 8, "minAmount": 1, "maxAmount": 2 },
-        { "typeId": "flashlight_02", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 }
+        { "typeId": "flashlight_02", "weight": 6, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
+        { "typeId": "part_long_barrel", "weight": 3, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_light_trigger", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_reinforced_action", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_scope", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_polished_bolt", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_taped_magazines", "weight": 3, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -690,7 +856,12 @@
         { "typeId": "gasBomb", "weight": 12, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "molotov", "weight": 12, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "armor_light", "weight": 12, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
-        { "typeId": "toolbox", "weight": 8, "minAmount": 1, "maxAmount": 1 }
+        { "typeId": "toolbox", "weight": 8, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_heavy_barrel", "weight": 3, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_solid_stock", "weight": 3, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_mounted_flashlight", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_tube_extension", "weight": 2, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_pipe_handle", "weight": 3, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -707,7 +878,10 @@
         { "typeId": "ammo_single_mediumCal", "weight": 14, "minAmount": 2, "maxAmount": 4 },
         { "typeId": "ammo_single_shotgun", "weight": 12, "minAmount": 2, "maxAmount": 4 },
         { "typeId": "armor_light", "weight": 8, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
-        { "typeId": "pills_02", "weight": 8, "minAmount": 1, "maxAmount": 2 }
+        { "typeId": "pills_02", "weight": 8, "minAmount": 1, "maxAmount": 2 },
+        { "typeId": "part_short_stock", "weight": 3, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_barbed_wire", "weight": 3, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_weighted_head", "weight": 3, "minAmount": 1, "maxAmount": 1 }
       ]
     },
     {
@@ -722,7 +896,11 @@
         { "typeId": "molotov", "weight": 14, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "gasBomb", "weight": 12, "minAmount": 1, "maxAmount": 2 },
         { "typeId": "antidote_poison", "weight": 12, "minAmount": 1, "maxAmount": 3 },
-        { "typeId": "armor_light", "weight": 8, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 }
+        { "typeId": "armor_light", "weight": 8, "minAmount": 1, "maxAmount": 1, "minDurabilityFraction": 0.7, "maxDurabilityFraction": 1.0 },
+        { "typeId": "part_silencer_pipe", "weight": 3, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_silencer", "weight": 1, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_hooked_tines", "weight": 3, "minAmount": 1, "maxAmount": 1 },
+        { "typeId": "part_poisoned_edge", "weight": 3, "minAmount": 1, "maxAmount": 1 }
       ]
     }
   ]

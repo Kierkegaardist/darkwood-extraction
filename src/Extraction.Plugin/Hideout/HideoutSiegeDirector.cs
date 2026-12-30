@@ -892,7 +892,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
             else
                 FactionCombatAdapter.ConfigureMutant(character);
             if (prefab == Gunman)
-                ArmedScavConfigurator.TryArm(character, _diagnostics, null, isLeader ? ArmsPolicy.Officer : 0, UnityEngine.Random.Range(0, int.MaxValue));
+                ArmedScavConfigurator.TryArm(character, _diagnostics, null, isLeader ? ArmsPolicy.Officer : 0, UnityEngine.Random.Range(0, int.MaxValue), isCrew ? _crewFactionId : string.Empty);
             else if (prefab == Breacher)
                 ArmedScavConfigurator.ApplyStatMultipliers(character, BreacherStrength, BreacherStrength);
             if (spawn.Prefab == SiegePlanner.Hulk)

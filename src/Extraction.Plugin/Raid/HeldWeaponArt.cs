@@ -62,9 +62,28 @@ namespace DarkwoodExtraction.Plugin.Raid
             return typeId != null && Pictures.TryGetValue(typeId, out picture) ? picture : null;
         }
 
+        /// <summary>The picture with these parts, as many of them as there is one for.</summary>
+        internal string PictureOf(string typeId, List<Domain.Services.WeaponPart> parts)
+        {
+            string plain = PictureOf(typeId);
+            if (plain == null || parts.Count == 0)
+                return plain;
+            // Where the poison is, there is an edge.
+            List<string> ids = parts.ConvertAll(p => p.PartId == Darkwood.Inventory.WeaponPartArt.Poisoned ? Darkwood.Inventory.WeaponPartArt.Edge : p.PartId);
+            ids.Sort(StringComparer.Ordinal);
+            string all = plain + "__" + string.Join("+", ids.FindAll(id => Pivots.ContainsKey(plain + "__" + id)).ToArray());
+            if (Pivots.ContainsKey(all))
+                return all;
+            string one = ids.Find(id => Pivots.ContainsKey(plain + "__" + id));
+            return one != null ? plain + "__" + one : plain;
+        }
+
         internal string GroupOf(string picture)
         {
             string group;
+            int mark = picture != null ? picture.IndexOf("__", StringComparison.Ordinal) : -1;
+            if (mark > 0)
+                picture = picture.Substring(0, mark);
             return picture != null && Groups.TryGetValue(picture, out group) ? group : string.Empty;
         }
 
@@ -102,6 +121,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         internal string Melee;
         /// <summary>The player's animations this look is made of, if it is.</summary>
         internal string Men;
+        /// <summary>The parts of the weapon that are on these pictures.</summary>
+        internal string Shown = string.Empty;
         /// <summary>The model's own animations.</summary>
         internal string Native;
         internal tk2dSpriteAnimation Armed;
@@ -129,7 +150,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>The clips of the model with those of the player's pictures in place of what they cover. Null if there are none.</summary>
-        internal static WeaponLook CreateMen(string typeId, string melee, tk2dSpriteAnimation source, tk2dSpriteAnimationClip[] clips, string group, string blow, string shot)
+        internal static WeaponLook CreateMen(string typeId, string shown, string melee, tk2dSpriteAnimation source, tk2dSpriteAnimationClip[] clips, string group, string blow, string shot)
         {
             string men = MenArt.NameFor(typeId);
             tk2dSpriteDefinition villager = men != null ? Find(source, "PistolAim", MenArt.CapSprite) : null;
@@ -143,12 +164,13 @@ namespace DarkwoodExtraction.Plugin.Raid
                 if (clip == null)
                     continue;
                 bool shoots = shot != null && clip.name == shot;
-                armed[i] = MenArt.ClipFor(men, shoots ? "Shoot" : clip.name, clip, blow, villager) ?? Suited(clip, group, sheet);
+                armed[i] = MenArt.ClipFor(men, shown, shoots ? "Shoot" : clip.name, clip, blow, villager) ?? Suited(clip, group, sheet);
                 armed[i].name = clip.name;
             }
 
             WeaponLook look = Create(melee, armed, clips);
             look.Men = men;
+            look.Shown = shown;
             look.Native = source.name;
             return look;
         }

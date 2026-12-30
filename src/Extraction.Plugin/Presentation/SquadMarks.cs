@@ -121,7 +121,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 ? PluginServices.ActiveSkills.ThirdEyeContacts
                 : null;
             var hasThirdEye = thirdEye != null && thirdEye.Count > 0;
-            var camera = visible && ((men != null && men.Count > 0) || (security != null && security.IsWatching) || hasThirdEye) && CamMain.Instance != null
+            var camera = visible && ((men != null && men.Count > 0) || (security != null && security.IsWatching) || hasThirdEye || MarkedMen.All().Count > 0) && CamMain.Instance != null
                 ? CamMain.Instance.GetComponent<Camera>()
                 : null;
             if (_root.activeSelf != (camera != null))
@@ -161,6 +161,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     if (used < MaxContacts && PlaceContact(_contacts[used], enemy.transform.position, camera, true))
                         used++;
                 }
+            }
+            foreach (var enemy in MarkedMen.All())
+            {
+                if (seen.Add(enemy) && used < MaxContacts && PlaceContact(_contacts[used], enemy.transform.position, camera, true))
+                    used++;
             }
             for (var i = 0; i < MaxContacts; i++)
                 Show(_contacts[i], i < used);

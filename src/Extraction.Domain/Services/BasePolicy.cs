@@ -221,6 +221,68 @@ namespace DarkwoodExtraction.Domain.Services
             return home.DisplayName + " RAIDED: " + WarPolicy.NameOf(factionId) + " -" + lost + ", " + WarPolicy.NameOf(attackerId) + " -" + fallen;
         }
 
+        /// <summary>Chance that a base falls to an attack of an equally strong enemy, and what the ways of some factions add to it.</summary>
+        private const double RaidWins = 0.5;
+        private const double RaidStyle = 0.1;
+        private const double ChiefFalls = 0.2;
+
+        /// <summary>Whether a faction could go for the base of an enemy by itself now.</summary>
+        public static bool CanRaidBase(CampaignProfile profile, ContentCatalog catalog, string attackerId, string defenderId)
+        {
+            var war = profile?.War;
+            if (war == null || profile.Population == null || catalog?.FindBaseOf(defenderId) == null || Same(attackerId, defenderId)
+                || DiplomacyPolicy.AreAtPeace(war, attackerId, defenderId) || StateOf(war, defenderId).HitFor > 0 || WeakerFor(war, attackerId) > 0
+                || DiplomacyPolicy.IsBaseJobOpen(war, attackerId, defenderId))
+                return false;
+            return Residents(profile, attackerId, out _).Count(p => p.WoundedFor == 0) >= DiplomacyPolicy.StormMen;
+        }
+
+        /// <summary>From 0 to 1: how likely the attacker wins without the player.</summary>
+        public static double RaidOdds(CampaignProfile profile, string attackerId, string defenderId)
+        {
+            return Math.Max(0.2, Math.Min(0.8, RaidWins + 0.5 * (WarPolicy.Power(profile, attackerId) - WarPolicy.Power(profile, defenderId))
+                + (Same(attackerId, "wolfman") ? RaidStyle : 0) - (Same(defenderId, "piotrek") ? RaidStyle : 0)));
+        }
+
+        /// <summary>One faction attacks the base of another while the player is elsewhere. It falls, or the attackers are beaten off.</summary>
+        public static List<string> RaidBase(CampaignProfile profile, ContentCatalog catalog, string attackerId, string defenderId, Random rng)
+        {
+            var lines = new List<string>();
+            if (profile?.War == null || catalog?.FindBaseOf(defenderId) == null)
+                return lines;
+            if (rng.NextDouble() >= RaidOdds(profile, attackerId, defenderId))
+            {
+                var fallen = LoseMen(profile, attackerId, rng.Next(3, 7), rng);
+                var lost = LoseMen(profile, defenderId, rng.Next(1, 4), rng);
+                lines.Add(catalog.FindBaseOf(defenderId).DisplayName + " HELD: " + WarPolicy.NameOf(attackerId) + " -" + fallen + ", " + WarPolicy.NameOf(defenderId) + " -" + lost);
+                lines.Add(Beat(profile.War, attackerId, BeatenRaids));
+                HoldAgainst(profile.War, defenderId, attackerId);
+                return lines;
+            }
+
+            lines.Add(Overrun(profile, defenderId, attackerId, catalog, rng));
+            var state = Own(profile.War, defenderId);
+            state.ArmoryEmptyFor = Math.Max(state.ArmoryEmptyFor, HitRaids);
+            var men = Residents(profile, defenderId, out var chief);
+            // Whoever has met the player is not lost behind his back.
+            if (chief == null || chief.Grateful || chief.GrudgeFor > 0 || men.Count <= MinMenLeft || rng.NextDouble() >= ChiefFalls)
+                return lines;
+            profile.Population.People.Remove(chief);
+            state.ChiefGoneFor = ChiefRaids;
+            lines.Add(WarPolicy.NameOf(defenderId) + " CHIEF KILLED: WEAKER FOR " + ChiefRaids + " RAIDS");
+            return lines;
+        }
+
+        /// <summary>The areas that a beaten attacker was after are firmer now.</summary>
+        private static void HoldAgainst(WarState war, string factionId, string enemyId)
+        {
+            foreach (var area in war.Areas.Where(a => Same(a.Holder, factionId) && Same(a.Rival, enemyId)))
+            {
+                area.Hold = Math.Min(WarPolicy.MaxHold, area.Hold + HoldGainedByDefence);
+                area.Rival = string.Empty;
+            }
+        }
+
         /// <summary>The state of a base, to be changed.</summary>
         private static WarBase Own(WarState war, string factionId)
         {
@@ -441,11 +503,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (facts.BaseDefended)
             {
                 lines.Add(Beat(war, faction.RivalFactionId, facts.AssaultLeaderKilled ? BeatenLeaderRaids : BeatenRaids));
-                foreach (var area in war.Areas.Where(a => Same(a.Holder, faction.FactionId) && Same(a.Rival, faction.RivalFactionId)))
-                {
-                    area.Hold = Math.Min(WarPolicy.MaxHold, area.Hold + HoldGainedByDefence);
-                    area.Rival = string.Empty;
-                }
+                HoldAgainst(war, faction.FactionId, faction.RivalFactionId);
             }
             if (facts.BaseChiefKilled)
             {

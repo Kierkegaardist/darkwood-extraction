@@ -52,15 +52,39 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>SWAMPFOLK: mutants mostly let them be.</summary>
         public const double SwampMutantShare = 0.5;
 
+        /// <summary>Ground that nobody attacks gets no firmer than this by itself: at home, and elsewhere. A base has no limit.</summary>
+        public const int QuietHoldAtHome = 90;
+        public const int QuietHoldAbroad = 75;
+        /// <summary>A fight that goes on for longer is decided: from then on every raid adds this much to each attack.</summary>
+        public const int LongFight = 6;
+        private const double LongFightForce = 0.15;
+        private const double MostLongFightForce = 1.5;
+        /// <summary>Chance that a faction goes for the base of an enemy after a raid.</summary>
+        public const double BaseRaidChance = 0.07;
+        /// <summary>Chance that a faction starts an offensive after a raid without one, and how long it goes on.</summary>
+        public const double OffensiveChance = 0.2;
+        public const int OffensiveRaids = 5;
+        /// <summary>Nobody starts one who is not strong, and whoever is much weakened gives it up.</summary>
+        private const double OffensiveStartPower = 0.75;
+        private const double OffensivePower = 0.5;
+        /// <summary>Whoever holds this much has enough to do with keeping it.</summary>
+        private const int OffensiveUpTo = 7;
+
+        /// <summary>An enemy that is not its rival, but fights it over some area, is a target this much less often.</summary>
+        private const double OtherEnemyShare = 0.25;
+
         private const int LossPerDead = 9;
         private const int MaxLossPerRaid = 36;
         private const int GainPerRivalDead = 6;
         private const int MaxGainPerRaid = 18;
-        private const int MutantMoves = 1;
+        /// <summary>At most. Every other raid it is one less.</summary>
+        private const int MutantMoves = 2;
         private const double CasualtyChance = 0.3;
         /// <summary>From this loss of hold on, an attack leaves traces.</summary>
         public const int FoughtFrom = 10;
         private const int MaxFlippedPatrols = 2;
+        /// <summary>Chance that men stand where two sides fight. More than anywhere else.</summary>
+        private const float FrontPresence = 0.8f;
 
         // ---- State ----
 
@@ -241,7 +265,8 @@ namespace DarkwoodExtraction.Domain.Services
             var result = configured.Where(d => !raid.Territory.Any(a => Same(a.LandmarkId, d.LandmarkId))).ToList();
             foreach (var area in raid.Territory)
             {
-                var sides = IsContested(area.Holder, area.Hold, area.Rival) ? new[] { area.Holder, area.Rival } : new[] { area.Holder };
+                var isContested = IsContested(area.Holder, area.Hold, area.Rival);
+                var sides = isContested ? new[] { area.Holder, area.Rival } : new[] { area.Holder };
                 foreach (var side in sides)
                 {
                     var human = FactionStandingPolicy.IsKnownFaction(side);
@@ -256,7 +281,8 @@ namespace DarkwoodExtraction.Domain.Services
                     group.GroupId = "area_" + area.LandmarkId + "_" + side.ToLowerInvariant();
                     group.LandmarkId = area.LandmarkId;
                     group.FactionId = human ? FactionStandingPolicy.Find(side).FactionId : string.Empty;
-                    group.PresenceChance = 0.35f + 0.3f * area.Hold / MaxHold;
+                    group.IsFront = isContested;
+                    group.PresenceChance = isContested ? FrontPresence : 0.35f + 0.3f * area.Hold / MaxHold;
                     if (area.Hold < ContestedBelow)
                         group.MaxCount = Math.Max(group.MinCount, group.MaxCount - 1);
                     result.Add(group);
@@ -383,10 +409,12 @@ namespace DarkwoodExtraction.Domain.Services
                 profile.War.Orders.Clear();
                 foreach (var faction in FactionStandingPolicy.All.OrderBy(_ => turn.Rng.Next()).ToList())
                     MoveFaction(turn, faction);
-                for (var i = 0; i < MutantMoves; i++)
+                for (var i = turn.Rng.Next(2) == 0 ? 0 : 1; i < MutantMoves; i++)
                     MoveMutants(turn);
+                PressOn(turn);
                 foreach (var area in profile.War.Areas.Where(a => a.Holder.Length > 0 && !turn.Attacked.Contains(a)))
-                    area.Hold = Math.Min(MaxHold, area.Hold + (Same(area.Holder, Mutants) ? 4 : BasePolicy.StateOf(profile.War, area.Holder).HitFor > 0 ? 0 : Same(area.Holder, "trader") ? CourierHoldGain : HoldGain));
+                    area.Hold = Math.Max(area.Hold, Math.Min(QuietHold(area, catalog), area.Hold + (Same(area.Holder, Mutants) ? 4 : BasePolicy.StateOf(profile.War, area.Holder).HitFor > 0 ? 0 : Same(area.Holder, "trader") ? CourierHoldGain : HoldGain)));
+                RaidBase(turn);
             }
 
             foreach (var area in profile.War.Areas)
@@ -397,6 +425,7 @@ namespace DarkwoodExtraction.Domain.Services
                 area.Taken = !Same(before.Key, area.Holder);
                 area.Delta = area.Taken ? 0 : area.Hold - before.Value;
                 area.TakenFrom = area.Taken ? before.Key : string.Empty;
+                area.ContestedFor = !area.Taken && IsContested(area.Holder, area.Hold, area.Rival) ? area.ContestedFor + (timePasses ? 1 : 0) : 0;
                 area.Fought = area.TakenFrom.Length > 0 || area.Delta <= -FoughtFrom || area.Fallen.Count > 0;
                 var name = (turn.Counter.Contains(area) ? "COUNTERATTACK, " : string.Empty) + AreaName(catalog, area);
                 if (area.Taken)
@@ -410,6 +439,123 @@ namespace DarkwoodExtraction.Domain.Services
                     lines.Add(faction.ShortName + " MEN " + turn.Profile.Population.People.Count(p => string.Equals(p.FactionId, faction.FactionId, StringComparison.OrdinalIgnoreCase)) + "/" + PeopleRoster.FactionSize + "  -" + dead);
             }
             return lines;
+        }
+
+        private static int QuietHold(WarArea area, ContentCatalog catalog)
+        {
+            return ConfigOf(catalog, area)?.IsBase == true ? MaxHold
+                : Same(FactionStandingPolicy.Find(area.Holder)?.HomeSectorId, area.SectorId) ? QuietHoldAtHome : QuietHoldAbroad;
+        }
+
+        /// <summary>How much harder an attack hits where the same two have fought for long.</summary>
+        public static double LongFightFactor(int contestedFor)
+        {
+            return 1.0 + Math.Min(MostLongFightForce, Math.Max(0, contestedFor - LongFight) * LongFightForce);
+        }
+
+        /// <summary>At most one faction in a raid sends its men against the base of an enemy.</summary>
+        private static void RaidBase(Turn turn)
+        {
+            // On the offensive all its men are out already.
+            foreach (var faction in FactionStandingPolicy.All.Where(f => !Same(f.FactionId, OffensiveOf(turn.Profile.War)?.FactionId)).OrderBy(_ => turn.Rng.Next()).ToList())
+            {
+                if (turn.Rng.NextDouble() >= BaseRaidChance * Power(turn.Profile, faction.FactionId))
+                    continue;
+                var others = FactionStandingPolicy.All.Where(f => !Same(f.FactionId, faction.FactionId) && !Same(f.FactionId, faction.RivalFactionId) && AreFighting(turn.Profile.War, faction.FactionId, f.FactionId)).ToList();
+                var enemy = others.Count > 0 && turn.Rng.NextDouble() < OtherEnemyShare ? others[turn.Rng.Next(others.Count)].FactionId : faction.RivalFactionId;
+                if (!BasePolicy.CanRaidBase(turn.Profile, turn.Catalog, faction.FactionId, enemy))
+                    continue;
+                // Whoever would call the player for help does so while there is time.
+                if (DiplomacyPolicy.CallForHelp(turn.Profile, turn.Catalog, enemy, faction.FactionId, turn.Rng))
+                    turn.Lines.Add("RADIO: " + NameOf(enemy));
+                else
+                    turn.Lines.AddRange(BasePolicy.RaidBase(turn.Profile, turn.Catalog, faction.FactionId, enemy, turn.Rng));
+                return;
+            }
+        }
+
+        /// <summary>The offensive that goes on now, or null.</summary>
+        public static WarOffensive OffensiveOf(WarState war)
+        {
+            return war?.Offensive != null && war.Offensive.RaidsLeft > 0 && FactionStandingPolicy.IsKnownFaction(war.Offensive.FactionId) ? war.Offensive : null;
+        }
+
+        /// <summary>One more attack for the faction on the offensive, always in its sector. Without one, another may begin.</summary>
+        private static void PressOn(Turn turn)
+        {
+            var war = turn.Profile.War;
+            var now = OffensiveOf(war);
+            if (now == null)
+            {
+                if (turn.Rng.NextDouble() < OffensiveChance)
+                    StartOffensive(turn);
+                return;
+            }
+
+            // The base of its own can fall under its feet, or it has made peace, or there is nothing left to take.
+            var targets = Targets(turn, now.FactionId, now.SectorId);
+            if (targets.Count > 0 && CanGoOn(turn.Profile, now.FactionId, OffensivePower))
+            {
+                // Where it has begun it goes on, then where it is easiest. Empty ground is no use while nothing more can change hands.
+                var isFull = turn.Taken >= MaxTakenPerRaid || HasChanged(turn, now.SectorId);
+                var target = targets.OrderBy(a => isFull && a.Holder.Length == 0 ? 1 : 0).ThenBy(a => Same(a.Rival, now.FactionId) ? 0 : 1).ThenBy(a => a.Hold).First();
+                var defender = target.Holder;
+                Attack(turn, target, now.FactionId, Damage(now.FactionId, defender, turn.Rng.Next(18, 34) * (0.4 + 0.6 * Power(turn.Profile, now.FactionId)) * LongFightFactor(target.ContestedFor)));
+                Casualty(turn, target, now.FactionId);
+                Casualty(turn, target, defender);
+                now.RaidsLeft--;
+            }
+            else
+            {
+                now.RaidsLeft = 0;
+            }
+
+            now.Taken += turn.Profile.War.Areas.Count(a => Same(a.SectorId, now.SectorId) && Same(a.Holder, now.FactionId) && !Same(turn.Before[a].Key, a.Holder));
+            if (now.RaidsLeft == 0)
+                turn.Lines.Add("OFFENSIVE OVER: " + NameOf(now.FactionId) + ", " + SectorName(turn.Catalog, now.SectorId) + ", " + now.Taken + (now.Taken == 1 ? " AREA TAKEN" : " AREAS TAKEN"));
+        }
+
+        private static List<WarArea> Targets(Turn turn, string factionId, string sectorId)
+        {
+            return turn.Profile.War.Areas.FindAll(a => Same(a.SectorId, sectorId) && DiplomacyPolicy.CanAttack(turn.Profile, turn.Catalog, a, factionId));
+        }
+
+        private static bool CanGoOn(CampaignProfile profile, string factionId, double least)
+        {
+            return BasePolicy.CountAreas(profile.War, factionId) < MostAreasByPush && Power(profile, factionId) >= least;
+        }
+
+        private static void StartOffensive(Turn turn)
+        {
+            var war = turn.Profile.War;
+            var able = FactionStandingPolicy.All.Where(f => !Same(f.FactionId, war.Offensive?.FactionId) && CanGoOn(turn.Profile, f.FactionId, OffensiveStartPower)
+                && BasePolicy.CountAreas(war, f.FactionId) <= OffensiveUpTo).ToList();
+            if (able.Count == 0)
+                return;
+            var faction = able[turn.Rng.Next(able.Count)];
+            // Its own sector while others are in it, else that of its rival or, now and then, any other.
+            var sectors = turn.Catalog.Raids.Raids.Where(r => r != null && !r.IsBase && Targets(turn, faction.FactionId, r.SectorId).Count >= 2)
+                .Select(r => new KeyValuePair<string, double>(r.SectorId, Same(r.SectorId, faction.HomeSectorId) ? Targets(turn, faction.FactionId, r.SectorId).Count
+                    : Same(r.HomeFactionId, faction.RivalFactionId) ? 3.0 : 1.0)).ToList();
+            var roll = turn.Rng.NextDouble() * sectors.Sum(s => s.Value);
+            foreach (var sector in sectors)
+            {
+                if ((roll -= sector.Value) >= 0)
+                    continue;
+                war.Offensive = new WarOffensive { FactionId = faction.FactionId, SectorId = sector.Key, RaidsLeft = OffensiveRaids };
+                turn.Lines.Add("OFFENSIVE: " + NameOf(faction.FactionId) + ", " + SectorName(turn.Catalog, sector.Key) + ", " + OffensiveRaids + " RAIDS");
+                return;
+            }
+        }
+
+        public static string SectorName(ContentCatalog catalog, string sectorId)
+        {
+            return catalog?.FindRaid(sectorId)?.DisplayName ?? sectorId ?? string.Empty;
+        }
+
+        private static bool AreFighting(WarState war, string a, string b)
+        {
+            return war.Areas.Any(o => IsContested(o.Holder, o.Hold, o.Rival) && ((Same(o.Holder, a) && Same(o.Rival, b)) || (Same(o.Holder, b) && Same(o.Rival, a))));
         }
 
         private sealed class Turn
@@ -457,6 +603,12 @@ namespace DarkwoodExtraction.Domain.Services
             return turn.Rng.Next(2) == 0 ? FactionStandingPolicy.RivalOf(area.Holder) : Mutants;
         }
 
+        /// <summary>Only one area of a sector changes hands in a raid.</summary>
+        private static bool HasChanged(Turn turn, string sectorId)
+        {
+            return turn.Profile.War.Areas.Any(a => Same(a.SectorId, sectorId) && !Same(turn.Before[a].Key, a.Holder));
+        }
+
         private static void Attack(Turn turn, WarArea area, string attacker, int damage)
         {
             if (string.IsNullOrEmpty(attacker) || Same(attacker, area.Holder))
@@ -476,8 +628,7 @@ namespace DarkwoodExtraction.Domain.Services
                     return;
             }
 
-            var sameSector = turn.Profile.War.Areas.Any(a => Same(a.SectorId, area.SectorId) && !Same(turn.Before[a].Key, a.Holder));
-            if (turn.Taken >= MaxTakenPerRaid || sameSector)
+            if (turn.Taken >= MaxTakenPerRaid || HasChanged(turn, area.SectorId))
             {
                 area.Hold = area.Holder.Length > 0 ? 5 : 0;
                 return;
@@ -525,7 +676,7 @@ namespace DarkwoodExtraction.Domain.Services
             var defender = target.Holder;
             if (cornered)
                 turn.Counter.Add(target);
-            Attack(turn, target, faction.FactionId, Damage(faction.FactionId, defender, turn.Rng.Next(16, 34) * (0.4 + 0.6 * power) * (cornered ? CounterForce : 1.0)));
+            Attack(turn, target, faction.FactionId, Damage(faction.FactionId, defender, turn.Rng.Next(16, 34) * (0.4 + 0.6 * power) * (cornered ? CounterForce : 1.0) * LongFightFactor(target.ContestedFor)));
             Casualty(turn, target, faction.FactionId);
             Casualty(turn, target, defender);
 
@@ -550,7 +701,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (target == null)
                 return;
             var defender = target.Holder;
-            Attack(turn, target, Mutants, Damage(Mutants, defender, turn.Rng.Next(12, 27)));
+            Attack(turn, target, Mutants, Damage(Mutants, defender, turn.Rng.Next(12, 27) * LongFightFactor(target.ContestedFor)));
             Casualty(turn, target, defender);
         }
 
@@ -575,7 +726,7 @@ namespace DarkwoodExtraction.Domain.Services
             turn.Fallen[side] = before + 1;
         }
 
-        private static double Power(CampaignProfile profile, string factionId)
+        internal static double Power(CampaignProfile profile, string factionId)
         {
             return Math.Min(1.0, FitMen(profile, factionId).Count / (double)PeopleRoster.FactionSize) * BasePolicy.Strength(profile.War, factionId);
         }

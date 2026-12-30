@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using DarkwoodExtraction.Domain.Inventory;
+using DarkwoodExtraction.Domain.Services;
+using DarkwoodExtraction.Plugin.Runtime;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -356,7 +359,23 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         internal static Image Item(Transform parent, string typeId, float x, float y, float room)
         {
-            Sprite sprite = DarkwoodAssetBridge.GetItemPixels(typeId);
+            return Item(parent, typeId, DarkwoodAssetBridge.GetItemPixels(typeId), x, y, room);
+        }
+
+        /// <summary>The same with the parts that are fitted to it.</summary>
+        internal static Image Item(Transform parent, SerializedItem item, float x, float y, float room)
+        {
+            return Item(parent, item.TypeId, WithParts(item), x, y, room);
+        }
+
+        private static Sprite WithParts(SerializedItem item)
+        {
+            var parts = WeaponPartPolicy.PartsOf(PluginServices.Catalog?.WeaponParts, item.UpgradeIds);
+            return (parts.Count > 0 ? Darkwood.Inventory.WeaponPartArt.SpriteOf(item.TypeId, parts.Select(p => p.PartId)) : null) ?? DarkwoodAssetBridge.GetItemPixels(item.TypeId);
+        }
+
+        private static Image Item(Transform parent, string typeId, Sprite sprite, float x, float y, float room)
+        {
             if (sprite == null)
                 return null;
             float scale = room / Mathf.Max(sprite.rect.width, sprite.rect.height);
@@ -370,6 +389,13 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
 
             return image;
+        }
+
+        /// <summary>A weapon as it looks with its parts, in whole steps. Null without a picture.</summary>
+        internal static Image Weapon(Transform parent, SerializedItem weapon, float x, float y, float width, float height, float most)
+        {
+            Sprite sprite = WithParts(weapon);
+            return sprite == null ? null : Centered(parent, sprite, x, y, Mathf.Clamp(Mathf.Floor(Mathf.Min(width / sprite.rect.width, height / sprite.rect.height)), 1f, most));
         }
 
         private static Image Centered(Transform parent, Sprite sprite, float x, float y, float scale)

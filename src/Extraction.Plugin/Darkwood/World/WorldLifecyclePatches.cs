@@ -51,6 +51,20 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
             }
         }
 
+        /// <summary>After generation the native game stays black for 2.5 + 4 + 3 s, for a chapter title that raids do not show.</summary>
+        [HarmonyPatch(typeof(Controller), "coInvoke", new[] { typeof(Action), typeof(float), typeof(bool) })]
+        internal static class ChapterTitleWaitPatch
+        {
+            private static void Prefix(ref float t, bool timeScaleDependent)
+            {
+                if (timeScaleDependent || t != 2.5f && t != 4f && t != 3f)
+                    return;
+                var session = LoadingSession;
+                if (session != null && session.AwaitsActivation)
+                    t = 0f;
+            }
+        }
+
         [HarmonyPatch(typeof(WorldGenerator), "activatePlayer", new Type[0])]
         internal static class ActivatePlayerPatch
         {

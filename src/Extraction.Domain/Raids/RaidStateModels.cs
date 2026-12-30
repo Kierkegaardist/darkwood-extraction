@@ -85,7 +85,8 @@ namespace DarkwoodExtraction.Domain.Raids
         BaseMerchant = 25,
         BaseArmory = 26,
         BasePrisoner = 27,
-        Outpost = 28
+        Outpost = 28,
+        HideoutWeaponBench = 29
     }
 
     public enum InventoryCompletionKind
@@ -364,6 +365,8 @@ namespace DarkwoodExtraction.Domain.Raids
         public string DropTierId { get; set; } = "mutant_drop";
         /// <summary>The share of raids in which anyone at all is at the landmark.</summary>
         public float PresenceChance { get; set; } = 0.5f;
+        /// <summary>Two sides fight over the place. Nobody else is put there. Set by the war, never in the files.</summary>
+        public bool IsFront { get; set; }
         /// <summary>Set by the war: whose men they are. Empty for the sector's faction.</summary>
         public string FactionId { get; set; } = string.Empty;
 
@@ -720,6 +723,8 @@ namespace DarkwoodExtraction.Domain.Raids
         public DarkwoodExtraction.Domain.Services.HideoutVisualsConfig HideoutVisuals { get; set; } = new DarkwoodExtraction.Domain.Services.HideoutVisualsConfig();
         public DarkwoodExtraction.Domain.Services.FurnitureCatalogConfig Furniture { get; set; } = new DarkwoodExtraction.Domain.Services.FurnitureCatalogConfig();
         public DarkwoodExtraction.Domain.Services.MessConfig Mess { get; set; } = new DarkwoodExtraction.Domain.Services.MessConfig();
+        /// <summary>Null without weapon_parts.json: nothing can be fitted.</summary>
+        public DarkwoodExtraction.Domain.Services.WeaponPartsConfig WeaponParts { get; set; }
         /// <summary>Null without arms.json: every gunman has the plain pistol or shotgun.</summary>
         public DarkwoodExtraction.Domain.Services.ArmsConfig Arms { get; set; }
         public DarkwoodExtraction.Domain.Services.TeamConfig Team { get; set; } = new DarkwoodExtraction.Domain.Services.TeamConfig();
@@ -731,6 +736,8 @@ namespace DarkwoodExtraction.Domain.Raids
 
         public void RebuildIndexes()
         {
+            if (Team != null)
+                Team.Catalog = this;
             _itemIndex = new Dictionary<string, ItemCatalogEntry>(StringComparer.Ordinal);
             if (Items?.Items != null)
             {

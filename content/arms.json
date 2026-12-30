@@ -4,6 +4,17 @@
   "maxAmmo": 1,
   "minDurability": 0.1,
   "maxDurability": 0.35,
+  "parts": {
+    "chances": [0.05, 0.2, 0.45, 0.45],
+    "secondChance": 0.25,
+    "lineShare": 0.7,
+    "lines": {
+      "trader": ["long_barrel", "light_trigger", "scope", "polished_bolt", "taped_magazines"],
+      "piotrek": ["heavy_barrel", "solid_stock", "tube_extension", "reinforced_action", "pipe_handle"],
+      "wolfman": ["sawnoff", "short_stock", "barbed_wire", "weighted_head"],
+      "the_three": ["silencer_pipe", "silencer", "hooked_tines", "poisoned_edge"]
+    }
+  },
   "guns": [
     { "typeId": "weapon_pistol_01_pellet", "damage": 14, "range": 480, "minRange": 120, "spread": 6, "recover": 1.4, "interval": 2.8 },
     { "typeId": "weapon_pistol_03_oneShot", "damage": 21, "range": 480, "minRange": 120, "spread": 5, "recover": 1.6, "interval": 3.6 },

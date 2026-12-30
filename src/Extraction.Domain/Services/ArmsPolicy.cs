@@ -19,6 +19,7 @@ namespace DarkwoodExtraction.Domain.Services
         public List<EnemyMelee> Melee { get; set; } = new List<EnemyMelee>();
         public List<ArmsLevel> Levels { get; set; } = new List<ArmsLevel>();
         public ArmsLevel Boss { get; set; } = new ArmsLevel();
+        public ArmsPartsConfig Parts { get; set; } = new ArmsPartsConfig();
     }
 
     public sealed class EnemyGun
@@ -64,7 +65,7 @@ namespace DarkwoodExtraction.Domain.Services
     }
 
     /// <summary>The higher a man stands, and the worse the sector, the better his gun.</summary>
-    public static class ArmsPolicy
+    public static partial class ArmsPolicy
     {
         /// <summary>From this threat tier on, everybody is a level better armed.</summary>
         public const int HardTier = 3;

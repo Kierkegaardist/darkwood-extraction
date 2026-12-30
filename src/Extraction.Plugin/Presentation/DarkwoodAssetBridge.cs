@@ -555,6 +555,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             if (string.IsNullOrEmpty(typeId))
                 return null;
+            Sprite part = Darkwood.Inventory.WeaponPartArt.SpriteOf(typeId, new string[0]);
+            if (part != null)
+                return part;
             InvItem def = ItemsDatabase.Instance != null ? ItemsDatabase.Instance.getItem(typeId, false) : null;
             Sprite found = def != null && !string.IsNullOrEmpty(def.iconType) ? Extract(InventorySprites, def.iconType, Vector4.zero, false) : null;
             found = found ?? Extract(InventorySprites, typeId, Vector4.zero, false);
@@ -716,7 +719,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
                         Vector2 uv = Vector2.Lerp(bottom, top, ny);
                         float u = Mathf.Clamp(uv.x, minU, maxU);
                         float v = Mathf.Clamp(uv.y, minV, maxV);
-                        Color c = atlas.GetPixelBilinear(u, v);
+                        // GetPixelBilinear mixes in the next pixel, at the edge that of another picture.
+                        Color c = bilinear ? atlas.GetPixelBilinear(u, v) : atlas.GetPixel(Mathf.FloorToInt(u * atlasW), Mathf.FloorToInt(v * atlasH));
                         if (premul && c.a > 0.004f)
                         {
                             c.r = Mathf.Clamp01(c.r / c.a);

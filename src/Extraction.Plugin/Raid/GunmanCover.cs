@@ -69,9 +69,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             get { return _foe != null; }
         }
 
-        internal static void Arm(Character character, Domain.Contracts.IDiagnosticsService diagnostics, string archetype, int level, int seed)
+        internal static void Arm(Character character, Domain.Contracts.IDiagnosticsService diagnostics, string archetype, int level, int seed, string factionId = "")
         {
-            if (!ArmedScavConfigurator.TryArm(character, diagnostics, archetype, level, seed))
+            if (!ArmedScavConfigurator.TryArm(character, diagnostics, archetype, level, seed, factionId))
                 return;
             Attach(character);
         }

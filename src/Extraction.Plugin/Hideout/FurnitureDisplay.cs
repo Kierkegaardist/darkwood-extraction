@@ -138,6 +138,7 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 Dress(art, piece);
                 art.transform.position = new Vector3(spot.x, height + order++ * 0.02f, spot.y);
                 HideoutProjectionService.FitInto(art, spot, piece.Size, piece.Enlarge);
+                ShowUnseen(art);
                 art.transform.SetParent(holder.transform, true);
             }
             holder.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
@@ -166,6 +167,27 @@ namespace DarkwoodExtraction.Plugin.Hideout
                 return;
             foreach (var sprite in art.GetComponentsInChildren<tk2dBaseSprite>(true))
                 sprite.color *= new Color(piece.Tint[0], piece.Tint[1], piece.Tint[2], 1f);
+        }
+
+        private static readonly Dictionary<Material, Material> Plain = new Dictionary<Material, Material>();
+
+        /// <summary>Loose things vanish when nobody looks at them. On a station they stay, like the furniture they lie on.</summary>
+        private static void ShowUnseen(GameObject art)
+        {
+            foreach (var part in art.GetComponentsInChildren<Renderer>(true))
+            {
+                var masked = part.sharedMaterial;
+                if (masked == null || masked.shader == null || masked.shader.name != "Darkwood/FOVmasked")
+                    continue;
+                if (!Plain.TryGetValue(masked, out var plain) || plain == null)
+                {
+                    var shader = Shader.Find("Darkwood/DefaultTexture");
+                    if (shader == null)
+                        return;
+                    Plain[masked] = plain = new Material(masked) { shader = shader, hideFlags = HideFlags.HideAndDontSave };
+                }
+                part.sharedMaterial = plain;
+            }
         }
 
         /// <summary>The upgrade has a new level.</summary>

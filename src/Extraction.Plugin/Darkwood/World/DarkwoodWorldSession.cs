@@ -75,6 +75,12 @@ namespace DarkwoodExtraction.Plugin.Darkwood.World
             get { return IsLoading && _expectedScene == ChapterScene; }
         }
 
+        /// <summary>The native game has not given the player control yet.</summary>
+        internal bool AwaitsActivation
+        {
+            get { return !_activatePlayerSeen; }
+        }
+
         private bool DeferredFinishGraceElapsed
         {
             get

@@ -1287,6 +1287,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 Guarded("unmarked humans", () => (PluginServices.Encounters as EncounterDirector)?.CheckForStrangers(gen));
                 Guarded("occupied sites", () => (PluginServices.Encounters as EncounterDirector)?.LogOccupiedSites(gen));
                 Guarded("atmosphere.ambient", () => _atmosphere.ApplyAmbientCondition(ActiveCondition.ConditionId));
+                Guarded("map", WarMap.Prepare);
+                Guarded("settlement.rehearse", RehearseSettlement);
                 PluginServices.RaidClock.StartRaidClock(gen, raid);
                 PluginServices.Threats.InitializeForSession(gen, raid, sector);
                 PluginServices.LastTransmission.InitializeForSession(
@@ -1346,6 +1348,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             LightPhase = PluginServices.RaidClock.CurrentLightPhase;
             ReleaseInput();
             SetPhase(SessionPhase.InRaid);
+            Guarded("map.unseen", WarMap.OpenUnseen);
             ReleaseDeploymentHold(true);
             if (Phase == SessionPhase.InRaid)
                 Guarded("atmosphere.start", () => _atmosphere.StartAtmosphere(
@@ -1825,6 +1828,18 @@ namespace DarkwoodExtraction.Plugin.Runtime
             CommitBeforePanel();
             LastError = string.Empty;
             Present(p => p.ShowSaw(CurrentProfile));
+        }
+
+        private void RequestOpenWeaponBench()
+        {
+            if (Phase != SessionPhase.Hideout || SettlementRetryPending || !_homeInventoryLive)
+            {
+                ExplainHideoutRefusal();
+                return;
+            }
+            CommitBeforePanel();
+            LastError = string.Empty;
+            Present(p => (p as RaidPresentationController)?.ShowWeaponBench());
         }
 
         private void RequestOpenKitchen(string stoveId)
@@ -2442,6 +2457,34 @@ namespace DarkwoodExtraction.Plugin.Runtime
             return result;
         }
 
+        internal HideoutActionResult RequestFitWeaponPart(NativeItemReference weapon, string partId)
+        {
+            return RunHomeAction(HideoutActionKind.FitWeaponPart, "fit part", (actions, home) => actions.FitWeaponPart(home, weapon, partId));
+        }
+
+        internal HideoutActionResult RequestRemoveWeaponPart(NativeItemReference weapon, string slot)
+        {
+            return RunHomeAction(HideoutActionKind.RemoveWeaponPart, "remove part", (actions, home) => actions.RemoveWeaponPart(home, weapon, slot));
+        }
+
+        internal HideoutActionResult RequestCleanWeapon(NativeItemReference weapon)
+        {
+            return RunHomeAction(HideoutActionKind.CleanWeapon, "clean weapon", (actions, home) => actions.CleanWeapon(home, weapon));
+        }
+
+        internal HideoutActionResult RequestMakeWeaponPart(string partId)
+        {
+            var result = RunHomeAction(HideoutActionKind.MakeWeaponPart, "make part", (actions, home) => actions.MakeWeaponPart(home, partId));
+            if (result.Success)
+                Guarded("projection.gen", () => PluginServices.HideoutProjection?.RefreshGeneratorVisuals(CurrentProfile));
+            return result;
+        }
+
+        internal HideoutActionResult RequestStripWeapon(NativeItemReference weapon)
+        {
+            return RunHomeAction(HideoutActionKind.StripWeapon, "strip weapon", (actions, home) => actions.StripWeapon(home, weapon, UnityEngine.Random.value));
+        }
+
         public HideoutActionResult RequestSortStash()
         {
             return RunHomeAction(HideoutActionKind.SortStash, "sort stash", (actions, home) => actions.SortStash(home));
@@ -2747,6 +2790,8 @@ namespace DarkwoodExtraction.Plugin.Runtime
                         CommitBeforePanel();
                         Present(p => (p as RaidPresentationController)?.ShowRadio());
                     }
+                    else if (kind == InteractionKind.HideoutWeaponBench)
+                        RequestOpenWeaponBench();
                     else if (kind == InteractionKind.HideoutMedStation)
                         RequestOpenMedStation();
                     else if (kind == InteractionKind.HideoutSecureBox)
@@ -2813,6 +2858,17 @@ namespace DarkwoodExtraction.Plugin.Runtime
 
         // ---------------------------------------------------------------- settlement
 
+        private enum SettlementStep
+        {
+            None = 0,
+            Commit = 1,
+            Cleanup = 2,
+            Debrief = 3
+        }
+
+        private SettlementStep _settlementStep;
+        private bool _settlementRehearsed;
+
         private void BeginSettlement(RunOutcomeKind outcome, string extractPointName, string reason)
         {
             if (_settlement != null)
@@ -2858,11 +2914,80 @@ namespace DarkwoodExtraction.Plugin.Runtime
             Core.forbidInputs = true;
             Guarded("menu.close", CloseNativePauseMenu);
 
+            if (outcome == RunOutcomeKind.Extracted || outcome == RunOutcomeKind.KilledInAction)
+            {
+                // All of it at once would hold up the picture. What the raid brought is safe on disk first; the rest
+                // follows in the next frames, and after a crash in between it is made up for on the next start.
+                Time.timeScale = 0f;
+                try
+                {
+                    CaptureSettlement(_settlement, PluginServices.CampaignStore);
+                }
+                catch (Exception ex)
+                {
+                    _diagnostics.LogWarning("[Coordinator] The outcome is not saved yet, trying again: " + ex.Message);
+                }
+
+                _settlementStep = SettlementStep.Commit;
+                return;
+            }
+
             var settled = TryCompleteSettlement();
             CleanupRaidServices();
             Time.timeScale = 0f;
             if (settled)
                 ShowSettledDebrief();
+        }
+
+        /// <summary>One step per frame.</summary>
+        private void ContinueSettlement()
+        {
+            var step = _settlementStep;
+            _settlementStep = SettlementStep.None;
+            if (_settlement == null)
+                return;
+            Time.timeScale = 0f;
+            if (step == SettlementStep.Commit)
+            {
+                if (TryCompleteSettlement())
+                    _settlementStep = SettlementStep.Cleanup;
+                else
+                    CleanupRaidServices();
+                return;
+            }
+
+            if (step == SettlementStep.Cleanup)
+            {
+                CleanupRaidServices();
+                _settlementStep = SettlementStep.Debrief;
+                return;
+            }
+
+            ShowSettledDebrief();
+        }
+
+        /// <summary>
+        /// The first settlement of a session takes long, most of it for code and pictures used for the first time.
+        /// So one is worked out on a copy while the raid is loading, and thrown away.
+        /// </summary>
+        private void RehearseSettlement()
+        {
+            if (_settlementRehearsed)
+                return;
+            _settlementRehearsed = true;
+            CampaignProfile copy = CurrentProfile.Clone();
+            ActiveRunLedger run = copy.ActiveRun;
+            run.CapturedOutcome = RunOutcomeKind.Extracted;
+            run.CapturedInventory = run.DeployedLoadout;
+            run.CapturedFacts = new CapturedRaidFacts { SectorId = run.SectorId };
+            RaidSummaryReport report;
+            RaidSettlementCalculator.Settle(copy, run.RunId, PluginServices.Catalog, out report);
+            (PluginServices.Presentation as RaidPresentationController)?.RehearseDebrief(report);
+            WarMap.Compile(typeof(RaidCoordinator));
+            WarMap.Compile(typeof(EncounterDirector));
+            WarMap.Compile(typeof(DarkwoodExtraction.Persistence.JsonCampaignStore));
+            WarMap.Compile(PluginServices.InventoryBridge.GetType());
+            WarMap.Compile(PluginServices.InputGate.GetType());
         }
 
         /// <summary>The live facts, completed with what only the coordinator tracks. The way out is not known yet.</summary>
@@ -2963,6 +3088,40 @@ namespace DarkwoodExtraction.Plugin.Runtime
                 ShowSettledDebrief();
         }
 
+        /// <summary>Puts on disk how the raid ended and what was brought out. Does nothing if that has happened already.</summary>
+        private void CaptureSettlement(PendingSettlement pending, ICampaignStore store)
+        {
+            if (pending.Outcome == RunOutcomeKind.Extracted && pending.Survivors == null)
+            {
+                // The capture itself has to account for an item that could not be put back.
+                if (!PluginServices.InventoryBridge.ResolveCursorHeldItem())
+                    _diagnostics.LogWarning("[Coordinator] The held item has no free slot; capturing it from the cursor.");
+                pending.Survivors = PluginServices.InventoryBridge.CaptureRaidLoadout();
+                if (pending.Survivors == null)
+                    throw new InvalidOperationException("The surviving loadout could not be captured.");
+            }
+
+            var run = store.Current.ActiveRun;
+            if (run != null && run.RunId == pending.RunId && run.Status < RunLedgerStatus.OutcomeCaptured)
+            {
+                store.CaptureOutcome(new RunOutcomeCapture
+                {
+                    RunId = pending.RunId,
+                    Outcome = pending.Outcome,
+                    SurvivingInventory = pending.Survivors,
+                    SecurePouch = pending.Outcome == RunOutcomeKind.Refunded ? null : pending.FrozenPouch,
+                    Facts = pending.Facts,
+                    SurvivalSeconds = pending.SurvivalSeconds,
+                    ReachedNightfall = pending.ReachedNightfall,
+                    LootedLastTransmission = pending.LootedLastTransmission,
+                    ExtractionPointName = pending.ExtractionPointName,
+                    FailureReason = pending.FailureReason
+                }, store.Current.CampaignRevision);
+                if (store.Current?.ActiveRun?.CheckpointMirrorPending == true)
+                    Guarded("mirror.retry", () => store.RetryPendingCheckpointMirror());
+            }
+        }
+
         /// <summary>
         /// Idempotent: continues from whichever ledger step last reached disk. On failure the outcome stays
         /// in memory and the debrief asks for a retry.
@@ -2973,35 +3132,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
             try
             {
                 var store = PluginServices.CampaignStore;
-                if (pending.Outcome == RunOutcomeKind.Extracted && pending.Survivors == null)
-                {
-                    // The capture itself has to account for an item that could not be put back.
-                    if (!PluginServices.InventoryBridge.ResolveCursorHeldItem())
-                        _diagnostics.LogWarning("[Coordinator] The held item has no free slot; capturing it from the cursor.");
-                    pending.Survivors = PluginServices.InventoryBridge.CaptureRaidLoadout();
-                    if (pending.Survivors == null)
-                        throw new InvalidOperationException("The surviving loadout could not be captured.");
-                }
-
-                var run = store.Current.ActiveRun;
-                if (run != null && run.RunId == pending.RunId && run.Status < RunLedgerStatus.OutcomeCaptured)
-                {
-                    store.CaptureOutcome(new RunOutcomeCapture
-                    {
-                        RunId = pending.RunId,
-                        Outcome = pending.Outcome,
-                        SurvivingInventory = pending.Survivors,
-                        SecurePouch = pending.Outcome == RunOutcomeKind.Refunded ? null : pending.FrozenPouch,
-                        Facts = pending.Facts,
-                        SurvivalSeconds = pending.SurvivalSeconds,
-                        ReachedNightfall = pending.ReachedNightfall,
-                        LootedLastTransmission = pending.LootedLastTransmission,
-                        ExtractionPointName = pending.ExtractionPointName,
-                        FailureReason = pending.FailureReason
-                    }, store.Current.CampaignRevision);
-                    if (store.Current?.ActiveRun?.CheckpointMirrorPending == true)
-                        Guarded("mirror.retry", () => store.RetryPendingCheckpointMirror());
-                }
+                CaptureSettlement(pending, store);
                 pending.CapturedDurably = true;
                 // Returns the original report if this run was already settled, and throws if it is unknown.
                 RaidSummaryReport report;
@@ -3068,6 +3199,11 @@ namespace DarkwoodExtraction.Plugin.Runtime
             if (Phase == SessionPhase.MainMenu)
             {
                 TickMainMenu();
+                return;
+            }
+            if (_settlementStep != SettlementStep.None)
+            {
+                ContinueSettlement();
                 return;
             }
             if (Phase != SessionPhase.Hideout && Phase != SessionPhase.InRaid && Phase != SessionPhase.InSiege)
@@ -3677,6 +3813,7 @@ namespace DarkwoodExtraction.Plugin.Runtime
         {
             ReleaseDeploymentHold(false);
             _settlement = null;
+            _settlementStep = SettlementStep.None;
             _pendingExtraction = null;
             _lootedTransmissions.Clear();
             _bannerText = string.Empty;

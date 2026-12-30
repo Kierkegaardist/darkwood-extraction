@@ -221,7 +221,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (PeopleRoster.IsGunman(person.Model))
                 GunmanCover.Arm(character, _diagnostics, ArmedScavConfigurator.PistolArchetype, 0, seed);
             else if (melee != null)
-                MeleeArms.Arm(character, melee);
+                MeleeArms.Arm(character, melee, ArmedScavConfigurator.PartsFor(melee, 0, string.Empty, seed));
             RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
                 character, _sessionId, encounterId, "day/" + encounterId + "/" + _nextSpawnNumber++, EncounterOrigin.DaytimePatrol,
                 EncounterLootPolicy.AllowSalvageAndCorpse, RaidEncounterIdentity.ScavCategory, OutsiderDropTier);
@@ -326,6 +326,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             one.Lying = false;
             one.Man.playingCustomAni = false;
             tk2dSpriteAnimator animator = one.Man.GetComponent<tk2dSpriteAnimator>();
+            // Gone already when the map is being unloaded.
+            if (animator == null)
+                return;
             animator.Resume();
             animator.Play("Idle");
         }

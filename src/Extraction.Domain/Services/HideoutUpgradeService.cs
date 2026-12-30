@@ -180,6 +180,9 @@ namespace DarkwoodExtraction.Domain.Services
                 case "secure_case":
                     level = state.SecureCaseLevel = newLevel ?? state.SecureCaseLevel;
                     return true;
+                case "weapon_bench":
+                    level = state.WeaponBenchLevel = newLevel ?? state.WeaponBenchLevel;
+                    return true;
                 default:
                     level = 0;
                     return false;

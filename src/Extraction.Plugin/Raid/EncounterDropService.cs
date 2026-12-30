@@ -253,6 +253,14 @@ namespace DarkwoodExtraction.Plugin.Raid
             return _pouches.TryGetValue(spawnId, out pouch) && pouch != null ? pouch : null;
         }
 
+        /// <summary>One more thing in what this enemy leaves, or beside him when he leaves nothing.</summary>
+        internal bool AddToRemains(long sessionGenerationId, string spawnId, SerializedItem item, Vector3 at)
+        {
+            Inventory inventory;
+            return _pouches.TryGetValue(spawnId, out inventory) && inventory != null && LootService.TryPlaceItem(inventory, item, true)
+                || SpawnPouch(sessionGenerationId, spawnId + "/part", "gear", new List<SerializedItem> { item }, at.x, at.y, at.z);
+        }
+
         /// <summary>
         /// Adds one unit of an item to the pouch just spawned for this enemy, after its ordinary loot was rolled.
         /// False when that pouch does not exist or the item could not be created.

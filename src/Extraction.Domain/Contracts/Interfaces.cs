@@ -444,7 +444,6 @@ namespace DarkwoodExtraction.Domain.Contracts
         HideoutActionQuote QuoteRadioCallIn(CampaignProfile profile, string merchantId);
         HideoutActionQuote QuotePoweredCraft(CampaignProfile profile, HomeInventorySnapshot currentHome, PoweredRecipeSpec recipe);
         RepairQuote QuoteRepair(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference target, IReadOnlyList<RepairRequirementEntry> originalRequirements, float targetMaxDurability, bool inHideout);
-        HideoutActionQuote QuotePoweredWeaponUpgrade(CampaignProfile profile, HomeInventorySnapshot currentHome, PoweredWeaponUpgradeSpec upgrade);
         HideoutActionQuote QuotePrepareEmergencyTreatment(CampaignProfile profile);
         HideoutActionQuote QuoteCookEssenceBatch(CampaignProfile profile);
         HideoutActionQuote QuoteCookEssenceBatch(CampaignProfile profile, HomeInventorySnapshot currentHome);
@@ -459,13 +458,18 @@ namespace DarkwoodExtraction.Domain.Contracts
         HideoutActionQuote QuoteDismantleFortification(CampaignProfile profile, HomeInventorySnapshot currentHome, string fixtureId);
         HideoutActionQuote QuotePlaceTrap(CampaignProfile profile, HomeInventorySnapshot currentHome, TrapPlacementRequest request);
         HideoutActionQuote QuoteDisarmTrap(CampaignProfile profile, HomeInventorySnapshot currentHome, string trapId);
+        HideoutActionQuote QuoteFitWeaponPart(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference weapon, string partId);
+        HideoutActionQuote QuoteRemoveWeaponPart(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference weapon, string slot);
+        HideoutActionQuote QuoteMakeWeaponPart(CampaignProfile profile, HomeInventorySnapshot currentHome, string partId);
+        HideoutActionQuote QuoteCleanWeapon(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference weapon);
+
+        HideoutActionQuote QuoteStripWeapon(CampaignProfile profile, HomeInventorySnapshot currentHome, NativeItemReference weapon, out float partChance);
 
         HideoutActionResult SetGeneratorPower(bool turnOn);
         HideoutActionResult RefuelGenerator(HomeInventorySnapshot currentHome, NativeItemReference source);
         HideoutActionResult CallMerchant(string merchantId);
         HideoutActionResult ExecutePoweredCraft(HomeInventorySnapshot currentHome, PoweredRecipeSpec recipe);
         HideoutActionResult ExecutePoweredRepair(HomeInventorySnapshot currentHome, RepairQuote quote);
-        HideoutActionResult ExecutePoweredWeaponUpgrade(HomeInventorySnapshot currentHome, PoweredWeaponUpgradeSpec upgrade);
         HideoutActionResult PrepareEmergencyTreatment();
         HideoutActionResult CookEssenceBatch();
         HideoutActionResult CookEssenceBatch(HomeInventorySnapshot currentHome);
@@ -480,6 +484,12 @@ namespace DarkwoodExtraction.Domain.Contracts
         HideoutActionResult DismantleFortification(HomeInventorySnapshot currentHome, string fixtureId);
         HideoutActionResult PlaceTrap(HomeInventorySnapshot currentHome, TrapPlacementRequest request);
         HideoutActionResult DisarmTrap(HomeInventorySnapshot currentHome, string trapId);
+        HideoutActionResult FitWeaponPart(HomeInventorySnapshot currentHome, NativeItemReference weapon, string partId);
+        HideoutActionResult RemoveWeaponPart(HomeInventorySnapshot currentHome, NativeItemReference weapon, string slot);
+        HideoutActionResult MakeWeaponPart(HomeInventorySnapshot currentHome, string partId);
+        HideoutActionResult CleanWeapon(HomeInventorySnapshot currentHome, NativeItemReference weapon);
+
+        HideoutActionResult StripWeapon(HomeInventorySnapshot currentHome, NativeItemReference weapon, double roll);
 
         HideoutActionResult SortStash(HomeInventorySnapshot currentHome);
         HideoutActionResult SaveLoadoutPreset(HomeInventorySnapshot currentHome, int slot, string name);

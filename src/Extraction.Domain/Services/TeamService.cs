@@ -46,10 +46,38 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>Rounds per attack.</summary>
         public int Burst { get; set; } = 1;
         public bool Shotgun { get; set; }
+        /// <summary>What is fitted to it. The values above count them in.</summary>
+        internal List<WeaponPart> Fitted;
+        /// <summary>By how much farther he reaches with it, and how much faster he strikes.</summary>
+        public float ReachFactor { get; internal set; } = 1f;
+        public float SwingFactor { get; internal set; } = 1f;
+
+        public IReadOnlyList<WeaponPart> PartsOn
+        {
+            get { return Fitted ?? (IReadOnlyList<WeaponPart>)new WeaponPart[0]; }
+        }
 
         public bool IsGun
         {
             get { return !string.IsNullOrEmpty(AmmoTypeId); }
+        }
+
+        /// <summary>The same weapon with parts fitted to it.</summary>
+        internal TeamWeapon With(List<WeaponPart> parts, int nativeClip)
+        {
+            var copy = (TeamWeapon)MemberwiseClone();
+            var change = MansParts.Of(TypeId, parts, nativeClip);
+            copy.Fitted = parts;
+            copy.Damage = Math.Max(1, (int)Math.Round(Damage * change.Damage));
+            copy.ReachFactor = change.Reach;
+            copy.SwingFactor = change.Swing;
+            if (!IsGun)
+                return copy;
+            copy.Range = MansParts.RangeOf(Range, MinRange, change.Range, parts);
+            copy.Spread *= change.Spread;
+            copy.Recover /= change.Pace;
+            copy.Interval /= change.Pace;
+            return copy;
         }
 
         /// <summary>The same weapon in more practised hands.</summary>
@@ -164,6 +192,24 @@ namespace DarkwoodExtraction.Domain.Services
         public int BagOf(Person person)
         {
             return Math.Max(0, BagStacks) + (person != null && person.Has(PeopleRoster.Carrier) ? Math.Max(0, CarrierBagStacks) : 0);
+        }
+
+        internal ContentCatalog Catalog;
+        private readonly Dictionary<string, TeamWeapon> _fitted = new Dictionary<string, TeamWeapon>(StringComparer.Ordinal);
+
+        /// <summary>What a man makes of this very weapon. Always the same object for the same parts.</summary>
+        public TeamWeapon Find(SerializedItem item)
+        {
+            var weapon = Find(item?.TypeId);
+            if (weapon == null || Catalog == null || item.UpgradeIds == null || item.UpgradeIds.Count == 0)
+                return weapon;
+            var parts = WeaponPartPolicy.PartsOf(Catalog.WeaponParts, item.UpgradeIds).Where(p => WeaponPartPolicy.Fits(p, item.TypeId)).OrderBy(p => p.PartId, StringComparer.Ordinal).ToList();
+            if (parts.Count == 0)
+                return weapon;
+            var key = weapon.TypeId + "+" + string.Join("+", parts.Select(p => p.PartId));
+            if (!_fitted.TryGetValue(key, out var made))
+                _fitted[key] = made = weapon.With(parts, Catalog.FindItem(weapon.TypeId)?.MaxAmmo ?? 0);
+            return made;
         }
 
         public TeamWeapon Find(string typeId)
@@ -391,7 +437,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>His gun, or null.</summary>
         public static TeamWeapon GunOf(TeamConfig config, Person person)
         {
-            var weapon = config?.Find(person?.Weapon?.TypeId);
+            var weapon = config?.Find(person?.Weapon);
             return weapon != null && weapon.IsGun ? weapon : null;
         }
 
@@ -403,7 +449,7 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>His melee weapon, or null for bare hands.</summary>
         public static TeamWeapon MeleeOf(TeamConfig config, Person person)
         {
-            return config?.Find(MeleeItemOf(config, person)?.TypeId);
+            return config?.Find(MeleeItemOf(config, person));
         }
 
         public static bool IsUnarmed(Person person)
@@ -451,7 +497,7 @@ namespace DarkwoodExtraction.Domain.Services
         }
 
         /// <summary>Takes him in, with the worn weapon he fought with. False without a bed for him.</summary>
-        public static bool Join(ContentCatalog catalog, CampaignProfile profile, Person person, int price, string ownWeapon = "")
+        public static bool Join(ContentCatalog catalog, CampaignProfile profile, Person person, int price, string ownWeapon = "", IEnumerable<string> ownParts = null)
         {
             if (person == null || !string.IsNullOrEmpty(person.FactionId) || catalog != null && FreeBeds(catalog.Furniture, profile) <= 0)
                 return false;
@@ -481,7 +527,8 @@ namespace DarkwoodExtraction.Domain.Services
                 {
                     // A new id each time: the weapon of an earlier stay may still be in the stash.
                     InstanceId = Guid.NewGuid().ToString("N"), TypeId = weapon.TypeId, Amount = 1,
-                    Durability = (catalog.FindItem(weapon.TypeId)?.NominalDurability ?? 100f) * OwnWeaponDurability
+                    Durability = (catalog.FindItem(weapon.TypeId)?.NominalDurability ?? 100f) * OwnWeaponDurability,
+                    UpgradeIds = (ownParts ?? Enumerable.Empty<string>()).ToList()
                 };
                 if (weapon.IsGun)
                     person.Weapon = item;

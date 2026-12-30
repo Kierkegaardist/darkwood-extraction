@@ -83,9 +83,12 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             }
 
+            bool lived = _diedAt < 0f;
             string type = TypeInHand();
+            // Parts may have worn out in the fight. What lies there is what can be taken.
+            bool fell = lived && _diedAt >= 0f && FittedParts.AnyUsed(_character);
             // Changing weapons brings another library along.
-            if (type != _type || _animator != null && _library != _animator.Library)
+            if (type != _type || fell || _animator != null && _library != _animator.Library)
             {
                 if (_diedAt < 0f && _animator != null)
                 {
@@ -93,7 +96,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     _library = _animator.Library;
                 }
 
-                if (type != _type)
+                if (type != _type || fell)
                     Make(_type = type);
                 Follow(_sprite);
             }
@@ -152,10 +155,21 @@ namespace DarkwoodExtraction.Plugin.Raid
                 && profile?.ActiveSiege == null && duty != TeamPolicy.DutyGuard && duty != TeamPolicy.DutyTrain;
         }
 
+        private List<WeaponPart> PartsOf(string type)
+        {
+            TeamMate mate = TeamMate.Of(_character);
+            if (mate != null && mate.Weapon != null && mate.Weapon.TypeId == type)
+                return new List<WeaponPart>(mate.Weapon.PartsOn);
+            if (mate != null && mate.Melee != null && mate.Melee.TypeId == type)
+                return new List<WeaponPart>(mate.Melee.PartsOn);
+            OwnWeapon own = GetComponent<OwnWeapon>();
+            return own != null && own.TypeId == type ? WeaponPartPolicy.PartsOf(Runtime.PluginServices.Catalog?.WeaponParts, OwnWeapon.UpgradesNow(_character)) : new List<WeaponPart>();
+        }
+
         private void Make(string type)
         {
             HeldWeaponArt art = HeldWeaponArt.Load();
-            string name = art.PictureOf(type);
+            string name = art.PictureOf(type, PartsOf(type));
             float[] pivot;
             Texture2D picture = null;
             _poses = null;

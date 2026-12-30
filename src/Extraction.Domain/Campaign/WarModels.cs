@@ -21,6 +21,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public string TakenFrom { get; set; } = string.Empty;
         /// <summary>It was attacked hard in the last raid, or taken.</summary>
         public bool Fought { get; set; }
+        /// <summary>For how many raids in a row the same holder has been fought over it.</summary>
+        public int ContestedFor { get; set; }
         /// <summary>Whose outpost the player burned there in the last raid, or empty.</summary>
         public string Burned { get; set; } = string.Empty;
         /// <summary>Who died there since. They lie there during the next raid.</summary>
@@ -63,6 +65,9 @@ namespace DarkwoodExtraction.Domain.Campaign
         /// <summary>By faction, the id of its chief. Empty while there is none.</summary>
         public Dictionary<string, string> Chiefs { get; set; } = new Dictionary<string, string>();
 
+        /// <summary>The faction that is out to win a sector, or null.</summary>
+        public WarOffensive Offensive { get; set; }
+
         public WarState Clone()
         {
             var copy = (WarState)MemberwiseClone();
@@ -73,9 +78,23 @@ namespace DarkwoodExtraction.Domain.Campaign
             copy.Bases = (Bases ?? new List<WarBase>()).FindAll(b => b != null).ConvertAll(b => b.Clone());
             copy.Chiefs = new Dictionary<string, string>(Chiefs ?? new Dictionary<string, string>());
             copy.Sent = new List<string>(Sent ?? new List<string>());
+            copy.Offensive = Offensive?.Clone();
             copy.JoinedFactionId = JoinedFactionId ?? string.Empty;
             return copy;
         }
+    }
+
+    /// <summary>For some raids a faction puts everything into one sector. Kept after its end, so that the next one comes from another.</summary>
+    public sealed class WarOffensive
+    {
+        public string FactionId { get; set; } = string.Empty;
+        public string SectorId { get; set; } = string.Empty;
+        /// <summary>0 when it is over.</summary>
+        public int RaidsLeft { get; set; }
+        /// <summary>Areas taken so far.</summary>
+        public int Taken { get; set; }
+
+        public WarOffensive Clone() => (WarOffensive)MemberwiseClone();
     }
 
     /// <summary>For how many more raids a base suffers from what was done to it.</summary>

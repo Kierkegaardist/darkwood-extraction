@@ -130,6 +130,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             public readonly List<Member> Members = new List<Member>();
             /// <summary>Placed next to an enemy group. It roams its post as before until that fight is over.</summary>
             public bool AwaitsClash;
+            /// <summary>Its way leads to that enemy group, and it sets out once the player is near enough to see it.</summary>
+            public bool Attacks;
             public bool Fought;
             public float CalmFor;
             public float WaitedFor;
@@ -153,6 +155,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             public bool Engaged;
             public float GunfireCooldown;
             public int LeaveTries;
+            /// <summary>A way for them is being looked for.</summary>
+            public bool Planning;
         }
 
         internal sealed class HaulJob
@@ -203,7 +207,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         public void Add(string label, List<Character> characters, PatrolRoute route, bool awaitsClash, System.Random rng, List<SearchTarget> targets = null,
-            HaulJob haul = null, HuntJob hunt = null, bool outsiders = false)
+            HaulJob haul = null, HuntJob hunt = null, bool outsiders = false, bool attacks = false)
         {
             bool scavenges = targets != null && targets.Count > 0;
             float minRest = haul != null ? MinHaulRestSeconds : scavenges ? MinScavengerRestSeconds : MinRestSeconds;
@@ -213,6 +217,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 Label = label,
                 AwaitsClash = awaitsClash,
+                Attacks = attacks,
                 Targets = scavenges ? targets : hunt != null ? new List<SearchTarget>() : null,
                 Hunt = hunt,
                 March = new PatrolMarch(route, rng, minRest, maxRest),
@@ -238,6 +243,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         public void Tick(float deltaTime)
         {
+            TickPlanning();
             _timer += deltaTime;
             _sleepTimer += deltaTime;
             if ((_groups.Count == 0 && _fallen.Count == 0) || _timer < TickSeconds)
@@ -432,7 +438,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (group.AwaitsClash)
             {
                 group.State = "AT POST";
-                if (!group.Fought || group.CalmFor < CalmSeconds)
+                if (!(group.Attacks && !group.Fought && awake != null) && (!group.Fought || group.CalmFor < CalmSeconds))
                     return true;
                 group.AwaitsClash = false;
                 foreach (Member member in group.Members)

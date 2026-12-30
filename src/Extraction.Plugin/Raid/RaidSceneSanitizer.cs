@@ -39,6 +39,7 @@ namespace DarkwoodExtraction.Plugin.Raid
     public sealed class RaidSceneSanitizer : IRaidSceneSanitizer
     {
         private const float SweepMargin = 500f;
+        private const string DustPrefix = "dust_particle";
 
         /// <summary>Places whose triggers only run story scenes, under both their border scene and Location names.</summary>
         private static readonly HashSet<string> ScriptedLocationIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -108,6 +109,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             int stations = 0, npcs = 0, triggers = 0, hatches = 0, locks = 0, doors = 0;
             bool passed = Run("stations", () => stations = DisableStations());
             passed &= Run("npcs", () => npcs = DisableStoryNpcs());
+            Run("dust", ThinDust);
             // After the story characters and before their triggers: it still needs to see what the events are about.
             passed &= Run("native encounters", () => NativeEncounterStripper.Run(
                 _diagnostics, PluginServices.Catalog?.Raids?.NativeEncounters, worldSeed, at => sector.IsPointInSector(at.x, at.z, SweepMargin)));
@@ -128,6 +130,25 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         // ---- Stations and NPCs ----
+
+        /// <summary>
+        /// Dust that computes its whole past in one frame when its landmark wakes up: 130 ms at the Mushroom House. The
+        /// landmark wakes long before it is in sight, so the dust has time to gather by itself.
+        /// </summary>
+        private void ThinDust()
+        {
+            int thinned = 0;
+            foreach (ParticleSystem dust in FindInSector<ParticleSystem>())
+            {
+                ParticleSystem.MainModule main = dust.main;
+                if (!main.prewarm || !dust.name.StartsWith(DustPrefix, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                main.prewarm = false;
+                thinned++;
+            }
+
+            _diagnostics?.LogInfo("Scene sanitizer: " + thinned + " dust clouds gather by themselves.");
+        }
 
         private int DisableStations()
         {

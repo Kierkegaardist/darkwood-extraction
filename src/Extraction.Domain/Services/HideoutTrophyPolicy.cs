@@ -41,6 +41,7 @@ namespace DarkwoodExtraction.Domain.Services
             else if (facts?.HvtDefeated == true)
                 Add(kills, sectorId);
             profile.Hideout.BossKills = kills;
+            BossPartPolicy.Record(profile, facts?.BossPartsLeft);
         }
 
         public static int KillsFor(CampaignProfile profile, FurnitureDefinition trophy)

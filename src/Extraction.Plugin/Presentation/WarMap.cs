@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Economy;
@@ -9,6 +10,7 @@ using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Raid;
 using DarkwoodExtraction.Plugin.Runtime;
 using HarmonyLib;
+using Unity.Collections;
 using UnityEngine;
 
 namespace DarkwoodExtraction.Plugin.Presentation
@@ -23,6 +25,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private static void Postfix(Map __instance)
         {
             WarMap.Open(__instance);
+        }
+    }
+
+    /// <summary>At home the game's map is an empty sheet.</summary>
+    [HarmonyPatch(typeof(Map), "tryOpenClose")]
+    internal static class MapAtHomePatch
+    {
+        [HarmonyPrefix]
+        private static bool Prefix(Map __instance)
+        {
+            return __instance.opened || !PluginServices.IsInExtractionHideout;
         }
     }
 
@@ -79,6 +92,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private static readonly Color RuleInk = new Color32(48, 40, 34, 255);
         private static readonly Color YouInk = new Color(0.78f, 0.05f, 0.04f, 1f);
 
+        private static readonly HashSet<Type> _compiled = new HashSet<Type>();
         private static GameObject _root;
         /// <summary>The map while it is made to fit the screen, and its own size.</summary>
         private static Map _fitted;
@@ -95,7 +109,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private static string _pigmentOf;
         private static GameObject _colors;
         /// <summary>The colors while they are drawn in the background, and what they are for.</summary>
-        private static Task<Color[]> _painting;
+        private static Task<Color32[]> _painting;
         private static string _paintingOf;
         private static int _paintingWidth;
         private static int _paintingHeight;
@@ -110,6 +124,61 @@ namespace DarkwoodExtraction.Plugin.Presentation
         internal static bool IsOpen
         {
             get { return Singleton<Map>.Instance != null && Singleton<Map>.Instance.opened; }
+        }
+
+        /// <summary>Everything the first look would have to wait for, done while the raid is still loading.</summary>
+        internal static void Prepare()
+        {
+            foreach (FactionDescriptor one in FactionStandingPolicy.All)
+                SwatchOf(one.FactionId);
+            Texture2D white = White, soft = Soft;
+            tk2dFontData font = Font;
+            DarkwoodAssetBridge.FindMapSprite("journal_04_pages_01");
+            Compile(typeof(WarMap));
+            Compile(typeof(Crayon));
+            Rect window = new Rect(0f, 0f, 200f, 200f);
+            GroundOf(null, new List<tk2dSprite>(), window, 200, 200, false);
+            List<Vector2> places = new List<Vector2> { new Vector2(60f, 60f), new Vector2(140f, 140f) };
+            Arrange(places, new List<Vector2> { new Vector2(40f, 20f), new Vector2(40f, 20f) }, window, new List<Rect> { new Rect(50f, 50f, 20f, 20f) }, (room, own) => 0f);
+        }
+
+        /// <summary>
+        /// Opens and closes the map within one frame, before the raid is on screen. The border, the places of the names
+        /// and the colors are ready then when the player looks at it.
+        /// </summary>
+        internal static void OpenUnseen()
+        {
+            const string shown = "player_shownMapPopup";
+            Map map = Singleton<Map>.Instance;
+            if (map == null || map.opened || Player.Instance == null)
+                return;
+            // The game explains the map when it is opened for the first time, and that is not now.
+            Flags flags = Singleton<Flags>.Instance;
+            bool explained = flags.isFlagTrue(shown);
+            if (!explained)
+                flags.setFlag(shown, true);
+            try
+            {
+                map.open();
+            }
+            finally
+            {
+                map.close(true);
+                if (!explained)
+                    flags.setFlag(shown, false);
+            }
+        }
+
+        /// <summary>Code is compiled when it first runs. This does it ahead of time.</summary>
+        internal static void Compile(Type type)
+        {
+            if (type.ContainsGenericParameters || !_compiled.Add(type))
+                return;
+            const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+            foreach (MethodInfo method in type.GetMethods(all).Where(one => !one.IsAbstract && !one.ContainsGenericParameters))
+                method.MethodHandle.GetFunctionPointer();
+            foreach (Type inner in type.GetNestedTypes(all))
+                Compile(inner);
         }
 
         internal static void Open(Map map)
@@ -161,7 +230,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
 
         private static void FinishPaint()
         {
-            Task<Color[]> done = _painting;
+            Task<Color32[]> done = _painting;
             if (done == null || !done.IsCompleted)
                 return;
             _painting = null;
@@ -464,7 +533,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 PeopleRoster.Known(profile, one.FactionId, out friends, out enemies);
                 Write("FRIENDS " + friends.Count + "  ENEMIES " + enemies.Count, SheetLeft - 13f, z - 64f, Body, TextAnchor.MiddleLeft, Ink);
                 int truce = DiplomacyPolicy.RaidsOfPeace(war, DiplomacyPolicy.Player, one.FactionId), weaker = BasePolicy.WeakerFor(war, one.FactionId);
-                string state = DiplomacyPolicy.IsMember(war, one.FactionId) ? "MEMBER" : truce > 0 ? "TRUCE " + truce : weaker > 0 ? "WEAKER " + weaker : string.Empty;
+                WarOffensive offensive = WarPolicy.OffensiveOf(war);
+                bool attacks = offensive != null && offensive.FactionId == one.FactionId && string.Equals(offensive.SectorId, profile.ActiveRun?.SectorId, StringComparison.OrdinalIgnoreCase);
+                string state = attacks ? "OFFENSIVE " + offensive.RaidsLeft : DiplomacyPolicy.IsMember(war, one.FactionId) ? "MEMBER" : truce > 0 ? "TRUCE " + truce : weaker > 0 ? "WEAKER " + weaker : string.Empty;
                 if (state.Length > 0)
                     Write(state, SheetRight, z - 64f, Body, TextAnchor.MiddleRight, Ink);
                 rules.Rule(SheetLeft, z - 88f, SheetRight - SheetLeft);
@@ -544,6 +615,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
         /// <summary>Whoever comes first gets the best place, so several orders are tried and the best outcome counts.</summary>
         private static List<Rect> Arrange(List<Vector2> centers, List<Vector2> sizes, Rect window, List<Rect> marks, Func<Rect, int, float> beyond)
         {
+            // What a place costs whatever the other names do, the cheapest first.
+            List<KeyValuePair<Rect, float>>[] rooms = new List<KeyValuePair<Rect, float>>[centers.Count];
+            Parallel.For(0, centers.Count, i => rooms[i] = RoomsFor(i, centers, sizes[i], window, marks, beyond));
             System.Random rng = new System.Random(5);
             List<Rect> best = null;
             float least = float.MaxValue;
@@ -560,7 +634,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     foreach (int i in order)
                     {
                         float cost;
-                        labels[i] = FindRoom(i, centers, sizes[i], window, marks, labels, beyond, out cost);
+                        labels[i] = FindRoom(i, rooms[i], labels, out cost);
                         total += cost;
                     }
                 }
@@ -612,13 +686,12 @@ namespace DarkwoodExtraction.Plugin.Presentation
             return Vector2.Distance(at, new Vector2(Mathf.Clamp(at.x, room.xMin, room.xMax), Mathf.Clamp(at.y, room.yMin, room.yMax)));
         }
 
-        /// <summary>Around the place, wherever it covers the least and stays inside.</summary>
-        private static Rect FindRoom(int own, List<Vector2> centers, Vector2 size, Rect window, List<Rect> marks, Rect[] labels, Func<Rect, int, float> beyond, out float least)
+        /// <summary>Around the place, inside the window, with what each one covers of the pictures and the ground.</summary>
+        private static List<KeyValuePair<Rect, float>> RoomsFor(int own, List<Vector2> centers, Vector2 size, Rect window, List<Rect> marks, Func<Rect, int, float> beyond)
         {
+            List<KeyValuePair<Rect, float>> rooms = new List<KeyValuePair<Rect, float>>();
             Vector2 at = centers[own];
             float width = size.x, height = size.y;
-            Rect best = Rect.zero;
-            least = float.MaxValue;
             float reachX = width / 2f + 110f, reachY = height / 2f + 100f;
             for (float across = -reachX; across <= reachX; across += reachX / 9f)
             {
@@ -628,34 +701,47 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     if (center.x < window.xMin + width / 2f || center.x > window.xMax - width / 2f || center.y < window.yMin + height / 2f || center.y > window.yMax - height / 2f)
                         continue;
                     Rect room = Around(center, width / 2f, height / 2f);
-                    float cost = Vector2.Distance(center, at) * 8f + Mathf.Abs(across);
-                    // Everything below only adds to it.
-                    if (cost >= least)
-                        continue;
+                    float mine = Away(room, at), straight = Vector2.Distance(center, at);
+                    float cost = straight * 8f + Mathf.Abs(across) + beyond(room, own) * 8f;
                     for (int k = 0; k < marks.Count; k++)
                         cost += Covered(room, marks[k]) * 12f;
-                    if (cost >= least)
-                        continue;
                     // A name next to the picture of another place would be read as that one's.
-                    float mine = Away(room, at), straight = Vector2.Distance(center, at);
                     for (int k = 0; k < centers.Count; k++)
                     {
                         if (k == own)
                             continue;
-                        cost += Covered(room, labels[k]) * 30f;
                         if (Away(room, centers[k]) < mine + 8f)
                             cost += 9000f;
                         if (Vector2.Distance(center, centers[k]) < straight + 12f)
                             cost += 5000f;
                     }
 
-                    if (cost < least)
-                        cost += beyond(room, own) * 8f;
-                    if (cost >= least)
-                        continue;
-                    least = cost;
-                    best = room;
+                    rooms.Add(new KeyValuePair<Rect, float>(room, cost));
                 }
+            }
+
+            return rooms.OrderBy(one => one.Value).ToList();
+        }
+
+        /// <summary>The one that costs least with the other names where they are.</summary>
+        private static Rect FindRoom(int own, List<KeyValuePair<Rect, float>> rooms, Rect[] labels, out float least)
+        {
+            Rect best = Rect.zero;
+            least = float.MaxValue;
+            for (int i = 0; i < rooms.Count && rooms[i].Value < least; i++)
+            {
+                Rect room = rooms[i].Key;
+                float cost = rooms[i].Value;
+                for (int k = 0; k < labels.Length && cost < least; k++)
+                {
+                    if (k != own)
+                        cost += Covered(room, labels[k]) * 30f;
+                }
+
+                if (cost >= least)
+                    continue;
+                least = cost;
+                best = room;
             }
 
             return best;
@@ -683,46 +769,41 @@ namespace DarkwoodExtraction.Plugin.Presentation
         // ---- The colors ----
 
         /// <summary>What lies inside the ink of the border. Without a closed border it is the whole window.</summary>
-        private static bool[] GroundOf(Transform root, List<tk2dSprite> borders, Rect window, int width, int height)
+        private static bool[] GroundOf(Transform root, List<tk2dSprite> borders, Rect window, int width, int height, bool report = true)
         {
             bool[] ink = new bool[width * height];
             foreach (tk2dSprite piece in borders)
                 Stamp(root, piece, window, width, height, ink);
             ink = Widen(ink, width, height, 4);
             bool[] outside = new bool[ink.Length];
-            Queue<int> open = new Queue<int>();
-            Action<int> visit = i =>
+            int[] open = new int[ink.Length];
+            int count = 0;
+            for (int i = 0; i < ink.Length; i++)
             {
-                if (ink[i] || outside[i])
-                    return;
+                int x = i % width;
+                if (ink[i] || (x > 0 && x < width - 1 && i >= width && i < ink.Length - width))
+                    continue;
                 outside[i] = true;
-                open.Enqueue(i);
-            };
-            for (int x = 0; x < width; x++)
-            {
-                visit(x);
-                visit((height - 1) * width + x);
+                open[count++] = i;
             }
 
-            for (int y = 0; y < height; y++)
+            while (count > 0)
             {
-                visit(y * width);
-                visit(y * width + width - 1);
-            }
-
-            while (open.Count > 0)
-            {
-                int i = open.Dequeue(), x = i % width, y = i / width;
-                if (x > 0) visit(i - 1);
-                if (x < width - 1) visit(i + 1);
-                if (y > 0) visit(i - width);
-                if (y < height - 1) visit(i + width);
+                int i = open[--count], x = i % width;
+                for (int way = 0; way < 4; way++)
+                {
+                    int next = way == 0 ? i - 1 : way == 1 ? i + 1 : way == 2 ? i - width : i + width;
+                    if ((way == 0 && x == 0) || (way == 1 && x == width - 1) || next < 0 || next >= ink.Length || ink[next] || outside[next])
+                        continue;
+                    outside[next] = true;
+                    open[count++] = next;
+                }
             }
 
             outside = Widen(outside, width, height, 5);
             int inside = outside.Count(one => !one);
             bool closed = inside > ink.Length * 0.35f;
-            if (!closed)
+            if (!closed && report)
                 PluginServices.Diagnostics?.LogInfo("[WarMap] The border has a gap: " + borders.Count + " pieces, " + inside * 100 / ink.Length + "% inside.");
             bool[] ground = new bool[ink.Length];
             for (int y = 0; y < height; y++)
@@ -737,7 +818,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
         private static bool[] Widen(bool[] from, int width, int height, int reach)
         {
             bool[] rows = new bool[from.Length], all = new bool[from.Length];
-            for (int y = 0; y < height; y++)
+            Parallel.For(0, height, y =>
             {
                 int last = -1000;
                 for (int x = 0; x < width; x++)
@@ -752,9 +833,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     if (from[y * width + x]) last = x;
                     if (last - x <= reach) rows[y * width + x] = true;
                 }
-            }
+            });
 
-            for (int x = 0; x < width; x++)
+            Parallel.For(0, width, x =>
             {
                 int last = -1000;
                 for (int y = 0; y < height; y++)
@@ -769,7 +850,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     if (rows[y * width + x]) last = y;
                     if (last - y <= reach) all[y * width + x] = true;
                 }
-            }
+            });
 
             return all;
         }
@@ -789,6 +870,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }).ToArray();
             Vector2[] uv = mesh.uv;
             int[] corners = mesh.triangles;
+            NativeArray<Color32> pixels = atlas.GetRawTextureData<Color32>();
+            int wide = atlas.width, high = atlas.height;
             for (int t = 0; t + 2 < corners.Length; t += 3)
             {
                 Vector2 a = at[corners[t]], b = at[corners[t + 1]], c = at[corners[t + 2]];
@@ -797,22 +880,24 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     continue;
                 int fromX = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x)))), toX = Mathf.Min(width - 1, Mathf.CeilToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x))));
                 int fromY = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.y, Mathf.Min(b.y, c.y)))), toY = Mathf.Min(height - 1, Mathf.CeilToInt(Mathf.Max(a.y, Mathf.Max(b.y, c.y))));
-                for (int y = fromY; y <= toY; y++)
+                Vector2 corner = uv[corners[t]], alongS = uv[corners[t + 1]] - corner, alongR = uv[corners[t + 2]] - corner;
+                Parallel.For(fromY, toY + 1, y =>
                 {
                     for (int x = fromX; x <= toX; x++)
                     {
                         float s = ((x - a.x) * (c.y - a.y) - (c.x - a.x) * (y - a.y)) / area, r = ((b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y)) / area;
                         if (s < 0f || r < 0f || s + r > 1f || ink[y * width + x])
                             continue;
-                        Vector2 from = uv[corners[t]] + (uv[corners[t + 1]] - uv[corners[t]]) * s + (uv[corners[t + 2]] - uv[corners[t]]) * r;
-                        if (atlas.GetPixel((int)(from.x * atlas.width), (int)(from.y * atlas.height)).a > 0.35f)
+                        int column = Mathf.Clamp((int)((corner.x + alongS.x * s + alongR.x * r) * wide), 0, wide - 1);
+                        int row = Mathf.Clamp((int)((corner.y + alongS.y * s + alongR.y * r) * high), 0, high - 1);
+                        if (pixels[row * wide + column].a > 89)
                             ink[y * width + x] = true;
                     }
-                }
+                });
             }
         }
 
-        private static Color[] Paint(List<AreaFacts> areas, List<Vector2> centers, List<Rect> labels, bool[] ground, int width, int height, string sectorId)
+        private static Color32[] Paint(List<AreaFacts> areas, List<Vector2> centers, List<Rect> labels, bool[] ground, int width, int height, string sectorId)
         {
             int seed = EncounterDropService.StableHash(sectorId ?? string.Empty);
             System.Random rng = new System.Random(seed);
@@ -874,7 +959,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     Crayon.Lay(picture, width, height, one.Area.Rival, 31, mask, 0.73f, seed + 90 + k);
             });
 
-            return picture;
+            return Crayon.RowsOf(picture, width, height);
         }
 
         // ---- Pieces ----
@@ -918,12 +1003,17 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
         }
 
-        private static void AddSwatch(string side, float x, float z, float y)
+        private static Texture2D SwatchOf(string side)
         {
             Texture2D swatch;
             if (!_swatches.TryGetValue(side, out swatch) || swatch == null)
                 _swatches[side] = swatch = Crayon.Swatch(side, 84, 42);
-            Quad("Swatch", swatch, x, z, 84f, 42f, y, Color.white, new Rect(0f, 0f, 1f, 1f));
+            return swatch;
+        }
+
+        private static void AddSwatch(string side, float x, float z, float y)
+        {
+            Quad("Swatch", SwatchOf(side), x, z, 84f, 42f, y, Color.white, new Rect(0f, 0f, 1f, 1f));
         }
 
         /// <summary>One of the map's own pictures. A plain ring for a place that has none.</summary>

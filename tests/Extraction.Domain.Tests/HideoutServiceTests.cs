@@ -157,7 +157,7 @@ namespace DarkwoodExtraction.Domain.Tests
             var profile = Make.NewCampaign(1000);
             profile.Upgrades.WorkbenchLevel = 0;
             var service = Service(profile, out _);
-            Assert.Equal(5, service.GetDefinitions().Count);
+            Assert.Equal(6, service.GetDefinitions().Count);
             Assert.Equal(1, service.GetCurrentLevel(profile, "workbench"));
             Assert.Equal(0, service.GetCurrentLevel(profile, "pack_rig"));
             Assert.False(service.CanUpgrade(profile, "nothing", out _));

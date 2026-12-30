@@ -231,6 +231,8 @@ namespace DarkwoodExtraction.Domain.Campaign
         public List<HideoutMessRecord> Mess { get; set; }
         /// <summary>By sector. Null until the first extraction that counts them; read it through HideoutTrophyPolicy.</summary>
         public Dictionary<string, int> BossKills { get; set; }
+        /// <summary>The boss parts that lay in a raid the player came home from.</summary>
+        public List<string> BossPartsLeft { get; set; } = new List<string>();
 
         public HideoutState Clone()
         {
@@ -257,7 +259,8 @@ namespace DarkwoodExtraction.Domain.Campaign
                 LampsOff = new List<string>(LampsOff ?? new List<string>()),
                 Plan = Plan?.Clone(),
                 Mess = Mess?.Where(m => m != null).Select(m => m.Clone()).ToList(),
-                BossKills = BossKills == null ? null : new Dictionary<string, int>(BossKills, BossKills.Comparer)
+                BossKills = BossKills == null ? null : new Dictionary<string, int>(BossKills, BossKills.Comparer),
+                BossPartsLeft = new List<string>(BossPartsLeft ?? new List<string>())
             };
             if (PerkRanks != null)
             {
@@ -517,6 +520,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public int WorkbenchLevel { get; set; } = 1;
         public int SmugglerStashLevel { get; set; }
         public int SecureCaseLevel { get; set; }
+        public int WeaponBenchLevel { get; set; }
 
         public HideoutUpgradeState Clone()
         {
@@ -527,7 +531,8 @@ namespace DarkwoodExtraction.Domain.Campaign
                 MedStationLevel = MedStationLevel,
                 WorkbenchLevel = WorkbenchLevel,
                 SmugglerStashLevel = SmugglerStashLevel,
-                SecureCaseLevel = SecureCaseLevel
+                SecureCaseLevel = SecureCaseLevel,
+                WeaponBenchLevel = WeaponBenchLevel
             };
         }
     }
@@ -613,6 +618,7 @@ namespace DarkwoodExtraction.Domain.Campaign
         public string HvtName { get; set; } = string.Empty;
         /// <summary>The ids of all bosses the player killed, also of those that are no HVT.</summary>
         public List<string> BossesDefeated { get; set; } = new List<string>();
+        public List<string> BossPartsLeft { get; set; } = new List<string>();
         public bool LastTransmissionIntercepted { get; set; }
         public bool NightfallReached { get; set; }
         public int VaultsUnlocked { get; set; }
@@ -663,6 +669,7 @@ namespace DarkwoodExtraction.Domain.Campaign
                 HvtDefeated = HvtDefeated,
                 HvtName = HvtName ?? string.Empty,
                 BossesDefeated = new List<string>((BossesDefeated ?? new List<string>()).Where(id => !string.IsNullOrEmpty(id))),
+                BossPartsLeft = new List<string>(BossPartsLeft ?? new List<string>()),
                 LastTransmissionIntercepted = LastTransmissionIntercepted,
                 NightfallReached = NightfallReached,
                 VaultsUnlocked = VaultsUnlocked,

@@ -5,11 +5,13 @@ using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Plugin.Runtime;
 using HarmonyLib;
+using PathologicalGames;
 using UnityEngine;
 
 namespace DarkwoodExtraction.Plugin.Raid
 {
     using Character = global::Character;
+    using Object = UnityEngine.Object;
     using NPC = global::NPC;
     using Player = global::Player;
 
@@ -218,6 +220,28 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
         }
 
+        /// <summary>
+        /// When a map is unloaded, the pools can be gone before a man who is just saying something. The game then fails
+        /// over his words and skips the rest of his cleanup.
+        /// </summary>
+        [HarmonyPatch(typeof(CharBase), "removeAttachedGameObjects")]
+        internal static class RemoveAttachedPatch
+        {
+            private static bool Prefix(CharBase __instance)
+            {
+                if (PoolManager.Pools["FX"] != null && PoolManager.Pools["UI"] != null)
+                    return true;
+                foreach (GameObject one in __instance.attachedGameObjects)
+                {
+                    if (one != null)
+                        Object.Destroy(one);
+                }
+
+                __instance.attachedGameObjects.Clear();
+                return false;
+            }
+        }
+
         /// <summary>The game tells only those close by about a shot. Groups farther off may come and look.</summary>
         [HarmonyPatch(typeof(Character), "alertInArea", new[] { typeof(Vector3), typeof(float), typeof(bool), typeof(float), typeof(bool) })]
         internal static class AlertInAreaPatch
@@ -226,7 +250,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 if (!gunshot)
                     return;
-                EncounterDirector.ReportGunfire(_pos);
+                EncounterDirector.ReportGunfire(_pos, Darkwood.Inventory.WeaponBuilds.ShotLoudness);
                 PluginServices.Team?.OnShotHeard(_pos);
             }
         }
@@ -559,7 +583,11 @@ namespace DarkwoodExtraction.Plugin.Raid
                 DropCarried(identity, drops as EncounterDropService, position);
                 // Whoever killed the boss: the body is there, so its key may be too.
                 if (director != null)
+                {
                     director.TryDropHvtKey(identity);
+                    if (credited)
+                        director.DropBossPart(identity, position);
+                }
             }
 
             else

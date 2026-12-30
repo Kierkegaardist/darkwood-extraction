@@ -348,6 +348,8 @@ namespace DarkwoodExtraction.Domain.Services
         /// <summary>How much of it is left, 0 to 1. Worn things are worth less, to everybody.</summary>
         public static double Condition(SerializedItem item, ItemCatalogEntry def)
         {
+            if (item != null && def != null && def.HasAmmo)
+                return GunCondition.Worth(item);
             if (item == null || def == null || def.IgnoreDurabilityInValue || def.NominalDurability <= 0f || item.Durability < 0f)
                 return 1.0;
             return Math.Min(1.0, item.Durability / (double)def.NominalDurability);
@@ -361,7 +363,8 @@ namespace DarkwoodExtraction.Domain.Services
                 return 0.0;
             var full = def.BaseBuyPrice > 0 ? def.BaseBuyPrice : Math.Max(25, def.BaseSellPrice * 2);
             var rounds = def.HasAmmo && item.Ammo > 0 ? def.MaxAmmo > 0 ? Math.Min(item.Ammo, def.MaxAmmo) : item.Ammo : 0;
-            return full * Condition(item, def) + rounds * 2.0 * def.AmmoValueEach;
+            return full * Condition(item, def) * WeaponPartPolicy.LooseShare(catalog.WeaponParts, item) + rounds * 2.0 * def.AmmoValueEach
+                + WeaponPartPolicy.WorthOnWeapon(catalog.WeaponParts, item, id => catalog.FindItem(id)?.BaseBuyPrice ?? 0);
         }
 
         /// <summary>Always strictly above the highest merchant sell value so buying and reselling cannot turn a profit.</summary>

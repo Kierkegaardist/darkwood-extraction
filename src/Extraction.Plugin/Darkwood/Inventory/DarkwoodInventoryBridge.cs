@@ -712,7 +712,7 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                 isAttachment = m.IsAttachment,
                 strengthType = (InvItemModifier.Strength)m.StrengthType
             }).ToList();
-            foreach (var id in saved.UpgradeIds)
+            foreach (var id in WeaponPartPolicy.Renewed(PluginServices.Catalog?.WeaponParts, type, saved.UpgradeIds))
             {
                 var upgrade = ItemsDatabase.Instance.getUpgrade(id);
                 if (upgrade != null)
@@ -720,6 +720,10 @@ namespace DarkwoodExtraction.Plugin.Darkwood.Inventory
                 else
                     _diagnostics.LogWarning($"[Inventory] Unknown upgrade '{id}' on '{type}' was dropped.");
             }
+            WeaponBuilds.Refresh(item);
+            // Again, for what a larger magazine holds.
+            if (item.baseClass.hasAmmo)
+                item.ammo = Mathf.Clamp(saved.Ammo, 0, item.baseClass.clipSize);
 
             ProvenanceTracker.Set(item, saved.InstanceId, saved.Origin, saved.IssuedKitId);
             var created = slot.createItem(item, item.amount);

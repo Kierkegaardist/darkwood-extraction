@@ -49,6 +49,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             internal string Title;
             // Wares
             internal string TypeId;
+            /// <summary>What is sold. Wares on offer have none.</summary>
+            internal SerializedItem Item;
             internal string Meta = string.Empty;
             internal string Place = string.Empty;
             internal string Note = string.Empty;
@@ -448,6 +450,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                 {
                     Key = instanceId,
                     TypeId = item.TypeId,
+                    Item = item,
                     Title = Times(name, item.Amount),
                     Place = place,
                     Meta = place + " / " + ItemText.Category(item.TypeId) + ItemText.Condition(item),
@@ -501,7 +504,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
                     Paper.Write(list, 98f, down + ExtraLine * i, under[i], second, Paper.Grey, Side.Left);
                 entry.Mark = new Vector2(50f, b + 6f + (height - RowHeight) / 2f);
                 entry.MarkSize = new Vector2(70f, 66f);
-                Paper.Item(list, entry.TypeId, entry.Mark.x, entry.Mark.y, 54f);
+                DrawItem(list, entry, entry.Mark.x, entry.Mark.y, 54f);
 
                 InkButton pick = Paper.Zone(list, "Row_" + entry.Key, 0f, top, 370f, height, 98f, b + ExtraLine * (name.Count - 1) + 6f, Writing.WidthOf(name[name.Count - 1], size), () => Pick(entry));
                 entry.Target = pick;
@@ -550,7 +553,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             List<string> name = LinesOf(entry.Title, ref size, 352f);
             List<string> meta = LinesOf(entry.Meta, ref second, 352f);
             bool crowded = name.Count > 1 || meta.Count > 1;
-            Paper.Item(_part, entry.TypeId, 439f, 541f, 92f);
+            DrawItem(_part, entry, 439f, 541f, 92f);
             float y = crowded ? 496f : 522f;
             foreach (string line in name)
             {
@@ -608,6 +611,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
         {
             _marks = Paper.Layer("Marks", Body);
             float pitch = _tab == Tab.Contracts ? 156f : _tab == Tab.Quests ? 125f : 64f, b = 496f;
+            // Below the upgrades is the treatment.
+            if (_tab == Tab.Upgrades)
+                pitch = Mathf.Min(pitch, 262f / Mathf.Max(1, _entries.Count - 1));
             if (_entries.Count == 0)
                 Paper.Write(Body, L, b, "NO " + TabLabels[(int)_tab], Paper.Body, Paper.Grey, Side.Left);
             foreach (Entry one in _entries)
@@ -652,6 +658,14 @@ namespace DarkwoodExtraction.Plugin.Presentation
         }
 
         // ---- Contracts ----
+
+        private static void DrawItem(Transform to, Entry entry, float x, float y, float room)
+        {
+            if (entry.Item != null)
+                Paper.Item(to, entry.Item, x, y, room);
+            else
+                Paper.Item(to, entry.TypeId, x, y, room);
+        }
 
         private void ReadContracts()
         {

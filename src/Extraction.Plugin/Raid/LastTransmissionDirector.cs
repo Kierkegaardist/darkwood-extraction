@@ -73,6 +73,18 @@ namespace DarkwoodExtraction.Plugin.Raid
             public bool IsClearing;
         }
 
+        /// <summary>
+        /// Can the player get there? From where the player stands, or from an exit: close to a wall or in a closed room the
+        /// player may be off the ground that paths know, and then nothing would be reachable from there.
+        /// </summary>
+        private sealed class Trial
+        {
+            public Landmark Landmark;
+            public Vector3 Position;
+            public Queue<Vector3> Starts = new Queue<Vector3>();
+            public BiomeRaidSector.WayQuery Query;
+        }
+
         /// <summary>One cache with its own schedule, ids and random streams. The first keeps the values of a single-drop raid.</summary>
         private sealed class TransmissionDrop
         {
@@ -93,6 +105,9 @@ namespace DarkwoodExtraction.Plugin.Raid
             public int RetryCount;
             public float NextRetryAt;
             public int CacheFailures;
+
+            /// <summary>The spot whose ways are being looked at, over several frames.</summary>
+            public Trial Trial;
 
             /// <summary>Given up for this raid.</summary>
             public bool Finished;
@@ -235,6 +250,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (_sector != null && RaidWorldUtil.TryGetPlayerPosition(out position) && !_sector.IsPointInSector(position.x, position.z))
                 return;
 
+            if (drop.Trial != null)
+            {
+                TickTrial(drop, elapsedRaidSeconds);
+                return;
+            }
+
             if (!drop.CandidatesBuilt)
             {
                 BuildCandidates(drop);
@@ -253,8 +274,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return;
             }
 
-            // Each candidate needs an A* query, so test one per tick to avoid a visible hitch.
-            TryPlaceAt(drop, drop.Candidates.Dequeue(), elapsedRaidSeconds);
+            BeginTrial(drop, drop.Candidates.Dequeue());
         }
 
         public void OnCacheInteracted(long sessionGenerationId, string targetId)
@@ -475,7 +495,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             return nearest;
         }
 
-        private void TryPlaceAt(TransmissionDrop drop, Landmark landmark, float elapsedRaidSeconds)
+        private void BeginTrial(TransmissionDrop drop, Landmark landmark)
         {
             Vector3 player;
             if (!RaidWorldUtil.TryGetPlayerPosition(out player))
@@ -485,17 +505,60 @@ namespace DarkwoodExtraction.Plugin.Raid
             using (new UnityRandomScope(_worldSeed ^ drop.Candidates.Count ^ (drop.RetryCount << 8) ^ drop.SeedMix))
                 position = Core.getWalkablePointAround(new Vector3(landmark.Position.x, 0f, landmark.Position.z));
 
-            float pathLength;
             if (position == Vector3.zero
                 // A landmark can sit in a border skirt; the cache never does.
                 || !_sector.IsPointInCoreSector(position.x, position.z)
                 || !RaidWorldUtil.IsValidSpawnPosition(_sector, position.x, position.z)
                 // Snapping to walkable ground can move the spot, also into an exclusion.
                 || IsExcluded(drop, position)
-                || (landmark.IsClearing && !IsClearingAllowed(drop, position, player))
-                || !_sector.ValidatePathStaysInSector(player.x, player.z, position.x, position.z, out pathLength))
+                || (landmark.IsClearing && !IsClearingAllowed(drop, position, player)))
                 return;
 
+            Trial trial = new Trial { Landmark = landmark, Position = position };
+            trial.Starts.Enqueue(new Vector3(player.x, 0f, player.z));
+            if (_extracts != null)
+            {
+                foreach (ExtractionPointInfo exit in _extracts.Points)
+                {
+                    if (exit != null)
+                        trial.Starts.Enqueue(new Vector3(exit.WorldX, 0f, exit.WorldZ));
+                }
+            }
+
+            drop.Trial = trial;
+        }
+
+        private void TickTrial(TransmissionDrop drop, float elapsedRaidSeconds)
+        {
+            Trial trial = drop.Trial;
+            BiomeRaidSector sector = _sector as BiomeRaidSector;
+            if (trial.Query == null)
+            {
+                if (sector == null || trial.Starts.Count == 0)
+                {
+                    drop.Trial = null;
+                    return;
+                }
+
+                trial.Query = sector.BeginFindPath(trial.Starts.Dequeue(), new Vector3(trial.Position.x, 0f, trial.Position.z));
+            }
+
+            if (!trial.Query.Poll())
+                return;
+            if (!trial.Query.Found)
+            {
+                trial.Query = null;
+                return;
+            }
+
+            drop.Trial = null;
+            Vector3 player;
+            if (RaidWorldUtil.TryGetPlayerPosition(out player))
+                PlaceAt(drop, trial.Landmark, trial.Position, player, trial.Query.Length, elapsedRaidSeconds);
+        }
+
+        private void PlaceAt(TransmissionDrop drop, Landmark landmark, Vector3 position, Vector3 player, float pathLength, float elapsedRaidSeconds)
+        {
             try
             {
                 SpawnCache(drop, position);

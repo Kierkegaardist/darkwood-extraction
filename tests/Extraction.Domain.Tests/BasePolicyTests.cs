@@ -450,7 +450,7 @@ namespace DarkwoodExtraction.Domain.Tests
                 var useful = new[] { "firearm", "melee", "ammo", "utility", "medical", "armor", "light" };
                 double all = tier.Entries.Sum(e => e.Weight);
                 double guns = tier.Entries.Where(e => Catalog.FindItem(e.TypeId).Category == "firearm").Sum(e => e.Weight);
-                double other = tier.Entries.Where(e => !useful.Contains(Catalog.FindItem(e.TypeId).Category)).Sum(e => e.Weight);
+                double other = tier.Entries.Where(e => !e.TypeId.StartsWith("part_") && !useful.Contains(Catalog.FindItem(e.TypeId).Category)).Sum(e => e.Weight);
                 // Likely to have a gun in its three or four stacks, but never sure to.
                 Assert.InRange(guns / all, 0.15, 0.4);
                 Assert.True(other / all < 0.1, tier.TierId);

@@ -319,7 +319,8 @@ namespace DarkwoodExtraction.Domain.Tests
                     var there = raid.PoiDefenders.Where(d => d.LandmarkId == area.LandmarkId).ToList();
                     Assert.Equal(area.IsBase ? 1 : 2, there.Count);
                     Assert.Contains(there, d => d.FactionId == area.Holder && d.Role == "scav");
-                    Assert.All(there, d => Assert.InRange(d.PresenceChance, 0.3f, 0.7f));
+                    Assert.All(there, d => Assert.InRange(d.PresenceChance, area.IsBase ? 0.3f : 0.75f, area.IsBase ? 0.7f : 0.85f));
+                    Assert.All(there, d => Assert.Equal(!area.IsBase, d.IsFront));
                 }
             }
         }

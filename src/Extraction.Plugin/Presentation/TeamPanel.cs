@@ -236,9 +236,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             SerializedItem melee = TeamPolicy.MeleeItemOf(Config, man);
             bool gun = TeamPolicy.GunOf(Config, man) != null;
             if (melee != null)
-                Paper.Item(_roster, melee.TypeId, gun ? 784f : 840f, y - 15f, 41f);
+                Paper.Item(_roster, melee, gun ? 784f : 840f, y - 15f, 41f);
             if (gun)
-                Paper.Item(_roster, man.Weapon.TypeId, 840f, y - 15f, 41f);
+                Paper.Item(_roster, man.Weapon, 840f, y - 15f, 41f);
 
             string gear = gun ? man.Rounds + " RDS" : TeamPolicy.IsUnarmed(man) ? "UNARMED" : "MELEE";
             Color color = man.WoundedFor > 0 || man.MissingFor > 0 ? Paper.Red : Paper.Grey;
@@ -446,7 +446,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             else
             {
-                Paper.Item(page, man.Weapon.TypeId, 1080f, y + 9f, 70f);
+                Paper.Item(page, man.Weapon, 1080f, y + 9f, 70f);
                 float size = 2.125f;
                 y = Stack(page, 1140f, y, LinesOf(ItemText.Name(man.Weapon.TypeId).ToUpperInvariant(), ref size, 384f), size, Paper.Ink) - Pitch;
                 y = Stack(page, 1140f, y + 39f, Groups(StatsOf(weapon), Small, 384f), Small, Paper.Grey) - Pitch - 39f;
@@ -473,11 +473,11 @@ namespace DarkwoodExtraction.Plugin.Presentation
             }
             else
             {
-                Paper.Item(page, melee.TypeId, 1080f, y + 5f, 56f);
+                Paper.Item(page, melee, 1080f, y + 5f, 56f);
                 Do("MeleeBack", RR, y, "TAKE BACK", home, page, () => Change("take back a weapon", s => s.Unarm(_chosen, true)), 152f);
                 float size = Paper.Body;
                 y = Stack(page, 1140f, y, LinesOf(ItemText.Name(melee.TypeId).ToUpperInvariant(), ref size, 226f), size, Paper.Ink) - Pitch;
-                Stack(page, 1140f, y + 37f, StatsOf(TeamPolicy.MeleeOf(Config, man)), Small, Paper.Grey);
+                y = Stack(page, 1140f, y + 37f, Groups(StatsOf(TeamPolicy.MeleeOf(Config, man)), Small, 384f), Small, Paper.Grey) - Pitch - 37f;
             }
 
             y += 98f;
@@ -509,9 +509,9 @@ namespace DarkwoodExtraction.Plugin.Presentation
             List<float> tops = new List<float> { 0f };
             foreach (SerializedItem item in weapons)
             {
-                TeamWeapon weapon = Config.Find(item.TypeId);
+                TeamWeapon weapon = Config.Find(item);
                 string id = item.InstanceId;
-                Paper.Item(to, item.TypeId, 1070f, y + 5f, 50f);
+                Paper.Item(to, item, 1070f, y + 5f, 50f);
                 Do("Give" + id, RR, y, "GIVE", home, to, () => Change("hand over a weapon", s => s.Arm(_chosen, id)));
                 float size = Paper.Body;
                 y = Stack(to, 1118f, y, LinesOf(ItemText.Name(item.TypeId).ToUpperInvariant(), ref size, 326f), size, Paper.Ink) - Pitch;
@@ -603,6 +603,7 @@ namespace DarkwoodExtraction.Plugin.Presentation
             stats.Add("DMG " + weapon.Damage + (weapon.Shotgun ? " X PELLETS" : weapon.Burst > 1 ? " X " + weapon.Burst : string.Empty));
             if (weapon.IsGun)
                 stats.Add(Mathf.RoundToInt(weapon.Range / UnitsPerMetre) + "M");
+            stats.AddRange(weapon.PartsOn.Select(part => part.ShortName));
             return stats;
         }
 

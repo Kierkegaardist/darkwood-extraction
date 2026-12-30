@@ -38,6 +38,8 @@ namespace DarkwoodExtraction.Plugin.Raid
         private tk2dSpriteAnimationClip _clip;
         private List<List<int[]>> _steps;
         private int _start;
+        /// <summary>By a longer or shorter handle.</summary>
+        private float _farther = 1f;
         private int _next;
         private Character.SensorType _blow;
         private MeleeSensor _sensor;
@@ -65,12 +67,12 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>How far away the middle of a man may be to be hit by all blows of these animations. 0 if unknown.</summary>
-        internal static int ReachOf(string animations)
+        internal static int ReachOf(string animations, float farther = 1f)
         {
             Dictionary<string, List<List<int[]>>> blows;
             if (animations == null || !Shapes.TryGetValue(animations, out blows))
                 return 0;
-            return blows.Values.Min(steps => WorldReach(steps, 2f, PlayerRadius));
+            return blows.Values.Min(steps => WorldReach(steps, 2f * farther, PlayerRadius));
         }
 
         private static int WorldReach(IEnumerable<List<int[]>> steps, float scale, float radius)
@@ -109,6 +111,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             own._animator = animator;
             own._clip = clip;
             own._steps = steps;
+            own._farther = WeaponPartPolicy.Factor(FittedParts.On(attacker, true), p => p.Reach);
             own._start = start;
             own._next = 0;
             own._blow = blow;
@@ -136,7 +139,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             }
 
             float scale = Mathf.Abs(_animator.Sprite.scale.y * transform.lossyScale.y);
-            int reach = WorldReach(blows.Where(one => one.Key.StartsWith(_clip.name + ":", StringComparison.Ordinal)).SelectMany(one => one.Value), scale, PlayerRadius);
+            int reach = WorldReach(blows.Where(one => one.Key.StartsWith(_clip.name + ":", StringComparison.Ordinal)).SelectMany(one => one.Value), scale * _farther, PlayerRadius);
             Character.Attack attack = _attacker.attacks[number - 1];
             // One that is hemmed in keeps what it has: it does not walk up to anybody.
             if (reach <= PlayerRadius * 2f || reach >= attack.maxAttackDistance || reach <= attack.minAttackDistance)
@@ -174,7 +177,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             if (sweep.Count == 0)
                 return;
             Vector3 scale = _animator.Sprite.scale;
-            float size = Mathf.Abs(scale.y * transform.lossyScale.y);
+            float size = Mathf.Abs(scale.y * transform.lossyScale.y) * _farther;
             int count = Physics.OverlapSphereNonAlloc(transform.position, sweep.Max(slice => slice[2]) * size + PlayerRadius, Near, LivingMask, QueryTriggerInteraction.Collide);
             for (int i = 0; i < count; i++)
             {
@@ -201,7 +204,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         private Vector2 OnPicture(Vector3 place, Vector3 scale)
         {
             Vector3 local = transform.InverseTransformPoint(place);
-            return new Vector2(local.x / scale.x, local.y / scale.y);
+            return new Vector2(local.x / scale.x, local.y / scale.y) / _farther;
         }
 
         /// <summary>What there is of him to see from above: a line with a radius.</summary>
@@ -243,6 +246,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 other.getHit(damage, transform, _attacker.canCutInHalf, false, true);
             }
 
+            // Not for those he does not fight: they are only in the way.
+            FittedParts.OnBlow(_attacker, victim);
             if (_sensor == null || _sensor.effects == null)
                 return;
             foreach (InvItemEffect effect in _sensor.effects)

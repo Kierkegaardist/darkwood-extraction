@@ -86,6 +86,26 @@
       ]
     },
     {
+      "upgradeId": "weapon_bench",
+      "pieces": [
+        { "name": "Bench", "prefab": "furnitures/cottage/table_3", "x": -400, "z": 50, "yaw": 0, "size": 0, "layer": "furniture", "role": "station", "minLevel": 1 },
+        { "name": "Rag", "prefab": "additional_items/cottage/cloth_05", "x": -430, "z": 38, "yaw": 0, "size": 31, "layer": "top", "role": "decor", "minLevel": 1 },
+        { "name": "Hatchet", "prefab": "additional_items/cottage/axe_dropped_01", "x": -424, "z": 39, "yaw": 6, "size": 45, "layer": "high", "role": "decor", "minLevel": 1 },
+        { "name": "Knife", "prefab": "items/knife_thrown", "x": -377, "z": 43, "yaw": 28, "size": 0, "layer": "top", "role": "decor", "minLevel": 1 },
+        { "name": "UtilityKnife", "prefab": "furnitures/wedding/cutlery_knife_1", "x": -366, "z": 42, "yaw": 16, "size": 0, "layer": "top", "role": "decor", "minLevel": 1, "tint": [0.5, 0.48, 0.44] },
+        { "name": "Rack", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_big_1a", "x": -409, "z": 80, "yaw": 0, "size": 86, "layer": "top", "role": "decor", "minLevel": 2 },
+        { "name": "RackRifle", "prefab": "additional_items/cottage/assaultrifle_droppedbywolf", "x": -409, "z": 79, "yaw": 108, "size": 0, "layer": "high", "role": "decor", "minLevel": 2 },
+        { "name": "SideCase", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_1b", "x": -346, "z": 70, "yaw": 90, "size": 83, "layer": "furniture", "role": "solid", "minLevel": 2 },
+        { "name": "Chain", "prefab": "items/chainsegment", "x": -347, "z": 66, "yaw": 90, "size": 44, "layer": "top", "role": "decor", "minLevel": 2 },
+        { "name": "Motor", "prefab": "objects/compressor_01", "x": -462, "z": 70, "yaw": 0, "size": 59, "layer": "furniture", "role": "solid", "minLevel": 3 },
+        { "name": "Toolbox", "prefab": "loot_containers/_locations/lootcontainer_metalcrate_big_2a", "x": -460, "z": 34, "yaw": 90, "size": 46, "layer": "furniture", "role": "solid", "minLevel": 3 },
+        { "name": "Tray", "prefab": "furnitures/cottage/appleboxempty", "x": -399, "z": 32, "yaw": 0, "size": 32, "layer": "top", "role": "decor", "minLevel": 3 },
+        { "name": "Offcuts", "prefab": "additional_items/cottage/shovel_broken_01", "x": -399, "z": 32, "yaw": -13, "size": 28, "layer": "high", "role": "decor", "minLevel": 3 },
+        { "name": "Oil", "prefab": "objects/bottle_empty_01", "x": -348, "z": 85, "yaw": 74, "size": 21, "layer": "high", "role": "decor", "minLevel": 3, "tint": [0.5, 0.5, 0.42] },
+        { "name": "Spare", "prefab": "additional_items/cottage/cloth_02", "x": -460, "z": 33, "yaw": 30, "size": 26, "layer": "top", "role": "decor", "minLevel": 3 }
+      ]
+    },
+    {
       "upgradeId": "med_station",
       "pieces": [
         { "name": "Table", "prefab": "furnitures/cottage/table_8", "x": 504.0, "z": 303.8, "yaw": 0, "size": 100, "layer": "furniture", "role": "station", "minLevel": 1, "maxLevel": 2 },

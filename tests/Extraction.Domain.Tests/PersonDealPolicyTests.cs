@@ -150,9 +150,9 @@ namespace DarkwoodExtraction.Domain.Tests
             var person = new Person { Id = "p3" };
             var stance = new DealStance();
             int Price(float durability) => PersonDealPolicy.CarriedPrice(person, new SerializedItem { TypeId = "axe", Amount = 1, Durability = durability }, Catalog, stance, 1);
-            Assert.True(Price(100f) > Price(60f) && Price(60f) > Price(20f));
-            Assert.Equal(Price(-1f), Price(100f));
-            var axe = new SerializedItem { TypeId = "axe", Amount = 1, Durability = 100f };
+            Assert.True(Price(1000f) > Price(600f) && Price(600f) > Price(200f));
+            Assert.Equal(Price(-1f), Price(1000f));
+            var axe = new SerializedItem { TypeId = "axe", Amount = 1, Durability = 1000f };
             var worn = new SerializedItem { TypeId = "axe", Amount = 1, Durability = 10f };
             Assert.True(PersonBondPolicy.GiftBond(person, axe, 1, 1, Catalog, 0) > PersonBondPolicy.GiftBond(person, worn, 1, 1, Catalog, 0));
         }

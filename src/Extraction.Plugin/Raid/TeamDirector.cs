@@ -188,6 +188,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 return null;
             // Darkwood's gunman would otherwise count his own health, and it only fills up when he wakes up.
             ArmedScavConfigurator.Equip(character, gun ?? melee, true, _diagnostics);
+            ManGunJam.Give(character, GunCondition.DirtOf(person.Weapon?.UpgradeIds));
             character.maxHealth = HealthOf(person);
             character.health = character.maxHealth;
             RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
@@ -203,7 +204,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             RaidPeople.Enlist(character, identity, person);
             if (gun != null)
                 mate.Carry(WeaponStance.OfModel(melee?.Model ?? PeopleRoster.GunmanModel, melee?.TypeId,
-                    Mathf.RoundToInt((melee?.Damage ?? ArmedScavConfigurator.GunmanFistDamage) * RaidPeople.MeleeSkill(person))));
+                    Mathf.RoundToInt((melee?.Damage ?? ArmedScavConfigurator.GunmanFistDamage) * RaidPeople.MeleeSkill(person)), melee?.PartsOn ?? new WeaponPart[0]));
             return mate;
         }
 
@@ -403,6 +404,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             fate.Rescued = mate.Rescued;
             fate.RecruitPrice = mate.RecruitPrice;
             fate.OwnWeapon = mate.Recruited ? OwnWeapon.TypeOf(mate.Character) ?? string.Empty : string.Empty;
+            fate.OwnWeaponParts = mate.Recruited ? OwnWeapon.UpgradesNow(mate.Character) : new List<string>();
             fate.Wounded = !dead && GroupReactions.FallsBack(mate.Character.health, mate.Character.maxHealth);
         }
 

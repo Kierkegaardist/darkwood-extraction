@@ -125,6 +125,7 @@ namespace DarkwoodExtraction.Domain.Services
                 case "med_station": return upgrades.MedStationLevel;
                 case "workbench": return upgrades.WorkbenchLevel;
                 case "secure_case": return upgrades.SecureCaseLevel;
+                case "weapon_bench": return upgrades.WeaponBenchLevel;
                 default: return 0;
             }
         }
@@ -135,7 +136,7 @@ namespace DarkwoodExtraction.Domain.Services
             if (upgrades == null)
                 return 0;
             return Math.Max(0, upgrades.PackRigLevel) + Math.Max(0, upgrades.FieldRadioLevel) + Math.Max(0, upgrades.MedStationLevel)
-                + Math.Max(0, upgrades.WorkbenchLevel - 1) + Math.Max(0, upgrades.SecureCaseLevel);
+                + Math.Max(0, upgrades.WorkbenchLevel - 1) + Math.Max(0, upgrades.SecureCaseLevel) + Math.Max(0, upgrades.WeaponBenchLevel);
         }
 
         private static bool Is(string a, string b)

@@ -303,6 +303,8 @@ namespace DarkwoodExtraction.Plugin.Presentation
             Add(truce > 0, "YOUR TRUCE", Raids(truce));
             Add(ceasefire > 0, "CEASEFIRE / " + WarPolicy.NameOf(rival), Raids(ceasefire));
             Add(weaker > 0, "WEAKENED", Raids(weaker));
+            WarOffensive offensive = WarPolicy.OffensiveOf(war);
+            Add(offensive != null && offensive.FactionId == id, "OFFENSIVE / " + WarPolicy.SectorName(PluginServices.Catalog, offensive?.SectorId), Raids(offensive?.RaidsLeft ?? 0));
             Add(war.Orders.Any(o => o.FactionId == id), "ATTACK ORDERED", string.Empty);
             Add(friends.Count > 0, "FRIENDS", friends.Count.ToString());
             Add(enemies.Count > 0, "ENEMIES", enemies.Count.ToString());

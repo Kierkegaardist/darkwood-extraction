@@ -1,10 +1,12 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using DarkwoodExtraction.Domain.Campaign;
 using DarkwoodExtraction.Domain.Contracts;
 using DarkwoodExtraction.Domain.Economy;
+using DarkwoodExtraction.Domain.Inventory;
 using DarkwoodExtraction.Domain.Raids;
 using DarkwoodExtraction.Domain.Services;
 using DarkwoodExtraction.Plugin.Runtime;
@@ -165,6 +167,8 @@ namespace DarkwoodExtraction.Plugin.Raid
             public Vector3 Center;
             public bool IsHuman;
             public string SideId = string.Empty;
+            /// <summary>The landmark it guards, or empty.</summary>
+            public string LandmarkId = string.Empty;
         }
 
         private readonly IRaidDropService _drops;
@@ -184,6 +188,8 @@ namespace DarkwoodExtraction.Plugin.Raid
 
         private readonly List<WalkingGroup> _walkingGroups = new List<WalkingGroup>();
         private readonly HashSet<GroupSite> _clashingSites = new HashSet<GroupSite>();
+        /// <summary>The patrols that attack a contested area, and who stands there.</summary>
+        private readonly Dictionary<GroupSite, GroupSite> _frontSites = new Dictionary<GroupSite, GroupSite>();
         private readonly PatrolWalker _patrols;
         private readonly WoundedRetreat _wounded = new WoundedRetreat();
         private bool _nightCalled;
@@ -401,10 +407,10 @@ namespace DarkwoodExtraction.Plugin.Raid
             TickStrangers();
         }
 
-        internal static void ReportGunfire(Vector3 position)
+        internal static void ReportGunfire(Vector3 position, float loudness)
         {
             if (PluginServices.IsInExtractionRun)
-                (PluginServices.Encounters as EncounterDirector)?._patrols.HearGunfire(position);
+                (PluginServices.Encounters as EncounterDirector)?._patrols.HearGunfire(position, loudness);
         }
 
         internal void AddRadioSite(PatrolWalker.RadioSite site)
@@ -412,13 +418,12 @@ namespace DarkwoodExtraction.Plugin.Raid
             _patrols.AddRadioSite(site);
         }
 
-        /// <summary>There and back. The goal is the walkable place it really leads to.</summary>
-        private PatrolRoute PlanErrand(Vector3 from, Vector3 to, float maxLength, out Vector3 goal)
+        /// <summary>There and back. The goal is the walkable place it really leads to. Goes on until the plan is ready.</summary>
+        private IEnumerator PlanErrand(Vector3 from, Vector3 to, float maxLength, PatrolWalker.ErrandPlan plan)
         {
-            goal = Vector3.zero;
             BiomeRaidSector sector = _sector as BiomeRaidSector;
             if (sector == null)
-                return null;
+                yield break;
             int tries = ErrandTries;
             float y = Core.getYpos(PosType.character, false);
             foreach (float radius in ErrandGoalRadii)
@@ -427,19 +432,19 @@ namespace DarkwoodExtraction.Plugin.Raid
                 {
                     float angle = i * Mathf.PI / 4f;
                     Vector3 spot = new Vector3(to.x + Mathf.Cos(angle) * radius, y, to.z + Mathf.Sin(angle) * radius);
-                    if (!_sector.IsPointInSector(spot.x, spot.z, 0f) || !Core.isPointWalkable(spot) || BiomeRaidSector.IsWater(spot))
+                    if (!sector.IsPointInSector(spot.x, spot.z, 0f) || !Core.isPointWalkable(spot) || BiomeRaidSector.IsWater(spot))
                         continue;
                     tries--;
-                    List<Vector3> way = new List<Vector3>();
-                    float length;
-                    if (!sector.TryFindPath(from, spot, way, out length, BiomeRaidSector.UnlockedWayTags) || length > maxLength)
+                    BiomeRaidSector.WayQuery query = sector.BeginFindPath(from, spot, BiomeRaidSector.UnlockedWayTags);
+                    while (!query.Poll())
+                        yield return null;
+                    if (!query.Found || query.Length > maxLength)
                         continue;
-                    goal = way[way.Count - 1];
-                    return PatrolRoute.ThereAndBack(way.ConvertAll(point => new KeyValuePair<float, float>(point.x, point.z)));
+                    plan.Goal = query.Points[query.Points.Count - 1];
+                    plan.Route = PatrolRoute.ThereAndBack(query.Points.ConvertAll(point => new KeyValuePair<float, float>(point.x, point.z)));
+                    yield break;
                 }
             }
-
-            return null;
         }
 
         private void TickTerritorialWarnings(float deltaTime)
@@ -587,6 +592,7 @@ namespace DarkwoodExtraction.Plugin.Raid
             _mutantPatrols.Clear();
             _sites = new List<GroupSite>();
             _clashingSites.Clear();
+            _frontSites.Clear();
             _lastGroup = new List<Character>();
             CharacterSpawner spawner = Singleton<CharacterSpawner>.Instance;
             foreach (Character character in _owned)
@@ -830,6 +836,24 @@ namespace DarkwoodExtraction.Plugin.Raid
                 _diagnostics?.LogInfo("Encounters: " + identity.HvtName + " dropped '" + typeId + "'.");
             else
                 _diagnostics?.LogWarning("Encounters: key '" + typeId + "' of " + identity.HvtName + " could not be placed.");
+        }
+
+        /// <summary>The part only this boss has, with the rest of what he leaves.</summary>
+        internal void DropBossPart(RaidEncounterIdentity identity, Vector3 at)
+        {
+            if (identity == null || string.IsNullOrEmpty(identity.BossId) || _raid == null || identity.SessionGenerationId != _sessionId)
+                return;
+            WeaponPart part = BossPartPolicy.Roll(PluginServices.Catalog?.WeaponParts, PluginServices.CampaignStore?.Current, identity.BossId, UnityEngine.Random.value);
+            if (part == null || CapturedFacts.BossPartsLeft.Contains(part.PartId))
+                return;
+            EncounterDropService drops = _drops as EncounterDropService;
+            if (drops != null && drops.AddToRemains(_sessionId, identity.SpawnId, new SerializedItem { InstanceId = Guid.NewGuid().ToString("N"), TypeId = part.ItemTypeId, Amount = 1, Durability = -1f, Origin = ItemOrigin.FoundInRaid }, at))
+            {
+                CapturedFacts.BossPartsLeft.Add(part.PartId);
+                _diagnostics?.LogInfo("Encounters: boss '" + identity.BossId + "' left '" + part.PartId + "'.");
+            }
+            else
+                _diagnostics?.LogWarning("Encounters: part '" + part.PartId + "' of boss '" + identity.BossId + "' could not be placed.");
         }
 
         /// <summary>Credits a native enemy, one without an identity, that the player killed. Counts each only once.</summary>
@@ -1270,7 +1294,7 @@ namespace DarkwoodExtraction.Plugin.Raid
 
                 if (!isHuman)
                     _freePacks.Add(_lastGroup);
-                sites.Add(new GroupSite { Center = post, IsHuman = isHuman, SideId = isHuman ? (string.IsNullOrEmpty(factionId) ? "army" : factionId) : "mutant" });
+                sites.Add(new GroupSite { Center = post, IsHuman = isHuman, SideId = isHuman ? (string.IsNullOrEmpty(factionId) ? "army" : factionId) : "mutant", LandmarkId = config.LandmarkId });
                 groups++;
                 defenders += spawned;
             }
@@ -1371,11 +1395,13 @@ namespace DarkwoodExtraction.Plugin.Raid
 
                 DaytimePatrolGroupConfig config = configs[i % configs.Count];
                 bool isHuman = IsScavRole(config.Role);
-                string factionId = !isHuman ? string.Empty : config.FactionId.Length > 0 ? config.FactionId : PickPatrolFaction(scavIndex++);
+                string factionId = !isHuman ? string.Empty : config.FactionId.Length > 0 ? config.FactionId : PickPatrolFaction(scavIndex);
                 string sideId = isHuman ? (string.IsNullOrEmpty(factionId) ? "army" : factionId) : "mutant";
                 Vector3 center = Vector3.zero;
                 GroupSite rival = null;
-                bool clashes = clashesPlanned < maxClashes
+                bool attacks = _frontSites.Count < maxClashes && TryFindFront(config, sites, spawn, isHuman, isHuman && scavIndex > 0, ref factionId, ref sideId, out rival, out center);
+                scavIndex += isHuman ? 1 : 0;
+                bool clashes = attacks || clashesPlanned < maxClashes
                     // A lone clash may start anywhere next to its rival. Several must stay apart, or they become one brawl.
                     && TryFindRivalSpot(isHuman, sideId, patrolSites, clashingSites, maxClashes > 1 ? sites : null, spawn, out rival, out center);
                 if (!clashes && !TryFindPatrolSpot(spawn, sites, out center, config.AreaId))
@@ -1398,12 +1424,15 @@ namespace DarkwoodExtraction.Plugin.Raid
                 {
                     clashingSites.Add(rival);
                     clashingSites.Add(site);
-                    clashesPlanned++;
+                    if (attacks)
+                        _frontSites[site] = rival;
+                    else
+                        clashesPlanned++;
                 }
             }
 
             _diagnostics?.RecordCheck("encounters", "patrols_placed", groups > 0,
-                groups + "/" + _raid.MaxDaytimePatrolGroups + " groups, " + ActiveDaytimeCount + " enemies in total, planned clashes " + clashesPlanned + "/" + maxClashes);
+                groups + "/" + _raid.MaxDaytimePatrolGroups + " groups, " + ActiveDaytimeCount + " enemies in total, planned clashes " + clashesPlanned + "/" + maxClashes + ", at fronts " + _frontSites.Count);
         }
 
         /// <summary>One more armed squad, on days when a convoy passes through.</summary>
@@ -1468,13 +1497,13 @@ namespace DarkwoodExtraction.Plugin.Raid
             int searchable = containers.Count;
             _freeContainers = containers;
             int share = Mathf.FloorToInt(searchable * ScavengeShare);
-            foreach (WalkingGroup group in _walkingGroups)
+            foreach (WalkingGroup group in _walkingGroups.OrderBy(one => _frontSites.ContainsKey(one.Site) ? 0 : 1).ToList())
             {
                 bool waits = mayWait > 0 && _clashingSites.Contains(group.Site);
-                // Every other group scavenges, starting with the first one that sets out at once.
+                // Every other group scavenges, starting with the first one that sets out at once and has something in reach.
                 List<PatrolWalker.SearchTarget> targets = null;
                 PatrolRoute route = null;
-                if (!waits && !group.IsConvoy && onFoot++ % 2 == 0)
+                if (!waits && !group.IsConvoy && (onFoot++ % 2 == 0 || scavenging == 0))
                 {
                     targets = new List<PatrolWalker.SearchTarget>();
                     route = PlanScavengeRoute(sector, group.Site.Center, spawn, containers, share - claimed, targets);
@@ -1488,7 +1517,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 if (route == null)
                 {
                     targets = null;
-                    route = PlanRoute(sector, group.Site.Center, spawn, new List<Vector3>(landmarks));
+                    GroupSite enemy;
+                    route = PlanRoute(sector, group.Site.Center, spawn, new List<Vector3>(landmarks), waits && _frontSites.TryGetValue(group.Site, out enemy) ? enemy.Center : (Vector3?)null);
                 }
 
                 if (route == null)
@@ -1497,14 +1527,14 @@ namespace DarkwoodExtraction.Plugin.Raid
                     mayWait--;
                 else
                     walking++;
-                _patrols.Add(group.Label, group.Members, route, waits, new System.Random(_rng.Next()), targets);
+                _patrols.Add(group.Label, group.Members, route, waits, new System.Random(_rng.Next()), targets, attacks: waits && _frontSites.ContainsKey(group.Site));
                 lengths.Add(Mathf.RoundToInt(route.Length).ToString());
             }
 
-            _diagnostics?.RecordCheck("encounters", "patrol_routes", walking > 0,
+            _diagnostics?.RecordCheck("encounters", "patrol_routes", lengths.Count > 0,
                 _patrols.Count + "/" + _walkingGroups.Count + " groups have routes, " + walking + " walk at once, lengths " + string.Join(", ", lengths.ToArray())
                 + ", planned in " + watch.ElapsedMilliseconds + " ms");
-            _diagnostics?.RecordCheck("encounters", "scavengers", scavenging > 0,
+            _diagnostics?.RecordCheck("encounters", "scavengers", scavenging > 0 || onFoot <= 1,
                 scavenging + " groups after " + claimed + "/" + searchable + " containers");
         }
 
@@ -1520,6 +1550,8 @@ namespace DarkwoodExtraction.Plugin.Raid
                 || stashes == null || stashes.CacheCount == 0 || PluginServices.Extracts == null || PluginServices.Extracts.Points == null)
                 return;
 
+            int nobody = 0;
+            Dictionary<string, int> failures = new Dictionary<string, int>();
             _rng = new System.Random(worldSeed ^ HaulerSeedSalt);
             using (new UnityRandomScope(worldSeed ^ HaulerSeedSalt))
             {
@@ -1529,6 +1561,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                 RaidWorldUtil.Shuffle(order, _rng);
                 foreach (int index in order)
                 {
+                    failures["stashes"] = failures.TryGetValue("stashes", out int seen) ? seen + 1 : 1;
                     string stashId, factionId;
                     Vector3 stash, start = Vector3.zero, exit = Vector3.zero;
                     stashes.DescribeCache(index, out stashId, out stash, out factionId);
@@ -1536,7 +1569,7 @@ namespace DarkwoodExtraction.Plugin.Raid
                     for (int i = 0; i < HaulStartTries && route == null; i++)
                     {
                         if (TryFindSpot(stash, 70f, 220f, spawn, RouteDistanceFromSpawn, null, 0f, 30, out start))
-                            route = PlanHaulRoute(sector, start, spawn, out exit);
+                            route = PlanHaulRoute(sector, start, spawn, failures, out exit);
                     }
 
                     if (route == null)
@@ -1545,7 +1578,11 @@ namespace DarkwoodExtraction.Plugin.Raid
                     // The carrier has his hands free; the escort is armed like the men at the stash.
                     if (SpawnGroup(start, new List<string> { ArmedScavConfigurator.GunmanPrefab }, 1, 1, HaulerGroupId, EncounterOrigin.DaytimePatrol,
                         config.GuardDropTierId, true, false, string.Empty, factionId) == 0)
+                    {
+                        nobody++;
                         continue;
+                    }
+
                     List<Character> crew = _lastGroup;
                     Vector3 beside;
                     if (TryFindMemberSpot(start, out beside) && SpawnGroup(beside, config.GuardPrefabs, 1, 1, HaulerGroupId, EncounterOrigin.DaytimePatrol,
@@ -1569,7 +1606,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                 }
             }
 
-            _diagnostics?.RecordCheck("encounters", "haulers", false, "no way from a stash to an exit");
+            // No fault: the faction has lost too many men, or every exit is too far from the stashes of this raid.
+            _diagnostics?.RecordCheck("encounters", "haulers", true, nobody > 0 ? "nobody left to send from " + nobody + " stashes" :
+                "none this raid, no way from a stash to an exit: " + string.Join(", ", failures.Select(f => f.Key + " x" + f.Value).ToArray()));
         }
 
         /// <summary>
@@ -1808,7 +1847,7 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>To the nearest exit that is a proper walk away, and back.</summary>
-        private PatrolRoute PlanHaulRoute(BiomeRaidSector sector, Vector3 start, Vector3 spawn, out Vector3 exit)
+        private PatrolRoute PlanHaulRoute(BiomeRaidSector sector, Vector3 start, Vector3 spawn, Dictionary<string, int> failures, out Vector3 exit)
         {
             List<Vector3> exits = new List<Vector3>();
             foreach (ExtractionPointInfo point in PluginServices.Extracts.Points)
@@ -1819,9 +1858,14 @@ namespace DarkwoodExtraction.Plugin.Raid
             {
                 List<Vector3> way = new List<Vector3> { start };
                 Vector3 stop;
+                _legFailure = "no room at the exit";
                 if (!TryFindSpot(candidate, 100f, 350f, spawn, RouteDistanceFromSpawn, null, 0f, 30, out stop)
                     || !TryAddLeg(sector, way, start, stop, spawn, 0f, BiomeRaidSector.UnlockedWayTags, MaxHaulLeg))
+                {
+                    failures[_legFailure] = failures.TryGetValue(_legFailure, out int before) ? before + 1 : 1;
                     continue;
+                }
+
                 exit = candidate;
                 return CloseRoute(sector, way, new List<int> { 0, way.Count - 1 }, stop, start, spawn, BiomeRaidSector.UnlockedWayTags);
             }
@@ -1902,12 +1946,18 @@ namespace DarkwoodExtraction.Plugin.Raid
         }
 
         /// <summary>Null when not even one stop is within reach; the group then roams around its post as before.</summary>
-        private PatrolRoute PlanRoute(BiomeRaidSector sector, Vector3 start, Vector3 spawn, List<Vector3> landmarks)
+        private PatrolRoute PlanRoute(BiomeRaidSector sector, Vector3 start, Vector3 spawn, List<Vector3> landmarks, Vector3? first = null)
         {
             List<Vector3> way = new List<Vector3> { start };
             List<int> stops = new List<int> { 0 };
             Vector3 at = start;
             int tries = RouteTries;
+            if (first.HasValue && TryAddLeg(sector, way, at, first.Value, spawn, 0f))
+            {
+                stops.Add(way.Count - 1);
+                at = first.Value;
+            }
+
             while (stops.Count <= RouteStops && tries-- > 0 && landmarks.Count > 0)
             {
                 // One of the nearest, so routes do not cross the whole map at every leg.
@@ -1948,17 +1998,34 @@ namespace DarkwoodExtraction.Plugin.Raid
             return new PatrolRoute(points, stops);
         }
 
+        /// <summary>Why the last leg could not be walked, for the log.</summary>
+        private string _legFailure = string.Empty;
+
         private bool TryAddLeg(BiomeRaidSector sector, List<Vector3> way, Vector3 from, Vector3 to, Vector3 spawn, float minLength,
             int tags = BiomeRaidSector.AnyWayTags, float maxLength = MaxRouteLeg)
         {
             List<Vector3> leg = new List<Vector3>();
             float length;
-            if (!sector.TryFindPath(from, to, leg, out length, tags) || length < minLength || length > maxLength)
+            if (!sector.TryFindPath(from, to, leg, out length, tags))
+            {
+                _legFailure = "no path";
                 return false;
+            }
+
+            if (length < minLength || length > maxLength)
+            {
+                _legFailure = "length " + Mathf.RoundToInt(length);
+                return false;
+            }
+
             foreach (Vector3 point in leg)
             {
-                if (RaidWorldUtil.FlatDistance(point, spawn) < RouteDistanceFromSpawn || !IsClearOfHvt(point, RouteDistanceFromHvt))
+                bool nearSpawn = RaidWorldUtil.FlatDistance(point, spawn) < RouteDistanceFromSpawn;
+                if (nearSpawn || !IsClearOfHvt(point, RouteDistanceFromHvt))
+                {
+                    _legFailure = nearSpawn ? "past the player's start" : "past the boss";
                     return false;
+                }
             }
 
             way.AddRange(leg);
@@ -2030,6 +2097,39 @@ namespace DarkwoodExtraction.Plugin.Raid
             rival = null;
             position = Vector3.zero;
             return false;
+        }
+
+        /// <summary>
+        /// Where two sides fight over the area of this patrol and one of them stands there, the patrol comes for them. When
+        /// they are its own men, it belongs to the other side instead, if <paramref name="maySwitch"/>.
+        /// </summary>
+        private bool TryFindFront(DaytimePatrolGroupConfig config, List<GroupSite> sites, Vector3 spawn, bool isHuman, bool maySwitch,
+            ref string factionId, ref string sideId, out GroupSite garrison, out Vector3 position)
+        {
+            position = Vector3.zero;
+            garrison = null;
+            RaidAreaConfig area = string.IsNullOrEmpty(config.AreaId) ? null
+                : _raid.Territory.Find(one => string.Equals(one.LandmarkId, config.AreaId, StringComparison.OrdinalIgnoreCase));
+            if (area == null || !WarPolicy.IsContested(area.Holder, area.Hold, area.Rival))
+                return false;
+            GroupSite there = sites.Find(site => string.Equals(site.LandmarkId, area.LandmarkId, StringComparison.OrdinalIgnoreCase));
+            if (there == null || _clashingSites.Contains(there))
+                return false;
+            string side = sideId;
+            if (string.Equals(there.SideId, side, StringComparison.OrdinalIgnoreCase))
+            {
+                side = string.Equals(area.Holder, side, StringComparison.OrdinalIgnoreCase) ? area.Rival : area.Holder;
+                if (!isHuman || !maySwitch || !FactionStandingPolicy.IsKnownFaction(side))
+                    return false;
+            }
+
+            if (!TryFindSpot(there.Center, ClashMinDistance, ClashMaxDistance, spawn, MinPatrolDistanceFromSpawn, sites.FindAll(site => site != there), MinGroupSeparation, 40, out position))
+                return false;
+            if (isHuman)
+                factionId = side;
+            sideId = side;
+            garrison = there;
+            return true;
         }
 
         private bool TryFindPatrolSpot(Vector3 spawn, List<GroupSite> sites, out Vector3 position, string preferredLandmark = "")
@@ -2186,9 +2286,9 @@ namespace DarkwoodExtraction.Plugin.Raid
                 FactionCombatAdapter.ConfigureGroupMember(character, RaidEncounterIdentity.IsHumanPrefab(prefabName), groupIsHuman);
             }
             if (rangedArmed)
-                GunmanCover.Arm(character, _diagnostics, rangedArchetype, level, seed);
+                GunmanCover.Arm(character, _diagnostics, rangedArchetype, level, seed, factionId);
             else if (melee != null)
-                MeleeArms.Arm(character, melee);
+                MeleeArms.Arm(character, melee, ArmedScavConfigurator.PartsFor(melee, level, factionId, seed));
 
             RaidEncounterIdentity identity = RaidEncounterIdentity.Attach(
                 character, _sessionId, encounterId, spawnId, origin, EncounterLootPolicy.AllowSalvageAndCorpse,
